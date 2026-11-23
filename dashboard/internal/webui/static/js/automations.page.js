@@ -159,7 +159,7 @@
   // Zustand des Vorlagen-Assistenten im Ruhezustand (Dialog zu).
   const assistantIdle = () => ({
     open: false, templateId: '', answers: {}, index: 0, name: '', query: '', category: 'all', context: null, effects: {},
-    band: { tolOn: false, errors: null }, surplus: null,
+    band: { tolOn: false, errors: null }, surplus: null, origin: null,
   });
   // Zielband im Assistenten: Griff und Zustand leben ausserhalb der reaktiven Daten.
   let bandHandle = null;
@@ -1621,8 +1621,11 @@
     // falsch geformte Vorbelegung oeffnet die Galerie ohne Vorbelegung. Vorbelegte
     // Geraete, die es nicht gibt oder die gesperrt sind, werden leer. Danach springt
     // der Assistent zum ersten unvollstaendigen Schritt, sonst zur Zusammenfassung.
-    async openAssistantWith(templateId, prefill) {
+    // origin (optional) ist { suggestion, kind, replaceId? } des Vorschlags. assistantCreate
+    // setzt daraus learned_from an den angelegten Eintrag.
+    async openAssistantWith(templateId, prefill, origin = null) {
       await this.openAssistant();
+      this.assistant.origin = origin && origin.suggestion ? origin : null;
       const mapped = prefillToAnswers(templateId, prefill);
       if (!mapped || !assistantTemplateList().some((item) => item.id === templateId) || !this.assistant.context) return;
       this.startTemplate(templateId);
@@ -2003,12 +2006,34 @@
     // Legt die Vorlage an: ungespeichert, aktiv, mit Rueckgaengig. Bei voller Liste
     // passiert nichts, der Dialog bleibt offen. Alle Eintraege sind schon gebaut, bevor
     // der erste eingefuegt wird, daher bleibt bei einem Fehler nichts halb angelegt.
+    // Kommt die Vorlage aus einem vorschlag (origin), traegt jeder Eintrag learned_from.
+    // Mit replaceId ersetzt der erste Eintrag die Regel mit dieser ID, die ID bleibt.
     assistantCreate() {
       const built = this.assistantBuild();
       if (!built) return;
       const { kind, entries } = this.assistantEntries(built);
-      if (this.assistantFull(kind, entries.length)) return;
-      this.insertEntries(kind, entries);
+      const origin = this.assistant.origin;
+      const list = kind === 'scenario' ? this.document.scenarios : this.document.rules;
+      const replaceIndex = origin && origin.replaceId ? list.findIndex((entry) => entry.id === origin.replaceId) : -1;
+      if (replaceIndex < 0 && this.assistantFull(kind, entries.length)) return;
+      if (origin) {
+        const at = Math.floor(Date.now() / 1000);
+        entries.forEach((entry) => {
+          entry.learned_from = { suggestion: origin.suggestion, kind: origin.kind, at };
+        });
+      }
+      if (replaceIndex < 0) {
+        this.insertEntries(kind, entries);
+      } else {
+        const [first, ...rest] = entries;
+        first.id = list[replaceIndex].id;
+        list.splice(replaceIndex, 1, first);
+        this.newIds[first.id] = true;
+        this.expanded[first.id] = true;
+        this.editing[first.id] = true;
+        this.view = kind === 'scenario' ? 'scenarios' : 'rules';
+        if (rest.length) this.insertEntries(kind, rest);
+      }
       this.closeAssistant();
     },
 
@@ -2316,6 +2341,8 @@
     // seit dem Befund geaendert), wird nichts geschrieben, die Regel oeffnet sich trotzdem.
     // Ein Befund mit fix.rules aendert mehrere Regeln: alle oder keine.
     // finding (optional) ist der Befund des Popovers, er bleibt bis zum Speichern verborgen.
+    // Mit finding setzt jede Regel oder jedes Szenario, auf die alle Ops geschrieben wurden,
+    // learned_from mit der Befund-Id als suggestion.
     applyFix(fix, finding = null) {
       const groups = Array.isArray(fix.rules) && fix.rules.length
         ? fix.rules.map((entry) => ({ code: fix.code, rule_id: entry.rule_id, ops: entry.ops || [] }))
@@ -2353,6 +2380,14 @@
           if (write.target.append) write.target.parent.push(write.value);
           else write.target.parent[write.target.key] = write.value;
         }));
+        if (finding && finding.id) {
+          const at = Math.floor(Date.now() / 1000);
+          plans.forEach((plan) => {
+            if (plan.entry && plan.writes.length > 0) {
+              plan.entry.learned_from = { suggestion: finding.id, kind: finding.kind, at };
+            }
+          });
+        }
         if (finding && finding.id && !this.appliedFindingIds.includes(finding.id)) {
           this.appliedFindingIds = [...this.appliedFindingIds, finding.id];
         }

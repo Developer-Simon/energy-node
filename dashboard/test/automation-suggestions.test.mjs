@@ -408,6 +408,13 @@ test('the assistant button needs a template fix and the editing permission', asy
   close();
 });
 
+test('originOf gives the id and the kind of the suggestion for the assistant', async () => {
+  const { band, close } = loadBand(listRoutes({ enabled: true, suggestions: [withTemplate(finding('t:1', { kind: 'temp_limit' }))], learning: { since: 1, devices: 1, days: 1 } }));
+  await band.load();
+  assert.deepEqual(plain(band.originOf(band.items[0])), { suggestion: 't:1', kind: 'temp_limit' });
+  close();
+});
+
 function withOpsFix(s) {
   const fix = { code: 'add_condition', rule_id: 'r1', ops: [{ path: ['conditions', 0], value: { type: 'entity_value' } }] };
   return { ...s, apply: [fix] };

@@ -278,6 +278,8 @@
       fixOf(s) { return (s.apply || []).find((f) => f && f.template) || null; },
       // Ein Befehl mit Ops schreibt seine Pfade direkt in den Regelentwurf (applyFix der Seite).
       opFixOf(s) { return (s.apply || []).find((f) => f && !f.template && Array.isArray(f.ops) && f.ops.length > 0) || null; },
+      // Herkunft fuer den Assistenten: Id und Art des Vorschlags, learned_from der angelegten Regel.
+      originOf(s) { return { suggestion: s.id, kind: s.kind }; },
       applyLabelOf(s, t) {
         const fix = this.opFixOf(s);
         return fix ? t(CAT + 'fix.' + fix.code, {}) : '';

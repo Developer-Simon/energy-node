@@ -3516,6 +3516,32 @@ test('applying a temperature limit suggestion adds the condition to the draft an
   assert.deepEqual(posted, []);
 });
 
+test('applyFix with a finding marks the rule it wrote to with learned_from', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ] };
+  component.startEditing = () => {};
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] }, { id: 'f-hyst', kind: 'hysteresis' });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal(component.document.rules[0].learned_from.suggestion, 'f-hyst');
+  assert.equal(component.document.rules[0].learned_from.kind, 'hysteresis');
+});
+
+test('applyFix without a finding and applyFix with an unresolvable path write no learned_from', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ] };
+  component.startEditing = () => {};
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal('learned_from' in component.document.rules[0], false);
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 4, 'threshold'], value: 90 }] }, { id: 'f-hyst', kind: 'hysteresis' });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal('learned_from' in component.document.rules[0], false);
+});
+
 test('applyFix with rules changes every listed rule in the draft', () => {
   const { component } = createAutomationsPanel();
   component.document = { version: 1, settings: {}, rules: [
@@ -3951,6 +3977,48 @@ test('openAssistantWith on a shift suggestion creates the scenario of the templa
   assert.equal(component.document.scenarios.length, before + 1);
   assert.equal(component.document.scenarios[before].template, 'shift_start');
   assert.equal(component.assistant.open, false);
+});
+
+test('an assistant from a learned suggestion marks the created scenario with learned_from', async () => {
+  const { component } = await prefillPanel();
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' }, { suggestion: 'load_shift:lampe', kind: 'load_shift' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  const created = component.document.scenarios[before];
+  assert.equal(created.learned_from.suggestion, 'load_shift:lampe');
+  assert.equal(created.learned_from.kind, 'load_shift');
+  assert.ok(Number.isInteger(created.learned_from.at) && created.learned_from.at > 0);
+});
+
+test('an assistant without a suggestion writes no learned_from', async () => {
+  const { component } = await prefillPanel();
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before + 1);
+  assert.equal('learned_from' in component.document.scenarios[before], false);
+});
+
+test('replaceId keeps the count and the id of the replaced entry and takes the new conditions and a new stamp', async () => {
+  const { component } = await prefillPanel();
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' }, { suggestion: 'load_shift:lampe', kind: 'load_shift' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  const before = component.document.scenarios.length;
+  const old = component.document.scenarios[before - 1];
+  old.learned_from.at = 1;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '21:00' }, { suggestion: 'season_shift:lampe', kind: 'season_shift', replaceId: old.id });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before);
+  const replaced = component.document.scenarios[before - 1];
+  assert.equal(replaced.id, old.id);
+  assert.equal(replaced.learned_from.suggestion, 'season_shift:lampe');
+  assert.notEqual(replaced.learned_from.at, 1);
+  assert.match(JSON.stringify(replaced), /21:00/);
+  assert.doesNotMatch(JSON.stringify(replaced), /20:00/);
 });
 
 // Die Demo-Spuelmaschine wie sie der Erkenner nennt: Geraete-Id spuelmaschine, Schalter spuelmaschine_steckdose.
