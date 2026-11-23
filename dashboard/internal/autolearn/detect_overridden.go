@@ -213,6 +213,64 @@ func overrideFirst(manual []overrideManual, from int64, on bool, sec float64) (i
 	return 0, false
 }
 
+// overrideRuleIdx returns the positions in sw of the switches of the rule.
+func overrideRuleIdx(sw []overrideSwitch, ruleID string) []int {
+	var idx []int
+	for i, s := range sw {
+		if s.rule == ruleID {
+			idx = append(idx, i)
+		}
+	}
+	return idx
+}
+
+// overrideRuleLimit is the time limit of a rule whose switches sit at the
+// positions idx of sw: the valley of the logarithmic distances to the reversal.
+func overrideRuleLimit(sw []overrideSwitch, manual []overrideManual, idx []int) float64 {
+	dist := overrideDistances(sw, manual)
+	var logs []float64
+	for _, i := range idx {
+		if dist[i] >= 0 {
+			logs = append(logs, math.Log(math.Max(float64(dist[i]), 1)))
+		}
+	}
+	return overriddenDeadline(logs)
+}
+
+// OverrideCount counts the switches of the rule at or after since (fired) and
+// how many of them the user reversed by hand or from outside within the time
+// limit the detector learns for the rule (overridden). The limit and the counts
+// are per device, the rule's switches of all devices are summed.
+func OverrideCount(days []DayFile, ruleID string, since time.Time) (overridden, fired int) {
+	if ruleID == "" {
+		return 0, 0
+	}
+	devices := map[string]bool{}
+	for i := range days {
+		for _, e := range days[i].Events {
+			if Origin(e.Origin) == OriginRule && e.Rule == ruleID {
+				devices[e.Device] = true
+			}
+		}
+	}
+	from := since.Unix()
+	for device := range devices {
+		sw, manual := overrideSwitches(days, device)
+		idx := overrideRuleIdx(sw, ruleID)
+		limit := overrideRuleLimit(sw, manual, idx)
+		for _, i := range idx {
+			if sw[i].at < from {
+				continue
+			}
+			fired++
+			if _, ok := overrideFirst(manual, sw[i].at, !sw[i].on, limit); ok {
+				overridden++
+			}
+		}
+	}
+	return overridden, fired
+}
+
 // overriddenDeadline learns the time limit from the valley of the logarithmic
 // distances. Without a valley it is overriddenFallbackSec.
 func overriddenDeadline(dists []float64) float64 {
@@ -226,23 +284,12 @@ func overriddenDeadline(dists []float64) float64 {
 // overriddenCandidate builds the candidate of one rule, or reports false when
 // the rule fails the gates.
 func overriddenCandidate(device string, in *Input, rule Rule, sw []overrideSwitch, manual []overrideManual, loc *time.Location) (Candidate, bool) {
-	dist := overrideDistances(sw, manual)
-	var idx []int
-	var logs []float64
-	for i, s := range sw {
-		if s.rule != rule.ID {
-			continue
-		}
-		idx = append(idx, i)
-		if dist[i] >= 0 {
-			logs = append(logs, math.Log(math.Max(float64(dist[i]), 1)))
-		}
-	}
+	idx := overrideRuleIdx(sw, rule.ID)
 	n := len(idx)
 	if n < overriddenMinCases {
 		return Candidate{}, false
 	}
-	limit := overriddenDeadline(logs)
+	limit := overrideRuleLimit(sw, manual, idx)
 
 	cases := make([]overrideCase, n)
 	hits := 0
