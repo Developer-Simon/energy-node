@@ -55,6 +55,16 @@
             "type": "boolean",
             "default": false
           },
+          "learned_from": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["suggestion", "kind", "at"],
+            "properties": {
+              "suggestion": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "kind": { "type": "string", "pattern": "^[a-z_]{1,40}$" },
+              "at": { "type": "integer", "minimum": 0 }
+            }
+          },
           "max_duration_s": {
             "type": "number",
             "minimum": 10,
@@ -685,6 +695,16 @@
           "name": { "type": "string", "minLength": 1 },
           "enabled": { "type": "boolean" },
           "history_enabled": { "type": "boolean", "default": false },
+          "learned_from": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["suggestion", "kind", "at"],
+            "properties": {
+              "suggestion": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "kind": { "type": "string", "pattern": "^[a-z_]{1,40}$" },
+              "at": { "type": "integer", "minimum": 0 }
+            }
+          },
           "cooldown_seconds": { "type": "number", "minimum": 0, "maximum": 86400, "default": 0 },
           "repeat_seconds": { "type": "number", "minimum": 0, "maximum": 86400, "default": 0 },
           "conditions": {

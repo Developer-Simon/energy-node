@@ -497,3 +497,36 @@ func TestLearnedReadersFindsRulesOnce(t *testing.T) {
 		t.Fatalf("empty doc: %#v", got)
 	}
 }
+
+// TestParseDocReadsLearnedFrom reads learned_from of a rule and of a scenario.
+// A rule without the field has no LearnedFrom.
+func TestParseDocReadsLearnedFrom(t *testing.T) {
+	raw := `{
+  "version": 1,
+  "settings": {},
+  "rules": [
+    {"id": "pump", "name": "Pump", "enabled": true, "conditions": [], "actions": [],
+     "learned_from": {"suggestion": "Pumpe bei Export", "kind": "threshold", "at": 1700000000}},
+    {"id": "plain", "name": "Plain", "enabled": true, "conditions": [], "actions": []}
+  ],
+  "scenarios": [
+    {"id": "nulleinspeisung", "name": "N", "enabled": true,
+     "learned_from": {"suggestion": "Nulleinspeisung", "kind": "scenario", "at": 1700000001}}
+  ]
+}`
+	doc, err := ParseDoc([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &LearnedFrom{Suggestion: "Pumpe bei Export", Kind: "threshold", At: 1700000000}
+	if !reflect.DeepEqual(doc.Rules[0].LearnedFrom, want) {
+		t.Errorf("rule learned_from = %+v, want %+v", doc.Rules[0].LearnedFrom, want)
+	}
+	if doc.Rules[1].LearnedFrom != nil {
+		t.Errorf("rule without learned_from has %+v", doc.Rules[1].LearnedFrom)
+	}
+	wantScenario := &LearnedFrom{Suggestion: "Nulleinspeisung", Kind: "scenario", At: 1700000001}
+	if !reflect.DeepEqual(doc.Scenarios[0].LearnedFrom, wantScenario) {
+		t.Errorf("scenario learned_from = %+v, want %+v", doc.Scenarios[0].LearnedFrom, wantScenario)
+	}
+}

@@ -27,6 +27,17 @@ type Rule struct {
 	Actions         []Action
 	CooldownSeconds float64
 	RepeatSeconds   float64
+	// LearnedFrom is nil when the rule was not made from a learned suggestion.
+	LearnedFrom *LearnedFrom
+}
+
+// LearnedFrom marks a rule or a scenario that came from a learned suggestion.
+// Suggestion is the text of the suggestion, Kind its kind and At the time in
+// Unix seconds when it was accepted.
+type LearnedFrom struct {
+	Suggestion string `json:"suggestion"`
+	Kind       string `json:"kind"`
+	At         int64  `json:"at"`
 }
 
 // Condition is one condition of a rule. Threshold is read from threshold of a
@@ -113,6 +124,8 @@ type Scenario struct {
 	// Regulator is nil when the scenario has no regulator block.
 	Regulator    *RegulatorSpec
 	ActionTopics []string
+	// LearnedFrom is nil when the scenario was not made from a learned suggestion.
+	LearnedFrom *LearnedFrom
 }
 
 // RegulatorSpec is the part of a scenario regulator that the learning steps
@@ -164,6 +177,7 @@ type wireRule struct {
 	RepeatSeconds   float64           `json:"repeat_seconds"`
 	Conditions      []json.RawMessage `json:"conditions"`
 	Actions         []wireAction      `json:"actions"`
+	LearnedFrom     *LearnedFrom      `json:"learned_from"`
 }
 
 // wireCondition keeps the fields that may hold a learned reference as raw
@@ -209,12 +223,13 @@ type wireAction struct {
 }
 
 type wireScenario struct {
-	ID      string    `json:"id"`
-	Name    string    `json:"name"`
-	Enabled bool      `json:"enabled"`
-	OnStart wirePhase `json:"on_start"`
-	While   wireWhile `json:"while"`
-	OnEnd   wirePhase `json:"on_end"`
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Enabled     bool         `json:"enabled"`
+	LearnedFrom *LearnedFrom `json:"learned_from"`
+	OnStart     wirePhase    `json:"on_start"`
+	While       wireWhile    `json:"while"`
+	OnEnd       wirePhase    `json:"on_end"`
 }
 
 type wirePhase struct {
@@ -250,7 +265,7 @@ func ParseDoc(raw []byte) (Doc, error) {
 	doc := Doc{Location: wire.Settings.location()}
 	for _, wr := range wire.Rules {
 		rule := Rule{ID: wr.ID, Name: wr.Name, Enabled: wr.Enabled,
-			CooldownSeconds: wr.CooldownSeconds, RepeatSeconds: wr.RepeatSeconds}
+			CooldownSeconds: wr.CooldownSeconds, RepeatSeconds: wr.RepeatSeconds, LearnedFrom: wr.LearnedFrom}
 		for _, rawCond := range wr.Conditions {
 			condition, err := parseCondition(rawCond)
 			if err != nil {
@@ -264,7 +279,7 @@ func ParseDoc(raw []byte) (Doc, error) {
 		doc.Rules = append(doc.Rules, rule)
 	}
 	for _, ws := range wire.Scenarios {
-		scenario := Scenario{ID: ws.ID, Name: ws.Name, Enabled: ws.Enabled}
+		scenario := Scenario{ID: ws.ID, Name: ws.Name, Enabled: ws.Enabled, LearnedFrom: ws.LearnedFrom}
 		if wr := ws.While.Regulator; wr != nil {
 			scenario.RegulatorTopic = wr.Output.Topic
 			scenario.Regulator = wr.spec()
