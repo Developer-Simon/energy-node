@@ -2343,7 +2343,7 @@
     // finding (optional) ist der Befund des Popovers, er bleibt bis zum Speichern verborgen.
     // Mit finding setzt jede Regel oder jedes Szenario, auf die alle Ops geschrieben wurden,
     // learned_from mit der Befund-Id als suggestion.
-    applyFix(fix, finding = null) {
+    applyFix(fix, finding = null, asSuggestion = true) {
       const groups = Array.isArray(fix.rules) && fix.rules.length
         ? fix.rules.map((entry) => ({ code: fix.code, rule_id: entry.rule_id, ops: entry.ops || [] }))
         : [{ code: fix.code, rule_id: fix.rule_id, ops: fix.ops || [] }];
@@ -2380,7 +2380,7 @@
           if (write.target.append) write.target.parent.push(write.value);
           else write.target.parent[write.target.key] = write.value;
         }));
-        if (finding && finding.id) {
+        if (asSuggestion && finding && finding.id) {
           const at = Math.floor(Date.now() / 1000);
           plans.forEach((plan) => {
             if (plan.entry && plan.writes.length > 0) {
