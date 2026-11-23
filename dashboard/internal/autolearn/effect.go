@@ -25,6 +25,8 @@ const (
 )
 
 const (
+	// effectBaseDays is the number of day files a baseline week needs.
+	effectBaseDays = 5
 	// effectMinBaseline is the number of baseline weeks the comparison needs.
 	effectMinBaseline = 2
 	// effectBaselineWeeks is the number of full weeks before the adoption.
@@ -58,19 +60,21 @@ type EffectResult struct {
 // PV of the week in kWh, kept for the season ratio.
 type effectWeek struct {
 	mon   time.Time
+	days  int
 	value float64
 	pv    float64
 }
 
-// EffectMetric returns the measure of the device per full ISO week (seven day
-// files), oldest first. The measure follows the unit: actions_week counts the
+// EffectMetric returns the measure of the device per ISO week with at least
+// effectBaseDays day files, oldest first. A week with fewer than seven day files
+// is scaled to a week by the mean per day. The measure follows the unit: actions_week counts the
 // hand and external switches, kwh_week the device energy, or in the group
 // energy its grid share. ok is false for a unit without a measure.
 func EffectMetric(unit, group string, device string, days []DayFile) (perWeek []float64, ok bool) {
 	if !effectUnitKnown(unit) {
 		return nil, false
 	}
-	for _, w := range effectWeeks(days, unit, group, device) {
+	for _, w := range effectWeeks(days, unit, group, device, effectBaseDays) {
 		perWeek = append(perWeek, w.value)
 	}
 	return perWeek, true
@@ -92,9 +96,9 @@ func ComputeEffect(at time.Time, unit, group, device string, before []float64, d
 
 	atMon, _ := isoWeekMonday(isoWeekKey(at.In(loc)))
 	var since, base []effectWeek
-	for _, w := range effectWeeks(days, unit, group, device) {
+	for _, w := range effectWeeks(days, unit, group, device, effectBaseDays) {
 		switch {
-		case w.mon.After(atMon):
+		case w.mon.After(atMon) && w.days == 7:
 			since = append(since, w)
 		case w.mon.Before(atMon):
 			base = append(base, w)
@@ -165,9 +169,10 @@ func effectUnitKnown(unit string) bool {
 	return unit == effectUnitActions || unit == effectUnitKWh
 }
 
-// effectWeeks sums the full ISO weeks of the day files, oldest first. A day
-// counts once even when it appears twice.
-func effectWeeks(days []DayFile, unit, group, device string) []effectWeek {
+// effectWeeks sums the ISO weeks of the day files that hold at least minDays
+// day files, oldest first. The sums are scaled to seven days by the mean per day,
+// so a full week is unchanged. A day counts once even when it appears twice.
+func effectWeeks(days []DayFile, unit, group, device string, minDays int) []effectWeek {
 	type acc struct {
 		mon   time.Time
 		days  int
@@ -197,9 +202,11 @@ func effectWeeks(days []DayFile, unit, group, device string) []effectWeek {
 	}
 	var out []effectWeek
 	for _, a := range byKey {
-		if a.days == 7 {
-			out = append(out, effectWeek{mon: a.mon, value: a.value, pv: a.pv})
+		if a.days < minDays {
+			continue
 		}
+		scale := 7 / float64(a.days)
+		out = append(out, effectWeek{mon: a.mon, days: a.days, value: a.value * scale, pv: a.pv * scale})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].mon.Before(out[j].mon) })
 	return out

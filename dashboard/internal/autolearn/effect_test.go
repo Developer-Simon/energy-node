@@ -258,3 +258,31 @@ func TestOverrideCountReversedWithinLimit(t *testing.T) {
 		t.Errorf("OverrideCount without rule = (%d, %d), want (0, 0)", ov, fired)
 	}
 }
+
+// TestEffectBaselineWeeksWithFiveDaysAreOK: the baseline weeks 5 to 8 hold only
+// their Monday to Friday, which is enough for a baseline week. The prior-year
+// ratio then applies, so the result is exact and not an estimate.
+func TestEffectBaselineWeeksWithFiveDaysAreOK(t *testing.T) {
+	loc := berlinLoc(t)
+	var days []DayFile
+	for _, f := range effGridDays(t, loc) {
+		d, err := time.Parse(dayLayout, f.Day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, wk := d.ISOWeek(); wk < 9 && (d.Weekday() == time.Saturday || d.Weekday() == time.Sunday) {
+			continue
+		}
+		days = append(days, f)
+	}
+	before := []float64{6.72, 6.72, 6.72, 6.72}
+
+	res := ComputeEffect(effAt(2026, 9, loc), effectUnitKWh, "energy", effDev,
+		before, days, effPriorPV(t), loc)
+	if res.Status != EffectStatusOK {
+		t.Fatalf("Status = %q, want ok", res.Status)
+	}
+	if res.Estimate {
+		t.Error("Estimate set although the baseline weeks have five days and the prior year is there")
+	}
+}
