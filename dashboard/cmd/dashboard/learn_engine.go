@@ -550,7 +550,11 @@ type effectRunner struct {
 	shown      func() map[string]autolearn.Shown
 	season     *autolearn.SeasonStore
 	enabled    func() bool
-	done       string
+	// round tells the start of the last daily round and whether it is complete.
+	round func() (time.Time, bool)
+	done  string
+	// driftDone is the start of the daily round whose drift was judged last.
+	driftDone time.Time
 }
 
 // Run takes the entries of new learned rules and, once a day, recomputes every
@@ -571,9 +575,13 @@ func (r *effectRunner) Run(now time.Time) {
 	day := now.Format("2006-01-02")
 	at := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Add(effectNightlyAt)
 	nightly := r.done == "" || (day != r.done && !now.Before(at))
+	// The season drift is judged once per complete daily round, so a round
+	// without learned values yet, after a restart, does not clear it.
+	roundAt, complete := r.round()
+	drift := complete && !roundAt.Equal(r.driftDone)
 	needs := r.store.NeedsDays(doc)
 	var days []autolearn.DayFile
-	if needs || (nightly && r.store.Len() > 0) {
+	if needs || ((nightly || drift) && r.store.Len() > 0) {
 		days, err = r.days(now.AddDate(0, 0, -366), now)
 		if err != nil {
 			log.Printf("autolearn: effect day files unreadable, retrying next round: %v", err)
@@ -602,8 +610,14 @@ func (r *effectRunner) Run(now time.Time) {
 		}
 	}
 	added := r.store.Sync(doc, now, days, shown, byID)
-	if added || nightly {
-		r.store.Nightly(now, days, r.season, cands)
+	if added || nightly || drift {
+		// A nil list leaves the drift of the entries as it is.
+		var judged []autolearn.Candidate
+		if drift {
+			judged = append([]autolearn.Candidate{}, cands...)
+			r.driftDone = roundAt
+		}
+		r.store.Nightly(now, days, r.season, judged)
 	}
 	if nightly {
 		r.done = day

@@ -434,3 +434,55 @@ func TestEngineCarryKeepsOtherDevices(t *testing.T) {
 		t.Fatalf("candidates = %+v, want the results of A (daily round) and B (carried)", got)
 	}
 }
+
+// TestEngineDailyRoundReportsCompleteRound checks that DailyRound reports the
+// start of the last daily round, complete once no daily work is left over.
+func TestEngineDailyRoundReportsCompleteRound(t *testing.T) {
+	e := newTestEngine(t, learnrec.LimitsFor(learnrec.LevelBalanced, 4))
+	e.Register(Detector{Name: "daily", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		return nil
+	}})
+	if got, complete := e.DailyRound(); !got.IsZero() || complete {
+		t.Fatalf("before any round = %v, %v, want zero and not complete", got, complete)
+	}
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly)
+	if got, complete := e.DailyRound(); !got.Equal(at(t, "2026-11-20", "03:30")) || !complete {
+		t.Fatalf("after the daily round = %v, %v, want 03:30 and complete", got, complete)
+	}
+	// Work of a daily detector left over from a round makes the round incomplete.
+	e.mu.Lock()
+	e.queue = []pending{{det: Detector{Name: "daily", Group: "habit"}}}
+	e.mu.Unlock()
+	if _, complete := e.DailyRound(); complete {
+		t.Error("a round with pending daily work reports complete")
+	}
+	// Pending light work does not count.
+	e.mu.Lock()
+	e.queue = []pending{{det: Detector{Name: "light", Group: "habit", Light: true}}}
+	e.mu.Unlock()
+	if _, complete := e.DailyRound(); !complete {
+		t.Error("a round with only light work pending reports not complete")
+	}
+}
+
+// TestEngineRequestDailyRunsAgainOnNextDueTick checks that RequestDaily makes the
+// next due tick run a daily round again on the same day.
+func TestEngineRequestDailyRunsAgainOnNextDueTick(t *testing.T) {
+	e := newTestEngine(t, learnrec.LimitsFor(learnrec.LevelBalanced, 4))
+	var runs atomic.Int32
+	e.Register(Detector{Name: "daily", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		runs.Add(1)
+		return nil
+	}})
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly)
+	if got := runs.Load(); got != 1 {
+		t.Fatalf("runs at 03:30 = %d, want 1", got)
+	}
+	e.RequestDaily()
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly)
+	if got := runs.Load(); got != 2 {
+		t.Fatalf("runs after RequestDaily = %d, want 2", got)
+	}
+}

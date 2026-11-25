@@ -765,6 +765,7 @@ func main() {
 		shown:      suggestionState.Shown,
 		season:     seasonStore,
 		enabled:    effectsOn,
+		round:      automationEngine.DailyRound,
 	}
 	suggestionExists := func(device string) bool {
 		if deviceFilterStore.IsIgnored(device) {
@@ -983,12 +984,20 @@ func main() {
 	if strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1" {
 		learnedValues = func() []autolearn.Value { return autolearn.WithDemoHouseState(automationEngine.Values()) }
 	}
+	// Demo: the learned values exist only after a daily round, so the demo runs
+	// one more daily round after the first one, once.
+	demoFast := strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1"
+	demoRequested := false
 	engineLoop.afterRound = func() {
 		// The effects come before the gate, which drops the adopted suggestion from the shown state.
 		seasonClose.Run(time.Now())
 		effectLoop.Run(time.Now())
 		gateSuggestions(suggestions, automationEngine, func() ([]byte, error) { return configManager.Read("automation_rules") }, engineGroups(), suggestionExists, time.Now())
 		publishLearned(learnedStore, learnedValues, client, engineGroups()["habit"], learnedExists, time.Now())
+		if demoFast && !demoRequested {
+			demoRequested = true
+			automationEngine.RequestDaily()
+		}
 	}
 	go engineLoop.Run(ctx)
 

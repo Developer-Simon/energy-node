@@ -436,6 +436,32 @@ func (e *Engine) Load() (overruns int, share float64, took map[string]time.Durat
 	return st.Overruns, st.Share, st.Took
 }
 
+// DailyRound reports the start of the last daily round and whether its results
+// are complete: a round ran and no work of a daily detector is left over. The
+// season drift waits for a complete round.
+func (e *Engine) DailyRound() (at time.Time, complete bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	at = e.lastDaily
+	if at.IsZero() {
+		return at, false
+	}
+	for _, p := range e.queue {
+		if !p.det.Light {
+			return at, false
+		}
+	}
+	return at, true
+}
+
+// RequestDaily makes the next due tick run a daily round, even when one already
+// ran today. The catch-up rule does it, so the round needs no slot.
+func (e *Engine) RequestDaily() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.lastDaily = time.Time{}
+}
+
 // Downgrade reports whether the load asked for a lower level since the last
 // call. The signal is read once: the caller lowers the level, the engine
 // starts counting again from zero.

@@ -166,8 +166,10 @@ func (s *EffectStore) Sync(doc Doc, now time.Time, days []DayFile, shown map[str
 }
 
 // Nightly computes the effect of every entry from the day files and the season
-// store, then advances the season drift with the current candidates, then saves
-// the store.
+// store, then saves the store. The season drift advances with the current
+// candidates. A nil cands leaves the drift of every entry untouched, so a round
+// that has no candidates yet does not clear it. An empty, non-nil cands pauses
+// the drift: the series stays, but no finding is shown.
 func (s *EffectStore) Nightly(now time.Time, days []DayFile, season *SeasonStore, cands []Candidate) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,7 +179,9 @@ func (s *EffectStore) Nightly(now time.Time, days []DayFile, season *SeasonStore
 		res := ComputeEffect(at, e.Unit, e.Group, e.Device, e.Before, days, season, loc)
 		res.Overridden, res.Fired = OverrideCount(days, id, at)
 		e.Result = res
-		shiftStep(&e, now, cands)
+		if cands != nil {
+			shiftStep(&e, now, cands)
+		}
 		s.entries[id] = e
 	}
 	if err := s.saveLocked(); err != nil {

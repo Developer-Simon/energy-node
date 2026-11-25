@@ -39,6 +39,7 @@ The band sits above the list on the **Automations** page.
 - **Do not suggest again** hides it for good. It does not ask first.
 - After **Later** or **Do not suggest again**, the band shows **Suggestion
   hidden** with **Undo** for six seconds.
+- A suggestion you adopted does not come back while its rule exists.
 
 Until the first pattern is reliable on at least 10 days, the band reads
 **Learning for N days from M devices** and shows no suggestions. When

@@ -62,7 +62,7 @@ func TestEffectStoreFindingsAndBand(t *testing.T) {
 	s := effStoreAt(t)
 	s.Sync(effDoc("r1", effSugg, "switch_time", at), at, days, nil, effMark())
 	now := effAt(2026, 7, loc).AddDate(0, 0, 7)
-	s.Nightly(now, days, effStore(t), nil)
+	s.Nightly(now, days, effStore(t), []Candidate{})
 
 	fs := s.Findings(now)
 	if len(fs) != 1 {
@@ -107,7 +107,7 @@ func TestEffectStoreRemovedRuleIsDropped(t *testing.T) {
 	for name, doc := range docs {
 		s := effStoreAt(t)
 		s.Sync(effDoc("r1", effSugg, "switch_time", at), at, days, nil, effMark())
-		s.Nightly(now, days, effStore(t), nil)
+		s.Nightly(now, days, effStore(t), []Candidate{})
 		if added := s.Sync(doc, at, days, nil, effMark()); added {
 			t.Errorf("%s: Sync reported an added entry", name)
 		}
@@ -162,7 +162,7 @@ func TestEffectStoreResetWithoutDays(t *testing.T) {
 	if !s.Sync(doc, at, nil, nil, effMark()) {
 		t.Fatal("Sync after Reset added nothing")
 	}
-	s.Nightly(now, nil, effStore(t), nil)
+	s.Nightly(now, nil, effStore(t), []Candidate{})
 	fs := s.Findings(now)
 	if len(fs) != 1 || fs[0].Summary.Code != "effect.no_baseline" {
 		t.Fatalf("Findings = %+v, want one effect.no_baseline", fs)
@@ -333,7 +333,7 @@ func TestSeasonDriftPausesWithoutCandidate(t *testing.T) {
 		driftNight(t, s, at, n, []Candidate{driftCand(driftSugg, tm)})
 	}
 	before := len(s.entries["r1"].Series)
-	driftNight(t, s, at, 13, nil)
+	driftNight(t, s, at, 13, []Candidate{})
 	if got := len(s.entries["r1"].Series); got != before {
 		t.Errorf("series length = %d after a night without candidate, want %d", got, before)
 	}
@@ -467,7 +467,7 @@ func TestEffectStoreCountOnlyWithoutUnit(t *testing.T) {
 	// No device, so the suggestion has no measure and no unit.
 	doc := effDoc("r2", "temp_limit:plug.heater:x", "temp_limit", at)
 	s.Sync(doc, at, nil, nil, nil)
-	s.Nightly(now, nil, effStore(t), nil)
+	s.Nightly(now, nil, effStore(t), []Candidate{})
 
 	fs := s.Findings(now)
 	if len(fs) != 1 {
@@ -485,5 +485,26 @@ func TestEffectStoreCountOnlyWithoutUnit(t *testing.T) {
 	}
 	if band := s.BandEntries(now); len(band) != 0 {
 		t.Errorf("BandEntries = %d, want none without a unit", len(band))
+	}
+}
+
+// TestSeasonDriftSurvivesNightWithoutCandidates checks that a night without a
+// candidate list leaves a stored drift, its series and its day as they are.
+func TestSeasonDriftSurvivesNightWithoutCandidates(t *testing.T) {
+	s, _, at := driftStore(t)
+	for n := 1; n <= 12; n++ {
+		driftNight(t, s, at, n, []Candidate{driftCand(driftSugg, 1305)})
+	}
+	before := s.entries["r1"]
+	if before.Drift == nil {
+		t.Fatal("no drift to keep")
+	}
+	s.Nightly(at.AddDate(0, 0, 13), nil, effStore(t), nil)
+	after := s.entries["r1"]
+	if !reflect.DeepEqual(before.Series, after.Series) || before.SeriesDay != after.SeriesDay {
+		t.Errorf("series changed by a night without candidates: %v %q, was %v %q", after.Series, after.SeriesDay, before.Series, before.SeriesDay)
+	}
+	if !reflect.DeepEqual(before.Drift, after.Drift) {
+		t.Errorf("drift changed by a night without candidates: %+v, was %+v", after.Drift, before.Drift)
 	}
 }
