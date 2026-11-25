@@ -39,7 +39,6 @@
       "name": "PV-Überschuss, WP an",
       "enabled": true,
       "cooldown_seconds": 600,
-      "learned_from": {"suggestion": "temp_limit:demo_waiting", "kind": "temp_limit", "at": 2},
       "conditions": [
         {"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 1000, "hysteresis": 200, "hold_seconds": 300}
       ],
@@ -120,6 +119,7 @@
       "name": "Waschmaschine an bei Überschuss",
       "enabled": true,
       "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "threshold:regel_wasch_ueberschuss_an", "kind": "threshold", "at": 20},
       "conditions": [
         {"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 1000, "hysteresis": 100, "hold_seconds": 30}
       ],
@@ -145,7 +145,7 @@
       "name": "WP an bei sehr hohem Überschuss",
       "enabled": true,
       "cooldown_seconds": 600,
-      "learned_from": {"suggestion": "threshold:regel_wp_ueberschuss_hoch", "kind": "threshold", "at": 20},
+      "learned_from": {"suggestion": "temp_limit:demo_waiting", "kind": "temp_limit", "at": 2},
       "conditions": [
         {"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 3000, "hysteresis": 200, "hold_seconds": 300}
       ],

@@ -1173,11 +1173,6 @@ var demoEffects = map[string]demoEffectSpec{
 		values: map[string]float64{"time": 1395},
 		series: []float64{-1, -2, -3, -4, -4.5},
 	},
-	// Adopted two days ago: the effect waits for a full week.
-	"regel_pv_ueberschuss_wp_an": {
-		unit: effectUnitKWh, group: effectGroupEnergy, device: demoHeatPump,
-		before: []float64{4, 4, 4, 4},
-	},
 	// Adopted without a baseline: only the overrides count.
 	"regel_wasch_ueberschuss_aus": {
 		unit: effectUnitActions, group: "habit", device: demoWasherDevice,
@@ -1190,18 +1185,23 @@ var demoEffects = map[string]demoEffectSpec{
 		values: map[string]float64{"kwh_day": 0.8},
 		series: []float64{-1.5, -2, -2.5, -3, -3.5, -4, -4.5},
 	},
-	// The threshold drifts: the soll sat at 500 W when adopted, now it is about 1030 W.
+	// Adopted two days ago: the effect waits for a full week.
 	"regel_wp_ueberschuss_hoch": {
 		unit: effectUnitKWh, group: effectGroupEnergy, device: demoHeatPump,
 		before: []float64{4, 4, 4, 4},
+	},
+	// The threshold drifts: the soll sat at 500 W when adopted, now it is about 1850 W.
+	"regel_wasch_ueberschuss_an": {
+		unit: effectUnitKWh, group: effectGroupEnergy, device: demoWasherDevice,
+		before: []float64{9, 9, 9, 9},
 		values: map[string]float64{"soll": 500},
 		series: []float64{1, 1.5, 2, 2.5},
 	},
-	// The surplus window drifts: it was 16 quarters from 08:00 when adopted.
+	// The surplus window drifts: it was 60 quarters from 08:00 when adopted, now it is about 8 to 21.
 	"regel_trockner_ueberschuss": {
 		unit: effectUnitKWh, group: effectGroupEnergy, device: demoDryer,
-		values: map[string]float64{"start": 480, "window_quarters": 16, "on_w": 500},
-		series: []float64{2, 2.5, 3, 3.5},
+		values: map[string]float64{"start": 480, "window_quarters": 60, "on_w": 3000},
+		series: []float64{-2, -2.5, -3, -3.5},
 	},
 }
 

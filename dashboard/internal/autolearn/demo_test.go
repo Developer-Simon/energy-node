@@ -182,6 +182,13 @@ func learnedEntriesOf(vals []Value) map[string]LearnedEntry {
 // at the daily slot, the way the dashboard does at 03:30.
 func demoEngineRun(t *testing.T, dir string, now time.Time, loc *time.Location) *Engine {
 	t.Helper()
+	return demoEngineRunAt(t, dir, now, loc, learnrec.LimitsFor(learnrec.LevelBalanced, 4))
+}
+
+// demoEngineRunAt is demoEngineRun with the learning limits given, so a test can
+// run the engine with the limits of the running demo.
+func demoEngineRunAt(t *testing.T, dir string, now time.Time, loc *time.Location, lim learnrec.Limits) *Engine {
+	t.Helper()
 	if err := SeedDemo(dir, now, loc); err != nil {
 		t.Fatalf("SeedDemo: %v", err)
 	}
@@ -191,7 +198,7 @@ func demoEngineRun(t *testing.T, dir string, now time.Time, loc *time.Location) 
 	e := NewEngine(days, NewReactions(),
 		func() ([]byte, error) { return raw, nil },
 		func() map[string]DeviceInfo { return devices },
-		func() learnrec.Limits { return learnrec.LimitsFor(learnrec.LevelBalanced, 4) },
+		func() learnrec.Limits { return lim },
 		loc)
 	for _, d := range []Detector{SwitchTimeDetector, RuntimeDetector, CouplingDetector, OverriddenDetector,
 		AwayStandbyDetector, TemperatureDetector, LearnSwitchTimeDetector, LearnRuntimeDetector, LearnDayBoundsDetector, LearnHouseStateDetector,
@@ -1085,13 +1092,12 @@ func demoFindingFor(findings []Finding, rule, kind string) (Finding, bool) {
 
 // TestDemoSeedShowsEveryEffectState checks that the demo shows every state of the
 // effect proof and every kind of season drift for the adopted rules, with the
-// fixture stamped as the demo work copy is, at two days of the week.
+// engine at the eco limits of the running demo, on each day of a fixed week.
 func TestDemoSeedShowsEveryEffectState(t *testing.T) {
 	loc := berlinLoc(t)
-	for _, now := range []time.Time{
-		time.Date(2026, 11, 20, 9, 0, 0, 0, loc),
-		time.Date(2026, 11, 23, 9, 0, 0, 0, loc),
-	} {
+	eco := learnrec.LimitsFor(learnrec.LevelEco, 16)
+	for day := 24; day <= 30; day++ {
+		now := time.Date(2026, 11, day, 9, 0, 0, 0, loc)
 		raw := demoStampLearned(t, demoRulesRaw(t), now)
 		in := demoSeedInputFor(t, t.TempDir(), now, loc)
 		path := filepath.Join(t.TempDir(), "effects.json")
@@ -1103,49 +1109,62 @@ func TestDemoSeedShowsEveryEffectState(t *testing.T) {
 		for _, w := range DemoSeason(now) {
 			season.Put(w)
 		}
-		store.Nightly(now, in.Days, season, demoEngineRun(t, t.TempDir(), now, loc).Candidates())
+		cands := demoEngineRunAt(t, t.TempDir(), now, loc, eco).Candidates()
+		store.Nightly(now, in.Days, season, cands)
 		findings := store.Findings(now)
+		name := now.Format("2006-01-02")
 
 		want := []struct{ rule, kind, code string }{
-			{"regel_pv_ueberschuss_wp_an", "effect", "effect.waiting"},
-			{"regel_wasch_ueberschuss_aus", "effect", "effect.no_baseline"},
-			{"nulleinspeisung", "effect", "effect.count_only"},
+			{"regel_entfeuchter_laufzeit", "effect", "effect.ok"},
+			{"regel_balkon_gelernt_aus", "season_shift", "season_shift.switch_time"},
+			{"regel_wp_haus_ruhig", "effect", "effect.no_baseline"},
 			{"regel_wp_haus_ruhig", "season_shift", "season_shift.away_standby"},
-			{"regel_wp_ueberschuss_hoch", "season_shift", "season_shift.threshold"},
+			{"regel_wasch_ueberschuss_aus", "effect", "effect.no_baseline"},
+			{"regel_wasch_ueberschuss_an", "effect", "effect.ok"},
+			{"regel_wasch_ueberschuss_an", "season_shift", "season_shift.threshold"},
+			{"regel_wp_ueberschuss_hoch", "effect", "effect.waiting"},
+			{"regel_trockner_ueberschuss", "effect", "effect.no_baseline"},
 			{"regel_trockner_ueberschuss", "season_shift", "season_shift.surplus_window"},
+			{"nulleinspeisung", "effect", "effect.count_only"},
 		}
 		for _, w := range want {
 			f, ok := demoFindingFor(findings, w.rule, w.kind)
 			if !ok {
-				t.Errorf("%s: no %s finding for %s, findings = %v", now.Format("Mon"), w.kind, w.rule, findings)
+				t.Errorf("%s: no %s finding for %s, findings = %v, candidates = %v", name, w.kind, w.rule, findings, ids(cands))
 				continue
 			}
 			if f.Summary.Code != w.code {
-				t.Errorf("%s: %s code = %q, want %q", now.Format("Mon"), w.rule, f.Summary.Code, w.code)
+				t.Errorf("%s: %s %s code = %q, want %q", name, w.rule, w.kind, f.Summary.Code, w.code)
 			}
+		}
+
+		// The balcony plug has a baseline, so its effect is measured or too small to tell.
+		bal, ok := demoFindingFor(findings, "regel_balkon_gelernt_aus", "effect")
+		if !ok || (bal.Summary.Code != "effect.ok" && bal.Summary.Code != "effect.not_measurable") {
+			t.Errorf("%s: regel_balkon_gelernt_aus effect = %+v, want effect.ok or effect.not_measurable", name, bal.Summary)
 		}
 
 		// The threshold rule has a measured effect that the band shows with the grid share.
 		var band bool
 		for _, f := range store.BandEntries(now) {
-			if f.ID == "effect:regel_wp_ueberschuss_hoch" && f.Summary.Code == "effect.ok" {
+			if f.ID == "effect:regel_wasch_ueberschuss_an" && f.Summary.Code == "effect.ok" {
 				band = true
 			}
 		}
 		if !band {
-			t.Errorf("%s: no effect.ok band entry for regel_wp_ueberschuss_hoch", now.Format("Mon"))
+			t.Errorf("%s: no effect.ok band entry for regel_wasch_ueberschuss_an", name)
 		}
 
 		// The dehumidifier rule shows one reversal among four switch-offs.
 		ent, ok := demoFindingFor(findings, "regel_entfeuchter_laufzeit", "effect")
 		if !ok {
-			t.Fatalf("%s: no effect finding for regel_entfeuchter_laufzeit", now.Format("Mon"))
+			t.Fatalf("%s: no effect finding for regel_entfeuchter_laufzeit", name)
 		}
 		if got, _ := ent.Summary.Params["overridden"].(int); got != 1 {
-			t.Errorf("%s: overridden = %v, want 1", now.Format("Mon"), ent.Summary.Params["overridden"])
+			t.Errorf("%s: overridden = %v, want 1", name, ent.Summary.Params["overridden"])
 		}
 		if got, _ := ent.Summary.Params["fired"].(int); got != 4 {
-			t.Errorf("%s: fired = %v, want 4", now.Format("Mon"), ent.Summary.Params["fired"])
+			t.Errorf("%s: fired = %v, want 4", name, ent.Summary.Params["fired"])
 		}
 	}
 }
