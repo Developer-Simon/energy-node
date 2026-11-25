@@ -590,7 +590,18 @@ func (r *effectRunner) Run(now time.Time) {
 		}
 		byID[f.ID] = f
 	}
-	added := r.store.Sync(doc, now, days, r.shown(), byID)
+	// A replaced rule points at a candidate the gate does not show. Its values
+	// come from the candidate, the shown ones win.
+	shown := map[string]autolearn.Shown{}
+	for id, sh := range r.shown() {
+		shown[id] = sh
+	}
+	for _, c := range cands {
+		if _, ok := shown[c.Finding.ID]; !ok {
+			shown[c.Finding.ID] = autolearn.Shown{Values: c.Values}
+		}
+	}
+	added := r.store.Sync(doc, now, days, shown, byID)
 	if added || nightly {
 		r.store.Nightly(now, days, r.season, cands)
 	}

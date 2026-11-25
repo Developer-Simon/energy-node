@@ -523,10 +523,11 @@ func shiftFinding(e effectEntry, c *Candidate, keys []shiftKey, best shiftKey) *
 	}
 	fixes = append(fixes, learned...)
 	params := map[string]any{
-		"key":    best.name,
-		"old":    shiftValue(best.name, best.at),
-		"new":    shiftValue(best.name, best.now),
-		"device": e.Device,
+		"key":        best.name,
+		"old":        shiftValue(best.name, best.at),
+		"new":        shiftValue(best.name, best.now),
+		"device":     e.Device,
+		"suggestion": c.Finding.ID,
 	}
 	return &Finding{
 		ID:         FindingID("season_shift", e.Rule),

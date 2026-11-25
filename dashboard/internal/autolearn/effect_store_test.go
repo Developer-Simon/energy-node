@@ -287,6 +287,9 @@ func TestSeasonDriftReported(t *testing.T) {
 	if f.Summary.Params["old"] != "22:30" || f.Summary.Params["new"] != "21:45" || f.Summary.Params["key"] != "time" {
 		t.Errorf("Params = %v", f.Summary.Params)
 	}
+	if f.Summary.Params["suggestion"] != "switch_time:plug.heater:on:0:2200" {
+		t.Errorf("suggestion param = %v, want the matching candidate ID", f.Summary.Params["suggestion"])
+	}
 	if len(f.Apply) != 2 {
 		t.Fatalf("Apply = %d fixes, want 2", len(f.Apply))
 	}
