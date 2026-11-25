@@ -206,3 +206,42 @@ func TestSurplusWindowNeedsLearnedPower(t *testing.T) {
 func sunPosForTest(day time.Time, q int) (float64, float64) {
 	return sun.Position(shadeQuarterTime(day, q), shadeSite.Lat, shadeSite.Lon)
 }
+
+// surplusWinAdoptedRule is the surplus rule the window suggestion of the plug
+// was adopted into.
+func surplusWinAdoptedRule(id string) Rule {
+	return Rule{
+		ID:          id,
+		Enabled:     true,
+		LearnedFrom: &LearnedFrom{Suggestion: "surplus:plug", Kind: "surplus_window", At: 1},
+		Conditions: []Condition{{Type: "balance_threshold", Field: "grid_export",
+			Comparison: "above", Threshold: 1000}},
+		Actions: []Action{{Type: "switch", EntityID: "switch.plug"}},
+	}
+}
+
+// TestSurplusWindowAdoptedRuleKeepsCandidate checks that the window suggestion
+// keeps coming back after its own rule was adopted, so its season drift can be
+// measured.
+func TestSurplusWindowAdoptedRuleKeepsCandidate(t *testing.T) {
+	loc := berlinLoc(t)
+	in := surplusWinInput(t, surplusWinDays(loc, surplusWinExport))
+	in.Doc.Rules = []Rule{surplusWinAdoptedRule("adopted")}
+	got := surplusWinRun(t, in)
+	if len(got) != 1 || got[0].Finding.ID != "surplus:plug" {
+		t.Fatalf("candidates = %v, want one surplus:plug with an adopted rule", got)
+	}
+}
+
+// TestSurplusWindowAdoptedAndHandMadeRuleSilences checks that a hand made surplus
+// rule still silences the detector next to the adopted one.
+func TestSurplusWindowAdoptedAndHandMadeRuleSilences(t *testing.T) {
+	loc := berlinLoc(t)
+	in := surplusWinInput(t, surplusWinDays(loc, surplusWinExport))
+	hand := surplusWinAdoptedRule("hand")
+	hand.LearnedFrom = nil
+	in.Doc.Rules = []Rule{surplusWinAdoptedRule("adopted"), hand}
+	if got := surplusWinRun(t, in); len(got) != 0 {
+		t.Errorf("candidates = %d, want 0 with a hand made surplus rule next to the adopted one", len(got))
+	}
+}

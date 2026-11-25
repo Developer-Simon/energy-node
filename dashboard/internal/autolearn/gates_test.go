@@ -471,3 +471,19 @@ func TestThresholdSpreadOfDailyPeaks(t *testing.T) {
 		t.Errorf("gain_week spread = %v, want %v", spread["gain_week"], want)
 	}
 }
+
+// TestGateDropsAdoptedSurplusSuggestion checks that the window suggestion of a
+// device does not come back as a tile once its rule was adopted, with the targets
+// the way the suggestions band builds them.
+func TestGateDropsAdoptedSurplusSuggestion(t *testing.T) {
+	loc := berlinLoc(t)
+	in := surplusWinInput(t, surplusWinDays(loc, surplusWinExport))
+	if out, _ := Gate(surplusWinRun(t, in), in.Doc, nil, GateOptions{}); len(out) != 1 {
+		t.Fatalf("gate keeps %d tiles before the adoption, want 1", len(out))
+	}
+	in.Doc.Rules = []Rule{surplusWinAdoptedRule("adopted")}
+	out, _ := Gate(surplusWinRun(t, in), in.Doc, nil, GateOptions{Targets: RuleTargets(in.Doc, nil)})
+	if len(out) != 0 {
+		t.Errorf("gate keeps %d tiles after the adoption, want 0: %v", len(out), out[0].ID)
+	}
+}
