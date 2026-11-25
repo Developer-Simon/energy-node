@@ -118,12 +118,14 @@ func ComputeEffect(at time.Time, unit, group, device string, before []float64, d
 	// The prior-year figure of the baseline weeks is the denominator of every
 	// season ratio. Without it, the ratio falls back to this year's PV.
 	var baseSeason []float64
+	for k := 1; k <= effectBaselineWeeks; k++ {
+		if f, ok := effectPriorFigure(season, atMon.AddDate(0, 0, -7*k), unit, group); ok {
+			baseSeason = append(baseSeason, f)
+		}
+	}
 	var basePV []float64
 	for _, w := range base {
 		basePV = append(basePV, w.pv)
-		if f, ok := effectPriorFigure(season, w.mon, unit, group); ok {
-			baseSeason = append(baseSeason, f)
-		}
 	}
 	denom := Median(baseSeason)
 	ratio := func(w effectWeek) (r float64, exact bool) {

@@ -90,6 +90,8 @@ type Evidence struct {
 	SollQ     []float32  `json:"soll_q,omitempty"`
 	BestQ     []float32  `json:"best_q,omitempty"`
 	Unit      string     `json:"unit,omitempty"`
+	// Labels names the Ist and Soll side of a scale, such as "before" and "since".
+	Labels    []string   `json:"labels,omitempty"`
 	Max       float64    `json:"max,omitempty"`
 	Seen      [2]float64 `json:"seen,omitempty"`
 	IstValue  *float64   `json:"ist_value,omitempty"`

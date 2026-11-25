@@ -286,3 +286,34 @@ func TestEffectBaselineWeeksWithFiveDaysAreOK(t *testing.T) {
 		t.Error("Estimate set although the baseline weeks have five days and the prior year is there")
 	}
 }
+
+// TestEffectSeasonDenominatorWithoutBaselineDays: the prior-year denominator
+// comes from the adoption date, so it holds once the baseline day files are
+// pruned. The expectation equals the one with the baseline day files.
+func TestEffectSeasonDenominatorWithoutBaselineDays(t *testing.T) {
+	loc := berlinLoc(t)
+	before := []float64{6.72, 6.72, 6.72, 6.72}
+	full := ComputeEffect(effAt(2026, 9, loc), effectUnitKWh, "energy", effDev,
+		before, effGridDays(t, loc), effPriorPV(t), loc)
+
+	grid := map[int]float32{9: 40, 10: 44, 11: 44}
+	pruned := effDays(t, loc, 2026, []int{9, 10, 11}, effGridFill(grid))
+	res := ComputeEffect(effAt(2026, 9, loc), effectUnitKWh, "energy", effDev,
+		before, pruned, effPriorPV(t), loc)
+
+	if res.Status != EffectStatusOK {
+		t.Fatalf("Status = %q, want ok", res.Status)
+	}
+	if res.Estimate {
+		t.Error("Estimate set although the prior year is there")
+	}
+	if len(res.Expected) != len(full.Expected) || len(res.Since) != len(full.Since) {
+		t.Fatalf("Expected = %v, want %v", res.Expected, full.Expected)
+	}
+	for i := range full.Expected {
+		if !effClose(res.Expected[i], full.Expected[i]) || !effClose(res.Since[i], full.Since[i]) {
+			t.Errorf("week %d: Expected %v, Since %v, want %v and %v",
+				i, res.Expected[i], res.Since[i], full.Expected[i], full.Since[i])
+		}
+	}
+}
