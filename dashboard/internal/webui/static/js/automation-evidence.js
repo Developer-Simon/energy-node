@@ -364,9 +364,11 @@
     const labels = majors.map((v) => ({ x: toX(v), text: decimal(v) + unit }));
     // Zwei Labels (Vorher und Seitdem) benennen die Spuren, sonst Ist und Soll.
     const beforeSince = Array.isArray(ev.labels) && ev.labels.length === 2;
-    return lane(beforeSince ? t('automations.learn.lane.before') : t('automations.learn.lane.ist'), laneSvg(grid + seen + istBar + threshold)) // i18n-ignore
+    const body = lane(beforeSince ? t('automations.learn.lane.before') : t('automations.learn.lane.ist'), laneSvg(grid + seen + istBar + threshold)) // i18n-ignore
       + lane(beforeSince ? t('automations.learn.lane.since') : t('automations.learn.lane.soll'), laneSvg(grid + sollBar + soll), true)
       + axisHtml(ticks, labels);
+    // Die Wortmarken Vorher und Seitdem brauchen eine breitere Spalte, Spuren und Achse teilen sie.
+    return beforeSince ? '<div class="auto-learn-labelled">' + body + '</div>' : body;
   }
 
   // Ist und Soll teilen eine Kurvenflaeche, die Soll-Ebene liegt ueber der Ist-Ebene.

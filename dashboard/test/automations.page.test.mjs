@@ -3409,7 +3409,7 @@ test('findingText of an effect marker names the rule', () => {
   assert.ok(text.title.includes('Pumpe'), text.title);
 });
 
-test('applyFix on a season_shift fix with replace opens the assistant and writes nothing into the rule', () => {
+test('applyFix on a season_shift fix with replace opens the assistant and writes nothing into the rule', async () => {
   const { component } = createAutomationsPanel();
   const rule = { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100 }], actions: [] };
   component.document = { version: 1, settings: {}, rules: [rule], scenarios: [] };
@@ -3430,7 +3430,7 @@ test('applyFix on a season_shift fix with replace opens the assistant and writes
   component.findings = [seasonFinding];
   component.findingOpen = seasonFinding.id;
   const before = JSON.stringify(component.document);
-  component.applyFix(fix, seasonFinding, false);
+  await component.applyFix(fix, seasonFinding, false);
   assert.equal(calls.length, 1);
   const [templateId, prefill, origin] = calls[0];
   assert.equal(templateId, 'time_point');
@@ -3439,6 +3439,23 @@ test('applyFix on a season_shift fix with replace opens the assistant and writes
   assert.equal(JSON.stringify(origin), JSON.stringify({ suggestion: 'season_shift:lampe', kind: 'switch_time', replaceId: 'r1' }));
   assert.equal(JSON.stringify(component.document), before);
   assert.equal(component.findingOpen, null);
+});
+
+test('applyFix with replace keeps the popover open until the assistant is open', async () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'Pumpe', conditions: [], actions: [] }], scenarios: [] };
+  const seasonFinding = { id: 'season_shift:r1', kind: 'season_shift', group: 'check', rule_ids: ['r1'], severity: 'warn',
+    summary: { code: 'season_shift.switch_time', params: { suggestion: 'season_shift:lampe' } }, evidence: {}, facts: [], apply: [] };
+  const fix = { code: 'replace_time', rule_id: 'r1', ops: [], template: 'time_point', prefill: {}, replace: true };
+  let finish;
+  component.openAssistantWith = () => new Promise((resolve) => { finish = resolve; });
+  component.findings = [seasonFinding];
+  component.findingOpen = seasonFinding.id;
+  const pending = component.applyFix(fix, seasonFinding, false);
+  assert.equal(component.findingOpen, 'season_shift:r1', 'popover stays open while the assistant opens');
+  finish();
+  await pending;
+  assert.equal(component.findingOpen, null, 'popover closes once the assistant is open');
 });
 
 test('findingText builds the title and text keys from summary.code', () => {

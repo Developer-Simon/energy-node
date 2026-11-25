@@ -636,6 +636,15 @@ test('a heating only season shows no week range, a dated season shows its weeks'
   close();
 });
 
+test('a feedback finding shows no season pill, even without a season', () => {
+  const { band, close } = loadBand(listRoutes({ enabled: false, suggestions: [] }));
+  const t = catalogT('de');
+  assert.equal(band.seasonOf({ group: 'feedback' }, t), '');
+  assert.equal(band.seasonOf({ group: 'feedback', season: { from_week: 40, to_week: 16 } }, t), '');
+  assert.equal(band.seasonOf({ group: 'check' }, t), catalogs.de['automations.learn.season.all']);
+  close();
+});
+
 test('a finding with only the heating limit shows the chip and no week range', () => {
   const { band, close } = loadBand(listRoutes({ enabled: false, suggestions: [] }));
   const t = catalogT('de');

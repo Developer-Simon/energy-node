@@ -517,6 +517,21 @@ test('a scale with before and since labels names the lanes Vorher and Seitdem', 
   assert.deepEqual(lanes, ['automations.learn.lane.before', 'automations.learn.lane.since']);
 });
 
+test('a scale with before and since labels wraps lanes and axis for the wider label column', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 80, soll_value: 40, unit: 'kwh_week', labels: ['before', 'since'] }, t));
+  const wrap = host.querySelector('.auto-learn-labelled');
+  assert.ok(wrap, 'wrapper exists');
+  assert.equal(wrap.querySelectorAll('.auto-learn-lane').length, 2);
+  assert.ok(wrap.querySelector('.auto-learn-axis'), 'axis sits inside the wrapper');
+});
+
+test('a scale without labels has no labelled wrapper', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 80, soll_value: 40 }, t));
+  assert.equal(host.querySelector('.auto-learn-labelled'), null);
+});
+
 test('a scale without labels keeps the Ist and Soll lanes', () => {
   const { api, document } = load();
   const host = mount(document, api.render({ shape: 'scale', ist_value: 80, soll_value: 40 }, t));

@@ -2357,9 +2357,8 @@
           kind: String(summary.code || '').split('.')[1],
           replaceId: fix.rule_id,
         };
-        this.openAssistantWith(fix.template, fix.prefill, origin);
-        this.closeFinding();
-        return;
+        // Der Befund bleibt offen, bis der Assistent offen ist. Sonst sucht er seine Flaeche im entfernten Popover.
+        return Promise.resolve(this.openAssistantWith(fix.template, fix.prefill, origin)).then(() => this.closeFinding());
       }
       const groups = Array.isArray(fix.rules) && fix.rules.length
         ? fix.rules.map((entry) => ({ code: fix.code, rule_id: entry.rule_id, ops: entry.ops || [] }))

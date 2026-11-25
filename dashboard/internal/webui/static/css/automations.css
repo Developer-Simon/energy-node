@@ -1013,6 +1013,10 @@ label.settings-toggle.auto-assist-check .settings-toggle-track { flex: none; wid
 .auto-learn-plot-svg .auto-learn-best { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .auto-learn-plot-svg .auto-learn-throttled { fill: var(--accent-bg); stroke: none; }
 .auto-learn-axis { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: .5rem; }
+/* Spuren und Achse teilen die Spalte, deshalb bleiben die Ticks auf den Balken. */
+.auto-learn-labelled { --auto-learn-label-w: 4.2rem; }
+.auto-learn-labelled .auto-learn-lane,
+.auto-learn-labelled .auto-learn-axis { grid-template-columns: var(--auto-learn-label-w) minmax(0, 1fr); }
 .auto-learn-axis-track { position: relative; height: 1.1rem; min-width: 0; }
 .auto-learn-ticks { position: absolute; top: 0; left: 0; width: 100%; height: 5px; overflow: visible; }
 .auto-learn-ticks line { stroke: var(--text-faint); stroke-width: 1; }

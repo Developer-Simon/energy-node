@@ -287,6 +287,8 @@
       },
       // Die Wochen gelten nur mit Zeitraum. Ein Befund nur mit Heizzeit zeigt die Heizzeit daneben.
       seasonOf(s, t) {
+        // Befunde der Rueckmeldung gelten nicht fuer eine Jahreszeit, sie zeigen keine Pille.
+        if (s.group === 'feedback') return '';
         const season = s.season;
         if (!season) return t(CAT + 'season.all', {});
         if (!season.from_week || !season.to_week) return '';
