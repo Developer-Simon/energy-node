@@ -673,6 +673,23 @@ func main() {
 	// Datei liegt unter autolearn/ und wird mit dem Hub gespeichert.
 	learnedStore := autolearn.LoadLearnedStore(filepath.Join(autolearnDir, "learned.json"), log.Printf)
 	learnHub.AddSaver("learned", learnedStore)
+	// Wirkung der angenommenen Vorschlaege, nach jeder Runde durch den Effektlauf aktualisiert.
+	effectStore := autolearn.LoadEffectStore(filepath.Join(autolearnDir, "effects.json"), log.Printf)
+	learnHub.AddSaver("effects", effectStore)
+	learnHub.AddResetter("effects", effectStore)
+	// Die Wirkung zeigt die Regelpruefung und das Band, solange das Muster-Lernen an ist.
+	effectsOn := func() bool {
+		if value, err := settingsStore.LoadSettings(); err == nil && value.AutomationPatternsDisabled {
+			return false
+		}
+		return true
+	}
+	automationChecker.SetEffectSource(func(now time.Time) []autolearn.Finding {
+		if !effectsOn() {
+			return nil
+		}
+		return effectStore.Findings(now)
+	})
 	// Monitoring: Meldungen aus Energie, Ketten und Regelpruefung, je Minute
 	// gesammelt, beim Abruf frisch und mit dem Hub gespeichert.
 	// Vorschlaege fuer das Monitoring. Die Funktion wird unten gesetzt, sobald das
@@ -727,6 +744,21 @@ func main() {
 	seasonClose := &seasonCloser{store: seasonStore, days: dayStore.Days, learned: learnedClockMinutes(learnedStore),
 		site: ruleSite(func() ([]byte, error) { return configManager.Read("automation_rules") }), loc: time.Local}
 	suggestions := &suggestionBook{state: suggestionState, readDoc: func() ([]byte, error) { return configManager.Read("automation_rules") }}
+	suggestions.effects = func(now time.Time) []autolearn.Finding {
+		if !effectsOn() {
+			return nil
+		}
+		return effectStore.BandEntries(now)
+	}
+	effectLoop := &effectRunner{
+		store:      effectStore,
+		readDoc:    func() ([]byte, error) { return configManager.Read("automation_rules") },
+		days:       dayStore.Days,
+		candidates: automationEngine.Candidates,
+		shown:      suggestionState.Shown,
+		season:     seasonStore,
+		enabled:    effectsOn,
+	}
 	suggestionExists := func(device string) bool {
 		if deviceFilterStore.IsIgnored(device) {
 			return false
@@ -739,7 +771,14 @@ func main() {
 		if value, err := settingsStore.LoadSettings(); err == nil && value.AutomationPatternsDisabled {
 			return nil
 		}
-		return suggestions.Visible(time.Now(), suggestionExists)
+		// The effects of adopted suggestions belong to the rule check, not to Monitoring.
+		var out []autolearn.Finding
+		for _, f := range suggestions.Visible(time.Now(), suggestionExists) {
+			if f.Group != "feedback" {
+				out = append(out, f)
+			}
+		}
+		return out
 	}
 
 	origin := newOriginLearner(originTracker, dayStore, reg, func() ([]byte, error) { return configManager.Read("automation_rules") })
@@ -938,9 +977,11 @@ func main() {
 		learnedValues = func() []autolearn.Value { return autolearn.WithDemoHouseState(automationEngine.Values()) }
 	}
 	engineLoop.afterRound = func() {
+		// The effects come before the gate, which drops the adopted suggestion from the shown state.
+		seasonClose.Run(time.Now())
+		effectLoop.Run(time.Now())
 		gateSuggestions(suggestions, automationEngine, func() ([]byte, error) { return configManager.Read("automation_rules") }, engineGroups(), suggestionExists, time.Now())
 		publishLearned(learnedStore, learnedValues, client, engineGroups()["habit"], learnedExists, time.Now())
-		seasonClose.Run(time.Now())
 	}
 	go engineLoop.Run(ctx)
 

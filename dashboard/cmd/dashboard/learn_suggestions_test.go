@@ -350,3 +350,57 @@ func TestVisibleKeepsSuggestionWhenRuleUnreadable(t *testing.T) {
 		t.Fatalf("visible = %d, want 1 when the rules cannot be read", len(got))
 	}
 }
+
+// effectRuleDoc holds r1 from a learned suggestion and r2 made by hand.
+const effectRuleDoc = `{"rules":[{"id":"r1","name":"Heizung","enabled":true,"conditions":[],"actions":[],"learned_from":{"suggestion":"switchtime:r1:dev-a","kind":"switch_time","at":1700000000}},{"id":"r2","name":"Licht","enabled":true,"conditions":[],"actions":[]}]}`
+
+func effectFinding(rule string) autolearn.Finding {
+	return autolearn.Finding{ID: "effect:" + rule, Kind: "effect", Group: "feedback", RuleIDs: []string{rule}, Device: "dev-a", Severity: "info", Confidence: "high"}
+}
+
+func effectBook(t *testing.T, doc string, effects ...autolearn.Finding) *suggestionBook {
+	t.Helper()
+	state := autolearn.LoadSuggestionState(filepath.Join(t.TempDir(), "suggestions.json"), nil)
+	return &suggestionBook{
+		state:   state,
+		readDoc: func() ([]byte, error) { return []byte(doc), nil },
+		effects: func(time.Time) []autolearn.Finding { return effects },
+	}
+}
+
+func TestVisibleShowsEffectOfLearnedRule(t *testing.T) {
+	book := effectBook(t, effectRuleDoc, effectFinding("r1"))
+	got := book.Visible(time.Now(), func(string) bool { return true })
+	if len(got) != 1 || got[0].ID != "effect:r1" {
+		t.Fatalf("visible = %+v, want effect:r1", got)
+	}
+}
+
+func TestVisibleHidesEffectOfRuleWithoutLearnedFrom(t *testing.T) {
+	book := effectBook(t, effectRuleDoc, effectFinding("r2"))
+	if got := book.Visible(time.Now(), func(string) bool { return true }); len(got) != 0 {
+		t.Fatalf("effect of a hand made rule visible: %+v", got)
+	}
+}
+
+func TestDismissedEffectStaysKnown(t *testing.T) {
+	book := effectBook(t, effectRuleDoc, effectFinding("r1"))
+	exists := func(string) bool { return true }
+	if err := book.Dismiss("effect:r1", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := book.Visible(time.Now(), exists); len(got) != 0 {
+		t.Fatalf("dismissed effect visible: %+v", got)
+	}
+	if !book.Known("effect:r1") {
+		t.Fatal("dismissed effect must stay known")
+	}
+}
+
+func TestVisibleShowsEffectWhenRuleUnreadable(t *testing.T) {
+	book := effectBook(t, "", effectFinding("r1"))
+	book.readDoc = func() ([]byte, error) { return nil, os.ErrNotExist }
+	if got := book.Visible(time.Now(), func(string) bool { return true }); len(got) != 1 {
+		t.Fatalf("visible = %d, want the effect without a readable document", len(got))
+	}
+}

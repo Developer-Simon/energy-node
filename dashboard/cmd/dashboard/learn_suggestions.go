@@ -25,12 +25,15 @@ type suggestionBook struct {
 	recentC *float64
 	// readDoc returns the current rule document, nil keeps every suggestion.
 	readDoc func() ([]byte, error)
+	// effects returns the effect findings of the adopted suggestions, nil for none.
+	effects func(now time.Time) []autolearn.Finding
 }
 
 // Visible returns the suggestions to show now, without dismissed or postponed
 // ones, without devices exists rejects and without the ones the current rule
 // document already holds. The rules are read on every call, so an applied
-// suggestion vanishes before the next engine round.
+// suggestion vanishes before the next engine round. The effects of adopted
+// suggestions follow the suggestions, for rules that still came from one.
 func (b *suggestionBook) Visible(now time.Time, exists func(device string) bool) []autolearn.Finding {
 	b.mu.Lock()
 	all := append([]autolearn.Finding(nil), b.all...)
@@ -38,13 +41,39 @@ func (b *suggestionBook) Visible(now time.Time, exists func(device string) bool)
 	b.mu.Unlock()
 	visible := b.state.Visible(all, now, exists, recentC)
 	doc, ok := b.currentDoc()
-	if !ok {
+	if ok {
+		var out []autolearn.Finding
+		for _, f := range visible {
+			if !f.AppliedIn(doc) {
+				out = append(out, f)
+			}
+		}
+		visible = out
+	}
+	if b.effects == nil {
 		return visible
 	}
-	var out []autolearn.Finding
-	for _, f := range visible {
-		if !f.AppliedIn(doc) {
-			out = append(out, f)
+	learned := learnedRuleIDs(doc)
+	for _, f := range b.state.Visible(b.effects(now), now, exists, nil) {
+		if !ok || (len(f.RuleIDs) > 0 && learned[f.RuleIDs[0]]) {
+			visible = append(visible, f)
+		}
+	}
+	return visible
+}
+
+// learnedRuleIDs holds the IDs of the rules and scenarios of doc that came from
+// a learned suggestion.
+func learnedRuleIDs(doc autolearn.Doc) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range doc.Rules {
+		if r.LearnedFrom != nil {
+			out[r.ID] = true
+		}
+	}
+	for _, sc := range doc.Scenarios {
+		if sc.LearnedFrom != nil {
+			out[sc.ID] = true
 		}
 	}
 	return out
@@ -73,6 +102,13 @@ func (b *suggestionBook) currentDoc() (autolearn.Doc, bool) {
 func (b *suggestionBook) Known(id string) bool {
 	if b.state.Hidden(id) {
 		return true
+	}
+	if b.effects != nil {
+		for _, f := range b.effects(time.Now()) {
+			if f.ID == id {
+				return true
+			}
+		}
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -470,3 +470,55 @@ func TestNotRuleSendsFindingsWithoutFixToMonitoring(t *testing.T) {
 		}
 	}
 }
+
+// effectDoc has two rules: r1 came from a learned suggestion, r2 was made by hand.
+const effectDoc = `{"rules":[{"id":"r1","name":"Heizung","enabled":true,"conditions":[],"actions":[],"learned_from":{"suggestion":"switchtime:r1:dev-a","kind":"switch_time","at":1700000000}},{"id":"r2","name":"Licht","enabled":true,"conditions":[],"actions":[]}]}`
+
+func effectFindingFor(ruleID string) Finding {
+	return Finding{ID: FindingID("effect", ruleID), Kind: "effect", Group: "check", RuleIDs: []string{ruleID}, Severity: "info", Confidence: "high"}
+}
+
+func checkerWithEffects(t *testing.T, path string) *Checker {
+	t.Helper()
+	c := NewChecker(NewObserver(time.UTC), nil, staticRead(effectDoc), nil, path, t.Logf)
+	c.SetEffectSource(func(time.Time) []Finding {
+		return []Finding{effectFindingFor("r1"), effectFindingFor("r2")}
+	})
+	return c
+}
+
+func effectIDs(fs []Finding) []string {
+	var ids []string
+	for _, f := range fs {
+		if strings.HasPrefix(f.ID, "effect:") {
+			ids = append(ids, f.ID)
+		}
+	}
+	return ids
+}
+
+func TestCheckerListsEffectOnlyForLearnedRule(t *testing.T) {
+	c := checkerWithEffects(t, "")
+	got := effectIDs(c.Findings(testBase))
+	if len(got) != 1 || got[0] != "effect:r1" {
+		t.Fatalf("effect findings = %v, want [effect:r1]", got)
+	}
+}
+
+func TestCheckerEffectFindingCanBeIgnored(t *testing.T) {
+	c := checkerWithEffects(t, filepath.Join(t.TempDir(), "ignored.json"))
+	if err := c.Ignore("effect:r1"); err != nil {
+		t.Fatalf("Ignore: %v", err)
+	}
+	if got := effectIDs(c.Findings(testBase)); len(got) != 0 {
+		t.Fatalf("ignored effect still listed: %v", got)
+	}
+}
+
+func TestCheckerEffectFindingsNeedReadableDocument(t *testing.T) {
+	c := NewChecker(NewObserver(time.UTC), nil, func() ([]byte, error) { return nil, os.ErrNotExist }, nil, "", t.Logf)
+	c.SetEffectSource(func(time.Time) []Finding { return []Finding{effectFindingFor("r1")} })
+	if got := effectIDs(c.Findings(testBase)); len(got) != 0 {
+		t.Fatalf("effect findings without a document: %v", got)
+	}
+}

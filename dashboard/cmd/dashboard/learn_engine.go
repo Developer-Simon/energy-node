@@ -534,3 +534,67 @@ func (c *cycleRunner) Reset() error {
 	}
 	return nil
 }
+
+// effectNightlyAt is the time of day from which the effect runner takes its
+// daily run, once per calendar day.
+const effectNightlyAt = 3*time.Hour + 30*time.Minute
+
+// effectRunner keeps the effect store current after every engine round. It runs
+// in the engine round goroutine, so it needs no lock. done is the calendar day
+// of the last daily run.
+type effectRunner struct {
+	store      *autolearn.EffectStore
+	readDoc    func() ([]byte, error)
+	days       func(from, to time.Time) ([]autolearn.DayFile, error)
+	candidates func() []autolearn.Candidate
+	shown      func() map[string]autolearn.Shown
+	season     *autolearn.SeasonStore
+	enabled    func() bool
+	done       string
+}
+
+// Run takes the entries of new learned rules and, once a day, recomputes every
+// effect. The day files are read only when a rule is new or on the daily run.
+// An unreadable document or day file changes nothing, so the next round retries.
+func (r *effectRunner) Run(now time.Time) {
+	if !r.enabled() {
+		return
+	}
+	raw, err := r.readDoc()
+	if err != nil {
+		return
+	}
+	doc, err := autolearn.ParseDoc(raw)
+	if err != nil {
+		return
+	}
+	day := now.Format("2006-01-02")
+	at := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Add(effectNightlyAt)
+	nightly := r.done == "" || (day != r.done && !now.Before(at))
+	needs := r.store.NeedsDays(doc)
+	var days []autolearn.DayFile
+	if needs || (nightly && r.store.Len() > 0) {
+		days, err = r.days(now.AddDate(0, 0, -366), now)
+		if err != nil {
+			log.Printf("autolearn: effect day files unreadable, retrying next round: %v", err)
+			return
+		}
+	}
+	cands := r.candidates()
+	byID := make(map[string]autolearn.Finding, len(cands))
+	for _, c := range cands {
+		f := c.Finding
+		if f.Benefit == nil {
+			b := c.Benefit
+			f.Benefit = &b
+		}
+		byID[f.ID] = f
+	}
+	added := r.store.Sync(doc, now, days, r.shown(), byID)
+	if added || nightly {
+		r.store.Nightly(now, days, r.season, cands)
+	}
+	if nightly {
+		r.done = day
+	}
+}
