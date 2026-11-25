@@ -218,3 +218,192 @@ func TestEffectStoreSaveLoadAndDamaged(t *testing.T) {
 		t.Errorf("damaged file: Len = %d, logged = %d, want empty and logged", damaged.Len(), logged)
 	}
 }
+
+const driftSugg = "switch_time:plug.heater:on:0:2230"
+
+// driftCand is a candidate of the switch time suggestion at minute tm with two
+// fixes, the learned one listed first.
+func driftCand(id string, tm float64) Candidate {
+	return Candidate{
+		Finding: Finding{ID: id, Kind: "switch_time", Apply: []Fix{
+			{Code: "time_point_learned", Ops: []Op{}},
+			{Code: "time_point", Ops: []Op{}},
+		}},
+		Values: map[string]float64{"time": tm, "hit_rate": 0.9},
+		Spread: map[string]float64{"time": 10},
+	}
+}
+
+// driftStore adopts driftSugg at week 5 with the time 1350 and returns the store and the adoption.
+func driftStore(t *testing.T) (*EffectStore, Doc, time.Time) {
+	t.Helper()
+	loc := berlinLoc(t)
+	at := effAt(2026, 5, loc)
+	s := effStoreAt(t)
+	doc := effDoc("r1", driftSugg, "switch_time", at)
+	shown := map[string]Shown{driftSugg: {Values: map[string]float64{"time": 1350, "hit_rate": 0.9}}}
+	s.Sync(doc, at, nil, shown, nil)
+	return s, doc, at
+}
+
+// driftNight runs one nightly pass n days after the adoption with the candidates cands.
+func driftNight(t *testing.T, s *EffectStore, at time.Time, n int, cands []Candidate) {
+	t.Helper()
+	s.Nightly(at.AddDate(0, 0, n), nil, effStore(t), cands)
+}
+
+func seasonFindings(fs []Finding) []Finding {
+	var out []Finding
+	for _, f := range fs {
+		if f.Kind == "season_shift" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func TestSeasonDriftReported(t *testing.T) {
+	s, _, at := driftStore(t)
+	for n := 1; n <= 20; n++ {
+		switch {
+		case n <= 8:
+			driftNight(t, s, at, n, []Candidate{driftCand(driftSugg, 1350)})
+		default:
+			driftNight(t, s, at, n, []Candidate{driftCand("switch_time:plug.heater:on:0:2200", 1305)})
+		}
+	}
+	now := at.AddDate(0, 0, 20)
+	fs := seasonFindings(s.Findings(now))
+	if len(fs) != 1 {
+		t.Fatalf("season findings = %d, want 1", len(fs))
+	}
+	f := fs[0]
+	if f.ID != "season_shift:r1" || f.Group != "check" || f.Severity != "warn" || f.Confidence != "estimate" {
+		t.Errorf("finding = %+v", f)
+	}
+	if f.Summary.Code != "season_shift.switch_time" {
+		t.Fatalf("Summary.Code = %q", f.Summary.Code)
+	}
+	if f.Summary.Params["old"] != "22:30" || f.Summary.Params["new"] != "21:45" || f.Summary.Params["key"] != "time" {
+		t.Errorf("Params = %v", f.Summary.Params)
+	}
+	if len(f.Apply) != 2 {
+		t.Fatalf("Apply = %d fixes, want 2", len(f.Apply))
+	}
+	if f.Apply[0].Code != "time_point" || f.Apply[1].Code != "time_point_learned" {
+		t.Errorf("Apply order = %q, %q", f.Apply[0].Code, f.Apply[1].Code)
+	}
+	for _, fx := range f.Apply {
+		if fx.RuleID != "r1" || !fx.Replace {
+			t.Errorf("fix %+v, want RuleID r1 and Replace", fx)
+		}
+	}
+	if f.Evidence.Shape != "scale" || len(f.Evidence.Scales) != 1 || f.Evidence.Scales[0].Unit != "clock" {
+		t.Errorf("Evidence = %+v", f.Evidence)
+	}
+	if !reflect.DeepEqual(f.RuleIDs, []string{"r1"}) {
+		t.Errorf("RuleIDs = %v", f.RuleIDs)
+	}
+}
+
+func TestSeasonDriftOneOutlierNoDrift(t *testing.T) {
+	s, _, at := driftStore(t)
+	for n := 1; n <= 20; n++ {
+		tm := 1350.0
+		if n == 10 {
+			tm = 1250
+		}
+		driftNight(t, s, at, n, []Candidate{driftCand(driftSugg, tm)})
+	}
+	if fs := seasonFindings(s.Findings(at.AddDate(0, 0, 20))); len(fs) != 0 {
+		t.Errorf("season findings = %d after one outlier, want 0", len(fs))
+	}
+}
+
+func TestSeasonDriftPausesWithoutCandidate(t *testing.T) {
+	s, _, at := driftStore(t)
+	for n := 1; n <= 12; n++ {
+		tm := 1350.0
+		if n > 8 {
+			tm = 1305
+		}
+		driftNight(t, s, at, n, []Candidate{driftCand(driftSugg, tm)})
+	}
+	before := len(s.entries["r1"].Series)
+	driftNight(t, s, at, 13, nil)
+	if got := len(s.entries["r1"].Series); got != before {
+		t.Errorf("series length = %d after a night without candidate, want %d", got, before)
+	}
+	if s.entries["r1"].Drift != nil {
+		t.Error("Drift kept without candidate")
+	}
+	if fs := seasonFindings(s.Findings(at.AddDate(0, 0, 13))); len(fs) != 0 {
+		t.Errorf("season findings = %d without candidate, want 0", len(fs))
+	}
+}
+
+func TestSeasonDriftGoneWhenBackAtAdoption(t *testing.T) {
+	s, _, at := driftStore(t)
+	for n := 1; n <= 17; n++ {
+		tm := 1350.0
+		if n >= 9 && n <= 12 {
+			tm = 1305
+		}
+		driftNight(t, s, at, n, []Candidate{driftCand(driftSugg, tm)})
+	}
+	if s.entries["r1"].Drift != nil {
+		t.Error("Drift still set after several nights back at the adopted time")
+	}
+	if fs := seasonFindings(s.Findings(at.AddDate(0, 0, 17))); len(fs) != 0 {
+		t.Errorf("season findings = %d, want 0", len(fs))
+	}
+}
+
+func TestSeasonDriftResetsOnNewAt(t *testing.T) {
+	s, _, at := driftStore(t)
+	for n := 1; n <= 12; n++ {
+		tm := 1350.0
+		if n > 8 {
+			tm = 1305
+		}
+		driftNight(t, s, at, n, []Candidate{driftCand(driftSugg, tm)})
+	}
+	if len(s.entries["r1"].Series) == 0 {
+		t.Fatal("series empty before the restart")
+	}
+	loc := berlinLoc(t)
+	at2 := effAt(2026, 7, loc)
+	s.Sync(effDoc("r1", driftSugg, "switch_time", at2), at2, nil, nil, nil)
+	if n := len(s.entries["r1"].Series); n != 0 {
+		t.Errorf("series length after a new At = %d, want 0", n)
+	}
+}
+
+func TestSeasonDriftOneValuePerDay(t *testing.T) {
+	s, _, at := driftStore(t)
+	now := at.AddDate(0, 0, 1)
+	s.Nightly(now, nil, effStore(t), []Candidate{driftCand(driftSugg, 1305)})
+	s.Nightly(now.Add(2*time.Hour), nil, effStore(t), []Candidate{driftCand(driftSugg, 1300)})
+	if n := len(s.entries["r1"].Series); n != 1 {
+		t.Errorf("series length after two nights of one day = %d, want 1", n)
+	}
+}
+
+func TestSeasonDriftNotInBand(t *testing.T) {
+	s, _, at := driftStore(t)
+	for n := 1; n <= 12; n++ {
+		tm := 1350.0
+		if n > 8 {
+			tm = 1305
+		}
+		driftNight(t, s, at, n, []Candidate{driftCand(driftSugg, tm)})
+	}
+	if len(seasonFindings(s.Findings(at.AddDate(0, 0, 12)))) != 1 {
+		t.Fatal("no season finding to test the band against")
+	}
+	for _, f := range s.BandEntries(at.AddDate(0, 0, 12)) {
+		if f.Kind == "season_shift" {
+			t.Errorf("BandEntries contains %q", f.ID)
+		}
+	}
+}

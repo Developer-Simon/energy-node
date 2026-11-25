@@ -31,6 +31,12 @@ type effectEntry struct {
 	Before     []float64          `json:"before,omitempty"`
 	Values     map[string]float64 `json:"values,omitempty"`
 	Result     EffectResult       `json:"result"`
+	// Series holds the nightly season drift in standard deviations, one value
+	// per day, the last at SeriesDay. Drift is the season shift finding, nil
+	// when the adopted suggestion does not drift.
+	Series    []float64 `json:"series,omitempty"`
+	SeriesDay string    `json:"series_day,omitempty"`
+	Drift     *Finding  `json:"drift,omitempty"`
 }
 
 // effectFile is the content of the effect store file.
@@ -160,7 +166,8 @@ func (s *EffectStore) Sync(doc Doc, now time.Time, days []DayFile, shown map[str
 }
 
 // Nightly computes the effect of every entry from the day files and the season
-// store, then saves the store. cands is unused for now. The season drift reads it.
+// store, then advances the season drift with the current candidates, then saves
+// the store.
 func (s *EffectStore) Nightly(now time.Time, days []DayFile, season *SeasonStore, cands []Candidate) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -170,6 +177,7 @@ func (s *EffectStore) Nightly(now time.Time, days []DayFile, season *SeasonStore
 		res := ComputeEffect(at, e.Unit, e.Group, e.Device, e.Before, days, season, loc)
 		res.Overridden, res.Fired = OverrideCount(days, id, at)
 		e.Result = res
+		shiftStep(&e, now, cands)
 		s.entries[id] = e
 	}
 	if err := s.saveLocked(); err != nil {
@@ -177,17 +185,20 @@ func (s *EffectStore) Nightly(now time.Time, days []DayFile, season *SeasonStore
 	}
 }
 
-// Findings returns one check finding per entry with a computed effect, sorted
-// by rule ID.
+// Findings returns one check finding per entry with a computed effect, and the
+// season shift finding of every entry that drifts. Sorted by rule ID, the
+// effect finding first.
 func (s *EffectStore) Findings(now time.Time) []Finding {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []Finding{}
 	for _, e := range s.sortedLocked() {
-		if e.Result.Status == "" {
-			continue
+		if e.Result.Status != "" {
+			out = append(out, effectFinding(e, FindingID("effect", e.Rule), "check", now.Location()))
 		}
-		out = append(out, effectFinding(e, FindingID("effect", e.Rule), "check", now.Location()))
+		if e.Drift != nil {
+			out = append(out, *e.Drift)
+		}
 	}
 	return out
 }
@@ -360,4 +371,174 @@ func effectFinding(e effectEntry, id, group string, loc *time.Location) Finding 
 // effectRound rounds to one decimal.
 func effectRound(x float64) float64 {
 	return math.Round(x*10) / 10
+}
+
+// shiftSeriesMax is the number of nightly drift values kept per entry.
+const shiftSeriesMax = 28
+
+// shiftKey is one key of an adopted suggestion that the candidate still has:
+// its value at adoption, now and the drift d in spreads.
+type shiftKey struct {
+	name string
+	at   float64
+	now  float64
+	d    float64
+}
+
+// shiftClockKey tells whether a key is a time of day.
+func shiftClockKey(k string) bool {
+	return k == "time" || k == "latest" || k == "start"
+}
+
+// shiftStep appends the drift of the night now to the series of e and sets
+// e.Drift. With no matching candidate or no comparable key the series pauses.
+func shiftStep(e *effectEntry, now time.Time, cands []Candidate) {
+	c := shiftMatch(*e, cands)
+	if c == nil {
+		e.Drift = nil
+		return
+	}
+	keys := shiftKeys(*e, c)
+	if len(keys) == 0 {
+		e.Drift = nil
+		return
+	}
+	best := keys[0]
+	for _, k := range keys[1:] {
+		if math.Abs(k.d) > math.Abs(best.d) {
+			best = k
+		}
+	}
+	today := now.Format(dayLayout)
+	if e.SeriesDay == today && len(e.Series) > 0 {
+		e.Series[len(e.Series)-1] = best.d
+	} else {
+		e.Series = append(e.Series, best.d)
+		e.SeriesDay = today
+	}
+	if n := len(e.Series); n > shiftSeriesMax {
+		e.Series = append([]float64(nil), e.Series[n-shiftSeriesMax:]...)
+	}
+	e.Drift = shiftFinding(*e, c, keys, best)
+}
+
+// shiftMatch finds the candidate of the entry's suggestion. A switch time
+// that moved within 180 minutes keeps its suggestion ID up to the last ":", so
+// the candidate with that prefix and the closest time is taken instead.
+func shiftMatch(e effectEntry, cands []Candidate) *Candidate {
+	for i := range cands {
+		if cands[i].Finding.ID == e.Suggestion {
+			return &cands[i]
+		}
+	}
+	if e.Kind != "switch_time" {
+		return nil
+	}
+	t0, ok := e.Values["time"]
+	cut := strings.LastIndex(e.Suggestion, ":")
+	if !ok || cut < 0 {
+		return nil
+	}
+	prefix := e.Suggestion[:cut+1]
+	var best *Candidate
+	bestD := 180.0
+	for i := range cands {
+		id := cands[i].Finding.ID
+		j := strings.LastIndex(id, ":")
+		if j < 0 || id[:j+1] != prefix {
+			continue
+		}
+		tv, ok := cands[i].Values["time"]
+		if !ok {
+			continue
+		}
+		if d := math.Abs(circDelta(tv, t0)); d <= bestD {
+			best, bestD = &cands[i], d
+		}
+	}
+	return best
+}
+
+// shiftKeys lists the keys present in the entry and in the candidate with a
+// positive spread, sorted by name.
+func shiftKeys(e effectEntry, c *Candidate) []shiftKey {
+	names := make([]string, 0, len(e.Values))
+	for k := range e.Values {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	var out []shiftKey
+	for _, k := range names {
+		now, ok := c.Values[k]
+		if !ok || !(c.Spread[k] > 0) {
+			continue
+		}
+		at := e.Values[k]
+		diff := now - at
+		if shiftClockKey(k) {
+			diff = circDelta(now, at)
+		}
+		out = append(out, shiftKey{name: k, at: at, now: now, d: diff / c.Spread[k]})
+	}
+	return out
+}
+
+// shiftValue formats a key value for the text: HH:MM for times, else one decimal.
+func shiftValue(key string, v float64) any {
+	if shiftClockKey(key) {
+		return switchTimeClock(wrapMinutes(v))
+	}
+	return effectRound(v)
+}
+
+// shiftFinding is the season shift finding of e when the series has drifted
+// beyond the slack in the direction of its latest value, nil otherwise.
+func shiftFinding(e effectEntry, c *Candidate, keys []shiftKey, best shiftKey) *Finding {
+	_, up, ok := CUSUM(e.Series, 0, 1)
+	if !ok {
+		return nil
+	}
+	last := e.Series[len(e.Series)-1]
+	if (up && last <= cusumK) || (!up && last >= -cusumK) {
+		return nil
+	}
+	bars := make([]ScaleBar, 0, len(keys))
+	for _, k := range keys {
+		bar := ScaleBar{Name: k.name, Ist: k.at, Soll: k.now}
+		if shiftClockKey(k.name) {
+			bar.Unit = "clock"
+		}
+		bars = append(bars, bar)
+	}
+	fixes := make([]Fix, 0, len(c.Finding.Apply))
+	var learned []Fix
+	for _, fx := range c.Finding.Apply {
+		fx.RuleID = e.Rule
+		fx.Replace = true
+		if strings.Contains(fx.Code, "learned") {
+			learned = append(learned, fx)
+			continue
+		}
+		fixes = append(fixes, fx)
+	}
+	fixes = append(fixes, learned...)
+	params := map[string]any{
+		"key":    best.name,
+		"old":    shiftValue(best.name, best.at),
+		"new":    shiftValue(best.name, best.now),
+		"device": e.Device,
+	}
+	return &Finding{
+		ID:         FindingID("season_shift", e.Rule),
+		Kind:       "season_shift",
+		Group:      "check",
+		RuleIDs:    []string{e.Rule},
+		Severity:   "warn",
+		Confidence: "estimate",
+		Device:     e.Device,
+		Summary:    Text{Code: "season_shift." + e.Kind, Params: params},
+		Evidence:   Evidence{Shape: "scale", Scales: bars},
+		Facts:      []Fact{},
+		Apply:      fixes,
+	}
 }

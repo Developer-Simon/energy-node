@@ -55,6 +55,8 @@ type Fix struct {
 	Template string         `json:"template,omitempty"`
 	Prefill  map[string]any `json:"prefill,omitempty"`
 	Rules    []RuleOps      `json:"rules,omitempty"`
+	// Replace replaces the rule RuleID with the new one instead of adding a rule.
+	Replace bool `json:"replace,omitempty"`
 }
 
 // RuleOps is the ops of one rule. A fix that changes several rules at once
