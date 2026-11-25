@@ -1130,3 +1130,63 @@ func writeNewFile(path string, data []byte) error {
 	}
 	return os.WriteFile(path, data, 0o644)
 }
+
+// demoEffectSpec is the measured effect the demo shows for one adopted rule.
+type demoEffectSpec struct {
+	unit, group, device string
+	before              []float64
+	values              map[string]float64
+	series              []float64
+}
+
+// demoEffects are the adopted rules of the demo that carry an effect, by rule ID.
+var demoEffects = map[string]demoEffectSpec{
+	"regel_entfeuchter_laufzeit": {
+		unit: effectUnitKWh, group: "habit", device: demoPlugDry,
+		before: []float64{20, 21, 19, 20},
+	},
+	"regel_balkon_gelernt_aus": {
+		unit: effectUnitActions, group: "habit", device: demoPlugBalkon,
+		before: []float64{9, 9, 9, 9},
+		values: map[string]float64{"time": 1395},
+		series: []float64{-1, -2, -3, -4, -4.5},
+	},
+}
+
+// SeedDemoEffects writes the effect store of the demo to path, one entry per
+// adopted demo rule of rules with a learned_from time. A file that exists stays
+// untouched. The season drift series ends yesterday, as the nightly round left it.
+func SeedDemoEffects(path string, rules []byte, now time.Time) error {
+	if demoFileExists(path) {
+		return nil
+	}
+	doc, err := ParseDoc(rules)
+	if err != nil {
+		return err
+	}
+	store := LoadEffectStore(path, nil)
+	yesterday := now.AddDate(0, 0, -1).Format(dayLayout)
+	for _, r := range doc.Rules {
+		spec, ok := demoEffects[r.ID]
+		if !ok || r.LearnedFrom == nil || r.LearnedFrom.At <= 0 {
+			continue
+		}
+		e := effectEntry{
+			Rule:       r.ID,
+			Suggestion: r.LearnedFrom.Suggestion,
+			Kind:       r.LearnedFrom.Kind,
+			At:         r.LearnedFrom.At,
+			Unit:       spec.unit,
+			Group:      spec.group,
+			Device:     spec.device,
+			Before:     append([]float64(nil), spec.before...),
+			Values:     spec.values,
+		}
+		if spec.series != nil {
+			e.Series = append([]float64(nil), spec.series...)
+			e.SeriesDay = yesterday
+		}
+		store.entries[r.ID] = e
+	}
+	return store.Save()
+}

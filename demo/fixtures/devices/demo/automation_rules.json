@@ -77,6 +77,7 @@
       "name": "Balkonsteckdose zur üblichen Zeit aus",
       "enabled": true,
       "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "switch_time:plug_balkon:off:0:2230", "kind": "switch_time", "at": 0},
       "conditions": [
         {"type": "time_window", "weekdays": [],
          "start": {"learned": "device/plug_balkon/usual_off", "min": "21:30", "max": "23:30", "fallback": "22:30"},
@@ -91,6 +92,7 @@
       "name": "Entfeuchter nach üblicher Laufzeit aus",
       "enabled": true,
       "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "runtime:plug_entfeuchter", "kind": "runtime", "at": 0},
       "conditions": [
         {"type": "entity_value", "entity_id": "plug_entfeuchter_steckdose", "topic": "plug/entfeuchter/output", "comparison": "equals", "text": "ON",
          "hold_seconds": {"learned": "device/plug_entfeuchter/usual_runtime_s", "min": 1200, "max": 2100, "fallback": 1800}}

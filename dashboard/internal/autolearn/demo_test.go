@@ -984,3 +984,84 @@ func TestDemoForecastFillsFourteenDays(t *testing.T) {
 		t.Fatal("demo forecast should beat the median")
 	}
 }
+
+// demoStampLearned sets learned_from.at of every rule of the raw rule document
+// to at, the way the demo work copy is stamped: adopted 20 days before the demo.
+func demoStampLearned(t *testing.T, raw []byte, at int64) []byte {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("parse demo rules: %v", err)
+	}
+	rules, _ := doc["rules"].([]any)
+	for _, r := range rules {
+		rule, _ := r.(map[string]any)
+		if lf, ok := rule["learned_from"].(map[string]any); ok && lf["at"] == float64(0) {
+			lf["at"] = at
+		}
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("encode demo rules: %v", err)
+	}
+	return out
+}
+
+// TestDemoSeedEffectsShowEffectAndDrift checks that the demo shows the effect of
+// the adopted runtime rule and a season drift of the adopted switch time.
+func TestDemoSeedEffectsShowEffectAndDrift(t *testing.T) {
+	loc := berlinLoc(t)
+	now := time.Date(2026, 11, 20, 9, 0, 0, 0, loc)
+	raw := demoStampLearned(t, demoRulesRaw(t), now.AddDate(0, 0, -20).Unix())
+	in := demoSeedInputFor(t, t.TempDir(), now, loc)
+	doc, err := ParseDoc(raw)
+	if err != nil {
+		t.Fatalf("parse stamped rules: %v", err)
+	}
+	in.Doc = doc
+
+	path := filepath.Join(t.TempDir(), "effects.json")
+	if err := SeedDemoEffects(path, raw, now); err != nil {
+		t.Fatalf("SeedDemoEffects: %v", err)
+	}
+	store := LoadEffectStore(path, noLog)
+	season := LoadSeasonStore("", noLog)
+	for _, w := range DemoSeason(now) {
+		season.Put(w)
+	}
+	store.Nightly(now, in.Days, season, demoRunPerDevice(in, SwitchTimeDetector))
+
+	var effectOK, drift bool
+	for _, f := range store.Findings(now) {
+		switch {
+		case f.Kind == "effect" && containsString(f.RuleIDs, "regel_entfeuchter_laufzeit") && f.Summary.Code == "effect.ok":
+			effectOK = true
+		case f.Kind == "season_shift" && containsString(f.RuleIDs, "regel_balkon_gelernt_aus") && f.Summary.Code == "season_shift.switch_time":
+			drift = true
+		}
+	}
+	if !effectOK {
+		t.Errorf("no effect.ok for regel_entfeuchter_laufzeit, findings = %v", store.Findings(now))
+	}
+	if !drift {
+		t.Errorf("no season_shift.switch_time for regel_balkon_gelernt_aus, findings = %v", store.Findings(now))
+	}
+}
+
+// TestDemoSeedEffectsKeepsExistingFile checks that a file that exists stays as it is.
+func TestDemoSeedEffectsKeepsExistingFile(t *testing.T) {
+	loc := berlinLoc(t)
+	now := time.Date(2026, 11, 20, 9, 0, 0, 0, loc)
+	raw := demoStampLearned(t, demoRulesRaw(t), now.AddDate(0, 0, -20).Unix())
+	path := filepath.Join(t.TempDir(), "effects.json")
+	if err := os.WriteFile(path, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedDemoEffects(path, raw, now); err != nil {
+		t.Fatalf("SeedDemoEffects: %v", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "keep" {
+		t.Fatalf("existing effects file changed: %q, %v", got, err)
+	}
+}

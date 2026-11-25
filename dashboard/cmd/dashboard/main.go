@@ -519,6 +519,13 @@ func main() {
 		if err := autolearn.SeedDemoMinutes(dataDir, time.Now(), time.Local); err != nil {
 			log.Printf("autolearn: demo minutes: %v", err)
 		}
+		// Die Wirkung und die Saisonverschiebung der gelernten Demo-Regeln. Der
+		// Speicher wird unten geladen, daher steht die Datei hier schon bereit.
+		if raw, err := configManager.Read("automation_rules"); err != nil {
+			log.Printf("autolearn: demo effects: read rules: %v", err)
+		} else if err := autolearn.SeedDemoEffects(filepath.Join(autolearnDir, "effects.json"), raw, time.Now()); err != nil {
+			log.Printf("autolearn: demo effects: %v", err)
+		}
 	}
 	// PV-Himmelsraster: nur ungedrosselte PV-Minuten zaehlen. Standort und Regler
 	// kommen aus dem Regelwerk, das pvSite.refresh nur beim Speichern liest.
