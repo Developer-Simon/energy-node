@@ -630,6 +630,7 @@
   "automations.learn.param.kwh_day": "Verbrauch am Tag",
   "automations.learn.param.max_change_w": "Änderungsgrenze",
   "automations.learn.param.on_w": "Einschaltschwelle",
+  "automations.learn.param.soll": "Schwelle",
   "automations.learn.param.start": "Beginn",
   "automations.learn.param.time": "Uhrzeit",
   "automations.learn.param.window_quarters": "Länge in Viertelstunden",

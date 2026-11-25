@@ -43,7 +43,7 @@
     }
     // Schaltzeit, Verbrauch und Fenster haben je einen Katalogtext. Unbekannte Arten nehmen den allgemeinen.
     if (code.indexOf('season_shift.') === 0) {
-      // i18n-keys: automations.learn.param.time, automations.learn.param.start, automations.learn.param.window_quarters, automations.learn.param.on_w, automations.learn.param.kwh_day, automations.learn.param.gain, automations.learn.param.deadband_w, automations.learn.param.max_change_w
+      // i18n-keys: automations.learn.param.time, automations.learn.param.start, automations.learn.param.window_quarters, automations.learn.param.on_w, automations.learn.param.soll, automations.learn.param.kwh_day, automations.learn.param.gain, automations.learn.param.deadband_w, automations.learn.param.max_change_w
       if (params.key) params.param = t(CAT + 'param.' + params.key);
       if (!/^season_shift\.(switch_time|away_standby|surplus_window)$/.test(code)) code = 'season_shift.generic';
     }

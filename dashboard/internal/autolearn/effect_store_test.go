@@ -410,3 +410,51 @@ func TestSeasonDriftNotInBand(t *testing.T) {
 		}
 	}
 }
+
+// kindDriftNights adopts sugg of kind with the values adopted and runs ten
+// nights where the candidate has the values now, both with spread 2.
+func kindDriftNights(t *testing.T, sugg, kind string, adopted, now map[string]float64) *EffectStore {
+	t.Helper()
+	at := effAt(2026, 5, berlinLoc(t))
+	s := effStoreAt(t)
+	s.Sync(effDoc("r1", sugg, kind, at), at, nil, map[string]Shown{sugg: {Values: adopted}}, nil)
+	spread := map[string]float64{}
+	for k := range now {
+		spread[k] = 2
+	}
+	c := Candidate{Finding: Finding{ID: sugg, Kind: kind}, Values: now, Spread: spread}
+	for n := 1; n <= 10; n++ {
+		driftNight(t, s, at, n, []Candidate{c})
+	}
+	return s
+}
+
+func TestSeasonDriftThresholdIgnoresAdoptionValue(t *testing.T) {
+	s := kindDriftNights(t, "threshold:plug.x:1", "threshold",
+		map[string]float64{"today": 20, "soll": 30},
+		map[string]float64{"today": 40, "soll": 30})
+	if s.entries["r1"].Drift != nil {
+		t.Errorf("threshold drifted on today, Drift = %+v, series = %v", s.entries["r1"].Drift, s.entries["r1"].Series)
+	}
+}
+
+func TestSeasonDriftThresholdSollDrifts(t *testing.T) {
+	s := kindDriftNights(t, "threshold:plug.x:1", "threshold",
+		map[string]float64{"today": 20, "soll": 30},
+		map[string]float64{"today": 20, "soll": 40})
+	if s.entries["r1"].Drift == nil {
+		t.Fatal("no drift although soll moved by five spreads")
+	}
+	if got := s.entries["r1"].Drift.Summary.Params["key"]; got != "soll" {
+		t.Errorf("drift key = %v, want soll", got)
+	}
+}
+
+func TestSeasonDriftNeverForOtherKinds(t *testing.T) {
+	s := kindDriftNights(t, "overridden:plug.x:1", "overridden",
+		map[string]float64{"share": 0.5},
+		map[string]float64{"share": 0.1})
+	if s.entries["r1"].Drift != nil || len(s.entries["r1"].Series) != 0 {
+		t.Errorf("kind overridden drifted, Drift = %+v, series = %v", s.entries["r1"].Drift, s.entries["r1"].Series)
+	}
+}

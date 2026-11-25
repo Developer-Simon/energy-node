@@ -459,21 +459,25 @@ func shiftMatch(e effectEntry, cands []Candidate) *Candidate {
 	return best
 }
 
-// shiftKeys lists the keys present in the entry and in the candidate with a
-// positive spread, sorted by name.
+// shiftDriftKeys are the values of a suggestion that drift with the season, by
+// kind. The other values move because of the adoption itself, so they never drift.
+var shiftDriftKeys = map[string][]string{
+	"switch_time":    {"time"},
+	"surplus_window": {"start", "window_quarters", "on_w"},
+	"away_standby":   {"kwh_day"},
+	"threshold":      {"soll"},
+}
+
+// shiftKeys lists the drifting keys of the kind of the entry that are present
+// in the entry and in the candidate with a positive spread, sorted by name.
 func shiftKeys(e effectEntry, c *Candidate) []shiftKey {
-	names := make([]string, 0, len(e.Values))
-	for k := range e.Values {
-		names = append(names, k)
-	}
-	sort.Strings(names)
 	var out []shiftKey
-	for _, k := range names {
+	for _, k := range shiftDriftKeys[e.Kind] {
+		at, inEntry := e.Values[k]
 		now, ok := c.Values[k]
-		if !ok || !(c.Spread[k] > 0) {
+		if !inEntry || !ok || !(c.Spread[k] > 0) {
 			continue
 		}
-		at := e.Values[k]
 		diff := now - at
 		if shiftClockKey(k) {
 			diff = circDelta(now, at)

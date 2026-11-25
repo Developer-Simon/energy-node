@@ -3606,6 +3606,25 @@ test('applyFix with a finding marks the rule it wrote to with learned_from', () 
   assert.equal(component.document.rules[0].learned_from.kind, 'hysteresis');
 });
 
+test('applyFix on an ops-based replace fix renews learned_from with the suggestion of the finding even without asSuggestion', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [], learned_from: { suggestion: 'threshold:old', kind: 'threshold', at: 1 } },
+  ] };
+  component.startEditing = () => {};
+  const finding = {
+    id: 'season_shift:r1',
+    kind: 'season_shift',
+    summary: { code: 'season_shift.threshold', params: { suggestion: 'threshold:plug.x:1' } },
+  };
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }], replace: true }, finding, false);
+  const lf = component.document.rules[0].learned_from;
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal(lf.suggestion, 'threshold:plug.x:1');
+  assert.equal(lf.kind, 'threshold');
+  assert.ok(typeof lf.at === 'number' && lf.at > 1);
+});
+
 test('applyFix without a finding and applyFix with an unresolvable path write no learned_from', () => {
   const { component } = createAutomationsPanel();
   component.document = { version: 1, settings: {}, rules: [

@@ -630,6 +630,7 @@
   "automations.learn.param.kwh_day": "Consumption per day",
   "automations.learn.param.max_change_w": "Change limit",
   "automations.learn.param.on_w": "Switch on threshold",
+  "automations.learn.param.soll": "Threshold",
   "automations.learn.param.start": "Start",
   "automations.learn.param.time": "Time",
   "automations.learn.param.window_quarters": "Length in quarter hours",

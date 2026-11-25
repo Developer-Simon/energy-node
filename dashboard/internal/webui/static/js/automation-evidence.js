@@ -304,7 +304,7 @@
   }
 
   // Ein Balkenpaar je Parameter, wenn die Evidenz Scales liefert.
-  // i18n-keys: automations.learn.param.gain, automations.learn.param.deadband_w, automations.learn.param.max_change_w, automations.learn.param.time, automations.learn.param.start, automations.learn.param.window_quarters, automations.learn.param.on_w, automations.learn.param.kwh_day
+  // i18n-keys: automations.learn.param.gain, automations.learn.param.deadband_w, automations.learn.param.max_change_w, automations.learn.param.time, automations.learn.param.start, automations.learn.param.window_quarters, automations.learn.param.on_w, automations.learn.param.soll, automations.learn.param.kwh_day
   const PARAM_KEYS = {
     gain: 'automations.learn.param.gain',
     deadband_w: 'automations.learn.param.deadband_w',
@@ -313,6 +313,7 @@
     start: 'automations.learn.param.start',
     window_quarters: 'automations.learn.param.window_quarters',
     on_w: 'automations.learn.param.on_w',
+    soll: 'automations.learn.param.soll',
     kwh_day: 'automations.learn.param.kwh_day',
   };
   function scaleBarsShape(ev, t) {

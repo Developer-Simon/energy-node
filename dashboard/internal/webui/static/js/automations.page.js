@@ -2396,7 +2396,19 @@
           if (write.target.append) write.target.parent.push(write.value);
           else write.target.parent[write.target.key] = write.value;
         }));
-        if (asSuggestion && finding && finding.id) {
+        // Ein Ersatz mit Ops (etwa ein Schwellen-Befund) erneuert die Markierung auf den
+        // Vorschlag des Befunds, damit der Verlauf der Regel weiterlaeuft.
+        const renewal = fix.replace && !fix.template && finding && finding.summary
+          && finding.summary.params && finding.summary.params.suggestion;
+        if (renewal) {
+          const at = Math.floor(Date.now() / 1000);
+          const kind = String(finding.summary.code || '').split('.')[1];
+          plans.forEach((plan) => {
+            if (plan.entry && plan.writes.length > 0) {
+              plan.entry.learned_from = { suggestion: finding.summary.params.suggestion, kind, at };
+            }
+          });
+        } else if (asSuggestion && finding && finding.id) {
           const at = Math.floor(Date.now() / 1000);
           plans.forEach((plan) => {
             if (plan.entry && plan.writes.length > 0) {
