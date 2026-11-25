@@ -52,6 +52,12 @@ func autolearnSummaryKeys(t *testing.T) []string {
 		for _, match := range summaryCodeLiteral.FindAllStringSubmatch(string(src), -1) {
 			code := match[1]
 			switch {
+			case code == "season_shift.":
+				// The suffix is the kind of the adopted suggestion. The browser maps
+				// every other kind to generic.
+				for _, kind := range []string{"switch_time", "away_standby", "surplus_window", "generic"} {
+					codes[code+kind] = true
+				}
 			case strings.HasSuffix(code, "sun_"):
 				codes[code+"on.after"] = true
 				codes[code+"on.before"] = true

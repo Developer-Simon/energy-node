@@ -503,3 +503,38 @@ test('the evidence entrance is gated by is-enter and has a reduced-motion rule',
   assert.match(reduced, /auto-learn-chart-fade 200ms ease-out both/);
   assert.doesNotMatch(css, /(^|\n)\.auto-learn-is \{[^}]*animation/);
 });
+
+test('the weekly action unit of a scale shows its catalog text on the axis', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 12, soll_value: 4, unit: 'actions_week' }, t));
+  assert.ok(axisLabels(host).every((text) => text.endsWith(' automations.learn.unit.actions_week')), axisLabels(host).join('|'));
+});
+
+test('a scale with before and since labels names the lanes Vorher and Seitdem', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 80, soll_value: 40, unit: 'kwh_week', labels: ['before', 'since'] }, t));
+  const lanes = Array.from(host.querySelectorAll('.auto-learn-lane-label')).map((n) => n.textContent);
+  assert.deepEqual(lanes, ['automations.learn.lane.before', 'automations.learn.lane.since']);
+});
+
+test('a scale without labels keeps the Ist and Soll lanes', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 80, soll_value: 40 }, t));
+  const lanes = Array.from(host.querySelectorAll('.auto-learn-lane-label')).map((n) => n.textContent);
+  assert.deepEqual(lanes, ['automations.learn.lane.ist', 'automations.learn.lane.soll']);
+});
+
+test('scale axis labels below 10 keep one decimal', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 2.5, soll_value: 1, unit: 'kwh_week' }, t));
+  assert.deepEqual(axisLabels(host).map((text) => text.split(' ')[0]), ['0', '2.5', '5']);
+});
+
+test('a clock bar scale runs over the day and labels 00:00, 12:00 and 24:00 without a unit', () => {
+  const { api, document } = load();
+  const html = api.render({ shape: 'scale', scales: [{ name: 'time', ist: 1200, soll: 1260, unit: 'clock' }] }, t);
+  const host = mount(document, html);
+  assert.deepEqual(axisLabels(host), ['00:00', '12:00', '24:00']);
+  const istBar = host.querySelector('rect.auto-learn-ist');
+  assert.ok(Math.abs(Number(istBar.getAttribute('width')) - (1200 / 1440) * 100) < 0.01, 'ist bar scales on 1440 minutes');
+});

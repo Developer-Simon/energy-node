@@ -34,6 +34,19 @@
     // Ohne gemessenen Verbraucher bleibt der Name leer, der Text nennt dann den Verbraucher ohne Messung.
     if (code === 'baseload.drift' && !params.candidate) params.candidate = t('automations.learn.baseload.candidate.none');
     if (code === 'battery.empty_early' && !params.candidates) params.candidates = t('automations.learn.battery.candidate.none');
+    // Wirkung: die Einheit als Katalogtext, das Datum im Format der Seite.
+    if (code.indexOf('effect.') === 0) {
+      // i18n-keys: automations.learn.unit.kwh_week, automations.learn.unit.actions_week
+      if (params.unit) params.unit = t(CAT + 'unit.' + params.unit);
+      const formatDate = window.I18n && window.I18n.formatDate;
+      if (params.date && formatDate) params.date = formatDate(new Date(params.date + 'T12:00:00'));
+    }
+    // Schaltzeit, Verbrauch und Fenster haben je einen Katalogtext. Unbekannte Arten nehmen den allgemeinen.
+    if (code.indexOf('season_shift.') === 0) {
+      // i18n-keys: automations.learn.param.time, automations.learn.param.start, automations.learn.param.window_quarters, automations.learn.param.on_w, automations.learn.param.kwh_day, automations.learn.param.gain, automations.learn.param.deadband_w, automations.learn.param.max_change_w
+      if (params.key) params.param = t(CAT + 'param.' + params.key);
+      if (!/^season_shift\.(switch_time|away_standby|surplus_window)$/.test(code)) code = 'season_shift.generic';
+    }
     if (/^switch_time\.sun_(on|off)$/.test(code)) {
       const offset = Number(params.offset_min) || 0;
       params.minutes = Math.abs(offset);
@@ -86,14 +99,26 @@
 
   // Die Legende hangt an der Form der Grafik. Ohne bekannte Form gibt es keine.
   function legend(s, t) {
-    const shape = s && s.evidence && s.evidence.shape;
+    const ev = s && s.evidence;
+    if (ev && ev.shape === 'scale' && Array.isArray(ev.labels) && ev.labels.length === 2) return t(CAT + 'legend.before_since', {});
+    const shape = ev && ev.shape;
     if (SHAPES_WITH_LEGEND.indexOf(shape) < 0) return '';
     return t(CAT + 'legend.' + shape, {});
   }
 
   // Zahlen der Befunde als Zeilen aus Bezeichnung und Wert, wie im Vorschlagsband.
   const factRows = (facts, t) => (facts || []).map((f) => ({ label: t(CAT + 'fact.' + f.code, {}), value: valueOf(f, t) }));
-  const api = { arrange, title, line, text, legend, resolveSummary, factRows };
+  // Der Befund nennt seine Regel oder Szene beim Namen. Ohne Treffer bleibt die Kennung.
+  function withRuleName(finding, doc) {
+    const ids = finding && Array.isArray(finding.rule_ids) ? finding.rule_ids : [];
+    const id = ids[0];
+    const known = ((doc && doc.rules) || []).concat((doc && doc.scenarios) || []);
+    const hit = known.find((x) => x && x.id === id);
+    const name = hit && hit.name ? hit.name : id;
+    const summary = finding.summary || {};
+    return { ...finding, summary: { ...summary, params: { ...(summary.params || {}), rule: name } } };
+  }
+  const api = { arrange, title, line, text, legend, resolveSummary, factRows, withRuleName };
   window.AutomationSuggestions = api;
 
   // Vorschlagsband oberhalb der Regeln. Laedt einmal beim Oeffnen der Seite. Die
@@ -243,9 +268,11 @@
         if (this.open && this.$nextTick) this.$nextTick(() => this.placeCaret());
       },
 
-      titleOf(s, t) { return api.title(s, t); },
-      lineOf(s, t) { return api.line(s, t); },
-      textOf(s, t) { return api.text(s, t); },
+      // Befunde zur Wirkung und zur Jahreszeit nennen den Namen der Regel aus dem Dokument.
+      ruled(s) { return s && (s.kind === 'effect' || s.kind === 'season_shift') ? api.withRuleName(s, this.document) : s; },
+      titleOf(s, t) { return api.title(this.ruled(s), t); },
+      lineOf(s, t) { return api.line(this.ruled(s), t); },
+      textOf(s, t) { return api.text(this.ruled(s), t); },
       legendOf(s, t) { return api.legend(s, t); },
       groupLabel(s, t) { return t(CAT + 'group.' + s.group, {}); },
       evidenceOf(s, t) { return window.AutomationEvidence ? window.AutomationEvidence.render(s.evidence, t, { full: this.fullDay }) : ''; },
@@ -286,7 +313,23 @@
       },
       actionsOf(s) {
         const edit = Boolean(this.canEdit) && Boolean(s);
-        return { assistant: edit && Boolean(this.fixOf(s)), apply: edit && Boolean(this.opFixOf(s)), later: edit, dismiss: edit };
+        // Wirkung: nur die Regel oeffnen, ausblenden mit dem Bearbeitungsrecht.
+        if (s && s.group === 'feedback') return { assistant: false, apply: false, later: false, dismiss: false, openRule: true, hide: edit };
+        return { assistant: edit && Boolean(this.fixOf(s)), apply: edit && Boolean(this.opFixOf(s)), later: edit, dismiss: edit, openRule: false, hide: false };
+      },
+      // Die Regel oder Szene zur Befundkarte: Regeln im Reiter Regeln, Szenen aufgeklappt im Reiter Szenarien.
+      openRuleOf(s) {
+        const id = s && Array.isArray(s.rule_ids) ? s.rule_ids[0] : '';
+        const doc = this.document || {};
+        if ((doc.rules || []).some((rule) => rule.id === id)) {
+          this.view = 'rules';
+          this.focusRule(id);
+          return;
+        }
+        if ((doc.scenarios || []).some((scenario) => scenario.id === id)) {
+          this.view = 'scenarios';
+          this.scenarioExpanded[id] = true;
+        }
       },
 
       async send(s, action) {
