@@ -4088,6 +4088,20 @@ test('an assistant from a learned suggestion marks the created scenario with lea
   assert.ok(Number.isInteger(created.learned_from.at) && created.learned_from.at > 0);
 });
 
+test('an unmappable prefill or an unknown template leaves no origin, so a template picked by hand gets no learned_from', async () => {
+  const { component } = await prefillPanel();
+  const origin = { suggestion: 'load_shift:lampe', kind: 'load_shift' };
+  await component.openAssistantWith('shift_start', { device: 'lampe', latest: 2000 }, origin);
+  assert.equal(component.assistant.origin, null);
+  await component.openAssistantWith('no_such_template', { device: 'lampe', on_w: 1500, latest: '20:00' }, origin);
+  assert.equal(component.assistant.origin, null);
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal('learned_from' in component.document.scenarios[before], false);
+});
+
 test('an assistant without a suggestion writes no learned_from', async () => {
   const { component } = await prefillPanel();
   const before = component.document.scenarios.length;

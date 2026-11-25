@@ -210,7 +210,7 @@ func (s *EffectStore) BandEntries(now time.Time) []Finding {
 	defer s.mu.Unlock()
 	out := []Finding{}
 	for _, e := range s.sortedLocked() {
-		if e.Result.Status != EffectStatusOK {
+		if e.Result.Status != EffectStatusOK || e.Unit == "" {
 			continue
 		}
 		if !now.Before(time.Unix(e.At, 0).Add(effectBandSpan)) {
@@ -336,6 +336,11 @@ func effectFinding(e effectEntry, id, group string, loc *time.Location) Finding 
 		f.Confidence = "estimate"
 	}
 	params := map[string]any{"overridden": r.Overridden, "fired": r.Fired}
+	if r.Unit == "" {
+		// A suggestion without a measure has nothing to compare, only the overrides count.
+		f.Summary = Text{Code: "effect.count_only", Params: params}
+		return f
+	}
 	switch r.Status {
 	case EffectStatusOK:
 		if !r.Measurable {

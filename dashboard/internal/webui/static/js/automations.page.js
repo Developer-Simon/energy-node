@@ -1625,9 +1625,13 @@
     // setzt daraus learned_from an den angelegten Eintrag.
     async openAssistantWith(templateId, prefill, origin = null) {
       await this.openAssistant();
-      this.assistant.origin = origin && origin.suggestion ? origin : null;
       const mapped = prefillToAnswers(templateId, prefill);
-      if (!mapped || !assistantTemplateList().some((item) => item.id === templateId) || !this.assistant.context) return;
+      if (!mapped || !assistantTemplateList().some((item) => item.id === templateId) || !this.assistant.context) {
+        // Ohne Vorlage gibt es keinen Ursprung. Sonst bekaeme eine spaeter von Hand gewaehlte Vorlage learned_from.
+        this.assistant.origin = null;
+        return;
+      }
+      this.assistant.origin = origin && origin.suggestion ? origin : null;
       this.startTemplate(templateId);
       const answers = { ...this.assistant.answers };
       for (const [key, value] of Object.entries(mapped)) {

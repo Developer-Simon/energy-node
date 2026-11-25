@@ -458,3 +458,32 @@ func TestSeasonDriftNeverForOtherKinds(t *testing.T) {
 		t.Errorf("kind overridden drifted, Drift = %+v, series = %v", s.entries["r1"].Drift, s.entries["r1"].Series)
 	}
 }
+
+func TestEffectStoreCountOnlyWithoutUnit(t *testing.T) {
+	loc := berlinLoc(t)
+	at := effAt(2026, 5, loc)
+	now := effAt(2026, 7, loc).AddDate(0, 0, 7)
+	s := effStoreAt(t)
+	// No device, so the suggestion has no measure and no unit.
+	doc := effDoc("r2", "temp_limit:plug.heater:x", "temp_limit", at)
+	s.Sync(doc, at, nil, nil, nil)
+	s.Nightly(now, nil, effStore(t), nil)
+
+	fs := s.Findings(now)
+	if len(fs) != 1 {
+		t.Fatalf("Findings = %d, want 1 count only finding", len(fs))
+	}
+	f := fs[0]
+	if f.Summary.Code != "effect.count_only" {
+		t.Fatalf("Summary.Code = %q, want effect.count_only", f.Summary.Code)
+	}
+	if len(f.Summary.Params) != 2 || f.Summary.Params["overridden"] == nil || f.Summary.Params["fired"] == nil {
+		t.Errorf("Params = %v, want only overridden and fired", f.Summary.Params)
+	}
+	if f.Evidence.Shape != "" || len(f.Evidence.Scales) != 0 || f.Evidence.IstValue != nil || f.Evidence.SollValue != nil {
+		t.Errorf("Evidence = %+v, want none", f.Evidence)
+	}
+	if band := s.BandEntries(now); len(band) != 0 {
+		t.Errorf("BandEntries = %d, want none without a unit", len(band))
+	}
+}
