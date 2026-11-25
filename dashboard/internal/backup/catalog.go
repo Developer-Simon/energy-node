@@ -99,6 +99,7 @@ var catalog = []Entry{
 	{RootData, "autolearn/suggestions.json", ClassRuntime, AreaHistory},
 	{RootData, "autolearn/reaction.json", ClassRuntime, AreaHistory},
 	{RootData, "autolearn/season.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/effects.json", ClassRuntime, AreaHistory},
 	{RootData, "autolearn/pvraster.json", ClassRuntime, AreaHistory},
 	{RootData, "autolearn/forecast.json", ClassRuntime, AreaHistory},
 	{RootData, "autolearn/pvmodel.json", ClassRuntime, AreaHistory},

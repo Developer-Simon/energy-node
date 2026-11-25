@@ -185,7 +185,8 @@ you save.
 ### What the backup contains
 
 The backup includes the learning state, the daily profiles, the season memory,
-the rule trigger counts, the hidden findings and the suggestion state. It also
+the rule trigger counts, the hidden findings, the suggestion state and the
+measured effects of adopted suggestions. It also
 includes the PV model and forecast files, the cycle data, the chain data and the
 automation history. The minute values are not part of the backup. The node
 learns them again.
