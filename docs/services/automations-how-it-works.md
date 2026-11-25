@@ -357,3 +357,44 @@ A `learned_value` condition compares one learned number, for example
 any other learned key. When the value is missing or older than `max_age_s`, the
 condition compares `fallback` instead. Hysteresis and hold time apply to the
 result as for balance conditions.
+
+## 11. Learning, how the detectors decide
+
+The learning runs detectors in rounds. Light detectors run every 1, 5 or 15
+minutes, depending on the performance level. The others run once a day from
+03:30 local time. If the node started after that time, or the daily round was
+missed, a catch-up round runs 5 minutes after the start. A round that is over
+its time budget keeps the unfinished work for the next round.
+
+Each detector returns candidates with the evidence count `NEff`, the minimum
+`MinNEff`, the lower confidence bound `Lower` and the limit `Limit`. The gates
+of `gates.go` then decide what the band shows:
+
+- **Minimum data**: a candidate with `NEff` below `MinNEff` is dropped.
+- **Already applied**: a finding that a rule of the document already implements
+  is dropped.
+- **Replay**: a suggestion that adds more grid import than export it uses is
+  dropped. A suggestion that needs a replay verdict is dropped without one.
+- **Benefit**: a suggestion must reach the benefit minimum of its unit,
+  0.5 kWh per week, 3 actions per week or 10 switches per day. Energy values
+  are counted in kWh, actions and switches are converted to kWh.
+- **Confidence**: high when `Lower` reaches `Limit` and both halves of the data
+  agree, estimate when `Lower` reaches `Limit` or the detector marks the finding
+  as an estimate. Anything else is not shown. A high confidence counts fully in
+  the order, an estimate counts half.
+- **Covered**: a suggestion that a rule of the document already covers is
+  dropped.
+- **Calm**: a shown suggestion stays while `Lower` is at least 75 % of its
+  `Limit`. Below that it goes away, which stops the band from flickering.
+
+Rule check findings skip the benefit and the confidence gates, the minimum
+data and the other gates still apply.
+
+The rest of the list is then ordered. Harmful findings come first, then the
+rest by benefit and confidence. Hidden findings, those dismissed with **Later**
+or **Do not suggest again**, leave the list before the cap. The band shows at
+most 20 suggestions. In the first three places at most two suggestions of the
+same detector appear.
+
+The page [Automations: Learning](../dashboard/automations-learning.md) lists the
+minimum data of each kind.

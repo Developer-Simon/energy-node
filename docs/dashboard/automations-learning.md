@@ -137,10 +137,16 @@ Once you adopt a suggestion, the node measures what it changed.
   manual actions in actions per week. For energy suggestions the measure is the
   grid share of the device energy.
 - The expected value of each week comes from the same calendar week of the year
-  before. Without earlier years, energy suggestions use the PV curve instead.
-  Both cases are marked **Estimate**.
+  before. Without these earlier figures, energy suggestions use the PV curve
+  instead, and the other suggestions use no season correction. The effect is
+  then marked **Estimate**. Manual actions have no season correction and are
+  therefore always an estimate.
 - The card shows the value before the change and the value since, and the number
   of times you overrode the rule by hand.
+- While the rule carries the learned mark, the rule also shows an info mark with
+  the effect.
+- After **Delete learned data** the card says **No comparison data** until the
+  node has recorded new days.
 - When the range of the effect includes zero, the card says **Not measurable
   yet** instead of a number. This happens when the week varies more than the
   effect.
@@ -150,8 +156,8 @@ Once you adopt a suggestion, the node measures what it changed.
 ### Season drift
 
 Each night the node checks whether the values of an adopted suggestion still
-fit, such as the switch time or the threshold. When the difference stays in one
-direction, the rule gets a finding such as **Rule: the switching time has moved**, with
+fit, such as the switch time or the threshold. The comparison runs on one value
+per night, over up to 28 nights. When the difference stays in one direction, the rule gets a finding such as **Rule: the switching time has moved**, with
 the old and the new value. Its fix prepares a replacement
 of the rule. Nothing is stored until you save.
 

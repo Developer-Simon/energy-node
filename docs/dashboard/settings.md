@@ -123,10 +123,11 @@ from 1 to 365 days. The default is 60 days. Minute values are large and the node
 can learn them again, so they are not part of a backup. **Delete learned data**
 removes them too.
 
-**Delete learned data** asks for confirmation first. It deletes the day
-profiles, the reaction times, the sums of the chain suggestions and the learned
-loss values of the chains. It also deletes the minute values. Dismissed
-suggestions, ignored hints and the counters of the rule check stay.
+**Delete learned data** asks for confirmation first. It deletes the learned
+values and the data behind them, the day profiles and the minute values among
+them. Dismissed suggestions, ignored hints and the counters of the rule check
+stay. The full list is in
+[Deleting the learned data](automations-learning.md#deleting-the-learned-data).
 
 ### New features
 
