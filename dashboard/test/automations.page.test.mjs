@@ -3380,6 +3380,67 @@ test('findingFor finds a regulator finding by its scenario id and the fix writes
   assert.equal(component.findingOpen, null);
 });
 
+// Wirkung und Jahreszeit: der Befund ist eine Regelmarke mit Info- oder Warnstufe.
+const effectFinding = {
+  id: 'effect:r1',
+  kind: 'effect',
+  group: 'check',
+  rule_ids: ['r1'],
+  severity: 'info',
+  summary: { code: 'effect.ok', params: { value: 12, unit: 'kwh_week' } },
+  evidence: {},
+  facts: [],
+  apply: [],
+};
+
+test('findingFor returns an effect finding of a rule with severity info', () => {
+  const { component } = createAutomationsPanel();
+  component.findings = [effectFinding];
+  const found = component.findingFor('r1');
+  assert.equal(found.id, 'effect:r1');
+  assert.equal(found.severity, 'info');
+});
+
+test('findingText of an effect marker names the rule', () => {
+  const { component, window } = createAutomationsPanel();
+  window.I18n.t = (key, params) => `${key}|${params ? params.rule : ''}`;
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'Pumpe', conditions: [], actions: [] }], scenarios: [] };
+  const text = component.findingText(effectFinding);
+  assert.ok(text.title.includes('Pumpe'), text.title);
+});
+
+test('applyFix on a season_shift fix with replace opens the assistant and writes nothing into the rule', () => {
+  const { component } = createAutomationsPanel();
+  const rule = { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100 }], actions: [] };
+  component.document = { version: 1, settings: {}, rules: [rule], scenarios: [] };
+  const seasonFinding = {
+    id: 'season_shift:r1',
+    kind: 'season_shift',
+    group: 'check',
+    rule_ids: ['r1'],
+    severity: 'warn',
+    summary: { code: 'season_shift.switch_time', params: { rule: 'Pumpe', suggestion: 'season_shift:lampe', device: 'lampe' } },
+    evidence: {},
+    facts: [],
+    apply: [],
+  };
+  const fix = { code: 'replace_time', rule_id: 'r1', ops: [], template: 'time_point', prefill: { device: 'lampe', at: '21:00' }, replace: true };
+  const calls = [];
+  component.openAssistantWith = async (...args) => { calls.push(args); };
+  component.findings = [seasonFinding];
+  component.findingOpen = seasonFinding.id;
+  const before = JSON.stringify(component.document);
+  component.applyFix(fix, seasonFinding, false);
+  assert.equal(calls.length, 1);
+  const [templateId, prefill, origin] = calls[0];
+  assert.equal(templateId, 'time_point');
+  assert.deepEqual(prefill, { device: 'lampe', at: '21:00' });
+  // Das Objekt entsteht im vm-Kontext der Seite, deshalb der Vergleich ueber JSON.
+  assert.equal(JSON.stringify(origin), JSON.stringify({ suggestion: 'season_shift:lampe', kind: 'switch_time', replaceId: 'r1' }));
+  assert.equal(JSON.stringify(component.document), before);
+  assert.equal(component.findingOpen, null);
+});
+
 test('findingText builds the title and text keys from summary.code', () => {
   const { component, window } = createAutomationsPanel();
   window.I18n.t = (key, params) => `${key}|${params ? params.other : ''}`;

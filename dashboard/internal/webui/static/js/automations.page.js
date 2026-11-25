@@ -2292,7 +2292,11 @@
     },
     findingText(finding) {
       // Schluessel und Parameter teilen sich Vorschlagsband und Regelmarken (automation-suggestions.js).
-      const { code, params } = window.AutomationSuggestions.resolveSummary(finding.summary, t);
+      // Wirkung und Jahreszeit nennen die Regel beim Namen (withRuleName).
+      const named = finding.kind === 'effect' || finding.kind === 'season_shift'
+        ? window.AutomationSuggestions.withRuleName(finding, this.document)
+        : finding;
+      const { code, params } = window.AutomationSuggestions.resolveSummary(named.summary, t);
       return {
         title: t(`automations.learn.${code}.title`, params),
         text: t(`automations.learn.${code}.text`, params),
@@ -2344,6 +2348,19 @@
     // Mit finding setzt jede Regel oder jedes Szenario, auf die alle Ops geschrieben wurden,
     // learned_from mit der Befund-Id als suggestion.
     applyFix(fix, finding = null, asSuggestion = true) {
+      // Ein Ersatz-Vorschlag oeffnet den Assistenten mit der Vorbelegung. Die Regel
+      // bleibt unveraendert, bis der Assistent sie ersetzt.
+      if (fix.template && fix.replace) {
+        const summary = (finding && finding.summary) || {};
+        const origin = {
+          suggestion: (summary.params || {}).suggestion,
+          kind: String(summary.code || '').split('.')[1],
+          replaceId: fix.rule_id,
+        };
+        this.openAssistantWith(fix.template, fix.prefill, origin);
+        this.closeFinding();
+        return;
+      }
       const groups = Array.isArray(fix.rules) && fix.rules.length
         ? fix.rules.map((entry) => ({ code: fix.code, rule_id: entry.rule_id, ops: entry.ops || [] }))
         : [{ code: fix.code, rule_id: fix.rule_id, ops: fix.ops || [] }];
