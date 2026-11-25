@@ -145,8 +145,8 @@ Once you adopt a suggestion, the node measures what it changed.
   of times you overrode the rule by hand.
 - While the rule carries the learned mark, the rule also shows an info mark with
   the effect.
-- After **Delete learned data** the card says **No comparison data** until the
-  node has recorded new days.
+- After **Delete learned data** the card of an adopted rule says **No comparison
+  data**, because the days before the change are gone.
 - When the range of the effect includes zero, the card says **Not measurable
   yet** instead of a number. This happens when the week varies more than the
   effect.
@@ -156,10 +156,12 @@ Once you adopt a suggestion, the node measures what it changed.
 ### Season drift
 
 Each night the node checks whether the values of an adopted suggestion still
-fit, such as the switch time or the threshold. The comparison runs on one value
-per night, over up to 28 nights. When the difference stays in one direction, the rule gets a finding such as **Rule: the switching time has moved**, with
-the old and the new value. Its fix prepares a replacement
-of the rule. Nothing is stored until you save.
+fit. Four things can drift: a switch time, a surplus window, the consumption
+while away and a proposed threshold. The comparison uses one value per night,
+over up to 28 nights. When the difference stays in one direction, the rule gets
+a finding such as **Rule: the switching time has moved**, with the old and the
+new value. Its fix prepares a replacement of the rule. Nothing is stored until
+you save.
 
 ## Recording, storage and privacy
 
