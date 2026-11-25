@@ -94,8 +94,9 @@ env_prepare_devices() {
   env_write_manifests || return 1
 }
 
-# Setzt in der Arbeitskopie der Regeln learned_from.at auf vor 20 Tagen, wo es 0 ist,
-# damit die Demo eine vor Kurzem angenommene Regel zeigt. Die Fixture bleibt unberuehrt.
+# Setzt in der Arbeitskopie der Regeln learned_from.at von Tagen auf einen Zeitpunkt:
+# die Fixture nennt die Zahl der Tage seit der Annahme (unter 1000), die Demo rechnet
+# jede davon ab jetzt zurueck. Die Fixture bleibt unberuehrt.
 env_stamp_demo_learned() {
   local f="$WORK/devices/automation_rules.json"
   [[ -f "$f" ]] || return 0
@@ -103,12 +104,12 @@ env_stamp_demo_learned() {
 import json, pathlib, sys, time
 path = pathlib.Path(sys.argv[1])
 doc = json.loads(path.read_text(encoding="utf-8"))
-at = int(time.time()) - 20 * 86400
+now = int(time.time())
 changed = False
 for rule in doc.get("rules", []) + doc.get("scenarios", []):
     lf = rule.get("learned_from")
-    if isinstance(lf, dict) and lf.get("at") == 0:
-        lf["at"] = at
+    if isinstance(lf, dict) and isinstance(lf.get("at"), int) and 0 <= lf["at"] < 1000:
+        lf["at"] = now - lf["at"] * 86400
         changed = True
 if changed:
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

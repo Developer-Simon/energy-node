@@ -238,7 +238,17 @@ func demoDaysWith(now time.Time, loc *time.Location, rise bool) []DayFile {
 			run = 300 + 60*rng.Float64()
 		}
 		b.emit(start, demoPlugDry, true, OriginHand, "")
-		b.emit(start+run, demoPlugDry, false, OriginHand, "")
+		// Die Regel schaltet den Entfeuchter an vier Tagen nach der Laufzeit aus.
+		// An einem davon schaltet der Nutzer innerhalb der Grenze wieder ein.
+		if demoEntfeuchterRuleDays[i] {
+			b.emit(start+run, demoPlugDry, false, OriginRule, demoEntfeuchterRuleID)
+			if i == demoEntfeuchterReverseDay {
+				b.emit(start+run+3, demoPlugDry, true, OriginHand, "")
+				b.emit(start+run+8, demoPlugDry, false, OriginHand, "")
+			}
+		} else {
+			b.emit(start+run, demoPlugDry, false, OriginHand, "")
+		}
 
 		// Gewohnheit: die Balkonsteckdose wird an den meisten Tagen um 22:30 von
 		// Hand abgeschaltet, mit etwas Streuung.
@@ -311,6 +321,16 @@ const (
 	// demoWasherDevice ist die Waschmaschine, deren Zyklen die Demo schreibt.
 	demoWasherDevice = "waschmaschine"
 )
+
+// demoEntfeuchterRuleID is the adopted rule that switches the dehumidifier off
+// after its usual runtime. demoEntfeuchterRuleDays are the day indices on which
+// the rule does the switch-off, demoEntfeuchterReverseDay is the one of them that
+// the user reverses by hand within the time limit.
+const demoEntfeuchterRuleID = "regel_entfeuchter_laufzeit"
+
+var demoEntfeuchterRuleDays = map[int]bool{4: true, 10: true, 12: true, 16: true}
+
+const demoEntfeuchterReverseDay = 16
 
 // demoCloudyDays sind die Tagesindizes mit bedecktem Himmel.
 var demoCloudyDays = map[int]bool{4: true, 11: true, 18: true}
@@ -1139,7 +1159,9 @@ type demoEffectSpec struct {
 	series              []float64
 }
 
-// demoEffects are the adopted rules of the demo that carry an effect, by rule ID.
+// demoEffects are the adopted rules and scenarios of the demo, by ID, with the
+// measure and the season drift each shows. An empty unit is a suggestion without a
+// measure (count only). A spec without before has no baseline yet.
 var demoEffects = map[string]demoEffectSpec{
 	"regel_entfeuchter_laufzeit": {
 		unit: effectUnitKWh, group: "habit", device: demoPlugDry,
@@ -1151,11 +1173,42 @@ var demoEffects = map[string]demoEffectSpec{
 		values: map[string]float64{"time": 1395},
 		series: []float64{-1, -2, -3, -4, -4.5},
 	},
+	// Adopted two days ago: the effect waits for a full week.
+	"regel_pv_ueberschuss_wp_an": {
+		unit: effectUnitKWh, group: effectGroupEnergy, device: demoHeatPump,
+		before: []float64{4, 4, 4, 4},
+	},
+	// Adopted without a baseline: only the overrides count.
+	"regel_wasch_ueberschuss_aus": {
+		unit: effectUnitActions, group: "habit", device: demoWasherDevice,
+	},
+	// The scenario has no measure, only its count.
+	"nulleinspeisung": {},
+	// The away standby drifts: the kWh per day sat at 0,8 when adopted, now it is 0,5.
+	"regel_wp_haus_ruhig": {
+		unit: effectUnitKWh, group: "habit", device: demoHeatPump,
+		values: map[string]float64{"kwh_day": 0.8},
+		series: []float64{-1.5, -2, -2.5, -3, -3.5, -4, -4.5},
+	},
+	// The threshold drifts: the soll sat at 500 W when adopted, now it is about 1030 W.
+	"regel_wp_ueberschuss_hoch": {
+		unit: effectUnitKWh, group: effectGroupEnergy, device: demoHeatPump,
+		before: []float64{4, 4, 4, 4},
+		values: map[string]float64{"soll": 500},
+		series: []float64{1, 1.5, 2, 2.5},
+	},
+	// The surplus window drifts: it was 16 quarters from 08:00 when adopted.
+	"regel_trockner_ueberschuss": {
+		unit: effectUnitKWh, group: effectGroupEnergy, device: demoDryer,
+		values: map[string]float64{"start": 480, "window_quarters": 16, "on_w": 500},
+		series: []float64{2, 2.5, 3, 3.5},
+	},
 }
 
 // SeedDemoEffects writes the effect store of the demo to path, one entry per
-// adopted demo rule of rules with a learned_from time. A file that exists stays
-// untouched. The season drift series ends yesterday, as the nightly round left it.
+// adopted demo rule or scenario of rules with a learned_from time. A file that
+// exists stays untouched. The season drift series ends yesterday, as the nightly
+// round left it.
 func SeedDemoEffects(path string, rules []byte, now time.Time) error {
 	if demoFileExists(path) {
 		return nil
@@ -1166,16 +1219,16 @@ func SeedDemoEffects(path string, rules []byte, now time.Time) error {
 	}
 	store := LoadEffectStore(path, nil)
 	yesterday := now.AddDate(0, 0, -1).Format(dayLayout)
-	for _, r := range doc.Rules {
-		spec, ok := demoEffects[r.ID]
-		if !ok || r.LearnedFrom == nil || r.LearnedFrom.At <= 0 {
+	for id, lf := range learnedMarks(doc) {
+		spec, ok := demoEffects[id]
+		if !ok || lf.At <= 0 {
 			continue
 		}
 		e := effectEntry{
-			Rule:       r.ID,
-			Suggestion: r.LearnedFrom.Suggestion,
-			Kind:       r.LearnedFrom.Kind,
-			At:         r.LearnedFrom.At,
+			Rule:       id,
+			Suggestion: lf.Suggestion,
+			Kind:       lf.Kind,
+			At:         lf.At,
 			Unit:       spec.unit,
 			Group:      spec.group,
 			Device:     spec.device,
@@ -1186,7 +1239,7 @@ func SeedDemoEffects(path string, rules []byte, now time.Time) error {
 			e.Series = append([]float64(nil), spec.series...)
 			e.SeriesDay = yesterday
 		}
-		store.entries[r.ID] = e
+		store.entries[id] = e
 	}
 	return store.Save()
 }
