@@ -196,6 +196,7 @@ type MediaJob struct {
 	BytesDone  int64        `json:"bytes_done"`
 	BytesTotal int64        `json:"bytes_total"`
 	Rate       int64        `json:"rate"`
+	Cancelling bool         `json:"cancelling"`
 	Error      *ErrorView   `json:"error"`
 	Log        []string     `json:"log"`
 	Target     *MediaTarget `json:"target"`

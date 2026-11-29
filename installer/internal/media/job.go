@@ -70,7 +70,8 @@ type JobView struct {
 	Percent    int        `json:"percent"` // des aktiven Schritts
 	BytesDone  int64      `json:"bytes_done"`
 	BytesTotal int64      `json:"bytes_total"`
-	Rate       int64      `json:"rate"` // Byte/s, gleitend ueber 3 s
+	Rate       int64      `json:"rate"`       // Byte/s, gleitend ueber 3 s
+	Cancelling bool       `json:"cancelling"` // Abbruch verlangt, der Imager laeuft noch
 	Error      *JobError  `json:"error"`
 	Log        []string   `json:"log"`    // letzte 200 Zeilen
 	Target     *Target    `json:"target"` // erst bei done
@@ -350,6 +351,7 @@ func (w *Writer) execute(ctx context.Context, p *plan) (JobState, *JobError) {
 	if err := os.MkdirAll(w.WorkDir, 0o700); err != nil {
 		return r.fail(codeWriteFailed, err.Error())
 	}
+	removeStaleJobs(w.WorkDir, time.Now())
 	tmp, err := os.MkdirTemp(w.WorkDir, "job-")
 	if err != nil {
 		return r.fail(codeWriteFailed, err.Error())
@@ -365,6 +367,29 @@ func (w *Writer) execute(ctx context.Context, p *plan) (JobState, *JobError) {
 	}
 	args.Image = imgPath
 	return r.runImager(r.withDrive(args, tmp, imgPath))
+}
+
+// staleJobAge is the age after which a left over job folder is removed. A
+// second installer may be writing right now, so younger folders stay.
+const staleJobAge = 24 * time.Hour
+
+// removeStaleJobs removes job folders that an earlier run could not delete, for
+// example because the imager still held the stick image open. Errors are ignored.
+func removeStaleJobs(dir string, now time.Time) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), "job-") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || now.Sub(info.ModTime()) < staleJobAge {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+	}
 }
 
 // withDrive adds the target drive and the read access of the imager to a.
@@ -466,7 +491,7 @@ func (r *jobRun) fail(code, detail string) (JobState, *JobError) {
 		r.w.setStep(r.active, StepFailed)
 	}
 	if r.ctx.Err() != nil {
-		return JobCancelled, &JobError{Code: codeCancelled, Detail: "cancelled by user"}
+		return JobCancelled, &JobError{Code: codeCancelled}
 	}
 	return JobFailed, &JobError{Code: code, Detail: detail}
 }
@@ -628,7 +653,7 @@ func (r *jobRun) runImager(a WriteArgs) (JobState, *JobError) {
 	out, wait, err := r.w.Run(r.ctx, name, args...)
 	if err != nil {
 		if errors.Is(err, ErrRightsDenied) {
-			return r.fail(codeRightsDenied, err.Error())
+			return r.fail(codeRightsDenied, "")
 		}
 		return r.fail(codeWriteFailed, err.Error())
 	}
@@ -641,7 +666,7 @@ func (r *jobRun) runImager(a WriteArgs) (JobState, *JobError) {
 	code, werr := wait()
 
 	if r.ctx.Err() != nil {
-		return r.fail(codeCancelled, "cancelled by user")
+		return r.fail(codeCancelled, "")
 	}
 	if perr != nil {
 		return r.fail(codeWriteFailed, perr.Error())
@@ -654,7 +679,7 @@ func (r *jobRun) runImager(a WriteArgs) (JobState, *JobError) {
 		return r.fail(code, r.errMsg)
 	}
 	if (code == 126 || code == 127) && name == "pkexec" && cr.n == 0 {
-		return r.fail(codeRightsDenied, "pkexec was dismissed or refused")
+		return r.fail(codeRightsDenied, "")
 	}
 	if werr != nil {
 		return r.fail(codeWriteFailed, werr.Error())
@@ -745,6 +770,7 @@ func (w *Writer) finish(state JobState, jobErr *JobError) {
 	w.view.State = state
 	w.view.Error = jobErr
 	w.view.Rate = 0
+	w.view.Cancelling = false
 	if state != JobDone {
 		w.view.Target = nil
 	}
@@ -813,10 +839,14 @@ func (w *Writer) View() JobView {
 	return v
 }
 
-// Cancel stops the running job. It does nothing when no job runs.
+// Cancel stops the running job. It does nothing when no job runs. The job stays
+// running, marked as cancelling, until the imager has ended.
 func (w *Writer) Cancel() {
 	w.mu.Lock()
 	cancel := w.cancel
+	if cancel != nil {
+		w.view.Cancelling = true
+	}
 	w.mu.Unlock()
 	if cancel != nil {
 		cancel()

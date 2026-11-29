@@ -313,6 +313,9 @@ func TestPkexecDismissedMeansRightsDenied(t *testing.T) {
 	if name, _ := fr.got(); name != "pkexec" {
 		t.Fatalf("runner name = %q, want pkexec", name)
 	}
+	if v.Error.Detail != "" {
+		t.Fatalf("detail = %q, want none", v.Error.Detail)
+	}
 }
 
 func TestTheEmergencyPasswordIsNeverInTheView(t *testing.T) {
@@ -659,6 +662,9 @@ func TestRunImagerMapsErrRightsDeniedToRightsDenied(t *testing.T) {
 	if v.State != JobFailed || v.Error == nil || v.Error.Code != codeRightsDenied {
 		t.Fatalf("state = %s, error = %+v, want %s", v.State, v.Error, codeRightsDenied)
 	}
+	if v.Error.Detail != "" {
+		t.Fatalf("detail = %q, want none", v.Error.Detail)
+	}
 }
 
 func TestRunImagerRefusesADriveThatChangedSinceStart(t *testing.T) {
@@ -702,5 +708,67 @@ func TestRunImagerRefusesWhenTheDriveIsGone(t *testing.T) {
 	v := waitJob(t, w)
 	if v.State != JobFailed || v.Error == nil || v.Error.Code != codeDriveGone {
 		t.Fatalf("state = %s, error = %+v, want %s", v.State, v.Error, codeDriveGone)
+	}
+}
+
+func TestCancelShowsCancellingUntilTheImagerEnds(t *testing.T) {
+	w := newTestWriter(t, []Drive{sdb}, &fakeRun{})
+	started := make(chan struct{})
+	release := make(chan struct{})
+	w.Run = func(context.Context, string, ...string) (io.ReadCloser, func() (int, error), error) {
+		close(started)
+		return io.NopCloser(strings.NewReader("")), func() (int, error) { <-release; return 1, nil }, nil
+	}
+	if err := w.Start(context.Background(), okWrite); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	if w.View().Cancelling {
+		t.Fatal("cancelling before Cancel")
+	}
+	w.Cancel()
+	if v := w.View(); v.State != JobRunning || !v.Cancelling {
+		t.Fatalf("state = %s, cancelling = %v, want running and cancelling", v.State, v.Cancelling)
+	}
+	close(release)
+	v := waitJob(t, w)
+	if v.State != JobCancelled || v.Cancelling {
+		t.Fatalf("state = %s, cancelling = %v, want cancelled", v.State, v.Cancelling)
+	}
+	if v.Error == nil || v.Error.Detail != "" {
+		t.Fatalf("error = %+v, want no detail", v.Error)
+	}
+}
+
+func TestAJobRemovesOnlyOldJobFolders(t *testing.T) {
+	w := newTestWriter(t, []Drive{sdb}, &fakeRun{out: loadFixture(t, "imager-ok.txt")})
+	old := filepath.Join(w.WorkDir, "job-old")
+	fresh := filepath.Join(w.WorkDir, "job-fresh")
+	other := filepath.Join(w.WorkDir, "keep")
+	for _, dir := range []string{old, fresh, other} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "stick.iso"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := time.Now().Add(-48 * time.Hour)
+	for _, dir := range []string{old, other} {
+		if err := os.Chtimes(dir, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Start(context.Background(), okWrite); err != nil {
+		t.Fatal(err)
+	}
+	waitJob(t, w)
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("old job folder still there: %v", err)
+	}
+	for _, dir := range []string{fresh, other} {
+		if _, err := os.Stat(dir); err != nil {
+			t.Errorf("%s was removed: %v", dir, err)
+		}
 	}
 }

@@ -12,8 +12,10 @@ import (
 )
 
 // Obergrenzen: alle Prozesse des Jobs muessen in dieser Zeit enden, die Konsolenausgabe in der zweiten.
+// Ein beendeter Imager lebt, bis Windows seine gepufferten Schreibzugriffe abgearbeitet hat, bei
+// langsamen Medien viele Minuten. Solange gilt der Auftrag als laufend.
 const (
-	jobWaitLimit  = 60 * time.Second
+	jobWaitLimit  = 30 * time.Minute
 	copyWaitLimit = 5 * time.Second
 )
 

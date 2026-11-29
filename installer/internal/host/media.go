@@ -311,6 +311,7 @@ func (h *Host) MediaJob(ctx context.Context) (hostapi.MediaJob, error) {
 		BytesDone:  v.BytesDone,
 		BytesTotal: v.BytesTotal,
 		Rate:       v.Rate,
+		Cancelling: v.Cancelling,
 		Log:        append([]string{}, v.Log...),
 	}
 	for _, s := range v.Steps {
