@@ -16,7 +16,7 @@ function load() {
   // Das Skript laeuft im Kontext ohne Timer, der Einlauf braucht setTimeout.
   dom.window.setTimeout = setTimeout;
   vm.runInContext(source, dom.getInternalVMContext());
-  return { api: dom.window.AutomationEvidence, document: dom.window.document };
+  return { api: dom.window.AutomationEvidence, document: dom.window.document, window: dom.window };
 }
 
 const t = (key) => key;
@@ -552,4 +552,11 @@ test('a clock bar scale runs over the day and labels 00:00, 12:00 and 24:00 with
   assert.deepEqual(axisLabels(host), ['00:00', '12:00', '24:00']);
   const istBar = host.querySelector('rect.auto-learn-ist');
   assert.ok(Math.abs(Number(istBar.getAttribute('width')) - (1200 / 1440) * 100) < 0.01, 'ist bar scales on 1440 minutes');
+});
+
+test('scale bar axes write decimals in the number format of the page', () => {
+  const { api, document, window } = load();
+  window.I18n = { formatNumber: (v, digits) => v.toFixed(digits).replace('.', ',') };
+  const html = api.render({ shape: 'scale', scales: [{ name: 'kwh_day', ist: 0.8, soll: 0.5 }] }, t);
+  assert.deepEqual(axisLabels(mount(document, html)), ['0', '0,48', '0,96']);
 });

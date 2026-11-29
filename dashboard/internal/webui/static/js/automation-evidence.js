@@ -303,6 +303,12 @@
     return UNIT_KEYS[ev.unit] ? t(UNIT_KEYS[ev.unit]) : ev.unit;
   }
 
+  // Eine gerundete Zahl im Zahlformat der Seite, ohne Seitenformat wie geliefert.
+  function numberText(v) {
+    const format = window.I18n && window.I18n.formatNumber;
+    return format ? format(v, Number.isInteger(v) ? 0 : String(v).split('.')[1].length) : v;
+  }
+
   // Ein Balkenpaar je Parameter, wenn die Evidenz Scales liefert.
   // i18n-keys: automations.learn.param.gain, automations.learn.param.deadband_w, automations.learn.param.max_change_w, automations.learn.param.time, automations.learn.param.start, automations.learn.param.window_quarters, automations.learn.param.on_w, automations.learn.param.soll, automations.learn.param.kwh_day
   const PARAM_KEYS = {
@@ -330,7 +336,7 @@
       const istBar = '<rect class="auto-learn-ist" style="--i:' + index + '" x="0" y="1.5" width="' + toX(bar.ist || 0) + '" height="7" rx="0.8"/>'; // i18n-ignore
       const sollBar = '<rect class="auto-learn-soll auto-learn-soft" style="--i:' + index + '" x="0" y="1.5" width="' + toX(bar.soll || 0) + '" height="7" rx="0.8"/>'; // i18n-ignore
       const ticks = majors.map((v) => ({ x: toX(v), major: true }));
-      const labels = majors.map((v) => ({ x: toX(v), text: clock ? clockText(v, true) : (Math.round(v * 100) / 100) + unit }));
+      const labels = majors.map((v) => ({ x: toX(v), text: clock ? clockText(v, true) : numberText(Math.round(v * 100) / 100) + unit }));
       return '<div class="auto-learn-scale-bar">' + esc(t(PARAM_KEYS[bar.name] || bar.name)) + '</div>'
         + lane(t('automations.learn.lane.ist'), laneSvg(grid + istBar)) // i18n-ignore
         + lane(t('automations.learn.lane.soll'), laneSvg(grid + sollBar), true)
@@ -358,9 +364,7 @@
     // Unter 10 mit einer Nachkommastelle im Zahlformat der Seite, sonst als Zahl.
     const decimal = (v) => {
       if (Math.abs(v) >= 10) return Math.round(v);
-      const r = Math.round(v * 10) / 10;
-      const format = window.I18n && window.I18n.formatNumber;
-      return format ? format(r, Number.isInteger(r) ? 0 : 1) : r;
+      return numberText(Math.round(v * 10) / 10);
     };
     const labels = majors.map((v) => ({ x: toX(v), text: decimal(v) + unit }));
     // Zwei Labels (Vorher und Seitdem) benennen die Spuren, sonst Ist und Soll.
