@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.4-pre.7 (2026-11-15)
+## v0.3.4-pre.8 (2026-11-15)
 
 ### Features
 
@@ -10,6 +10,12 @@
 - **installer:** write a Debian install stick from the media mode (#255) (cb9e1aa)
 - **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
 - **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
+- **installer:** prepare storage media on Windows (#298) (96ffa09)
+- **installer:** find the Raspberry Pi Imager on macOS (539c6c9)
+- **installer:** write media on macOS with the imager's own authorization (2dde909)
+- **installer:** list macOS drives for the media mode (c76d1ae)
+- **installer:** take timezone, keyboard and country from macOS (5864fd9)
+- **installer:** prepare storage media on macOS (#301)
 - **installer:** check the target again before writing and read Windows imager output (c0a7cd7)
 - **installer:** add the zone tables for the media defaults (d895abc)
 - **installer:** add the media helper that runs the imager on behalf of the installer (b24ec8d)
@@ -20,7 +26,6 @@
 - **installer:** take timezone, keyboard and country from Windows (d89dfb6)
 - **installer:** read Wi-Fi networks and stored keys on Windows (f643b40)
 - **installer:** eject the written medium on Windows (670a16f)
-- **installer:** prepare storage media on Windows (#298)
 - **installer:** compute the steps an apply-selection run needs (c855116)
 - **installer:** prepare from the package stored on the node (f5b1c87)
 - **installer:** run only the changed services in apply-selection mode (7af7686)
@@ -85,6 +90,10 @@
 
 ### Tests
 
+- **installer:** add recorded macOS outputs for the media mode (f0fbf39)
+- **installer:** feed the macOS imager lines with their carriage returns (7ac1ea0)
+- **installer:** use a neutral home folder in the macOS imager tests (9e86f2e)
+- **installer:** skip the unsupported answer check on macOS (0035899)
 - **installer:** add recorded Windows outputs for the media mode (55e7a70)
 - **installer:** compare the state dirs with the system path separator (bc24cad)
 - **installer:** cover the ISO layout failures of isopatch (f52f4cc)
@@ -95,6 +104,7 @@
 
 ### CI
 
+- check the media mode on a macOS runner with a RAM disk (f1eb28c)
 - run the installer media tests on Windows (c7d413f)
 
 ## v0.3.3 (2026-11-16)

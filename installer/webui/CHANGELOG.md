@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.4-pre.10 (2026-11-06)
+## v0.3.4-pre.11 (2026-11-06)
 
 ### Features
 
@@ -13,10 +13,13 @@
 - **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
 - **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
 - **installer:** highlight that the Debian stick needs a network cable (#286) (01a23f2)
+- **installer:** prepare storage media on Windows (#298) (96ffa09)
+- **installer:** add the macOS texts of the media mode (6f270aa)
+- **installer:** show the macOS install paths for the imager (1141119)
+- **installer:** prepare storage media on macOS (#301)
 - **installer:** show the Windows install paths for the imager (4b4a5c1)
 - **installer:** add texts for the running and cancelling write (2fb9672)
 - **installer:** add the hint text for small media (b4d7e92)
-- **installer:** prepare storage media on Windows (#298)
 - **installer:** prepare from the package stored on the node (f5b1c87)
 - **installer:** accept the apply-selection run mode (5dc8abe)
 - **installer:** offer the package stored on the node as a source (1ac4e7a)
@@ -68,6 +71,7 @@
 
 ### Fixes
 
+- **installer:** keep the Wi-Fi password hint on macOS (97eb68b)
 - **installer:** keep a cancelled write running until the imager has ended (693afe7)
 - **installer:** keep the write screen moving and show cancelling (cbfa3ce)
 - **installer:** name only known used space and warn about small cards (b502ec8)
