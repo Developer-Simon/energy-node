@@ -119,20 +119,6 @@ func unescapeTerse(s string) string {
 	return b.String()
 }
 
-// localTimezone returns the zone named by the /etc/localtime symlink, or "".
-func localTimezone() string {
-	target, err := os.Readlink("/etc/localtime")
-	if err != nil {
-		return ""
-	}
-	const marker = "zoneinfo/"
-	i := strings.Index(target, marker)
-	if i < 0 {
-		return ""
-	}
-	return target[i+len(marker):]
-}
-
 // timezoneList returns the sorted zone names from zone1970.tab plus UTC, or the embedded table.
 func timezoneList() []string {
 	data, err := os.ReadFile(zone1970Path)
