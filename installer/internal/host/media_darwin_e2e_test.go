@@ -22,8 +22,8 @@ import (
 	"github.com/Developer-Simon/energy-node-installer/internal/media"
 )
 
-// Der Test laeuft nur auf dem macOS-Wegwerf-Runner des Workflows
-// installer-macos-media.yml. EN_MAC_RAMDISK zeigt auf eine RAM-Disk
+// Der Test laeuft nur auf dem macOS-Wegwerf-Runner des CI-Jobs
+// installer-macos. EN_MAC_RAMDISK zeigt auf eine RAM-Disk
 // (Disk-Image), auf die der Imager schreibt. Auf jedem anderen Rechner
 // wird der Test uebersprungen.
 var macRAMDiskRE = regexp.MustCompile(`^/dev/disk[0-9]+$`)

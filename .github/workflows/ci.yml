@@ -40,6 +40,7 @@ jobs:
       installer_go: ${{ steps.filter.outputs.installer_go }}
       installer_cross: ${{ steps.filter.outputs.installer_cross }}
       installer_webui: ${{ steps.filter.outputs.installer_webui }}
+      installer_macos: ${{ steps.filter.outputs.installer_macos }}
       python: ${{ steps.filter.outputs.python }}
       shell: ${{ steps.filter.outputs.shell }}
       bootstrap: ${{ steps.filter.outputs.bootstrap }}
@@ -172,6 +173,72 @@ jobs:
         with:
           go-version-file: installer/go.mod
       - run: go test ./internal/media/... ./internal/host/... ./cmd/installer/...
+
+  # Die Medien-Vorbereitung auf macOS mit dem echten Imager. Der Imager
+  # schreibt nur auf eine RAM-Disk, das Schreibrecht dafuer gilt nur auf dem
+  # Wegwerf-Runner. Der Passwortdialog selbst bleibt ungeprueft.
+  installer-macos:
+    name: Installer media end to end (macOS)
+    needs: changes
+    if: needs.changes.outputs.installer_macos == 'true' || github.event_name == 'push'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: installer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: installer/go.mod
+      - name: Install the Raspberry Pi Imager
+        run: brew install --cask raspberry-pi-imager
+      - name: Unit tests of the media mode
+        run: go test ./internal/media/... ./internal/host/... ./cmd/installer/...
+      - name: Create the RAM disk
+        run: |
+          dev=$(hdiutil attach -nomount ram://2500000 | awk '{print $1}')
+          if ! [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            echo "::error::keine RAM-Disk: '$dev'"
+            exit 1
+          fi
+          echo "EN_MAC_RAMDISK=$dev" >> "$GITHUB_ENV"
+      - name: Give the RAM disk the node layout of a stick
+        run: |
+          dev="$EN_MAC_RAMDISK"
+          if ! [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            echo "::error::ungueltiges Geraet: '$dev'"
+            exit 1
+          fi
+          sudo chown root:operator "$dev" "/dev/r${dev#/dev/}"
+          sudo chmod 640 "$dev" "/dev/r${dev#/dev/}"
+      - name: Allow the imager to open the RAM disk
+        run: |
+          dev="$EN_MAC_RAMDISK"
+          if ! [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            echo "::error::ungueltiges Geraet: '$dev'"
+            exit 1
+          fi
+          sudo security authorizationdb write "sys.openfile.readwrite./dev/r${dev#/dev/}" allow
+      - name: End-to-end test on the RAM disk
+        run: go test -tags mediae2e ./internal/host -run TestMacMediaEndToEnd -v
+      - name: Remove the right
+        if: always()
+        run: |
+          dev="${EN_MAC_RAMDISK:-}"
+          if [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            sudo security authorizationdb remove "sys.openfile.readwrite./dev/r${dev#/dev/}" || true
+          fi
+      - name: Detach the RAM disk
+        if: always()
+        run: |
+          dev="${EN_MAC_RAMDISK:-}"
+          if [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            hdiutil detach "$dev" -force || true
+          fi
 
   dashboard-js:
     name: Dashboard (JS)
@@ -532,6 +599,7 @@ jobs:
       - dashboard-go
       - installer-go
       - installer-windows
+      - installer-macos
       - dashboard-js
       - dashboard-smoke
       - installer-webui-go
