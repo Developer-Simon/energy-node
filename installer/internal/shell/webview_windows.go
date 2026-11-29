@@ -4,11 +4,16 @@ package shell
 
 import (
 	"errors"
+	"unsafe"
 
 	webview2 "github.com/jchv/go-webview2"
+	"golang.org/x/sys/windows"
 )
 
-func init() { newWebview = newEdgeWebview }
+func init() {
+	newWebview = newEdgeWebview
+	windowReady = releaseOwnConsole
+}
 
 // newEdgeWebview backs Stufe 1 on Windows via go-webview2, a pure-Go
 // binding onto the Edge WebView2 runtime (E6). Unlike glaze, New does not
@@ -31,4 +36,21 @@ func newEdgeWebview(url string) (embeddedWindow, error) {
 	wv.SetSize(windowWidth, windowHeight, webview2.HintNone)
 	wv.Navigate(url)
 	return wv, nil
+}
+
+var (
+	kernel32                  = windows.NewLazySystemDLL("kernel32.dll")
+	procGetConsoleProcessList = kernel32.NewProc("GetConsoleProcessList")
+	procFreeConsole           = kernel32.NewProc("FreeConsole")
+)
+
+// releaseOwnConsole schliesst das Konsolenfenster, das Windows beim Doppelklick nur
+// fuer den Installer geoeffnet hat. Aus einer Shell gestartet teilt er sich die
+// Konsole mit ihr und behaelt sie.
+func releaseOwnConsole() {
+	var ids [2]uint32
+	n, _, _ := procGetConsoleProcessList.Call(uintptr(unsafe.Pointer(&ids[0])), uintptr(len(ids)))
+	if n == 1 {
+		_, _, _ = procFreeConsole.Call()
+	}
 }

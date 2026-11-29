@@ -25,11 +25,8 @@ const (
 	defaultMediaUser     = "node"
 )
 
-// Die Quelle des Imagers und die Adressen zum Herunterladen.
-const (
-	mediaDiscoverURL = "appstream://" + media.FlatpakID
-	mediaWebsiteURL  = "https://www.raspberrypi.com/software/"
-)
+// mediaWebsiteURL ist die Seite zum Herunterladen des Imagers.
+const mediaWebsiteURL = "https://www.raspberrypi.com/software/"
 
 var _ hostapi.MediaProvider = (*Host)(nil)
 
@@ -44,7 +41,7 @@ var imagerEnv = media.Env{
 // mediaSupported liefert MEDIA_UNSUPPORTED, wenn der Rechner keine Medien
 // vorbereiten kann oder kein Medienverzeichnis gesetzt ist.
 func (h *Host) mediaSupported() error {
-	if runtime.GOOS != "linux" || h.cfg.MediaDir == "" {
+	if supported, _ := mediaPlatform(); !supported || h.cfg.MediaDir == "" {
 		return apiError(hostapi.MediaErrUnsupported, http.StatusNotImplemented, runtime.GOOS)
 	}
 	return nil
@@ -62,12 +59,11 @@ func (h *Host) writer() (*media.Writer, error) {
 		return nil, err
 	}
 	h.mediaW = &media.Writer{
-		Cache: h.mediaCacheOrDefault(),
-		Imager: func(ctx context.Context) (media.Imager, bool) {
-			return media.FindImager(ctx, imagerEnv)
-		},
+		Cache:      h.mediaCacheOrDefault(),
+		Imager:     locateImager,
 		Drives:     media.ListDrives,
-		Run:        execRunner,
+		Run:        mediaRunner,
+		Eject:      mediaEject,
 		KnownHosts: h.cfg.KnownHostsPath,
 		KeyPath:    keyPath,
 		WorkDir:    filepath.Join(h.cfg.MediaDir, "jobs"),
@@ -122,15 +118,13 @@ func execRunner(ctx context.Context, name string, args ...string) (io.ReadCloser
 
 func (h *Host) MediaStatus(ctx context.Context) (hostapi.MediaStatus, error) {
 	status := hostapi.MediaStatus{Platform: runtime.GOOS, Links: []hostapi.MediaLink{}}
-	if runtime.GOOS != "linux" {
+	supported, links := mediaPlatform()
+	if !supported {
 		return status, nil
 	}
 	status.Supported = true
-	status.Links = []hostapi.MediaLink{
-		{Kind: "discover", URL: mediaDiscoverURL},
-		{Kind: "website", URL: mediaWebsiteURL},
-	}
-	im, ok := media.FindImager(ctx, imagerEnv)
+	status.Links = links
+	im, ok := locateImager(ctx)
 	status.Imager = hostapi.MediaImagerStatus{Found: ok}
 	if ok {
 		status.Imager.Kind = string(im.Kind)
@@ -150,7 +144,9 @@ func (h *Host) MediaCatalog(ctx context.Context) (hostapi.MediaCatalog, error) {
 		// Ohne Liste und ohne gespeicherte Kopie bleibt nur die Geraeteliste ohne Images.
 		list, offline = nil, true
 	}
-	view := hostapi.MediaCatalog{Offline: offline, Defaults: mediaDefaults(media.HostDefaults())}
+	defaults := media.HostDefaults()
+	defaults.WifiNetworks = h.wifiSeen.Merge(defaults.WifiNetworks)
+	view := hostapi.MediaCatalog{Offline: offline, Defaults: mediaDefaults(defaults)}
 	for _, d := range media.Devices() {
 		device := hostapi.MediaDevice{ID: d.ID, Group: d.Group, Experimental: d.Experimental, Unsupported: d.Unsupported}
 		if d.Kind == "debian" && !d.Unsupported {
@@ -260,7 +256,7 @@ func (h *Host) MediaWifiNetworks(ctx context.Context) ([]hostapi.MediaWifiNetwor
 	if err := h.mediaSupported(); err != nil {
 		return nil, err
 	}
-	return mediaWifiNetworks(media.WifiInRange(ctx)), nil
+	return mediaWifiNetworks(h.wifiSeen.Merge(media.WifiInRange(ctx))), nil
 }
 
 func (h *Host) MediaWrite(ctx context.Context, req hostapi.MediaWriteRequest) error {
@@ -318,6 +314,7 @@ func (h *Host) MediaJob(ctx context.Context) (hostapi.MediaJob, error) {
 		BytesDone:  v.BytesDone,
 		BytesTotal: v.BytesTotal,
 		Rate:       v.Rate,
+		Cancelling: v.Cancelling,
 		Log:        append([]string{}, v.Log...),
 	}
 	for _, s := range v.Steps {

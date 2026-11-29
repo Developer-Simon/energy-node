@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -83,8 +84,11 @@ func TestDescribeShellModeStopsWaitingOnlyAfterAWebviewClosed(t *testing.T) {
 }
 
 func TestRunUIStateDirsLiveUnderTheEnergyNodeHome(t *testing.T) {
-	dirs := stateDirs("/home/dev")
-	if dirs.work != "/home/dev/.energy-node/work" || dirs.cache != "/home/dev/.energy-node/cache" {
+	home := filepath.FromSlash("/home/dev")
+	dirs := stateDirs(home)
+	wantWork := filepath.Join(home, ".energy-node", "work")
+	wantCache := filepath.Join(home, ".energy-node", "cache")
+	if dirs.work != wantWork || dirs.cache != wantCache {
 		t.Errorf("stateDirs = %+v", dirs)
 	}
 }

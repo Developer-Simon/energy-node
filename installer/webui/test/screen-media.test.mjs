@@ -90,6 +90,64 @@ test('nicht Linux zeigt nicht verfuegbar und oeffnet die Anleitung', async () =>
   assert.deepEqual(opened, [DOCS_URL]);
 });
 
+const WINGET = 'winget install -e --id RaspberryPiFoundation.RaspberryPiImager';
+const WINDOWS_MISSING = Object.assign({}, STATUS, {
+  platform: 'windows',
+  imager: { found: false, kind: '', version: '', too_old: false },
+  links: [{ kind: 'website', url: 'https://www.raspberrypi.com/software/' }, { kind: 'winget', command: WINGET }],
+});
+
+test('windows missing card shows website and winget command', async () => {
+  const { screen, shell } = device({ 'GET /api/media/status': WINDOWS_MISSING });
+  await screen.init();
+
+  assert.equal(screen.state, 'missing');
+  assert.equal(shell.shared.mediaPlatform, 'windows');
+  assert.deepEqual(screen.links.map((link) => link.kind), ['website', 'winget']);
+  assert.equal(screen.links[1].command, WINGET);
+  assert.equal(screen.links[1].url, undefined);
+});
+
+test('copy button writes the command to the clipboard', async () => {
+  const { screen, window } = device({ 'GET /api/media/status': WINDOWS_MISSING });
+  await screen.init();
+  // Ohne echte Timer: der Test prueft nur Zustand und Zwischenablage.
+  window.setTimeout = () => 0;
+  window.clearTimeout = () => {};
+  const written = [];
+  Object.defineProperty(window.navigator, 'clipboard', {
+    value: { writeText: async (text) => { written.push(text); } },
+    configurable: true,
+  });
+  const link = screen.links.find((item) => item.kind === 'winget');
+
+  await screen.copyCommand(link);
+  assert.deepEqual(written, [WINGET]);
+  assert.equal(screen.copied, 'winget');
+
+  Object.defineProperty(window.navigator, 'clipboard', {
+    value: { writeText: async () => { throw new Error('denied'); } },
+    configurable: true,
+  });
+  screen.copied = '';
+  await screen.copyCommand(link);
+  assert.equal(screen.copied, '', 'bei abgelehnter Zwischenablage erscheint kein Kopiert');
+});
+
+test('missing text key carries the platform suffix only off linux', async () => {
+  const linux = device({ 'GET /api/media/status': Object.assign({}, STATUS, { imager: { found: false, kind: '', version: '', too_old: false } }) });
+  await linux.screen.init();
+  assert.equal(linux.screen.imagerTextKey, 'media.imager.missing.text');
+
+  const windows = device({ 'GET /api/media/status': WINDOWS_MISSING });
+  await windows.screen.init();
+  assert.equal(windows.screen.imagerTextKey, 'media.imager.missing.text.windows');
+
+  const old = device({ 'GET /api/media/status': Object.assign({}, WINDOWS_MISSING, { imager: { found: true, kind: 'winget', version: '1.9.0', too_old: true } }) });
+  await old.screen.init();
+  assert.equal(old.screen.imagerTextKey, 'media.imager.old.text.windows');
+});
+
 test('nur fehlende Tests sind markiert', async () => {
   const { screen } = device();
   await screen.init();
@@ -1085,4 +1143,66 @@ test('Debian: Schritt 5 hat fuenf Punkte, die Warnung und beide Rueckfrage-Varia
 test('Die Ursache ohne DHCP steht in der Fehlersuche nur bei Debian', () => {
   const doc = mediaTemplate();
   assert.equal(guardOf(doc, '[x-text="t(\'media.done.slow.dhcp\')"]').getAttribute('x-if'), 'isDebian');
+});
+
+test('die Restzeit zaehlt zwischen zwei Meldungen herunter', async (t) => {
+  const { screen } = writer();
+  t.after(() => screen.destroy());
+  await screen.init();
+  screen.changedAt -= 2000;
+  await screen.poll();
+  assert.match(screen.remainingText, /00:01/, '3 Sekunden Schaetzung, 2 vergangen');
+});
+
+test('ohne neue Werte zeigt die Zeile die laufende Zeit statt einer Schaetzung', async (t) => {
+  const { screen } = writer();
+  t.after(() => screen.destroy());
+  await screen.init();
+  screen.changedAt -= 20000;
+  screen.stepAt -= 65000;
+  await screen.poll();
+  assert.match(screen.remainingText, /01:05/);
+  assert.ok(!screen.remainingText.includes('00:03'));
+});
+
+test('beim Abbrechen verschwindet die Restzeit', async (t) => {
+  const { screen } = writer({ 'GET /api/media/job': job({ cancelling: true }) });
+  t.after(() => screen.destroy());
+  await screen.init();
+  assert.equal(screen.cancelling, true);
+  assert.equal(screen.remainingText, '');
+});
+
+test('der Hinweis zu den Adminrechten steht nur, solange der Schritt offen ist', async (t) => {
+  const { screen, shell } = writer();
+  t.after(() => screen.destroy());
+  shell.shared.mediaPlatform = 'windows';
+  const note = (state) => screen.rightsNote({ id: 'rights', state });
+  assert.equal(note('pending'), true);
+  assert.equal(note('active'), true);
+  assert.equal(note('done'), false);
+  assert.equal(note('failed'), false);
+  assert.equal(screen.rightsNote({ id: 'write', state: 'active' }), false);
+});
+
+test('eine unbekannte Belegung wird nicht als 0 MB genannt', async (t) => {
+  const { screen } = drive([SD]);
+  t.after(() => screen.destroy());
+  await screen.init();
+  const text = screen.partitionText({ name: 'E:', label: '', fstype: '', used: 0 });
+  assert.equal(text, 'E:');
+});
+
+test('ein kleines Medium bekommt beim Pi einen Hinweis und bleibt waehlbar', async (t) => {
+  const small = Object.assign({}, SD, { path: '/dev/sde', size: 4 * 1000 * 1000 * 1000 });
+  const { screen } = drive([small, SD]);
+  t.after(() => screen.destroy());
+  await screen.init();
+  screen.pick(SD.path);
+  assert.equal(screen.tightForSetup, false);
+  screen.pick(small.path);
+  assert.equal(screen.selected, small.path);
+  assert.equal(screen.tightForSetup, true);
+  screen.group = 'debian';
+  assert.equal(screen.tightForSetup, false);
 });

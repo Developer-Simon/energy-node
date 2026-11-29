@@ -97,6 +97,9 @@ type Host struct {
 	mediaW     *media.Writer
 	mediaStart func(context.Context, media.WriteRequest) error
 
+	// wifiSeen sammelt die Netze in Reichweite ueber mehrere Abfragen.
+	wifiSeen media.WifiMemory
+
 	// mediaCache ersetzt den Zwischenspeicher des Katalogs. nil heisst der echte
 	// Zwischenspeicher in MediaDir; Tests setzen ihn auf einen lokalen Stand.
 	mediaCache *media.Cache

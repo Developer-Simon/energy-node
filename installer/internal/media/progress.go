@@ -30,7 +30,20 @@ type Progress struct {
 var (
 	imagerProgressRe = regexp.MustCompile(`^(Writing|Verifying): \[[^\]]*\]\s+(\d+)\s*%`)
 	imagerIgnored    = []string{"Platform:", "Starting background", "CacheManager", "Optimal async", "FileOperations", "WARNING:"}
+	vtCSIRe          = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+	vtOSCRe          = regexp.MustCompile(`\x1b\][^\x07]*\x07`)
+	gluedSentenceRe  = regexp.MustCompile(`([.:!?])(\p{Lu}\p{Ll})`)
+	gluedPleaseRe    = regexp.MustCompile(`(\p{Ll})(Please )`)
 )
+
+// maxErrorMessage begrenzt die Fehlermeldung in Zeichen.
+const maxErrorMessage = 600
+
+// stripVT removes the terminal control sequences (CSI and OSC) that the Windows
+// console writes into the imager output.
+func stripVT(s string) string {
+	return vtOSCRe.ReplaceAllString(vtCSIRe.ReplaceAllString(s, ""), "")
+}
 
 // splitLines splits on both \r and \n, so progress updates that overwrite a line count as lines.
 func splitLines(data []byte, atEOF bool) (advance int, token []byte, err error) {
@@ -44,20 +57,57 @@ func splitLines(data []byte, atEOF bool) (advance int, token []byte, err error) 
 }
 
 // ParseImagerOutput reads the imager output line by line (\r and \n both separate lines,
-// ESC[0K is removed) and calls emit for every recognized line.
+// control sequences are removed) and calls emit for every recognized line. The lines
+// after an error belong to its message: each of them emits the longer error again.
 func ParseImagerOutput(r io.Reader, emit func(Progress)) error {
 	sc := bufio.NewScanner(r)
 	sc.Split(splitLines)
+	message := ""
 	for sc.Scan() {
-		raw := strings.ReplaceAll(sc.Text(), "\x1b[0K", "")
+		raw := stripVT(sc.Text())
 		if strings.TrimSpace(raw) == "" {
 			continue
 		}
-		if p, ok := parseImagerLine(raw); ok {
+		p, ok := parseImagerLine(raw)
+		if ok && (message == "" || p.Phase != PhasePrepare) {
+			if p.Phase == PhaseError {
+				message = tidyMessage(p.Message)
+				p.Message = message
+			}
 			emit(p)
+			continue
+		}
+		if message != "" && continuesError(raw) {
+			message = tidyMessage(message + " " + strings.TrimSpace(raw))
+			emit(Progress{Phase: PhaseError, Message: message})
 		}
 	}
 	return sc.Err()
+}
+
+// continuesError reports whether a line after an error is part of its message.
+func continuesError(raw string) bool {
+	line := strings.TrimSpace(raw)
+	if strings.HasPrefix(line, "job process") {
+		return false
+	}
+	for _, prefix := range imagerIgnored {
+		if strings.HasPrefix(line, prefix) {
+			return false
+		}
+	}
+	return true
+}
+
+// tidyMessage puts back the spaces the imager drops between sentences and cuts
+// the message to maxErrorMessage characters.
+func tidyMessage(s string) string {
+	s = gluedSentenceRe.ReplaceAllString(s, "$1 $2")
+	s = gluedPleaseRe.ReplaceAllString(s, "$1 $2")
+	if r := []rune(s); len(r) > maxErrorMessage {
+		s = string(r[:maxErrorMessage])
+	}
+	return s
 }
 
 // parseImagerLine classifies one output line. raw keeps its indentation, because

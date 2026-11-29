@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.4-pre.6 (2026-11-15)
+## v0.3.4-pre.7 (2026-11-15)
 
 ### Features
 
@@ -10,6 +10,17 @@
 - **installer:** write a Debian install stick from the media mode (#255) (cb9e1aa)
 - **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
 - **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
+- **installer:** check the target again before writing and read Windows imager output (c0a7cd7)
+- **installer:** add the zone tables for the media defaults (d895abc)
+- **installer:** add the media helper that runs the imager on behalf of the installer (b24ec8d)
+- **installer:** run the imager in a pseudo console on Windows (6d84c06)
+- **installer:** write media on Windows through an elevated helper (ec6df47)
+- **installer:** find the Raspberry Pi Imager on Windows (917581f)
+- **installer:** list Windows drives for the media mode (02a87d6)
+- **installer:** take timezone, keyboard and country from Windows (d89dfb6)
+- **installer:** read Wi-Fi networks and stored keys on Windows (f643b40)
+- **installer:** eject the written medium on Windows (670a16f)
+- **installer:** prepare storage media on Windows (#298)
 - **installer:** compute the steps an apply-selection run needs (c855116)
 - **installer:** prepare from the package stored on the node (f5b1c87)
 - **installer:** run only the changed services in apply-selection mode (7af7686)
@@ -47,6 +58,13 @@
 ### Fixes
 
 - **installer:** ask for the pinned host key type when probing and signing in (#241) (a5e2b38)
+- **installer:** watch for cancel while the UAC prompt is open (ec65d4c)
+- **installer:** hand the console pipe to the copy goroutine (527d98f)
+- **installer:** match Windows volumes when PowerShell wraps the access paths (8e1ab65)
+- **installer:** keep a cancelled write running until the imager has ended (693afe7)
+- **installer:** show the whole imager error with correct characters (e9b2ed8)
+- **installer:** keep recently seen Wi-Fi networks in the list (a2dbda5)
+- **installer:** close the own console window once the app window is open (a56fbd1)
 - **installer:** skip the Debian release lookup for unsupported devices (4b53c16)
 - **installer:** install python3 on the Debian stick target (b007104)
 - **installer:** manage the Debian node network with NetworkManager (8034938)
@@ -55,17 +73,29 @@
 - **installer:** read the Wi-Fi name without a rescan and keep its band (092e503)
 - **installer:** unblock Wi-Fi on Raspberry Pi OS by setting its country (ffb360a)
 
+### Refactors
+
+- **installer:** move the media platform choices behind one file per system (e77c96b)
+- **installer:** share the Wi-Fi merge and add the Windows Wi-Fi parsers (8b1e9d2)
+
 ### Documentation
 
+- **installer:** describe what the log sink removes (8f5d163)
 - **installer:** record the QEMU matrix results and the emergency password run (ce5c7ab)
 
 ### Tests
 
+- **installer:** add recorded Windows outputs for the media mode (55e7a70)
+- **installer:** compare the state dirs with the system path separator (bc24cad)
 - **installer:** cover the ISO layout failures of isopatch (f52f4cc)
 - **installer:** pin the disk selection of the Debian install script (3a98409)
 - **installer:** keep the Debian stick QEMU matrix in the repo (d0433a1)
 - **installer:** let mediastick set the emergency password (052a7b8)
 - **installer:** add dev.sh to try the Debian stick in QEMU (#257) (8bb3a60)
+
+### CI
+
+- run the installer media tests on Windows (c7d413f)
 
 ## v0.3.3 (2026-11-16)
 

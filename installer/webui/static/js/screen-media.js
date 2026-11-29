@@ -10,6 +10,8 @@
   var WRITE_POLL = 500;
   var DONE_CLOCK = 1000;
   var DONE_POLL = 5000;
+  // Unter dieser Groesse wird es beim Einrichten eines Pi eng (Karten "8 GB" haben gut 7,5 Milliarden Byte).
+  var SETUP_MIN_BYTES = 7e9;
   // DEVICE_HINTS: die Zeile unter dem Namen einer Debian-Zeile.
   var DEVICE_HINTS = { 'deb-amd64': 'media.device.deb-amd64.hint', 'deb-arm64': 'media.device.deb-arm64.hint' };
 
@@ -23,6 +25,11 @@
       // alt, imagerKey ist 'missing' oder 'old'), 'failed' oder 'ready'.
       state: '',
       imagerKey: '',
+      // platform: 'linux' oder 'windows' aus dem Status. Bestimmt die Texte der Karte.
+      platform: 'linux',
+      // copied: die Art des Links, dessen Befehl eben kopiert wurde (2 s).
+      copied: '',
+      copyTimer: null,
       links: [],
       devices: [],
       groups: [],
@@ -48,6 +55,8 @@
           return;
         }
         this.links = status.links || [];
+        this.platform = status.platform || 'linux';
+        this.shell.shared.mediaPlatform = this.platform;
         if (!status.supported) {
           this.state = 'unsupported';
           return;
@@ -71,6 +80,31 @@
 
       recheck() {
         return this.load();
+      },
+
+      // imagerTextKey: der Text der Karte. Off Linux ein eigener Schluessel mit Plattformsuffix.
+      get imagerTextKey() {
+        return 'media.imager.' + this.imagerKey + '.text' + (this.platform === 'linux' ? '' : '.' + this.platform);
+      },
+
+      // copyCommand: den Befehl in die Zwischenablage. Ohne Zwischenablage oder
+      // bei Ablehnung bleibt der Befehl markierbar und es erscheint kein Kopiert.
+      async copyCommand(link) {
+        try {
+          if (!window.navigator.clipboard || !window.navigator.clipboard.writeText) {
+            return;
+          }
+          await window.navigator.clipboard.writeText(link.command);
+        } catch (err) {
+          return;
+        }
+        var self = this;
+        this.copied = link.kind;
+        window.clearTimeout(this.copyTimer);
+        this.copyTimer = window.setTimeout(function () {
+          self.copied = '';
+          self.copyTimer = null;
+        }, 2000);
       },
 
       get device() {
@@ -668,6 +702,11 @@
         return this.group === 'pi' && !!this.selectedDrive;
       },
 
+      get tightForSetup() {
+        var drive = this.selectedDrive;
+        return this.group === 'pi' && !!drive && drive.size < SETUP_MIN_BYTES;
+      },
+
       fits(drive) {
         return !this.limit || drive.size >= this.limit;
       },
@@ -689,8 +728,10 @@
       },
 
       partitionText(part) {
-        var used = window.Format.megabytes(part.used, this.shell.lang);
-        return [part.label || part.name, part.fstype, this.shell.t('media.warn.used', { size: used })].filter(Boolean).join(', ');
+        var used = part.used > 0
+          ? this.shell.t('media.warn.used', { size: window.Format.megabytes(part.used, this.shell.lang) })
+          : '';
+        return [part.label || part.name, part.fstype, used].filter(Boolean).join(', ');
       },
 
       pick(path) {
@@ -761,6 +802,12 @@
       timer: null,
       // group: 'pi' oder 'debian', bestimmt die Ersatzschritte.
       group: '',
+      // Zeitpunkte der letzten Aenderung, fuer die Zeile unter dem Balken.
+      now: 0,
+      changedAt: 0,
+      stepAt: 0,
+      mark: '',
+      stepId: '',
 
       get shell() {
         return window.Installer.shell;
@@ -787,19 +834,56 @@
         });
       },
 
+      // platform: 'linux' oder 'windows', vom Geraet-Bildschirm gemerkt.
+      get platform() {
+        return this.shell.shared.mediaPlatform || 'linux';
+      },
+
       get percent() {
         return this.job ? Math.max(0, Math.min(100, this.job.percent || 0)) : 0;
       },
 
       get remainingText() {
-        var seconds = window.MediaModel.remaining(this.job);
-        if (seconds === null) {
+        if (!this.running || this.cancelling) {
           return '';
         }
-        return this.shell.t('media.write.remaining', {
-          time: window.Format.elapsed(seconds * 1000),
+        var status = window.MediaModel.writeStatus(this.job, this.now - this.changedAt, this.now - this.stepAt);
+        if (!status) {
+          return '';
+        }
+        return this.shell.t(status.key, {
+          time: window.Format.elapsed(status.seconds * 1000),
           rate: window.Format.megabytes(this.job.rate, this.shell.lang),
         });
+      },
+
+      // cancelling: der Abbruch ist verlangt, der Imager laeuft noch.
+      get cancelling() {
+        return this.running && !!(this.job && this.job.cancelling);
+      },
+
+      // rightsNote: der Hinweis auf die Abfrage von Windows, solange sie noch kommt oder offen ist.
+      rightsNote(row) {
+        return row.id === 'rights' && this.platform === 'windows' && (row.state === 'pending' || row.state === 'active');
+      },
+
+      // track: merkt sich, wann sich Schritt und Prozent zuletzt geaendert haben.
+      track(job) {
+        var now = Date.now();
+        var active = (job.steps || []).find(function (step) {
+          return step.state === 'active';
+        });
+        var stepId = active ? active.id : '';
+        var mark = stepId + ':' + job.percent;
+        if (stepId !== this.stepId) {
+          this.stepId = stepId;
+          this.stepAt = now;
+        }
+        if (mark !== this.mark) {
+          this.mark = mark;
+          this.changedAt = now;
+        }
+        this.now = now;
       },
 
       get log() {
@@ -812,6 +896,8 @@
         var media = this.shell.shared.media;
         this.failed = false;
         this.job = null;
+        this.mark = '';
+        this.stepId = '';
         try {
           await window.Api.post('/api/media/write', {
             device: media.device,
@@ -846,6 +932,7 @@
           return;
         }
         this.job = job;
+        this.track(job);
         if (job.state === 'idle' || job.state === 'running') {
           return;
         }

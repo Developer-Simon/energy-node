@@ -21,10 +21,21 @@
         <span class="media-notice-ic">{{template "icon-warn"}}</span>
         <span class="media-notice-b">
           <span class="media-notice-t" x-text="t('media.imager.' + imagerKey + '.title')"></span>
-          <span class="media-notice-s" x-text="t('media.imager.' + imagerKey + '.text')"></span>
+          <span class="media-notice-s" x-text="t(imagerTextKey)"></span>
           <span class="media-notice-actions">
             <template x-for="link in links" :key="link.kind">
-              <button type="button" class="small" @click="openLink(link)" x-text="t('media.link.' + link.kind)"></button>
+              <template x-if="!link.command">
+                <button type="button" class="small" @click="openLink(link)" x-text="t('media.link.' + link.kind)"></button>
+              </template>
+            </template>
+            <template x-for="link in links" :key="'cmd-' + link.kind">
+              <template x-if="link.command">
+                <div class="media-link-cmd">
+                  <span class="media-link-cmd-t" x-text="t('media.link.' + link.kind)"></span>
+                  <code class="media-cmd" x-text="link.command"></code>
+                  <button type="button" class="small" @click="copyCommand(link)" x-text="copied === link.kind ? t('media.link.copied') : t('media.link.copy')"></button>
+                </div>
+              </template>
             </template>
             <button type="button" class="small" @click="recheck()" x-text="t('action.recheck')"></button>
           </span>
@@ -395,6 +406,10 @@
             </div>
           </template>
 
+          <template x-if="tightForSetup">
+            <div class="media-res media-res--warn" role="status" x-text="t('media.drive.small_for_setup')"></div>
+          </template>
+
           <div class="media-warn">
             <div class="media-warn-t" x-text="t('media.warn.erase', { drive: driveName(selectedDrive) })"></div>
             <template x-if="isDebian">
@@ -451,17 +466,23 @@
               <template x-if="row.state === 'active'">{{template "icon-spin"}}</template>
               <template x-if="row.state === 'failed'">{{template "icon-bad"}}</template>
             </span>
-            <span x-text="t(row.labelKey)"></span>
+            <span>
+              <span x-text="t(row.labelKey)"></span>
+              <template x-if="rightsNote(row)"><span class="media-step-note" x-text="t('media.rights.windows')"></span></template>
+            </span>
           </li>
         </template>
       </ol>
 
-      <div class="media-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent" :aria-label="t('media.write.title')">
+      <div class="media-bar" :class="{ 'media-bar--busy': running }" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent" :aria-label="t('media.write.title')">
         <span class="media-bar-fill" :style="{ width: percent + '%' }"></span>
       </div>
       <div class="media-hint" x-text="remainingText"></div>
-      <template x-if="running">
+      <template x-if="running && !cancelling">
         <div class="media-hint" x-text="t('media.write.cancel_hint')"></div>
+      </template>
+      <template x-if="cancelling">
+        <div class="media-hint" role="status" x-text="t('media.write.cancelling')"></div>
       </template>
 
       <details class="media-log">
@@ -474,7 +495,7 @@
 
   <footer class="foot">
     <span class="foot-spacer"></span>
-    <template x-if="running"><button type="button" class="ghost" @click="cancel()" x-text="t('action.cancel')"></button></template>
+    <template x-if="running"><button type="button" class="ghost" :disabled="cancelling" @click="cancel()" x-text="t('action.cancel')"></button></template>
     <template x-if="failed"><button type="button" class="ghost" @click="back()" x-text="t('action.back')"></button></template>
     <template x-if="failed"><button type="button" class="primary" @click="retry()" x-text="t('action.retry')"></button></template>
   </footer>
