@@ -23,6 +23,7 @@ import (
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"golang.org/x/crypto/ssh"
 )
 
 // newMediaHost baut einen Wirt mit Medienverzeichnis und Schluesselordner in tmp.
@@ -472,5 +473,93 @@ func TestExecRunnerMergesOutputAndReportsTheExitCode(t *testing.T) {
 	}
 	if got := string(data); !strings.Contains(got, "out") || !strings.Contains(got, "err") {
 		t.Errorf("output = %q, want stdout and stderr merged", got)
+	}
+}
+
+func TestExpectedMediaKeyBorrowsTheKeyOfTheMedium(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known_hosts")
+	hk, err := media.NewHostKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := transport.PinHostKey(path, "energy-node.local", hk.Public); err != nil {
+		t.Fatal(err)
+	}
+
+	key, borrowed := expectedMediaKey(path, "energy-node.local", "energy-node.local")
+	if key == nil || borrowed {
+		t.Errorf("own entry: key %v, borrowed %v, want the key and false", key, borrowed)
+	}
+
+	key, borrowed = expectedMediaKey(path, "192.0.2.10", "energy-node.local")
+	if key == nil || !bytes.Equal(key.Marshal(), hk.Public.Marshal()) || !borrowed {
+		t.Errorf("IP address: key %v, borrowed %v, want the medium key and true", key, borrowed)
+	}
+
+	if key, borrowed = expectedMediaKey(path, "192.0.2.10", ""); key != nil || borrowed {
+		t.Errorf("no medium: key %v, borrowed %v, want nil and false", key, borrowed)
+	}
+}
+
+// stubMediaProbe ersetzt die SSH-Pruefung. Der Rechner antwortet immer und zeigt key.
+func stubMediaProbe(t *testing.T, key ssh.PublicKey) *ssh.PublicKey {
+	t.Helper()
+	var probed ssh.PublicKey
+	orig := mediaProbe
+	mediaProbe = func(_ context.Context, _ string, want ssh.PublicKey) media.Reachability {
+		probed = want
+		return media.Reachability{Reachable: true, KeyMatches: want != nil && bytes.Equal(want.Marshal(), key.Marshal())}
+	}
+	t.Cleanup(func() { mediaProbe = orig })
+	return &probed
+}
+
+func TestMediaReachablePinsTheMediumKeyForAnIPAddress(t *testing.T) {
+	h := newMediaHost(t, t.TempDir())
+	hk, err := media.NewHostKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := transport.PinHostKey(h.cfg.KnownHostsPath, "energy-node.local", hk.Public); err != nil {
+		t.Fatal(err)
+	}
+	probed := stubMediaProbe(t, hk.Public)
+
+	got := h.mediaReachable(context.Background(), "192.0.2.10", "energy-node.local")
+	if !got.Reachable || !got.KeyMatches {
+		t.Fatalf("mediaReachable = %+v, want reachable with matching key", got)
+	}
+	if *probed == nil || !bytes.Equal((*probed).Marshal(), hk.Public.Marshal()) {
+		t.Errorf("probe got %v, want the medium key", *probed)
+	}
+	if key := pinnedKey(h.cfg.KnownHostsPath, "192.0.2.10"); key == nil || !bytes.Equal(key.Marshal(), hk.Public.Marshal()) {
+		t.Errorf("pinnedKey(192.0.2.10) = %v, want the medium key", key)
+	}
+	if key := pinnedKey(h.cfg.KnownHostsPath, "energy-node.local"); key == nil {
+		t.Error("the pin for energy-node.local is gone")
+	}
+}
+
+func TestMediaReachableDoesNotPinAForeignDevice(t *testing.T) {
+	h := newMediaHost(t, t.TempDir())
+	hk, err := media.NewHostKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := media.NewHostKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := transport.PinHostKey(h.cfg.KnownHostsPath, "energy-node.local", hk.Public); err != nil {
+		t.Fatal(err)
+	}
+	stubMediaProbe(t, other.Public)
+
+	got := h.mediaReachable(context.Background(), "192.0.2.10", "energy-node.local")
+	if !got.Reachable || got.KeyMatches {
+		t.Fatalf("mediaReachable = %+v, want reachable with a foreign key", got)
+	}
+	if key := pinnedKey(h.cfg.KnownHostsPath, "192.0.2.10"); key != nil {
+		t.Errorf("pinnedKey(192.0.2.10) = %v, want no pin for a foreign device", key)
 	}
 }
