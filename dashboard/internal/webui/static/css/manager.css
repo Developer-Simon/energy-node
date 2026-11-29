@@ -1028,7 +1028,7 @@ select.schema-control {
 .tiny-tuya-diagnostics { margin: .8rem 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); overflow: hidden; }
 .tiny-tuya-diagnostics summary { cursor: pointer; padding: .6rem .8rem; color: var(--warn); }
 .tiny-tuya-diagnostics pre { margin: 0; padding: .8rem; overflow: auto; white-space: pre-wrap; color: var(--text); }
-/* .energy-acc / .energy-unassigned: siehe den Energie-Rollen-Block weiter
+/* .energy-acc: siehe den Energie-Rollen-Block weiter
    oben und das Akkordeon am Dateiende (2026-10, <details> wurde .energy-acc). */
 
 /* Mobil: einspaltiges Formularraster - stand vorher im 700px-Block von

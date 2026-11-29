@@ -2884,8 +2884,6 @@
   "energy.page.role_option.grid_import": "Grid-Import / Netzbezug",
   "energy.page.role_option.switch": "Schaltet",
   "energy.page.saved": "Energie-Rollen und Interpretation gespeichert.",
-  "energy.page.soc_capacity_warning.one": "{n} Batterie ohne Kapazität. Sie geht nicht in den Füllstand ein.",
-  "energy.page.soc_capacity_warning.other": "{n} Batterien ohne Kapazität. Sie gehen nicht in den Füllstand ein.",
   "energy.plant.aria": "Anlagen-Ansicht mit Energiefluss",
   "energy.plant.empty": "Noch keine Geräte erkannt.",
   "energy.plant.hint": "Anordnung aus der Device Map, nur lesend",

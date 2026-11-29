@@ -175,8 +175,8 @@ are published on MQTT, see
 `<id>` is the ID of the device. The five device values appear once per device
 that has enough data.
 
-If pattern learning is off, the view only shows a note that you can turn it on
-under *Settings, Learning*.
+If pattern learning is off, the view only shows a note with the button **Open
+learning features**, which opens *Settings, Learning*.
 
 ## Rights
 
