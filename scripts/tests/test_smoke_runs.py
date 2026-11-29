@@ -42,3 +42,22 @@ def test_no_group_is_in_two_haupt_parts():
     found = laeufe()
     gruppen = [g for name in TEILE for g in found[name]]
     assert len(gruppen) == len(set(gruppen))
+
+
+def ci_job(name: str) -> str:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    match = re.search(rf"^  {name}:\n(.*?)(?=^  [\w-]+:\n|\Z)", text, re.MULTILINE | re.DOTALL)
+    assert match, f"Job {name} fehlt in ci.yml"
+    return match[1]
+
+
+def test_ci_matrix_runs_every_run_once():
+    names = re.findall(r"--run (\S+)", ci_job("dashboard-smoke"))
+    assert sorted(names) == sorted(laeufe())
+
+
+def test_every_setup_go_has_a_cache_dependency_path():
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    paths = re.findall(r"^\s+cache-dependency-path: (\S+/go\.(?:sum|mod))$", text, re.MULTILINE)
+    assert len(paths) == text.count("actions/setup-go@")
+    assert [p for p in paths if not (ROOT / p).is_file()] == []

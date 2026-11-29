@@ -118,6 +118,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: dashboard/go.mod
+          cache-dependency-path: dashboard/go.sum
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./...
@@ -135,6 +136,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       # Task 5 braucht einen echten sshd fuer den Transport-Integrationstest;
@@ -172,6 +174,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
       - run: go test ./internal/media/... ./internal/host/... ./cmd/installer/...
 
   # Die Medien-Vorbereitung auf macOS mit dem echten Imager. Der Imager
@@ -194,6 +197,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
       - name: Install the Raspberry Pi Imager
         run: brew install --cask raspberry-pi-imager
       - name: Unit tests of the media mode
@@ -266,29 +270,60 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  dashboard-smoke:
-    name: Dashboard smoke test
+  # Die Tests der Fakes, die der Smoke-Test benutzt. Eigener Job, damit sie
+  # neben den Laeufen statt davor laufen.
+  dashboard-fakes:
+    name: Demo fakes (tests)
     needs: changes
     if: needs.changes.outputs.dashboard_smoke == 'true' || github.event_name == 'push'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: demo/fakes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - run: python -m pytest -q
+
+  # Ein Job je Zweig, jeder baut und startet sein eigenes Dashboard. Jeder Lauf
+  # von smoke.sh steht in genau einem Zweig (scripts/tests/test_smoke_runs.py).
+  dashboard-smoke:
+    name: Dashboard smoke test (${{ matrix.teil }})
+    needs: changes
+    if: needs.changes.outputs.dashboard_smoke == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - teil: kern
+            laeufe: --run kern
+          - teil: updates
+            laeufe: --run updates
+          - teil: zugang
+            laeufe: --run zugang
+          - teil: system
+            laeufe: --run system
+          - teil: varianten
+            laeufe: --run ohne-dienste --run bilanz --run seed --run falsches-passwort
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: dashboard/go.mod
+          cache-dependency-path: dashboard/go.sum
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest
-      - name: Fake tests
-        working-directory: demo/fakes
-        run: python -m pytest -q
       - name: Smoke test
-        run: dashboard/test/smoke/smoke.sh
+        run: dashboard/test/smoke/smoke.sh ${{ matrix.laeufe }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: dashboard-smoke-logs
+          name: dashboard-smoke-logs-${{ matrix.teil }}
           path: dashboard/test/smoke/.run/
           if-no-files-found: ignore
 
@@ -305,6 +340,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.22'
+          cache-dependency-path: installer/webui/go.mod
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./...
@@ -340,6 +376,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.22'
+          cache-dependency-path: installer/webui/go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -379,6 +416,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
       - name: Build for ${{ matrix.target }}
         env:
           TARGET: ${{ matrix.target }}
@@ -601,6 +639,7 @@ jobs:
       - installer-windows
       - installer-macos
       - dashboard-js
+      - dashboard-fakes
       - dashboard-smoke
       - installer-webui-go
       - installer-webui-js
