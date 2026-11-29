@@ -84,8 +84,8 @@ such as a quicker package build for a first try.
 ## Preparing a storage medium
 
 The **Media** tab writes an SD card for a Raspberry Pi so that you do not need a
-second tool for the image. The tab works on Linux and Windows. macOS follows. It
-needs the Raspberry Pi Imager 2.0 or newer.
+second tool for the image. The tab works on Linux, Windows and macOS. It needs
+the Raspberry Pi Imager 2.0 or newer. On macOS it needs version 2.0.12 or newer.
 
 On Linux that is the Flatpak or a package. If it is missing, the tab links to
 Discover and to the download page. On Windows the tab links to the download page
@@ -94,6 +94,15 @@ and shows the command
 command or install the Imager from the page, then use **check again**. The Imager
 setup also installs a USB driver (`rpiboot-winusb`) and may ask you to confirm
 it.
+
+On macOS the tab links to the download page of the Imager and shows the command
+`brew install --cask raspberry-pi-imager` for Homebrew. Run the command or
+install the Imager from the page, then use **check again**. The installer does
+not accept version 2.0.11.1 on macOS, because that version can hang when the
+card is ejected.
+
+macOS support has so far only been checked by automated tests, not on a real
+Mac.
 
 The same tab also builds a USB stick that installs Debian on other hardware, see
 [Other hardware (Debian)](#other-hardware-debian).
@@ -114,12 +123,15 @@ The same tab also builds a USB stick that installs Debian on other hardware, see
    networks in range or choose **Other network** and type its name. The network
    this computer is connected to is selected first. On Windows this needs
    location access for desktop apps. Without it no networks are suggested, you
-   type the name yourself, and the password check still works. If this computer
+   type the name yourself, and the password check still works. On macOS no
+   networks are suggested and the installer does not check the password, so
+   type the name and the password yourself. If this computer
    knows the
    password of that network, or of the same network on the other band, the
    installer tells you whether yours matches, and otherwise says that it cannot
    check it. The Wi-Fi password only goes onto the card and the installer does
-   not store it. The Wi-Fi country follows the time zone. A Raspberry Pi 3B or
+   not store it. The Wi-Fi country follows the time zone. On macOS the time zone,
+   the keyboard layout and the Wi-Fi country come from the Mac. A Raspberry Pi 3B or
    Zero W only reaches 2.4 GHz networks, so the installer warns about a network
    that only uses 5 GHz and offers the 2.4 GHz network of the same name when
    there is one.
@@ -131,7 +143,10 @@ The same tab also builds a USB stick that installs Debian on other hardware, see
    card with the Imager and ejects it. The Imager asks for administrator rights
    through the system's own dialog. On Windows the prompt names the Energy Node
    installer, because only a small helper started from it runs with those
-   rights. If you refuse, the job ends without writing. Cancelling takes a few
+   rights. On macOS the Imager asks for your administrator password. If you
+   refuse, the job ends without writing. On macOS the Imager then opens the
+   privacy settings, where you may need to allow access to removable volumes
+   before you try again. Cancelling takes a few
    seconds until the Imager has ended, and the card is then incomplete, so write
    it again.
 5. **Done.** Put the card into the Pi, connect it and switch it on. The installer
