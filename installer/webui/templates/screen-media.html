@@ -406,6 +406,10 @@
             </div>
           </template>
 
+          <template x-if="tightForSetup">
+            <div class="media-res media-res--warn" role="status" x-text="t('media.drive.small_for_setup')"></div>
+          </template>
+
           <div class="media-warn">
             <div class="media-warn-t" x-text="t('media.warn.erase', { drive: driveName(selectedDrive) })"></div>
             <template x-if="isDebian">

@@ -10,6 +10,8 @@
   var WRITE_POLL = 500;
   var DONE_CLOCK = 1000;
   var DONE_POLL = 5000;
+  // Unter dieser Groesse wird es beim Einrichten eines Pi eng (Karten "8 GB" haben gut 7,5 Milliarden Byte).
+  var SETUP_MIN_BYTES = 7e9;
   // DEVICE_HINTS: die Zeile unter dem Namen einer Debian-Zeile.
   var DEVICE_HINTS = { 'deb-amd64': 'media.device.deb-amd64.hint', 'deb-arm64': 'media.device.deb-arm64.hint' };
 
@@ -700,6 +702,11 @@
         return this.group === 'pi' && !!this.selectedDrive;
       },
 
+      get tightForSetup() {
+        var drive = this.selectedDrive;
+        return this.group === 'pi' && !!drive && drive.size < SETUP_MIN_BYTES;
+      },
+
       fits(drive) {
         return !this.limit || drive.size >= this.limit;
       },
@@ -721,8 +728,10 @@
       },
 
       partitionText(part) {
-        var used = window.Format.megabytes(part.used, this.shell.lang);
-        return [part.label || part.name, part.fstype, this.shell.t('media.warn.used', { size: used })].filter(Boolean).join(', ');
+        var used = part.used > 0
+          ? this.shell.t('media.warn.used', { size: window.Format.megabytes(part.used, this.shell.lang) })
+          : '';
+        return [part.label || part.name, part.fstype, used].filter(Boolean).join(', ');
       },
 
       pick(path) {

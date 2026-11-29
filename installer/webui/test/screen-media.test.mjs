@@ -1184,3 +1184,25 @@ test('der Hinweis zu den Adminrechten steht nur, solange der Schritt offen ist',
   assert.equal(note('failed'), false);
   assert.equal(screen.rightsNote({ id: 'write', state: 'active' }), false);
 });
+
+test('eine unbekannte Belegung wird nicht als 0 MB genannt', async (t) => {
+  const { screen } = drive([SD]);
+  t.after(() => screen.destroy());
+  await screen.init();
+  const text = screen.partitionText({ name: 'E:', label: '', fstype: '', used: 0 });
+  assert.equal(text, 'E:');
+});
+
+test('ein kleines Medium bekommt beim Pi einen Hinweis und bleibt waehlbar', async (t) => {
+  const small = Object.assign({}, SD, { path: '/dev/sde', size: 4 * 1000 * 1000 * 1000 });
+  const { screen } = drive([small, SD]);
+  t.after(() => screen.destroy());
+  await screen.init();
+  screen.pick(SD.path);
+  assert.equal(screen.tightForSetup, false);
+  screen.pick(small.path);
+  assert.equal(screen.selected, small.path);
+  assert.equal(screen.tightForSetup, true);
+  screen.group = 'debian';
+  assert.equal(screen.tightForSetup, false);
+});
