@@ -565,6 +565,5 @@ test('before and since axis names the unit once so the labels fit a phone', () =
   const { api, document } = load();
   const html = api.render({ shape: 'scale', ist_value: 30, soll_value: 10, unit: 'actions_week', labels: ['before', 'since'] }, t);
   const labels = axisLabels(mount(document, html));
-  assert.equal(labels.length, 3);
-  assert.deepEqual(labels.map((l) => l.includes('automations.learn.unit.actions_week')), [false, false, true]);
+  assert.deepEqual(labels, ['0', '50 automations.learn.unit.actions_week']);
 });

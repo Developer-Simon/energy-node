@@ -368,8 +368,10 @@
     };
     // Zwei Labels (Vorher und Seitdem) benennen die Spuren, sonst Ist und Soll.
     const beforeSince = Array.isArray(ev.labels) && ev.labels.length === 2;
-    // Die langen Einheiten je Woche stehen dort nur am Ende, sonst stossen die Zahlen auf dem Handy zusammen.
-    const labels = majors.map((v) => ({ x: toX(v), text: decimal(v) + (beforeSince && v !== max ? '' : unit) }));
+    // Die langen Einheiten je Woche stossen auf dem Handy zusammen, dort stehen nur Anfang und Ende
+    // und die Einheit nur am Ende.
+    const named = beforeSince ? [0, max] : majors;
+    const labels = named.map((v) => ({ x: toX(v), text: decimal(v) + (beforeSince && v !== max ? '' : unit) }));
     const body = lane(beforeSince ? t('automations.learn.lane.before') : t('automations.learn.lane.ist'), laneSvg(grid + seen + istBar + threshold)) // i18n-ignore
       + lane(beforeSince ? t('automations.learn.lane.since') : t('automations.learn.lane.soll'), laneSvg(grid + sollBar + soll), true)
       + axisHtml(ticks, labels);
