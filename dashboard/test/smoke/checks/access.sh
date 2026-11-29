@@ -4,7 +4,7 @@
 # Benutzerverwaltung mit Sichten je Konto. Jede Funktion setzt bei einem Fehler
 # FAILED=1 und laeuft ohne Abbruch weiter. Die Auswahl der Gruppen trifft der Lauf.
 # Globals wie BASE, COOKIES, CURL_INSECURE, SECURE_HEADER, WORK kommen vom Aufrufer.
-# check_status kommt aus core.sh.
+# check_status, create_smoke_user und SMOKE_PASSWORD kommen aus core.sh.
 
 checks_journal() {
   # Service-Logs end-to-end, vom Endpunkt ueber sudo-Shim und Fake-Helper bis
@@ -37,7 +37,6 @@ checks_users() {
   echo "==> Benutzerverwaltung: eingeschraenktes Konto"
   ADMIN_CSRF="$(api "$BASE/api/v1/auth/session" | python3 -c 'import json,sys; print(json.load(sys.stdin)["csrf_token"])')"
   SMOKE_USER="smoke-user"
-  SMOKE_PASSWORD="smoke-user-pass-1"
   USER_COOKIES="$WORK/smoke-user-cookies.txt"
   curl -sf "${CURL_INSECURE[@]}" -m 5 -o /dev/null -H "$SECURE_HEADER" -H "X-CSRF-Token: $ADMIN_CSRF" \
     -H 'Content-Type: application/json' -X POST "$BASE/api/v1/users" \
@@ -80,13 +79,6 @@ sys.exit(0 if json.load(sys.stdin)["roles"] == [] else 1)
   # Ansehen auf Seitenebene: ein Konto mit nur view_stats sieht nur seine Seite.
   # Der Admin ergaenzt view_automations, dieselbe Sitzung darf sofort mehr.
   echo "==> Ansehen: eingeschraenktes Konto mit view_stats"
-  create_smoke_user() { # Name, Rollen (JSON), Cookie-Datei
-    curl -sf "${CURL_INSECURE[@]}" -m 5 -o /dev/null -H "$SECURE_HEADER" -H "X-CSRF-Token: $ADMIN_CSRF" \
-      -H 'Content-Type: application/json' -X POST "$BASE/api/v1/users" \
-      -b "$COOKIES" -d "{\"username\":\"$1\",\"password\":\"$SMOKE_PASSWORD\",\"roles\":$2}" || FAILED=1
-    curl -sf "${CURL_INSECURE[@]}" -m 5 -c "$3" -H "$SECURE_HEADER" -H 'Content-Type: application/json' \
-      -X POST "$BASE/api/v1/auth/login" -d "{\"username\":\"$1\",\"password\":\"$SMOKE_PASSWORD\"}" > /dev/null || FAILED=1
-  }
   VIEWER_COOKIES="$WORK/smoke-viewer-cookies.txt"
   create_smoke_user "smoke-viewer" '["view_stats"]' "$VIEWER_COOKIES"
   check_status "Verlaufs-Entitaeten (anyView) fuer smoke-viewer erlaubt" "!403" "$VIEWER_COOKIES" "$BASE/api/v1/history/entities"

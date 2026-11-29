@@ -14,6 +14,7 @@ import queue
 import secrets
 import select
 import socket
+import socketserver
 import ssl
 import struct
 import subprocess
@@ -28,6 +29,21 @@ from fake_companion import TIER
 STUB_CODE = "K7PM3QXD8HWT"
 PROOF_PREFIX = "energy-node-pair-v1"
 PING_SECONDS = 0.5
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _fast_server_shutdown():
+    """shutdown() wartet auf die laufende Abfragerunde von serve_forever, in der
+    Vorgabe bis zu 0,5 s. Bei hunderten Testservern ist das der groesste Teil der
+    Laufzeit, darum fragen sie in den Tests oefter ab."""
+    original = socketserver.BaseServer.serve_forever
+
+    def serve_forever(self, poll_interval=0.02):
+        original(self, poll_interval)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(socketserver.BaseServer, "serve_forever", serve_forever)
+        yield
 
 
 def _mac(code, message):

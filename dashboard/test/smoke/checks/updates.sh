@@ -4,7 +4,7 @@
 # mit installiertem Zustand und Installation durch ein Konto mit install_updates.
 # Jede Funktion setzt bei einem Fehler FAILED=1 und laeuft ohne Abbruch weiter.
 # Globals wie BASE, WORK, COOKIES, CURL_INSECURE, SECURE_HEADER kommen vom Aufrufer.
-# checks_update_install nutzt create_smoke_user aus checks_users (access.sh).
+# checks_update_install nutzt create_smoke_user aus core.sh.
 
 checks_update_offer() {
   # --simulate-update zeigt den Checker per ENERGY_NODE_UPDATES_API_BASE auf

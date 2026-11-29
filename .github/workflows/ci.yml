@@ -40,6 +40,7 @@ jobs:
       installer_go: ${{ steps.filter.outputs.installer_go }}
       installer_cross: ${{ steps.filter.outputs.installer_cross }}
       installer_webui: ${{ steps.filter.outputs.installer_webui }}
+      installer_macos: ${{ steps.filter.outputs.installer_macos }}
       python: ${{ steps.filter.outputs.python }}
       shell: ${{ steps.filter.outputs.shell }}
       bootstrap: ${{ steps.filter.outputs.bootstrap }}
@@ -117,6 +118,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: dashboard/go.mod
+          cache-dependency-path: dashboard/go.sum
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./...
@@ -134,6 +136,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       # Task 5 braucht einen echten sshd fuer den Transport-Integrationstest;
@@ -171,7 +174,75 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
       - run: go test ./internal/media/... ./internal/host/... ./cmd/installer/...
+
+  # Die Medien-Vorbereitung auf macOS mit dem echten Imager. Der Imager
+  # schreibt nur auf eine RAM-Disk, das Schreibrecht dafuer gilt nur auf dem
+  # Wegwerf-Runner. Der Passwortdialog selbst bleibt ungeprueft.
+  installer-macos:
+    name: Installer media end to end (macOS)
+    needs: changes
+    if: needs.changes.outputs.installer_macos == 'true' || github.event_name == 'push'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: installer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
+      - name: Install the Raspberry Pi Imager
+        run: brew install --cask raspberry-pi-imager
+      - name: Unit tests of the media mode
+        run: go test ./internal/media/... ./internal/host/... ./cmd/installer/...
+      - name: Create the RAM disk
+        run: |
+          dev=$(hdiutil attach -nomount ram://2500000 | awk '{print $1}')
+          if ! [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            echo "::error::keine RAM-Disk: '$dev'"
+            exit 1
+          fi
+          echo "EN_MAC_RAMDISK=$dev" >> "$GITHUB_ENV"
+      - name: Give the RAM disk the node layout of a stick
+        run: |
+          dev="$EN_MAC_RAMDISK"
+          if ! [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            echo "::error::ungueltiges Geraet: '$dev'"
+            exit 1
+          fi
+          sudo chown root:operator "$dev" "/dev/r${dev#/dev/}"
+          sudo chmod 640 "$dev" "/dev/r${dev#/dev/}"
+      - name: Allow the imager to open the RAM disk
+        run: |
+          dev="$EN_MAC_RAMDISK"
+          if ! [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            echo "::error::ungueltiges Geraet: '$dev'"
+            exit 1
+          fi
+          sudo security authorizationdb write "sys.openfile.readwrite./dev/r${dev#/dev/}" allow
+      - name: End-to-end test on the RAM disk
+        run: go test -tags mediae2e ./internal/host -run TestMacMediaEndToEnd -v
+      - name: Remove the right
+        if: always()
+        run: |
+          dev="${EN_MAC_RAMDISK:-}"
+          if [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            sudo security authorizationdb remove "sys.openfile.readwrite./dev/r${dev#/dev/}" || true
+          fi
+      - name: Detach the RAM disk
+        if: always()
+        run: |
+          dev="${EN_MAC_RAMDISK:-}"
+          if [[ "$dev" =~ ^/dev/disk[0-9]+$ ]]; then
+            hdiutil detach "$dev" -force || true
+          fi
 
   dashboard-js:
     name: Dashboard (JS)
@@ -199,29 +270,60 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  dashboard-smoke:
-    name: Dashboard smoke test
+  # Die Tests der Fakes, die der Smoke-Test benutzt. Eigener Job, damit sie
+  # neben den Laeufen statt davor laufen.
+  dashboard-fakes:
+    name: Demo fakes (tests)
     needs: changes
     if: needs.changes.outputs.dashboard_smoke == 'true' || github.event_name == 'push'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: demo/fakes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - run: python -m pytest -q
+
+  # Ein Job je Zweig, jeder baut und startet sein eigenes Dashboard. Jeder Lauf
+  # von smoke.sh steht in genau einem Zweig (scripts/tests/test_smoke_runs.py).
+  dashboard-smoke:
+    name: Dashboard smoke test (${{ matrix.teil }})
+    needs: changes
+    if: needs.changes.outputs.dashboard_smoke == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - teil: kern
+            laeufe: --run kern
+          - teil: updates
+            laeufe: --run updates
+          - teil: zugang
+            laeufe: --run zugang
+          - teil: system
+            laeufe: --run system
+          - teil: varianten
+            laeufe: --run ohne-dienste --run bilanz --run seed --run falsches-passwort
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: dashboard/go.mod
+          cache-dependency-path: dashboard/go.sum
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest
-      - name: Fake tests
-        working-directory: demo/fakes
-        run: python -m pytest -q
       - name: Smoke test
-        run: dashboard/test/smoke/smoke.sh
+        run: dashboard/test/smoke/smoke.sh ${{ matrix.laeufe }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: dashboard-smoke-logs
+          name: dashboard-smoke-logs-${{ matrix.teil }}
           path: dashboard/test/smoke/.run/
           if-no-files-found: ignore
 
@@ -238,6 +340,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.22'
+          cache-dependency-path: installer/webui/go.mod
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./...
@@ -273,6 +376,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.22'
+          cache-dependency-path: installer/webui/go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -312,6 +416,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
       - name: Build for ${{ matrix.target }}
         env:
           TARGET: ${{ matrix.target }}
@@ -532,7 +637,9 @@ jobs:
       - dashboard-go
       - installer-go
       - installer-windows
+      - installer-macos
       - dashboard-js
+      - dashboard-fakes
       - dashboard-smoke
       - installer-webui-go
       - installer-webui-js
