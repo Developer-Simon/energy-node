@@ -217,11 +217,25 @@ func isWindowsRemovableBus(bus string) bool {
 	return false
 }
 
-// decodeWinList liest eine JSON-Liste, die als Array, Einzelobjekt oder null kommen darf.
+// decodeWinList liest eine JSON-Liste, die als Array, Einzelobjekt oder null
+// kommen darf. Windows PowerShell 5.1 verpackt Arrays hinter berechneten
+// Eigenschaften auch als {"value":[...],"Count":n}.
 func decodeWinList[T any](raw json.RawMessage) ([]T, error) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, nil
+	}
+	if raw[0] == '{' {
+		var wrapped struct {
+			Value json.RawMessage `json:"value"`
+			Count *int            `json:"Count"`
+		}
+		if err := json.Unmarshal(raw, &wrapped); err != nil {
+			return nil, err
+		}
+		if wrapped.Count != nil && wrapped.Value != nil {
+			return decodeWinList[T](wrapped.Value)
+		}
 	}
 	if raw[0] == '[' {
 		var out []T

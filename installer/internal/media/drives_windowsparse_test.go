@@ -185,6 +185,26 @@ func TestWindowsDisksRecordedOutput(t *testing.T) {
 	if stick.Model != "TDK LoR Trans-It Drive" || stick.Size != 1992294400 {
 		t.Errorf("stick = %q, %d", stick.Model, stick.Size)
 	}
+	data := drives[0].Partitions
+	if len(data) != 2 || data[1].Name != "D:" || data[1].Label != "Data" || data[1].Used != 2742150529024 {
+		t.Errorf("data disk partitions = %+v", data)
+	}
+}
+
+func TestWindowsDisksReadWrappedAccessPaths(t *testing.T) {
+	drives := mustParseWindowsDisks(t, `{
+	  "disks": [{"Number": 2, "FriendlyName": "Stick", "Size": 8000000000, "BusType": "USB", "IsBoot": false, "IsSystem": false}],
+	  "partitions": [{"DiskNumber": 2, "PartitionNumber": 1, "DriveLetter": "E", "Size": 7000000000, "AccessPaths": {"value": ["E:\\", "\\\\?\\Volume{abc}\\"], "Count": 2}}],
+	  "volumes": [{"Path": "\\\\?\\Volume{abc}\\", "FileSystemLabel": "Data", "FileSystem": "NTFS", "Size": 1000, "SizeRemaining": 400}],
+	  "systemDrive": "C:"
+	}`)
+	if len(drives) != 1 || len(drives[0].Partitions) != 1 {
+		t.Fatalf("drives = %+v", drives)
+	}
+	want := Partition{Name: "E:", Label: "Data", FSType: "NTFS", Used: 600}
+	if drives[0].Partitions[0] != want {
+		t.Errorf("partition = %+v, want %+v", drives[0].Partitions[0], want)
+	}
 }
 
 func TestWindowsDisksHideTheEmptyReader(t *testing.T) {
