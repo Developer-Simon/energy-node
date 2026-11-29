@@ -287,6 +287,14 @@
         openTab('automations-panel');
       },
 
+      // Öffnet in den Einstellungen die Seite Lernfunktionen (general). Ist die
+      // Einstellungsseite noch nicht geladen, nimmt sie die Anfrage in init().
+      goLearningSettings() {
+        window.__settingsPageRequest__ = 'general';
+        window.dispatchEvent(new CustomEvent('settings-page-open', { detail: { page: 'general' } }));
+        openTab('settings-panel');
+      },
+
       titleOf(notice) { return window.MonitoringModel.title(notice, t); },
       rowMeta(notice) {
         return [this.sourceLabel(notice.source), window.MonitoringModel.sinceText(notice.first_seen, nowSeconds(), t)].join(' · ');
