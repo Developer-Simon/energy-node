@@ -22,6 +22,9 @@ func mediaPlatform() (supported bool, links []hostapi.MediaLink) {
 
 var mediaRunner media.Runner = execRunner
 
+// mediaEject ist nil: der Imager wirft das Medium selbst aus.
+var mediaEject func(context.Context, media.Drive) error
+
 // locateImager sucht den Imager ueber Flatpak und den Systempfad.
 func locateImager(ctx context.Context) (media.Imager, bool) {
 	return media.FindImager(ctx, imagerEnv)

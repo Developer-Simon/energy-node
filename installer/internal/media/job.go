@@ -128,6 +128,7 @@ type Writer struct {
 	WorkDir    string                                                        // <Cache.Dir>/jobs
 	Debian     func(ctx context.Context, arch string) (DebianRelease, error) // signierte Debian-Release-Suche
 	PatchISO   func(in, out string, o isopatch.Options) error                // nil = isopatch.Patch
+	Eject      func(ctx context.Context, d Drive) error                      // nil = der Imager wirft selbst aus
 
 	mu     sync.Mutex
 	busy   bool
@@ -161,8 +162,9 @@ const (
 	debianLabel      = "ENERGY-NODE-LOESCHT"
 	debianJolietName = "LÖSCHT PLATTE"
 
-	logLimit   = 200
-	rateWindow = 3 * time.Second
+	logLimit     = 200
+	rateWindow   = 3 * time.Second
+	ejectTimeout = 30 * time.Second
 )
 
 var wifiCountryPattern = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -695,11 +697,27 @@ func (r *jobRun) runImager(a WriteArgs) (JobState, *JobError) {
 	if err := transport.PinHostKey(r.w.KnownHosts, host, r.hk.Public); err != nil {
 		return r.fail(codeWriteFailed, "pin host key: "+err.Error())
 	}
+	r.eject()
 	r.done(StepEject)
 	r.w.update(func(v *JobView) {
 		v.Target = &Target{Host: host, User: r.p.req.Settings.User, KeyPath: r.w.KeyPath}
 	})
 	return JobDone, nil
+}
+
+// eject removes a removable medium from the system. The medium is complete at
+// this point, so a failure only goes into the log.
+func (r *jobRun) eject() {
+	if r.w.Eject == nil || !r.p.drive.Removable {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.ctx), ejectTimeout)
+	defer cancel()
+	if err := r.w.Eject(ctx, r.p.drive); err != nil {
+		logs := &logSink{w: r.w}
+		_, _ = logs.Write([]byte("eject: " + err.Error()))
+		logs.flush()
+	}
 }
 
 // onProgress maps one imager event to steps and percent.

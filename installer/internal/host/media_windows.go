@@ -22,6 +22,8 @@ func mediaPlatform() (supported bool, links []hostapi.MediaLink) {
 
 var mediaRunner media.Runner = elevatedRunner
 
+var mediaEject = media.EjectDrive
+
 // locateImager sucht den installierten Imager an den bekannten Installationsorten.
 func locateImager(ctx context.Context) (media.Imager, bool) {
 	return media.LocateWindowsImager()

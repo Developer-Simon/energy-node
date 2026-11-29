@@ -63,6 +63,7 @@ func (h *Host) writer() (*media.Writer, error) {
 		Imager:     locateImager,
 		Drives:     media.ListDrives,
 		Run:        mediaRunner,
+		Eject:      mediaEject,
 		KnownHosts: h.cfg.KnownHostsPath,
 		KeyPath:    keyPath,
 		WorkDir:    filepath.Join(h.cfg.MediaDir, "jobs"),

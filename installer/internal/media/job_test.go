@@ -772,3 +772,38 @@ func TestAJobRemovesOnlyOldJobFolders(t *testing.T) {
 		}
 	}
 }
+
+func TestADoneJobEjectsARemovableDriveAndIgnoresTheError(t *testing.T) {
+	w := newTestWriter(t, []Drive{sdb}, &fakeRun{out: loadFixture(t, "imager-ok.txt")})
+	var ejected []string
+	w.Eject = func(_ context.Context, d Drive) error {
+		ejected = append(ejected, d.Path)
+		return errors.New("still mounted")
+	}
+	if err := w.Start(context.Background(), okWrite); err != nil {
+		t.Fatal(err)
+	}
+	v := waitJob(t, w)
+	if v.State != JobDone {
+		t.Fatalf("state = %s, error = %+v", v.State, v.Error)
+	}
+	if len(ejected) != 1 || ejected[0] != "/dev/sdb" {
+		t.Fatalf("ejected = %v", ejected)
+	}
+	if len(v.Log) == 0 || v.Log[len(v.Log)-1] != "eject: still mounted" {
+		t.Fatalf("log = %v", v.Log)
+	}
+}
+
+func TestAFailedJobEjectsNothing(t *testing.T) {
+	w := newTestWriter(t, []Drive{sdb}, &fakeRun{out: loadFixture(t, "imager-error.txt"), code: 1})
+	ran := false
+	w.Eject = func(context.Context, Drive) error { ran = true; return nil }
+	if err := w.Start(context.Background(), okWrite); err != nil {
+		t.Fatal(err)
+	}
+	waitJob(t, w)
+	if ran {
+		t.Fatal("ejected after a failed write")
+	}
+}
