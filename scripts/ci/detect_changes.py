@@ -81,6 +81,8 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
      frozenset({"dashboard_go", "dashboard_js", "dashboard_smoke"})),
     # 15
     (re.compile(r"^dashboard/.*_test\.go$"), frozenset({"dashboard_go"})),
+    # Smoke-Laeufe: der Waechtertest scripts/tests/test_smoke_runs.py laeuft mit python.
+    (re.compile(r"^dashboard/test/smoke/smoke\.sh$"), frozenset({"dashboard_smoke", "python"})),
     # 16
     (re.compile(r"^dashboard/test/smoke/|^demo/"), frozenset({"dashboard_smoke"})),
     # 17

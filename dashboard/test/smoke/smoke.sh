@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# Smoke-Test: startet das Dashboard in drei Konfigurationen und prueft je Lauf
-# die gewaehlten Gruppen aus checks/. Gemeinsamer Unterbau (Start, Konfiguration,
-# Daten, Abbau) liegt in demo/lib/env.sh.
+# Smoke-Test: startet das Dashboard in mehreren Konfigurationen und prueft je Lauf
+# die Gruppen aus checks/. Gemeinsamer Unterbau (Start, Konfiguration, Daten,
+# Abbau) liegt in demo/lib/env.sh.
 #
-#   dashboard/test/smoke/smoke.sh                  # alle drei Laeufe
-#   dashboard/test/smoke/smoke.sh --run haupt      # nur einen Lauf, mehrfach angebbar
+#   dashboard/test/smoke/smoke.sh                  # alle Laeufe nacheinander
+#   dashboard/test/smoke/smoke.sh --run kern       # nur einen Lauf, mehrfach angebbar
+#   dashboard/test/smoke/smoke.sh --run haupt      # kern, updates, zugang, system
+#   dashboard/test/smoke/smoke.sh --list           # Laeufe und ihre Gruppen
 #
 # Laeufe in fester Reihenfolge, jeder frisch in .run/<name>-XXXXXX. Bestanden:
 # der Ordner wird geloescht. Fehlgeschlagen: der Ordner bleibt fuer die Analyse.
 # Exit 0 nur, wenn alle gewaehlten Laeufe gruen sind.
 #
-# Lauf haupt: prueft genau die Demo (demo/demo.sh, Standard). Alle Gruppen, weil
-#   die Demo dieselbe Fixture, dieselben Seeds und dieselben Dienste zeigt.
+# Laeufe kern, updates, zugang, system: pruefen genau die Demo (demo/demo.sh,
+#   Standard), weil die Demo dieselbe Fixture, dieselben Seeds und dieselben
+#   Dienste zeigt. Vier Laeufe, damit die CI sie nebeneinander ausfuehren kann.
 # Lauf ohne-dienste: widerspricht der Demo. Alle sieben Dienste sind aus, deshalb
 #   nur die Gruppe services_off.
 # Lauf bilanz: die Bilanz braucht exakte Werte ohne Simulation. Ueber HTTP laeuft
@@ -61,12 +64,32 @@ RUN_DIR="$SMOKE_DIR/.run"
 BIN="$RUN_DIR/bin/dashboard"
 FAILED=0
 
+# Laeufe in Ausfuehrungsreihenfolge.
+HAUPT_LAEUFE=(kern updates zugang system)
+ALLE_LAEUFE=("${HAUPT_LAEUFE[@]}" ohne-dienste bilanz seed falsches-passwort)
+
 trap env_cleanup EXIT
 trap 'exit 130' INT TERM
 
 usage() {
-  echo "Aufruf: dashboard/test/smoke/smoke.sh [--run NAME]..." >&2
-  echo "Laeufe: haupt, ohne-dienste, bilanz, seed, falsches-passwort" >&2
+  echo "Aufruf: dashboard/test/smoke/smoke.sh [--run NAME]... | --list" >&2
+  echo "Laeufe: ${ALLE_LAEUFE[*]}, haupt (= ${HAUPT_LAEUFE[*]})" >&2
+}
+
+# Die Gruppen eines Laufs, in Ausfuehrungsreihenfolge. Jede Gruppe aus gruppe()
+# gehoert in mindestens einen Lauf (scripts/tests/test_smoke_runs.py).
+gruppen_fuer() {
+  case "$1" in
+    kern) echo "topics battery_config shelly seed dataflow live_push" ;;
+    updates) echo "update_offer package installed update_install" ;;
+    zugang) echo "journal users onboarding companion history_exchange" ;;
+    system) echo "backup storage network settings_subpages performance monitoring" ;;
+    ohne-dienste) echo "services_off" ;;
+    bilanz) echo "seed energy_balance companion" ;;
+    seed) echo "onboarding_seed" ;;
+    falsches-passwort) echo "mqtt_falsch" ;;
+    *) return 1 ;;
+  esac
 }
 
 # Setzt alle Schalter auf den Stand "aus". Jeder Lauf schaltet nur sein Noetiges an.
@@ -251,31 +274,36 @@ while [[ $# -gt 0 ]]; do
         usage
         exit 2
       fi
-      case "$2" in
-        haupt|ohne-dienste|bilanz|seed|falsches-passwort) WANTED+=("$2") ;;
-        *)
-          echo "FEHLER: unbekannter Lauf $2" >&2
-          usage
-          exit 2
-          ;;
-      esac
+      if [[ "$2" == haupt ]]; then
+        WANTED+=("${HAUPT_LAEUFE[@]}")
+      elif gruppen_fuer "$2" >/dev/null; then
+        WANTED+=("$2")
+      else
+        echo "FEHLER: unbekannter Lauf $2" >&2
+        usage
+        exit 2
+      fi
       shift 2
+      ;;
+    --list)
+      for name in "${ALLE_LAEUFE[@]}"; do
+        echo "$name: $(gruppen_fuer "$name")"
+      done
+      exit 0
       ;;
     -h|--help) usage; exit 0 ;;
     *) echo "FEHLER: unbekannte Option $1" >&2; usage; exit 2 ;;
   esac
 done
 if (( ${#WANTED[@]} == 0 )); then
-  WANTED=(haupt ohne-dienste bilanz seed falsches-passwort)
+  WANTED=("${ALLE_LAEUFE[@]}")
 fi
 
 vorbereiten || exit 1
 
 # Reihenfolge fest, egal in welcher Reihenfolge --run angegeben wurde.
-# Gruppen: haupt prueft die Demo, ohne-dienste prueft abgeschaltete Dienste,
-# bilanz prueft exakte Energiewerte ohne Simulation.
 RESULT=0
-for name in haupt ohne-dienste bilanz seed falsches-passwort; do
+for name in "${ALLE_LAEUFE[@]}"; do
   wanted=0
   for w in "${WANTED[@]}"; do
     [[ "$w" == "$name" ]] && wanted=1
@@ -284,29 +312,14 @@ for name in haupt ohne-dienste bilanz seed falsches-passwort; do
 
   setze_grundstand
   case "$name" in
-    haupt)
-      konfiguriere_haupt
-      fuehre_lauf haupt topics battery_config shelly seed dataflow live_push \
-        update_offer package installed journal users onboarding update_install companion \
-        history_exchange backup storage network settings_subpages performance monitoring || RESULT=1
-      ;;
-    ohne-dienste)
-      konfiguriere_ohne_dienste
-      fuehre_lauf ohne-dienste services_off || RESULT=1
-      ;;
-    bilanz)
-      konfiguriere_bilanz
-      fuehre_lauf bilanz seed energy_balance companion || RESULT=1
-      ;;
-    seed)
-      konfiguriere_seed
-      fuehre_lauf seed onboarding_seed || RESULT=1
-      ;;
-    falsches-passwort)
-      konfiguriere_falsches_passwort
-      fuehre_lauf falsches-passwort mqtt_falsch || RESULT=1
-      ;;
+    ohne-dienste) konfiguriere_ohne_dienste ;;
+    bilanz) konfiguriere_bilanz ;;
+    seed) konfiguriere_seed ;;
+    falsches-passwort) konfiguriere_falsches_passwort ;;
+    *) konfiguriere_haupt ;;
   esac
+  read -r -a GRUPPEN <<<"$(gruppen_fuer "$name")"
+  fuehre_lauf "$name" "${GRUPPEN[@]}" || RESULT=1
 done
 
 exit "$RESULT"
