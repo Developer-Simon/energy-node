@@ -10,13 +10,6 @@ on:
       - installer/internal/media/**
       - installer/internal/host/**
       - .github/workflows/installer-macos-media.yml
-  push:
-    branches:
-      - feat/installer-media-macos
-    paths:
-      - installer/internal/media/**
-      - installer/internal/host/**
-      - .github/workflows/installer-macos-media.yml
 
 permissions:
   contents: read
