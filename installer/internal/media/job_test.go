@@ -839,7 +839,8 @@ func stepState(v JobView, id StepID) StepState {
 
 func TestRunImagerMapsMacDenialToRightsDenied(t *testing.T) {
 	// Nicht aufgezeichnet: die Ausgabe ist aus dem Quellcode (macfile.cpp) gebaut.
-	out := "  Unmounting drive...Opening macOS device: /dev/rdisk7\n" +
+	out := "  Unmounting drive...\r" +
+		"Opening macOS device: /dev/rdisk7\n" +
 		"Device path detected, using macOS authorization...\n" +
 		"Authorization cancelled by user\n" +
 		"Error: Error opening disk device\n"
@@ -856,9 +857,9 @@ func TestRunImagerMapsMacDenialToRightsDenied(t *testing.T) {
 
 func TestRunImagerKeepsRightsStepWhileMacAsks(t *testing.T) {
 	lines := []string{
-		"  Unmounting drive...Opening macOS device: /dev/rdisk7\n",
+		"  Unmounting drive...\rOpening macOS device: /dev/rdisk7\n",
 		"Device path detected, using macOS authorization...\n",
-		"  Opening drive...Device max write transfer: 2097152 bytes\n",
+		"  Opening drive...\rDevice max write transfer: 2097152 bytes\n",
 		"Successfully opened device, fd=11 (direct I/O enabled)\n",
 		"  Writing: [>                    ] 0 %\n",
 		"Write successful.\n",
