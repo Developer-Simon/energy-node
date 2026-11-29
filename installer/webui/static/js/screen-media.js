@@ -226,6 +226,12 @@
         return this.group === 'debian';
       },
 
+      // noNetworkScan: auf macOS ohne Netzliste gibt es keinen Suchlauf und keine
+      // Passwortpruefung. Nur Name und Passwort bleiben.
+      get noNetworkScan() {
+        return this.shell.shared.mediaPlatform === 'darwin' && !(this.defaults.wifi_networks || []).length;
+      },
+
       // showEraseWarning: ohne Rueckfrage warnt der Bildschirm in Warnfarbe.
       get showEraseWarning() {
         return this.isDebian && !this.form.askBeforeErase;
@@ -311,7 +317,9 @@
         }
         // Die Netze in Reichweite brauchen einen Suchlauf von einigen
         // Sekunden. Der Bildschirm wartet nicht darauf.
-        this.loadNetworks();
+        if (!this.noNetworkScan) {
+          this.loadNetworks();
+        }
         await this.checkName();
       },
 
@@ -481,7 +489,7 @@
       // nur das Ergebnis. Eine Antwort zu alten Eingaben wird verworfen.
       async checkWifi() {
         var seq = ++this.wifiSeq;
-        if (!this.form.wifiOn || !this.form.ssid || !this.form.wifiPassword) {
+        if (this.noNetworkScan || !this.form.wifiOn || !this.form.ssid || !this.form.wifiPassword) {
           this.wifiState = '';
           this.wifiVia = '';
           return;
@@ -862,9 +870,9 @@
         return this.running && !!(this.job && this.job.cancelling);
       },
 
-      // rightsNote: der Hinweis auf die Abfrage von Windows, solange sie noch kommt oder offen ist.
+      // rightsNote: der Hinweis auf die Abfrage von Windows oder macOS, solange sie noch kommt oder offen ist.
       rightsNote(row) {
-        return row.id === 'rights' && this.platform === 'windows' && (row.state === 'pending' || row.state === 'active');
+        return row.id === 'rights' && (this.platform === 'windows' || this.platform === 'darwin') && (row.state === 'pending' || row.state === 'active');
       },
 
       // track: merkt sich, wann sich Schritt und Prozent zuletzt geaendert haben.

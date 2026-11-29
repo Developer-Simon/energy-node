@@ -191,26 +191,42 @@ func mediaDriveFixture() []hostapi.MediaDrive {
 }
 
 // MediaStatus liefert die Vorgaben der Attrappe. Mit MediaPlatform "windows"
-// stehen Webseite und winget-Befehl in den Links, wie auf dem echten Host.
+// stehen Webseite und winget-Befehl in den Links, mit "darwin" Webseite und
+// Homebrew-Befehl, wie auf dem echten Host.
 func (f *FakeBackend) MediaStatus(ctx context.Context) (hostapi.MediaStatus, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	status := f.MediaStatusView
-	if f.MediaPlatform == "windows" {
+	switch f.MediaPlatform {
+	case "windows":
 		status.Platform = "windows"
 		status.Links = []hostapi.MediaLink{
 			{Kind: "website", URL: "https://www.raspberrypi.com/software/"},
 			{Kind: "winget", Command: "winget install -e --id RaspberryPiFoundation.RaspberryPiImager"},
 		}
+	case "darwin":
+		status.Platform = "darwin"
+		status.Links = []hostapi.MediaLink{
+			{Kind: "website", URL: "https://www.raspberrypi.com/software/"},
+			{Kind: "brew", Command: "brew install --cask raspberry-pi-imager"},
+		}
 	}
 	return status, nil
 }
 
-// MediaCatalog liefert die Geraeteliste der Attrappe.
+// MediaCatalog liefert die Geraeteliste der Attrappe. Unter macOS hat der
+// Rechner keine Netze in Reichweite und keine Vorgabe fuer WLAN; die Vorgaben
+// der Attrappe bleiben unangetastet.
 func (f *FakeBackend) MediaCatalog(ctx context.Context) (hostapi.MediaCatalog, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.MediaCatalogView, nil
+	catalog := f.MediaCatalogView
+	if f.MediaPlatform == "darwin" {
+		catalog.Defaults.WifiNetworks = nil
+		catalog.Defaults.WifiSSID = ""
+		catalog.Defaults.WifiFreqMHz = 0
+	}
+	return catalog, nil
 }
 
 // MediaDrives liefert ohne internal nur Wechselmedien.
@@ -259,10 +275,13 @@ func (f *FakeBackend) MediaCheckWifi(ctx context.Context, req hostapi.MediaWifiC
 }
 
 // MediaWifiNetworks liefert die Netze des Katalogs und dazu eines, das erst
-// der neue Suchlauf findet.
+// der neue Suchlauf findet. Unter macOS gibt es keine Netze.
 func (f *FakeBackend) MediaWifiNetworks(ctx context.Context) ([]hostapi.MediaWifiNetwork, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.MediaPlatform == "darwin" {
+		return []hostapi.MediaWifiNetwork{}, nil
+	}
 	nets := append([]hostapi.MediaWifiNetwork{}, f.MediaCatalogView.Defaults.WifiNetworks...)
 	return append(nets, hostapi.MediaWifiNetwork{SSID: "Garten", Signal: 20, Band24: true}), nil
 }

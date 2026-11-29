@@ -291,7 +291,7 @@
                        aria-labelledby="media-country" autocomplete="off" spellcheck="false">
               </div>
             </template>
-            <div class="media-hint" x-text="t('media.settings.wifi_hint')"></div>
+            <template x-if="!noNetworkScan"><div class="media-hint" x-text="t('media.settings.wifi_hint')"></div></template>
           </div>
         </template>
       </section>
@@ -468,7 +468,7 @@
             </span>
             <span>
               <span x-text="t(row.labelKey)"></span>
-              <template x-if="rightsNote(row)"><span class="media-step-note" x-text="t('media.rights.windows')"></span></template>
+              <template x-if="rightsNote(row)"><span class="media-step-note" x-text="t('media.rights.' + platform)"></span></template>
             </span>
           </li>
         </template>

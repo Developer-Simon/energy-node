@@ -110,7 +110,8 @@ type FakeBackend struct {
 	// steuern die unexportierten Felder (siehe fake_media.go).
 	MediaStatusView hostapi.MediaStatus
 	// MediaPlatform waehlt die Plattform des Status: "windows" liefert die
-	// Links von Windows, leer oder "linux" die Vorgabe aus MediaStatusView.
+	// Links von Windows, "darwin" die von macOS (ohne WLAN-Netze), leer oder
+	// "linux" die Vorgabe aus MediaStatusView.
 	MediaPlatform    string
 	MediaCatalogView hostapi.MediaCatalog
 	MediaDriveList   []hostapi.MediaDrive
