@@ -660,6 +660,7 @@
   "media.drive.removable": "Wechselmedium",
   "media.drive.show_internal": "Auch interne Laufwerke anzeigen",
   "media.drive.show_internal_hint": "Zum Beispiel eine Festplatte, die per SATA angeschlossen ist. Das Laufwerk, von dem dieser Rechner läuft, steht nie in der Liste.",
+  "media.drive.small_for_setup": "Für die Einrichtung ist dieses Medium knapp. Empfohlen sind mindestens 8 GB.",
   "media.drive.title": "Welches Laufwerk soll beschrieben werden?",
   "media.drive.too_small": "zu klein",
   "media.group.debian": "Andere Hardware (Debian)",

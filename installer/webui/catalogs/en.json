@@ -660,6 +660,7 @@
   "media.drive.removable": "removable",
   "media.drive.show_internal": "Also show internal drives",
   "media.drive.show_internal_hint": "For example a disk connected by SATA. The drive this computer runs from is never listed.",
+  "media.drive.small_for_setup": "This medium is tight for the setup. At least 8 GB are recommended.",
   "media.drive.title": "Which drive should be written?",
   "media.drive.too_small": "too small",
   "media.group.debian": "Generic",
