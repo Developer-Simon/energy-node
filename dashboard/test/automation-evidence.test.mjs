@@ -560,3 +560,11 @@ test('scale bar axes write decimals in the number format of the page', () => {
   const html = api.render({ shape: 'scale', scales: [{ name: 'kwh_day', ist: 0.8, soll: 0.5 }] }, t);
   assert.deepEqual(axisLabels(mount(document, html)), ['0', '0,48', '0,96']);
 });
+
+test('before and since axis names the unit once so the labels fit a phone', () => {
+  const { api, document } = load();
+  const html = api.render({ shape: 'scale', ist_value: 30, soll_value: 10, unit: 'actions_week', labels: ['before', 'since'] }, t);
+  const labels = axisLabels(mount(document, html));
+  assert.equal(labels.length, 3);
+  assert.deepEqual(labels.map((l) => l.includes('automations.learn.unit.actions_week')), [false, false, true]);
+});

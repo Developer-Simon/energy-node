@@ -161,8 +161,9 @@ fit. Four things can drift: a switch time, a surplus window, the consumption
 while away and a proposed threshold. The comparison uses one value per night,
 over up to 28 nights. When the difference stays in one direction, the rule gets
 a finding such as **Rule: the switching time has moved**, with the old and the
-new value. Its fix prepares a replacement of the rule, or of the scenario for a
-surplus window. Nothing is stored until you save.
+new value. A fix for a threshold changes the value in the rule. The other fixes
+open the assistant, which replaces the rule, or the scenario for a surplus
+window. Nothing is stored until you save.
 
 ## Recording, storage and privacy
 

@@ -650,7 +650,7 @@
   "automations.learn.season_shift.away_standby.text": "The consumption of {device} while away was {old} kWh a day and is {new} kWh now. The assistant replaces the rule, nothing is stored until you save.",
   "automations.learn.season_shift.away_standby.title": "{rule}: the consumption while away has changed",
   "automations.learn.season_shift.generic.line": "{param}: so far {old}, now {new}",
-  "automations.learn.season_shift.generic.text": "{param} was {old} and is {new} now. The assistant replaces the rule, nothing is stored until you save.",
+  "automations.learn.season_shift.generic.text": "{param} was {old} and is {new} now. The fix changes the rule, nothing is stored until you save.",
   "automations.learn.season_shift.generic.title": "{rule}: the values have moved",
   "automations.learn.season_shift.surplus_window.line": "{param}: so far {old}, now {new}",
   "automations.learn.season_shift.surplus_window.text": "The typical surplus window for {device} has changed. {param} was {old} and is {new} now. The assistant replaces the scenario, nothing is stored until you save.",

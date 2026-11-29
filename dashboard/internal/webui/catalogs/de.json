@@ -650,7 +650,7 @@
   "automations.learn.season_shift.away_standby.text": "Der Verbrauch von {device} bei Abwesenheit lag bei {old} kWh am Tag und liegt jetzt bei {new} kWh. Der Assistent ersetzt die Regel, gespeichert wird erst mit Speichern.",
   "automations.learn.season_shift.away_standby.title": "{rule}: Verbrauch bei Abwesenheit hat sich geändert",
   "automations.learn.season_shift.generic.line": "{param}: bisher {old}, jetzt {new}",
-  "automations.learn.season_shift.generic.text": "{param} lag bei {old} und liegt jetzt bei {new}. Der Assistent ersetzt die Regel, gespeichert wird erst mit Speichern.",
+  "automations.learn.season_shift.generic.text": "{param} lag bei {old} und liegt jetzt bei {new}. Die Lösung ändert die Regel, gespeichert wird erst mit Speichern.",
   "automations.learn.season_shift.generic.title": "{rule}: Werte haben sich verschoben",
   "automations.learn.season_shift.surplus_window.line": "{param}: bisher {old}, jetzt {new}",
   "automations.learn.season_shift.surplus_window.text": "Das typische Überschussfenster für {device} hat sich geändert. {param} lag bei {old} und liegt jetzt bei {new}. Der Assistent ersetzt das Szenario, gespeichert wird erst mit Speichern.",
