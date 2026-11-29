@@ -287,9 +287,9 @@ func macEnv(home string, existing []string, version string, versionErr error) Ma
 }
 
 func TestFindMacImagerPrefersApplications(t *testing.T) {
-	env := macEnv("/Users/simon", []string{
+	env := macEnv("/Users/tester", []string{
 		"/Applications/Raspberry Pi Imager.app",
-		"/Users/simon/Applications/Raspberry Pi Imager.app",
+		"/Users/tester/Applications/Raspberry Pi Imager.app",
 	}, "2.0.12", nil)
 	im, ok := FindMacImager(env)
 	if !ok {
@@ -302,7 +302,7 @@ func TestFindMacImagerPrefersApplications(t *testing.T) {
 }
 
 func TestFindMacImagerStripsTheLeadingV(t *testing.T) {
-	env := macEnv("/Users/simon", []string{
+	env := macEnv("/Users/tester", []string{
 		"/Applications/Raspberry Pi Imager.app",
 	}, "v2.0.12", nil)
 	im, ok := FindMacImager(env)
@@ -315,20 +315,20 @@ func TestFindMacImagerStripsTheLeadingV(t *testing.T) {
 }
 
 func TestFindMacImagerFallsBackToHomeApplications(t *testing.T) {
-	env := macEnv("/Users/simon", []string{
-		"/Users/simon/Applications/Raspberry Pi Imager.app",
+	env := macEnv("/Users/tester", []string{
+		"/Users/tester/Applications/Raspberry Pi Imager.app",
 	}, "2.0.12", nil)
 	im, ok := FindMacImager(env)
 	if !ok {
 		t.Fatal("imager not found")
 	}
-	if im.Path != "/Users/simon/Applications/Raspberry Pi Imager.app/Contents/MacOS/rpi-imager" {
+	if im.Path != "/Users/tester/Applications/Raspberry Pi Imager.app/Contents/MacOS/rpi-imager" {
 		t.Fatalf("Path = %q", im.Path)
 	}
 }
 
 func TestFindMacImagerNotInstalled(t *testing.T) {
-	if _, ok := FindMacImager(macEnv("/Users/simon", nil, "", nil)); ok {
+	if _, ok := FindMacImager(macEnv("/Users/tester", nil, "", nil)); ok {
 		t.Fatal("expected ok == false")
 	}
 }
