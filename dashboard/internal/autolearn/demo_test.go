@@ -1144,6 +1144,15 @@ func TestDemoSeedShowsEveryEffectState(t *testing.T) {
 			t.Errorf("%s: regel_balkon_gelernt_aus effect = %+v, want effect.ok or effect.not_measurable", name, bal.Summary)
 		}
 
+		// The prior-year weeks carry load, so the dehumidifier effect is season
+		// corrected and sure. Actions stay an estimate.
+		if f, ok := demoFindingFor(findings, "regel_entfeuchter_laufzeit", "effect"); ok && f.Confidence != "high" {
+			t.Errorf("%s: dehumidifier confidence = %q, want high", name, f.Confidence)
+		}
+		if bal, ok := demoFindingFor(findings, "regel_balkon_gelernt_aus", "effect"); ok && bal.Confidence != "estimate" {
+			t.Errorf("%s: balcony confidence = %q, want estimate", name, bal.Confidence)
+		}
+
 		// The threshold rule has a measured effect that the band shows with the grid share.
 		var band bool
 		for _, f := range store.BandEntries(now) {
