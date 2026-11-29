@@ -14,8 +14,8 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energystats"
 )
 
-// effectBandSpan is how long the effect of an adopted suggestion stays on the band.
-const effectBandSpan = 8 * 7 * 24 * time.Hour
+// effectListSpan is how long Monitoring lists the effect of an adopted suggestion.
+const effectListSpan = 8 * 7 * 24 * time.Hour
 
 // effectEntry is the measured effect of one rule or scenario that came from a
 // learned suggestion. Before holds the baseline measures, Values the numbers
@@ -207,9 +207,10 @@ func (s *EffectStore) Findings(now time.Time) []Finding {
 	return out
 }
 
-// BandEntries returns the feedback findings of the entries with a measured
-// effect that is still shown on the band, sorted by rule ID.
-func (s *EffectStore) BandEntries(now time.Time) []Finding {
+// Measured returns the effect findings of the entries with a measured effect
+// that Monitoring still lists, sorted by rule ID. They are the findings of the
+// rule marks.
+func (s *EffectStore) Measured(now time.Time) []Finding {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []Finding{}
@@ -217,10 +218,10 @@ func (s *EffectStore) BandEntries(now time.Time) []Finding {
 		if e.Result.Status != EffectStatusOK || e.Unit == "" {
 			continue
 		}
-		if !now.Before(time.Unix(e.At, 0).Add(effectBandSpan)) {
+		if !now.Before(time.Unix(e.At, 0).Add(effectListSpan)) {
 			continue
 		}
-		out = append(out, effectFinding(e, "effect:"+e.Rule, "feedback", now.Location()))
+		out = append(out, effectFinding(e, FindingID("effect", e.Rule), "check", now.Location()))
 	}
 	return out
 }

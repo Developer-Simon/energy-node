@@ -145,3 +145,42 @@ func TestCollectOpensScenarioRegulatorFinding(t *testing.T) {
 		t.Errorf("facts = %+v", got[0].Facts)
 	}
 }
+
+// A measured effect becomes a notice of its own source that names the rule and opens it.
+func TestMeasuredEffectsBecomeNoticesThatOpenTheRule(t *testing.T) {
+	in := Input{
+		Effects: []autolearn.Finding{{
+			ID: "effect:r1", Kind: "effect", Severity: "info", Confidence: "estimate", RuleIDs: []string{"r1"},
+			Summary:  autolearn.Text{Code: "effect.ok", Params: map[string]any{"before": 20.0, "since": 2.0}},
+			Evidence: autolearn.Evidence{Shape: "scale", Labels: []string{"before", "since"}},
+		}, {
+			ID: "effect:gone", Kind: "effect", Severity: "info", Confidence: "high", RuleIDs: []string{"gone"},
+			Summary: autolearn.Text{Code: "effect.not_measurable"},
+		}},
+		RuleNames: map[string]string{"r1": "Entfeuchter aus"},
+	}
+	got := Collect(in)
+	if len(got) != 2 {
+		t.Fatalf("notices = %+v, want two", got)
+	}
+	n := got[0]
+	if n.ID != "effect:r1" || n.Source != "effect" || n.Severity != "info" || n.Code != "effect.ok" {
+		t.Errorf("notice = %+v", n)
+	}
+	if n.Params["rule"] != "Entfeuchter aus" || n.Params["kind"] != "effect" || n.Params["confidence"] != "estimate" || n.Params["before"] != 20.0 {
+		t.Errorf("params = %+v", n.Params)
+	}
+	if len(n.Steps) != 1 || n.Steps[0].Code != "rule_open" || n.Steps[0].Target != "rule" ||
+		len(n.Steps[0].IDs) != 1 || n.Steps[0].IDs[0] != "r1" {
+		t.Errorf("steps = %+v, want one rule_open step with the rule id", n.Steps)
+	}
+	if n.Evidence == nil || n.Evidence.Shape != "scale" {
+		t.Errorf("evidence = %+v", n.Evidence)
+	}
+	if got[1].Params["rule"] != "gone" || got[1].Evidence != nil {
+		t.Errorf("without a name the ID stands, without a shape no evidence: %+v", got[1])
+	}
+	if in.Effects[0].Summary.Params["rule"] != nil {
+		t.Error("Collect changed the params of the finding")
+	}
+}

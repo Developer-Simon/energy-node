@@ -5,11 +5,12 @@ title: "Monitoring"
 # Monitoring
 
 The **Monitoring** tab collects what the node wants you to look at. It shows
-notices about the energy balance, the measurement chains and the learning
-functions, it shows the forecast the node uses for the surplus, the comparison
-with the previous year, and the values the system has learned. The tab sits
-before [Diagnostics](diagnostics.md). It needs the permission `view_monitoring`,
-see [Rights](#rights). While a notice is new, the tab shows a dot.
+notices about the energy balance, the measurement chains, the learning functions
+and the results of adopted suggestions. It also shows the forecast the node uses
+for the surplus, the comparison with the previous year, and the values the system
+has learned. The tab sits before [Diagnostics](diagnostics.md). It needs the
+permission `view_monitoring`, see [Rights](#rights). While a notice is new, the
+tab shows a dot.
 
 Diagnostics stays a separate tab. It covers devices, services and the broker.
 Monitoring covers the energy side and what the system has learned.
@@ -21,14 +22,14 @@ described on one page, [Automations: Learning](automations-learning.md).
 
 The top left of the tab switches between **Notices**, **Learned values** and
 **Forecast**. The filter on the right limits the notices to **All**, **Energy**,
-**Learning** or **Suggestions**.
+**Learning**, **Suggestions** or **Results check**.
 
 The list has two groups, **New** and **Acknowledged**. Select a notice to see its
 card. The card has the text, the facts of the notice, the evidence if there is
 one, the recommended steps and the footer with the acknowledgement. On a narrow
 screen the card opens below the notice, and a second tap closes it again.
 
-Notices come from four sources:
+Notices come from five sources:
 
 | Source | Notices |
 |---|---|
@@ -36,6 +37,7 @@ Notices come from four sources:
 | Measurement chains | A finding of a [measurement chain](energy.md#measurement-chains), such as a unit error, a frozen value, a contradiction or a sign error. The card shows the time since the finding started. |
 | Learning | A finding that belongs to no rule and to no suggestion, for example a fixed shade that reduces the PV power, a battery that is full early or empty before morning, or a rising base load without a switchable device. The card shows the direction and height of the shade, the calendar weeks, the loss per year and a daily curve. |
 | Suggestions | Every suggestion of the [suggestion band](automations-rules.md#suggestions). **Open suggestion** opens it on the Automations page. The chip **Suggestions** lists only these, **All** includes them. |
+| Results check | The measured [result](automations-learning.md#results-check) of an adopted suggestion, with the value before and since and its confidence, for eight weeks after the change. **Open the rule** shows the rule or scenario on the Automations page. |
 
 Findings that belong to a rule stay on the rule card in
 [Automations](automations-rules.md). Findings with a suggestion to apply stay in
@@ -62,6 +64,7 @@ a button leads to the place for it:
 - **Measurement chain** opens the dialog of the chain on the Energy tab.
 - **Efficiency** and **Device map** open their tabs.
 - **Learned values** switches the tab to the learned values.
+- **Open the rule** shows the checked rule or scenario on the Automations page.
 
 A step that leads to a place you may not see is hidden, and its text stays. A
 shade notice names the direction and the height. It also says that nothing needs

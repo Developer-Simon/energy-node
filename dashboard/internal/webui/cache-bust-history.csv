@@ -3,6 +3,8 @@ v0.11.22-pre.38,2026-11-29,css/automations.css,26,
 v0.11.22-pre.38,2026-11-29,js/automation-evidence.js,7,
 v0.11.22-pre.38,2026-11-29,js/automation-suggestions.js,7,
 v0.11.22-pre.38,2026-11-29,js/automations.page.js,33,
+v0.11.22-pre.38,2026-11-29,js/monitoring-model.js,5,
+v0.11.22-pre.38,2026-11-29,js/monitoring.page.js,4,
 v0.11.22-pre.37,2026-11-25,css/settings-controls.css,21,"settings, diagnostics: system card on the versions page"
 v0.11.22-pre.37,2026-11-25,js/versions.page.js,11,"settings, diagnostics: system card on the versions page"
 v0.11.22-pre.36,2026-11-23,css/monitoring.css,2,

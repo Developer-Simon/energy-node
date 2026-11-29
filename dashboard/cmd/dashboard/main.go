@@ -684,7 +684,7 @@ func main() {
 	effectStore := autolearn.LoadEffectStore(filepath.Join(autolearnDir, "effects.json"), log.Printf)
 	learnHub.AddSaver("effects", effectStore)
 	learnHub.AddResetter("effects", effectStore)
-	// Die Wirkung zeigt die Regelpruefung und das Band, solange das Muster-Lernen an ist.
+	// Die Wirkung zeigen die Regelpruefung und das Monitoring, solange das Muster-Lernen an ist.
 	effectsOn := func() bool {
 		if value, err := settingsStore.LoadSettings(); err == nil && value.AutomationPatternsDisabled {
 			return false
@@ -710,6 +710,16 @@ func main() {
 		in.Findings = automationChecker.Findings(time.Now())
 		if monitoringSuggestions != nil {
 			in.Suggestions = monitoringSuggestions()
+		}
+		if effectsOn() {
+			var doc autolearn.Doc
+			ok := false
+			if raw, err := configManager.Read("automation_rules"); err == nil {
+				if parsed, err := autolearn.ParseDoc(raw); err == nil {
+					doc, ok = parsed, true
+				}
+			}
+			in.Effects, in.RuleNames = monitoringEffects(effectStore.Measured(time.Now()), doc, ok)
 		}
 		return in
 	}
@@ -751,12 +761,6 @@ func main() {
 	seasonClose := &seasonCloser{store: seasonStore, days: dayStore.Days, learned: learnedClockMinutes(learnedStore),
 		site: ruleSite(func() ([]byte, error) { return configManager.Read("automation_rules") }), loc: time.Local}
 	suggestions := &suggestionBook{state: suggestionState, readDoc: func() ([]byte, error) { return configManager.Read("automation_rules") }}
-	suggestions.effects = func(now time.Time) []autolearn.Finding {
-		if !effectsOn() {
-			return nil
-		}
-		return effectStore.BandEntries(now)
-	}
 	effectLoop := &effectRunner{
 		store:      effectStore,
 		readDoc:    func() ([]byte, error) { return configManager.Read("automation_rules") },

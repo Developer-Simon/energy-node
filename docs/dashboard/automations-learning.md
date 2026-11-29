@@ -124,14 +124,14 @@ value has these parts:
 The rule card shows the current value, its bounds and how the value moved over
 the year, with the high and the low and the months they fell in.
 
-## Effect and season drift
+## Results check and season drift
 
 Once you adopt a suggestion, the node measures what it changed.
 
-### Effect
+### Results check
 
 - The first effect appears in the first full calendar week after the change.
-  Until then the card says **Effect visible from** and a date.
+  Until then the mark on the rule says **Effect visible from** and a date.
 - The comparison uses up to four full weeks before the change as the baseline.
   At least two of them need data on five days.
 - Each week is measured in one unit. Device energy is shown in kWh per week,
@@ -142,17 +142,19 @@ Once you adopt a suggestion, the node measures what it changed.
   instead, and the other suggestions use no season correction. The effect is
   then marked **Estimate**. Manual actions have no season correction and are
   therefore always an estimate.
-- The card shows the value before the change and the value since, and the number
-  of times you overrode the rule by hand.
-- While the rule carries the learned mark, the rule also shows an info mark with
-  the effect.
-- After **Delete learned data** the card of an adopted rule says **No comparison
+- The result shows the value before the change and the value since, and the
+  number of times you overrode the rule by hand.
+- Every rule and scenario that came from a suggestion shows an info mark with its
+  result.
+- After **Delete learned data** the mark of an adopted rule says **No comparison
   data**, because the days before the change are gone.
-- When the range of the effect includes zero, the card says **Not measurable
+- When the range of the effect includes zero, the result says **Not measurable
   yet** instead of a number. This happens when the week varies more than the
   effect.
-- The effect stays on the band for eight weeks after the change, or until you
-  press **Hide**, which dismisses it.
+- [Monitoring](monitoring.md#notices) lists each measured result under **Results
+  check** for eight weeks after the change, with its confidence. **Acknowledge**
+  moves it to the acknowledged notices. A result is not a suggestion, so the
+  suggestion band does not show it.
 
 ### Season drift
 

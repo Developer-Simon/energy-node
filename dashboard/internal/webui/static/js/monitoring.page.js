@@ -3,8 +3,9 @@
 // mit dem CSRF-Token der Sitzung. Die Texte baut window.MonitoringModel.
 //
 // i18n-keys: monitoring.filter.all, monitoring.filter.energy, monitoring.filter.learn,
-// monitoring.filter.suggest, monitoring.source.energy, monitoring.source.chain,
-// monitoring.source.learn, monitoring.source.suggest,
+// monitoring.filter.suggest, monitoring.filter.effect, monitoring.source.energy,
+// monitoring.source.chain, monitoring.source.learn, monitoring.source.suggest,
+// monitoring.source.effect,
 // monitoring.group.new, monitoring.group.known, monitoring.steps.title,
 // monitoring.ack.button, monitoring.ack.done, monitoring.ack.undo, monitoring.ack.no_right,
 // monitoring.badge.new
@@ -21,12 +22,14 @@
     { id: 'energy', key: 'monitoring.filter.energy' },
     { id: 'learn', key: 'monitoring.filter.learn' },
     { id: 'suggest', key: 'monitoring.filter.suggest' },
+    { id: 'effect', key: 'monitoring.filter.effect' },
   ];
   const SOURCE_KEYS = {
     energy: 'monitoring.source.energy',
     chain: 'monitoring.source.chain',
     learn: 'monitoring.source.learn',
     suggest: 'monitoring.source.suggest',
+    effect: 'monitoring.source.effect',
   };
   const GROUP_KEYS = { new: 'monitoring.group.new', known: 'monitoring.group.known' };
   // Sprungziel der Schritte auf die Seite (Reiter) und das Panel, das den Reiter besitzt.
@@ -232,6 +235,7 @@
         if (!step || !step.target) return;
         if (step.target === 'learned') { this.goLearned(step.key); return; }
         if (step.target === 'suggestion') { this.goSuggestion((step.ids || [])[0]); return; }
+        if (step.target === 'rule') { this.goRule((step.ids || [])[0]); return; }
         if (step.target === 'action.role_keep') { this.roleKeep(step.ids); return; }
         const panel = panelFor(step.target);
         if (!panel) return;
@@ -259,6 +263,18 @@
         this.$nextTick(() => {
           const el = this.$el && this.$el.querySelector('.monitoring-learned');
           if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+        });
+      },
+
+      // Sprung zur Regel oder zum Szenario. Erst der Reiter, damit die Seite beim Scrollen
+      // sichtbar ist. Ist sie noch nicht geladen, nimmt sie die Anfrage beim Laden entgegen.
+      goRule(id) {
+        if (!id) return;
+        window.__automationFocusRequest__ = id;
+        openTab('automations-panel');
+        this.$nextTick(() => {
+          if (window.__automationFocusRequest__ !== id) return;
+          window.dispatchEvent(new CustomEvent('automation-focus-rule', { detail: { id } }));
         });
       },
 

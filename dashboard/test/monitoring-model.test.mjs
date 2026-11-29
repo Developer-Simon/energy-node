@@ -162,3 +162,32 @@ test('learned notices list their figures only with the suggestion band, shade ke
   assert.equal(M.facts(notice, t).length, 0);
   assert.equal(M.facts({ ...notice, facts: undefined }, t).length, 0);
 });
+
+test('effect notices form their own filter and read the texts of the automations', () => {
+  const notices = [
+    { id: 'effect:r1', source: 'effect' },
+    { id: 'learn:x', source: 'learn' },
+    { id: 'suggest:y', source: 'suggest' },
+  ];
+  assert.equal(M.sourceOf(notices[0]), 'effect');
+  assert.equal(M.isLearned(notices[0]), true);
+  assert.deepEqual(M.filterNotices(notices, 'effect').map((n) => n.id), ['effect:r1']);
+  assert.deepEqual(M.filterNotices(notices, 'learn').map((n) => n.id), ['learn:x']);
+  const notice = { source: 'effect', code: 'effect.ok', params: { rule: 'Pumpe', before: 20, since: 2 } };
+  assert.equal(M.title(notice, t), 'automations.learn.effect.ok.title' + JSON.stringify(notice.params));
+  assert.equal(M.text(notice, t), 'automations.learn.effect.ok.text' + JSON.stringify(notice.params));
+});
+
+test('an effect notice says how certain it is', () => {
+  const notice = (confidence) => ({ source: 'effect', code: 'effect.ok', params: { kind: 'effect', confidence } });
+  assert.deepEqual(M.facts(notice('high'), t), [['monitoring.fact.confidence', 'automations.learn.confidence.sure']]);
+  assert.deepEqual(M.facts(notice('estimate'), t), [['monitoring.fact.confidence', 'automations.learn.confidence.estimate']]);
+});
+
+test('the rule step needs the right to view automations', () => {
+  const notice = { id: 'effect:r1', source: 'effect', steps: [{ code: 'rule_open', target: 'rule', ids: ['r1'] }] };
+  const withRight = M.steps(notice, { view_automations: true }, t)[0];
+  assert.equal(withRight.target, 'rule');
+  assert.equal(withRight.label, 'monitoring.step.rule_open.button');
+  assert.equal(M.steps(notice, {}, t)[0].target, '');
+});

@@ -99,9 +99,7 @@
 
   // Die Legende hangt an der Form der Grafik. Ohne bekannte Form gibt es keine.
   function legend(s, t) {
-    const ev = s && s.evidence;
-    if (ev && ev.shape === 'scale' && Array.isArray(ev.labels) && ev.labels.length === 2) return t(CAT + 'legend.before_since', {});
-    const shape = ev && ev.shape;
+    const shape = s && s.evidence && s.evidence.shape;
     if (SHAPES_WITH_LEGEND.indexOf(shape) < 0) return '';
     return t(CAT + 'legend.' + shape, {});
   }
@@ -268,11 +266,9 @@
         if (this.open && this.$nextTick) this.$nextTick(() => this.placeCaret());
       },
 
-      // Befunde zur Wirkung und zur Jahreszeit nennen den Namen der Regel aus dem Dokument.
-      ruled(s) { return s && (s.kind === 'effect' || s.kind === 'season_shift') ? api.withRuleName(s, this.document) : s; },
-      titleOf(s, t) { return api.title(this.ruled(s), t); },
-      lineOf(s, t) { return api.line(this.ruled(s), t); },
-      textOf(s, t) { return api.text(this.ruled(s), t); },
+      titleOf(s, t) { return api.title(s, t); },
+      lineOf(s, t) { return api.line(s, t); },
+      textOf(s, t) { return api.text(s, t); },
       legendOf(s, t) { return api.legend(s, t); },
       groupLabel(s, t) { return t(CAT + 'group.' + s.group, {}); },
       evidenceOf(s, t) { return window.AutomationEvidence ? window.AutomationEvidence.render(s.evidence, t, { full: this.fullDay }) : ''; },
@@ -287,8 +283,6 @@
       },
       // Die Wochen gelten nur mit Zeitraum. Ein Befund nur mit Heizzeit zeigt die Heizzeit daneben.
       seasonOf(s, t) {
-        // Befunde der Rueckmeldung gelten nicht fuer eine Jahreszeit, sie zeigen keine Pille.
-        if (s.group === 'feedback') return '';
         const season = s.season;
         if (!season) return t(CAT + 'season.all', {});
         if (!season.from_week || !season.to_week) return '';
@@ -315,25 +309,8 @@
       },
       actionsOf(s) {
         const edit = Boolean(this.canEdit) && Boolean(s);
-        // Wirkung: nur die Regel oeffnen, ausblenden mit dem Bearbeitungsrecht.
-        if (s && s.group === 'feedback') return { assistant: false, apply: false, later: false, dismiss: false, openRule: true, hide: edit };
-        return { assistant: edit && Boolean(this.fixOf(s)), apply: edit && Boolean(this.opFixOf(s)), later: edit, dismiss: edit, openRule: false, hide: false };
+        return { assistant: edit && Boolean(this.fixOf(s)), apply: edit && Boolean(this.opFixOf(s)), later: edit, dismiss: edit };
       },
-      // Die Regel oder Szene zur Befundkarte: Regeln im Reiter Regeln, Szenen aufgeklappt im Reiter Szenarien.
-      openRuleOf(s) {
-        const id = s && Array.isArray(s.rule_ids) ? s.rule_ids[0] : '';
-        const doc = this.document || {};
-        if ((doc.rules || []).some((rule) => rule.id === id)) {
-          this.view = 'rules';
-          this.focusRule(id);
-          return;
-        }
-        if ((doc.scenarios || []).some((scenario) => scenario.id === id)) {
-          this.view = 'scenarios';
-          this.scenarioExpanded[id] = true;
-        }
-      },
-
       async send(s, action) {
         const response = await window.fetch(base() + REQUEST_PATH + '/' + encodeURIComponent(s.id) + '/' + action, {
           method: 'POST',

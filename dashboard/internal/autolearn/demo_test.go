@@ -1181,15 +1181,15 @@ func TestDemoSeedShowsEveryEffectState(t *testing.T) {
 			t.Errorf("%s: no scenario adopted from a window suggestion", name)
 		}
 
-		// The threshold rule has a measured effect that the band shows with the grid share.
-		var band bool
-		for _, f := range store.BandEntries(now) {
+		// The threshold rule has a measured effect with the grid share that Monitoring lists.
+		var measured bool
+		for _, f := range store.Measured(now) {
 			if f.ID == "effect:regel_wasch_ueberschuss_an" && f.Summary.Code == "effect.ok" {
-				band = true
+				measured = true
 			}
 		}
-		if !band {
-			t.Errorf("%s: no effect.ok band entry for regel_wasch_ueberschuss_an", name)
+		if !measured {
+			t.Errorf("%s: no measured effect.ok for regel_wasch_ueberschuss_an", name)
 		}
 
 		// The dehumidifier rule shows one reversal among four switch-offs.

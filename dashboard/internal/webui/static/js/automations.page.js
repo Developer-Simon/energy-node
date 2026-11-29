@@ -1377,9 +1377,22 @@
 
     // Die Device Map verweist auf eine Regel: aufklappen, zur Regel scrollen
     // und sie kurz hervorheben.
+    // Zeigt die Regel im Reiter Regeln, ein Szenario aufgeklappt im Reiter Szenarien.
     focusRule(ruleId) {
       window.__automationFocusRequest__ = null;
       if (!ruleId) return;
+      const doc = this.document || {};
+      if ((doc.scenarios || []).some((scenario) => scenario.id === ruleId)) {
+        this.view = 'scenarios';
+        this.scenarioExpanded[ruleId] = true;
+        const show = () => {
+          const node = document.querySelector(`[data-scenario-id="${CSS.escape(ruleId)}"]`);
+          if (node) node.scrollIntoView({behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+        };
+        if (this.$nextTick) this.$nextTick(show); else show();
+        return;
+      }
+      if ((doc.rules || []).some((rule) => rule.id === ruleId)) this.view = 'rules';
       this.expanded[ruleId] = true;
       this.flashRule = ruleId;
       setTimeout(() => { if (this.flashRule === ruleId) this.flashRule = ''; }, 1600);

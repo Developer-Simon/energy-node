@@ -1778,6 +1778,19 @@ test('focusRule expands the rule and marks it for the flash', () => {
   assert.equal(component.flashRule, 'r 1');
 });
 
+test('focusRule opens the rules view for a rule and the expanded scenario for a scenario', () => {
+  const { component, window } = createAutomationsPanel();
+  window.CSS = { escape: value => value };
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'A', conditions: [], actions: [] }], scenarios: [{ id: 's1', name: 'B' }] };
+  component.view = 'scenarios';
+  component.focusRule('r1');
+  assert.equal(component.view, 'rules');
+  assert.equal(component.expanded.r1, true);
+  component.focusRule('s1');
+  assert.equal(component.view, 'scenarios');
+  assert.equal(component.scenarioExpanded.s1, true);
+});
+
 test('customBalanceFields lists categories by label and keeps a removed one used in a rule', () => {
   const { component } = createAutomationsPanel();
   component.categories = {

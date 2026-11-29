@@ -86,12 +86,12 @@ func TestEffectStoreFindingsAndBand(t *testing.T) {
 		t.Errorf("Evidence = %+v", f.Evidence)
 	}
 
-	band := s.BandEntries(now)
-	if len(band) != 1 || band[0].ID != "effect:r1" || band[0].Group != "feedback" {
-		t.Fatalf("BandEntries = %+v, want one feedback entry", band)
+	measured := s.Measured(now)
+	if len(measured) != 1 || measured[0].ID != "effect:r1" || measured[0].Group != "check" {
+		t.Fatalf("Measured = %+v, want the finding of the rule mark", measured)
 	}
-	if late := s.BandEntries(at.Add(8*7*24*time.Hour + time.Hour)); len(late) != 0 {
-		t.Errorf("BandEntries eight weeks later = %d, want 0", len(late))
+	if late := s.Measured(at.Add(8*7*24*time.Hour + time.Hour)); len(late) != 0 {
+		t.Errorf("Measured eight weeks later = %d, want 0", len(late))
 	}
 }
 
@@ -111,7 +111,7 @@ func TestEffectStoreRemovedRuleIsDropped(t *testing.T) {
 		if added := s.Sync(doc, at, days, nil, effMark()); added {
 			t.Errorf("%s: Sync reported an added entry", name)
 		}
-		if s.Len() != 0 || len(s.Findings(now)) != 0 || len(s.BandEntries(now)) != 0 {
+		if s.Len() != 0 || len(s.Findings(now)) != 0 || len(s.Measured(now)) != 0 {
 			t.Errorf("%s: entry kept, Len = %d", name, s.Len())
 		}
 	}
@@ -167,8 +167,8 @@ func TestEffectStoreResetWithoutDays(t *testing.T) {
 	if len(fs) != 1 || fs[0].Summary.Code != "effect.no_baseline" {
 		t.Fatalf("Findings = %+v, want one effect.no_baseline", fs)
 	}
-	if len(s.BandEntries(now)) != 0 {
-		t.Error("BandEntries not empty without a baseline")
+	if len(s.Measured(now)) != 0 {
+		t.Error("Measured not empty without a baseline")
 	}
 }
 
@@ -392,7 +392,7 @@ func TestSeasonDriftOneValuePerDay(t *testing.T) {
 	}
 }
 
-func TestSeasonDriftNotInBand(t *testing.T) {
+func TestSeasonDriftNotMeasured(t *testing.T) {
 	s, _, at := driftStore(t)
 	for n := 1; n <= 12; n++ {
 		tm := 1350.0
@@ -402,11 +402,11 @@ func TestSeasonDriftNotInBand(t *testing.T) {
 		driftNight(t, s, at, n, []Candidate{driftCand(driftSugg, tm)})
 	}
 	if len(seasonFindings(s.Findings(at.AddDate(0, 0, 12)))) != 1 {
-		t.Fatal("no season finding to test the band against")
+		t.Fatal("no season finding to test the measured list against")
 	}
-	for _, f := range s.BandEntries(at.AddDate(0, 0, 12)) {
+	for _, f := range s.Measured(at.AddDate(0, 0, 12)) {
 		if f.Kind == "season_shift" {
-			t.Errorf("BandEntries contains %q", f.ID)
+			t.Errorf("Measured contains %q", f.ID)
 		}
 	}
 }
@@ -483,8 +483,8 @@ func TestEffectStoreCountOnlyWithoutUnit(t *testing.T) {
 	if f.Evidence.Shape != "" || len(f.Evidence.Scales) != 0 || f.Evidence.IstValue != nil || f.Evidence.SollValue != nil {
 		t.Errorf("Evidence = %+v, want none", f.Evidence)
 	}
-	if band := s.BandEntries(now); len(band) != 0 {
-		t.Errorf("BandEntries = %d, want none without a unit", len(band))
+	if band := s.Measured(now); len(band) != 0 {
+		t.Errorf("Measured = %d, want none without a unit", len(band))
 	}
 }
 

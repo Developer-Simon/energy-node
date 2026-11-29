@@ -63,7 +63,7 @@ function createPanel({ roles = ['edit_setup'], notices = null, ackReply = null, 
   component.$refs = {};
   component.$nextTick = (callback) => callback();
   component.$watch = () => {};
-  return { component, calls };
+  return { component, calls, window: dom.window };
 }
 
 test('load() splits the notices into a new and an acknowledged group', async () => {
@@ -133,4 +133,30 @@ test('goLearned(key) clears the focus first so a repeated key is followed again'
   component.goLearned('site/day_start');
   assert.deepEqual(writes, ['', 'site/day_start', '', 'site/day_start']);
   assert.equal(value, 'site/day_start');
+});
+
+test('the effect filter is listed and counts the effect notices', async () => {
+  const notices = [{ id: 'effect:r1', source: 'effect', severity: 'info', code: 'effect.not_measurable', params: { rule: 'R' }, steps: [], first_seen: NOW, ack: null }];
+  const { component } = createPanel({ notices });
+  await component.load();
+  const chip = component.filters().find((f) => f.id === 'effect');
+  assert.equal(chip.label, catalog('de')['monitoring.filter.effect']);
+  assert.equal(chip.count, 1);
+  assert.equal(component.rowMeta(component.notices[0]).startsWith(catalog('de')['monitoring.source.effect']), true);
+});
+
+test('the rule step opens the automations tab and asks it to show the rule', async () => {
+  const notices = [{ id: 'effect:r1', source: 'effect', severity: 'info', code: 'effect.ok', params: { rule: 'R' }, steps: [{ code: 'rule_open', target: 'rule', ids: ['r1'] }], first_seen: NOW, ack: null }];
+  const { component, window } = createPanel({ roles: ['view_automations'], notices });
+  await component.load();
+  const seen = [];
+  const tab = window.document.createElement('button');
+  tab.setAttribute('role', 'tab');
+  tab.setAttribute('aria-controls', 'automations-panel');
+  tab.addEventListener('click', () => seen.push('tab'));
+  window.document.body.appendChild(tab);
+  window.addEventListener('automation-focus-rule', (event) => seen.push('rule ' + event.detail.id));
+  component.runStep(component.notices[0], 0);
+  assert.deepEqual(seen, ['tab', 'rule r1']);
+  assert.equal(window.__automationFocusRequest__, 'r1');
 });

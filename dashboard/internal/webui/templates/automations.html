@@ -90,14 +90,14 @@
 
         <div class="auto-learn-tiles" x-show="count > 0" x-bind:class="{ 'is-all': all }">
           <template x-for="(s, i) in visible" x-bind:key="s.id">
-            <button class="auto-learn-tile" type="button" x-on:click="toggle(s.id, $el)" x-bind:data-tour="s.group === 'feedback' ? 'band-effect' : (i === 0 ? 'auto-learn-tile' : null)"
+            <button class="auto-learn-tile" type="button" x-on:click="toggle(s.id, $el)" x-bind:data-tour="i === 0 ? 'auto-learn-tile' : null"
                     x-bind:aria-expanded="open === s.id ? 'true' : 'false'" aria-controls="auto-learn-detail">
               <span class="auto-learn-group" x-bind:class="'is-' + s.group" x-text="groupLabel(s, $t)"></span>
               <b class="auto-learn-tile-title" x-text="titleOf(s, $t)"></b>
               <span class="auto-learn-tile-line" x-text="lineOf(s, $t)"></span>
             </button>
           </template>
-          <button class="auto-learn-more" type="button" data-tour="auto-learn-more" x-show="moreShown" x-on:click="expandAll()"
+          <button class="auto-learn-more" type="button" x-show="moreShown" x-on:click="expandAll()"
                   x-bind:aria-expanded="all ? 'true' : 'false'"
                   x-text="all ? $t('automations.learn.band.less') : $t('automations.learn.band.more', { count: rest })"></button>
         </div>
@@ -119,7 +119,7 @@
                 <div class="auto-learn-evidence">
                   <div class="auto-learn-card-evidence" x-html="evidenceOf(current, $t)"></div>
                   <span class="auto-learn-tip-wrap" x-show="legendOf(current, $t)" x-on:click.outside="closeTip()" x-on:keydown.escape="closeTip()">
-                    <button type="button" class="auto-learn-tip-btn" x-bind:aria-label="current.evidence && current.evidence.labels ? $t('automations.learn.legend.label_before_since') : $t('automations.learn.legend.label')" aria-describedby="auto-learn-tip"
+                    <button type="button" class="auto-learn-tip-btn" aria-label="{{t "automations.learn.legend.label"}}" aria-describedby="auto-learn-tip"
                             x-bind:aria-expanded="tipOpen ? 'true' : 'false'" x-on:click="toggleTip()">
                       <svg class="automation-icon automation-icon-sm" aria-hidden="true"><use href="#ico-info"></use></svg>
                     </button>
@@ -139,11 +139,8 @@
                           x-on:click="openAssistantWith(fixOf(current).template, fixOf(current).prefill, originOf(current))">{{t "automations.learn.button.open_assistant"}}</button>
                   <button class="auto-btn-text is-primary" type="button" x-show="actionsOf(current).apply"
                           x-on:click="applyFix(opFixOf(current), current)" x-text="applyLabelOf(current, $t)"></button>
-                  <button class="auto-btn-text is-primary" type="button" x-show="actionsOf(current).openRule"
-                          x-on:click="openRuleOf(current)">{{t "automations.learn.button.open_rule"}}</button>
                   <button class="auto-btn-text" type="button" x-show="actionsOf(current).later" x-on:click="later(current)">{{t "automations.learn.button.later"}}</button>
                   <button class="auto-btn-text is-ghost auto-learn-push" type="button" x-show="actionsOf(current).dismiss" x-on:click="dismiss(current)">{{t "automations.learn.button.never"}}</button>
-                  <button class="auto-btn-text is-ghost auto-learn-push" type="button" x-show="actionsOf(current).hide" x-on:click="dismiss(current)">{{t "automations.learn.button.hide"}}</button>
                 </div>
               </article>
             </template>
