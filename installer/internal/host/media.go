@@ -144,7 +144,9 @@ func (h *Host) MediaCatalog(ctx context.Context) (hostapi.MediaCatalog, error) {
 		// Ohne Liste und ohne gespeicherte Kopie bleibt nur die Geraeteliste ohne Images.
 		list, offline = nil, true
 	}
-	view := hostapi.MediaCatalog{Offline: offline, Defaults: mediaDefaults(media.HostDefaults())}
+	defaults := media.HostDefaults()
+	defaults.WifiNetworks = h.wifiSeen.Merge(defaults.WifiNetworks)
+	view := hostapi.MediaCatalog{Offline: offline, Defaults: mediaDefaults(defaults)}
 	for _, d := range media.Devices() {
 		device := hostapi.MediaDevice{ID: d.ID, Group: d.Group, Experimental: d.Experimental, Unsupported: d.Unsupported}
 		if d.Kind == "debian" && !d.Unsupported {
@@ -254,7 +256,7 @@ func (h *Host) MediaWifiNetworks(ctx context.Context) ([]hostapi.MediaWifiNetwor
 	if err := h.mediaSupported(); err != nil {
 		return nil, err
 	}
-	return mediaWifiNetworks(media.WifiInRange(ctx)), nil
+	return mediaWifiNetworks(h.wifiSeen.Merge(media.WifiInRange(ctx))), nil
 }
 
 func (h *Host) MediaWrite(ctx context.Context, req hostapi.MediaWriteRequest) error {
