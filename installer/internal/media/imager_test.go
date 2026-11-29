@@ -238,3 +238,97 @@ func TestFindWindowsImagerNotInstalled(t *testing.T) {
 		t.Fatal("expected ok == false")
 	}
 }
+
+func TestVersionLess(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"2.0.11.1", "2.0.12", true},
+		{"2.0.12", "2.0.12", false},
+		{"2.1", "2.0.12", false},
+		{"", "2.0", true},
+	}
+	for _, c := range cases {
+		if got := versionLess(c.a, c.b); got != c.want {
+			t.Errorf("versionLess(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestMacImagerBelow2012IsTooOld(t *testing.T) {
+	if !(Imager{Kind: ImagerMac, Version: "2.0.11.1"}).TooOld() {
+		t.Error("2.0.11.1 must be too old on macOS")
+	}
+	if (Imager{Kind: ImagerMac, Version: "2.0.12"}).TooOld() {
+		t.Error("2.0.12 must not be too old on macOS")
+	}
+}
+
+func TestLinuxImager20IsNotTooOld(t *testing.T) {
+	if (Imager{Kind: ImagerNative, Version: "2.0.0"}).TooOld() {
+		t.Error("2.0.0 on Linux must not be too old")
+	}
+}
+
+// macEnv answers the macOS lookups from fixed tables.
+func macEnv(home string, existing []string, version string, versionErr error) MacEnv {
+	exists := map[string]bool{}
+	for _, p := range existing {
+		exists[p] = true
+	}
+	return MacEnv{
+		Home:   home,
+		Exists: func(path string) bool { return exists[path] },
+		PlistVersion: func(string) (string, error) {
+			return version, versionErr
+		},
+	}
+}
+
+func TestFindMacImagerPrefersApplications(t *testing.T) {
+	env := macEnv("/Users/simon", []string{
+		"/Applications/Raspberry Pi Imager.app",
+		"/Users/simon/Applications/Raspberry Pi Imager.app",
+	}, "2.0.12", nil)
+	im, ok := FindMacImager(env)
+	if !ok {
+		t.Fatal("imager not found")
+	}
+	want := Imager{Kind: ImagerMac, Path: "/Applications/Raspberry Pi Imager.app/Contents/MacOS/rpi-imager", Version: "2.0.12"}
+	if im != want {
+		t.Fatalf("got %+v, want %+v", im, want)
+	}
+}
+
+func TestFindMacImagerStripsTheLeadingV(t *testing.T) {
+	env := macEnv("/Users/simon", []string{
+		"/Applications/Raspberry Pi Imager.app",
+	}, "v2.0.12", nil)
+	im, ok := FindMacImager(env)
+	if !ok {
+		t.Fatal("imager not found")
+	}
+	if im.Version != "2.0.12" || im.TooOld() {
+		t.Fatalf("got %+v, want version 2.0.12 that is not too old", im)
+	}
+}
+
+func TestFindMacImagerFallsBackToHomeApplications(t *testing.T) {
+	env := macEnv("/Users/simon", []string{
+		"/Users/simon/Applications/Raspberry Pi Imager.app",
+	}, "2.0.12", nil)
+	im, ok := FindMacImager(env)
+	if !ok {
+		t.Fatal("imager not found")
+	}
+	if im.Path != "/Users/simon/Applications/Raspberry Pi Imager.app/Contents/MacOS/rpi-imager" {
+		t.Fatalf("Path = %q", im.Path)
+	}
+}
+
+func TestFindMacImagerNotInstalled(t *testing.T) {
+	if _, ok := FindMacImager(macEnv("/Users/simon", nil, "", nil)); ok {
+		t.Fatal("expected ok == false")
+	}
+}

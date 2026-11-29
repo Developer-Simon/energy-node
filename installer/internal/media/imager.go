@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ const (
 	ImagerNative  ImagerKind = "native"
 	ImagerFlatpak ImagerKind = "flatpak"
 	ImagerWindows ImagerKind = "windows"
+	ImagerMac     ImagerKind = "macos"
 )
 
 // FlatpakID is the Flatpak application ID of the Raspberry Pi Imager.
@@ -62,8 +64,13 @@ func imagerVersion(ctx context.Context, env Env, name string, args ...string) st
 	return ""
 }
 
-// TooOld reports whether the imager is older than major version 2, or its version is unknown.
+// TooOld reports whether the imager is too old to use, or its version is unknown.
+// Outside macOS that means major version below 2. On macOS 2.0.11.1 hangs when it is
+// ejected (issue #1748), so 2.0.12 is the minimum there.
 func (im Imager) TooOld() bool {
+	if im.Kind == ImagerMac {
+		return versionLess(im.Version, "2.0.12")
+	}
 	major, _, _ := strings.Cut(im.Version, ".")
 	n, err := strconv.Atoi(major)
 	if err != nil {
@@ -109,7 +116,7 @@ func (im Imager) Command(a WriteArgs) (name string, args []string) {
 		return "flatpak", args
 	}
 
-	if im.Kind == ImagerWindows {
+	if im.Kind == ImagerWindows || im.Kind == ImagerMac {
 		args = []string{"--cli"}
 		args = append(args, flags...)
 		args = append(args, a.Image, a.Drive)
@@ -155,6 +162,73 @@ func FindWindowsImager(env WinEnv) (im Imager, ok bool) {
 		return Imager{Kind: ImagerWindows, Path: path, Version: trimVersion(version)}, true
 	}
 	return Imager{}, false
+}
+
+// MacEnv wraps the macOS system calls so tests can replace them.
+type MacEnv struct {
+	Home         string
+	Exists       func(string) bool
+	PlistVersion func(plist string) (string, error)
+}
+
+// FindMacImager returns the first installed Raspberry Pi Imager app, looking in /Applications
+// and then in the user's Applications folder. An empty Home skips the user folder. The version
+// comes from the app's Info.plist, without a leading "v". ok is false if no app exists.
+func FindMacImager(env MacEnv) (im Imager, ok bool) {
+	apps := []string{"/Applications/Raspberry Pi Imager.app"}
+	if env.Home != "" {
+		apps = append(apps, path.Join(env.Home, "Applications", "Raspberry Pi Imager.app"))
+	}
+	for _, app := range apps {
+		if !env.Exists(app) {
+			continue
+		}
+		version, err := env.PlistVersion(path.Join(app, "Contents", "Info.plist"))
+		if err != nil {
+			version = ""
+		}
+		version = strings.TrimPrefix(strings.TrimSpace(version), "v")
+		return Imager{Kind: ImagerMac, Path: path.Join(app, "Contents", "MacOS", "rpi-imager"), Version: version}, true
+	}
+	return Imager{}, false
+}
+
+// versionLess reports whether version a is lower than b. Versions compare number by number,
+// and missing numbers count as 0. An empty or non-numeric version is lower than any valid one.
+func versionLess(a, b string) bool {
+	pa, okA := parseVersion(a)
+	pb, okB := parseVersion(b)
+	if !okA || !okB {
+		return !okA && okB
+	}
+	for i := 0; i < len(pa) || i < len(pb); i++ {
+		var x, y int
+		if i < len(pa) {
+			x = pa[i]
+		}
+		if i < len(pb) {
+			y = pb[i]
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
+
+// parseVersion splits a dotted version into numbers. ok is false if it is empty or has a non-numeric part.
+func parseVersion(v string) (parts []int, ok bool) {
+	if v == "" {
+		return nil, false
+	}
+	for _, s := range strings.Split(v, ".") {
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			return nil, false
+		}
+		parts = append(parts, n)
+	}
+	return parts, true
 }
 
 // trimVersion cuts a four part file version such as "2.0.12.0" to "2.0.12".
