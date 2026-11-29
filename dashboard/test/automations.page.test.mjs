@@ -1778,6 +1778,19 @@ test('focusRule expands the rule and marks it for the flash', () => {
   assert.equal(component.flashRule, 'r 1');
 });
 
+test('focusRule opens the rules view for a rule and the expanded scenario for a scenario', () => {
+  const { component, window } = createAutomationsPanel();
+  window.CSS = { escape: value => value };
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'A', conditions: [], actions: [] }], scenarios: [{ id: 's1', name: 'B' }] };
+  component.view = 'scenarios';
+  component.focusRule('r1');
+  assert.equal(component.view, 'rules');
+  assert.equal(component.expanded.r1, true);
+  component.focusRule('s1');
+  assert.equal(component.view, 'scenarios');
+  assert.equal(component.scenarioExpanded.s1, true);
+});
+
 test('customBalanceFields lists categories by label and keeps a removed one used in a rule', () => {
   const { component } = createAutomationsPanel();
   component.categories = {
@@ -3380,6 +3393,84 @@ test('findingFor finds a regulator finding by its scenario id and the fix writes
   assert.equal(component.findingOpen, null);
 });
 
+// Wirkung und Jahreszeit: der Befund ist eine Regelmarke mit Info- oder Warnstufe.
+const effectFinding = {
+  id: 'effect:r1',
+  kind: 'effect',
+  group: 'check',
+  rule_ids: ['r1'],
+  severity: 'info',
+  summary: { code: 'effect.ok', params: { value: 12, unit: 'kwh_week' } },
+  evidence: {},
+  facts: [],
+  apply: [],
+};
+
+test('findingFor returns an effect finding of a rule with severity info', () => {
+  const { component } = createAutomationsPanel();
+  component.findings = [effectFinding];
+  const found = component.findingFor('r1');
+  assert.equal(found.id, 'effect:r1');
+  assert.equal(found.severity, 'info');
+});
+
+test('findingText of an effect marker names the rule', () => {
+  const { component, window } = createAutomationsPanel();
+  window.I18n.t = (key, params) => `${key}|${params ? params.rule : ''}`;
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'Pumpe', conditions: [], actions: [] }], scenarios: [] };
+  const text = component.findingText(effectFinding);
+  assert.ok(text.title.includes('Pumpe'), text.title);
+});
+
+test('applyFix on a season_shift fix with replace opens the assistant and writes nothing into the rule', async () => {
+  const { component } = createAutomationsPanel();
+  const rule = { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100 }], actions: [] };
+  component.document = { version: 1, settings: {}, rules: [rule], scenarios: [] };
+  const seasonFinding = {
+    id: 'season_shift:r1',
+    kind: 'season_shift',
+    group: 'check',
+    rule_ids: ['r1'],
+    severity: 'warn',
+    summary: { code: 'season_shift.switch_time', params: { rule: 'Pumpe', suggestion: 'season_shift:lampe', device: 'lampe' } },
+    evidence: {},
+    facts: [],
+    apply: [],
+  };
+  const fix = { code: 'replace_time', rule_id: 'r1', ops: [], template: 'time_point', prefill: { device: 'lampe', at: '21:00' }, replace: true };
+  const calls = [];
+  component.openAssistantWith = async (...args) => { calls.push(args); };
+  component.findings = [seasonFinding];
+  component.findingOpen = seasonFinding.id;
+  const before = JSON.stringify(component.document);
+  await component.applyFix(fix, seasonFinding, false);
+  assert.equal(calls.length, 1);
+  const [templateId, prefill, origin] = calls[0];
+  assert.equal(templateId, 'time_point');
+  assert.deepEqual(prefill, { device: 'lampe', at: '21:00' });
+  // Das Objekt entsteht im vm-Kontext der Seite, deshalb der Vergleich ueber JSON.
+  assert.equal(JSON.stringify(origin), JSON.stringify({ suggestion: 'season_shift:lampe', kind: 'switch_time', replaceId: 'r1' }));
+  assert.equal(JSON.stringify(component.document), before);
+  assert.equal(component.findingOpen, null);
+});
+
+test('applyFix with replace keeps the popover open until the assistant is open', async () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'Pumpe', conditions: [], actions: [] }], scenarios: [] };
+  const seasonFinding = { id: 'season_shift:r1', kind: 'season_shift', group: 'check', rule_ids: ['r1'], severity: 'warn',
+    summary: { code: 'season_shift.switch_time', params: { suggestion: 'season_shift:lampe' } }, evidence: {}, facts: [], apply: [] };
+  const fix = { code: 'replace_time', rule_id: 'r1', ops: [], template: 'time_point', prefill: {}, replace: true };
+  let finish;
+  component.openAssistantWith = () => new Promise((resolve) => { finish = resolve; });
+  component.findings = [seasonFinding];
+  component.findingOpen = seasonFinding.id;
+  const pending = component.applyFix(fix, seasonFinding, false);
+  assert.equal(component.findingOpen, 'season_shift:r1', 'popover stays open while the assistant opens');
+  finish();
+  await pending;
+  assert.equal(component.findingOpen, null, 'popover closes once the assistant is open');
+});
+
 test('findingText builds the title and text keys from summary.code', () => {
   const { component, window } = createAutomationsPanel();
   window.I18n.t = (key, params) => `${key}|${params ? params.other : ''}`;
@@ -3514,6 +3605,51 @@ test('applying a temperature limit suggestion adds the condition to the draft an
   assert.deepEqual(JSON.parse(JSON.stringify(component.document.rules[0].conditions[1])), condition);
   assert.deepEqual(started, ['regel_pv']);
   assert.deepEqual(posted, []);
+});
+
+test('applyFix with a finding marks the rule it wrote to with learned_from', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ] };
+  component.startEditing = () => {};
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] }, { id: 'f-hyst', kind: 'hysteresis' });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal(component.document.rules[0].learned_from.suggestion, 'f-hyst');
+  assert.equal(component.document.rules[0].learned_from.kind, 'hysteresis');
+});
+
+test('applyFix on an ops-based replace fix renews learned_from with the suggestion of the finding even without asSuggestion', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [], learned_from: { suggestion: 'threshold:old', kind: 'threshold', at: 1 } },
+  ] };
+  component.startEditing = () => {};
+  const finding = {
+    id: 'season_shift:r1',
+    kind: 'season_shift',
+    summary: { code: 'season_shift.threshold', params: { suggestion: 'threshold:plug.x:1' } },
+  };
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }], replace: true }, finding, false);
+  const lf = component.document.rules[0].learned_from;
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal(lf.suggestion, 'threshold:plug.x:1');
+  assert.equal(lf.kind, 'threshold');
+  assert.ok(typeof lf.at === 'number' && lf.at > 1);
+});
+
+test('applyFix without a finding and applyFix with an unresolvable path write no learned_from', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ] };
+  component.startEditing = () => {};
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal('learned_from' in component.document.rules[0], false);
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 4, 'threshold'], value: 90 }] }, { id: 'f-hyst', kind: 'hysteresis' });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal('learned_from' in component.document.rules[0], false);
 });
 
 test('applyFix with rules changes every listed rule in the draft', () => {
@@ -3951,6 +4087,62 @@ test('openAssistantWith on a shift suggestion creates the scenario of the templa
   assert.equal(component.document.scenarios.length, before + 1);
   assert.equal(component.document.scenarios[before].template, 'shift_start');
   assert.equal(component.assistant.open, false);
+});
+
+test('an assistant from a learned suggestion marks the created scenario with learned_from', async () => {
+  const { component } = await prefillPanel();
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' }, { suggestion: 'load_shift:lampe', kind: 'load_shift' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  const created = component.document.scenarios[before];
+  assert.equal(created.learned_from.suggestion, 'load_shift:lampe');
+  assert.equal(created.learned_from.kind, 'load_shift');
+  assert.ok(Number.isInteger(created.learned_from.at) && created.learned_from.at > 0);
+});
+
+test('an unmappable prefill or an unknown template leaves no origin, so a template picked by hand gets no learned_from', async () => {
+  const { component } = await prefillPanel();
+  const origin = { suggestion: 'load_shift:lampe', kind: 'load_shift' };
+  await component.openAssistantWith('shift_start', { device: 'lampe', latest: 2000 }, origin);
+  assert.equal(component.assistant.origin, null);
+  await component.openAssistantWith('no_such_template', { device: 'lampe', on_w: 1500, latest: '20:00' }, origin);
+  assert.equal(component.assistant.origin, null);
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal('learned_from' in component.document.scenarios[before], false);
+});
+
+test('an assistant without a suggestion writes no learned_from', async () => {
+  const { component } = await prefillPanel();
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before + 1);
+  assert.equal('learned_from' in component.document.scenarios[before], false);
+});
+
+test('replaceId keeps the count and the id of the replaced entry and takes the new conditions and a new stamp', async () => {
+  const { component } = await prefillPanel();
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' }, { suggestion: 'load_shift:lampe', kind: 'load_shift' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  const before = component.document.scenarios.length;
+  const old = component.document.scenarios[before - 1];
+  old.learned_from.at = 1;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '21:00' }, { suggestion: 'season_shift:lampe', kind: 'season_shift', replaceId: old.id });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before);
+  const replaced = component.document.scenarios[before - 1];
+  assert.equal(replaced.id, old.id);
+  assert.equal(replaced.learned_from.suggestion, 'season_shift:lampe');
+  assert.notEqual(replaced.learned_from.at, 1);
+  assert.match(JSON.stringify(replaced), /21:00/);
+  assert.doesNotMatch(JSON.stringify(replaced), /20:00/);
 });
 
 // Die Demo-Spuelmaschine wie sie der Erkenner nennt: Geraete-Id spuelmaschine, Schalter spuelmaschine_steckdose.

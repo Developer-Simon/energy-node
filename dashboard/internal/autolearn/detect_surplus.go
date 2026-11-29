@@ -397,7 +397,8 @@ func longestRun(xs *[dayQuarters]float64, threshold float64) int {
 
 // surWinHasRule reports whether an enabled rule already switches the device on
 // surplus: a grid export or PV reserve condition and an action on one of the
-// device entities.
+// device entities. The rule adopted from this very window suggestion does not
+// count, so the suggestion keeps coming back and its season drift can be seen.
 func surWinHasRule(in *Input, device string) bool {
 	entities := in.Devices[device].Entities
 	if len(entities) == 0 {
@@ -408,7 +409,7 @@ func surWinHasRule(in *Input, device string) bool {
 		own[e] = true
 	}
 	for _, r := range in.Doc.Rules {
-		if !r.Enabled || !surWinRuleOnSurplus(r) {
+		if !r.Enabled || !surWinRuleOnSurplus(r) || surWinAdopted(r, device) {
 			continue
 		}
 		for _, a := range r.Actions {
@@ -418,6 +419,12 @@ func surWinHasRule(in *Input, device string) bool {
 		}
 	}
 	return false
+}
+
+// surWinAdopted reports whether the rule was adopted from the window suggestion
+// of the device.
+func surWinAdopted(r Rule, device string) bool {
+	return r.LearnedFrom != nil && r.LearnedFrom.Suggestion == "surplus:"+device
 }
 
 // surWinRuleOnSurplus reports whether a rule has a surplus condition.

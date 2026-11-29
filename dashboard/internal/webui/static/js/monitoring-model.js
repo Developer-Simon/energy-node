@@ -7,20 +7,19 @@
   const pad = (n) => String(n).padStart(2, '0');
 
   // Quelle für Filter und Gruppen: Energie-Bilanz und Messketten zusammen, Vorschläge
-  // für sich, sonst Lernfunktionen.
+  // und Erfolgskontrolle für sich, sonst Lernfunktionen.
   function sourceOf(notice) {
     if (notice.source === 'energy' || notice.source === 'chain') return 'energy';
-    return notice.source === 'suggest' ? 'suggest' : 'learn';
+    return notice.source === 'suggest' || notice.source === 'effect' ? notice.source : 'learn';
   }
 
-  // Lernbefunde und Vorschläge teilen Texte und Belege der Automationen.
+  // Lernbefunde, Vorschläge und Erfolgskontrolle teilen Texte und Belege der Automationen.
   function isLearned(notice) {
-    const source = sourceOf(notice);
-    return source === 'learn' || source === 'suggest';
+    return sourceOf(notice) !== 'energy';
   }
 
   function filterNotices(notices, filter) {
-    if (filter === 'energy' || filter === 'learn' || filter === 'suggest') {
+    if (filter === 'energy' || filter === 'learn' || filter === 'suggest' || filter === 'effect') {
       return notices.filter((n) => sourceOf(n) === filter);
     }
     return notices.slice();
@@ -161,6 +160,10 @@
       return rows;
     }
     if (sourceOf(notice) === 'learn' && p.kind === 'shade') return shadeFacts(notice, p, t);
+    if (sourceOf(notice) === 'effect') {
+      const confidence = p.confidence === 'high' ? t('automations.learn.confidence.sure') : t('automations.learn.confidence.estimate');
+      return [[t('monitoring.fact.confidence'), confidence]];
+    }
     if (isLearned(notice) && Array.isArray(notice.facts) && notice.facts.length) return learnFacts(notice.facts, t);
     return [];
   }
@@ -173,7 +176,7 @@
     if (target === 'efficiency') return !!can.view_efficiency;
     if (target === 'devicemap') return !!can.view_device_map;
     if (target === 'action.role_keep') return !!can.edit_energy;
-    if (target === 'suggestion') return !!can.view_automations;
+    if (target === 'suggestion' || target === 'rule') return !!can.view_automations;
     return false;
   }
 

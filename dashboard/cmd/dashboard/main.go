@@ -519,6 +519,13 @@ func main() {
 		if err := autolearn.SeedDemoMinutes(dataDir, time.Now(), time.Local); err != nil {
 			log.Printf("autolearn: demo minutes: %v", err)
 		}
+		// Die Wirkung und die Saisonverschiebung der gelernten Demo-Regeln. Der
+		// Speicher wird unten geladen, daher steht die Datei hier schon bereit.
+		if raw, err := configManager.Read("automation_rules"); err != nil {
+			log.Printf("autolearn: demo effects: read rules: %v", err)
+		} else if err := autolearn.SeedDemoEffects(filepath.Join(autolearnDir, "effects.json"), raw, time.Now()); err != nil {
+			log.Printf("autolearn: demo effects: %v", err)
+		}
 	}
 	// PV-Himmelsraster: nur ungedrosselte PV-Minuten zaehlen. Standort und Regler
 	// kommen aus dem Regelwerk, das pvSite.refresh nur beim Speichern liest.
@@ -673,6 +680,23 @@ func main() {
 	// Datei liegt unter autolearn/ und wird mit dem Hub gespeichert.
 	learnedStore := autolearn.LoadLearnedStore(filepath.Join(autolearnDir, "learned.json"), log.Printf)
 	learnHub.AddSaver("learned", learnedStore)
+	// Wirkung der angenommenen Vorschlaege, nach jeder Runde durch den Effektlauf aktualisiert.
+	effectStore := autolearn.LoadEffectStore(filepath.Join(autolearnDir, "effects.json"), log.Printf)
+	learnHub.AddSaver("effects", effectStore)
+	learnHub.AddResetter("effects", effectStore)
+	// Die Wirkung zeigen die Regelpruefung und das Monitoring, solange das Muster-Lernen an ist.
+	effectsOn := func() bool {
+		if value, err := settingsStore.LoadSettings(); err == nil && value.AutomationPatternsDisabled {
+			return false
+		}
+		return true
+	}
+	automationChecker.SetEffectSource(func(now time.Time) []autolearn.Finding {
+		if !effectsOn() {
+			return nil
+		}
+		return effectStore.Findings(now)
+	})
 	// Monitoring: Meldungen aus Energie, Ketten und Regelpruefung, je Minute
 	// gesammelt, beim Abruf frisch und mit dem Hub gespeichert.
 	// Vorschlaege fuer das Monitoring. Die Funktion wird unten gesetzt, sobald das
@@ -686,6 +710,16 @@ func main() {
 		in.Findings = automationChecker.Findings(time.Now())
 		if monitoringSuggestions != nil {
 			in.Suggestions = monitoringSuggestions()
+		}
+		if effectsOn() {
+			var doc autolearn.Doc
+			ok := false
+			if raw, err := configManager.Read("automation_rules"); err == nil {
+				if parsed, err := autolearn.ParseDoc(raw); err == nil {
+					doc, ok = parsed, true
+				}
+			}
+			in.Effects, in.RuleNames = monitoringEffects(effectStore.Measured(time.Now()), doc, ok)
 		}
 		return in
 	}
@@ -727,6 +761,16 @@ func main() {
 	seasonClose := &seasonCloser{store: seasonStore, days: dayStore.Days, learned: learnedClockMinutes(learnedStore),
 		site: ruleSite(func() ([]byte, error) { return configManager.Read("automation_rules") }), loc: time.Local}
 	suggestions := &suggestionBook{state: suggestionState, readDoc: func() ([]byte, error) { return configManager.Read("automation_rules") }}
+	effectLoop := &effectRunner{
+		store:      effectStore,
+		readDoc:    func() ([]byte, error) { return configManager.Read("automation_rules") },
+		days:       dayStore.Days,
+		candidates: automationEngine.Candidates,
+		shown:      suggestionState.Shown,
+		season:     seasonStore,
+		enabled:    effectsOn,
+		round:      automationEngine.DailyRound,
+	}
 	suggestionExists := func(device string) bool {
 		if deviceFilterStore.IsIgnored(device) {
 			return false
@@ -739,7 +783,14 @@ func main() {
 		if value, err := settingsStore.LoadSettings(); err == nil && value.AutomationPatternsDisabled {
 			return nil
 		}
-		return suggestions.Visible(time.Now(), suggestionExists)
+		// The effects of adopted suggestions belong to the rule check, not to Monitoring.
+		var out []autolearn.Finding
+		for _, f := range suggestions.Visible(time.Now(), suggestionExists) {
+			if f.Group != "feedback" {
+				out = append(out, f)
+			}
+		}
+		return out
 	}
 
 	origin := newOriginLearner(originTracker, dayStore, reg, func() ([]byte, error) { return configManager.Read("automation_rules") })
@@ -937,10 +988,20 @@ func main() {
 	if strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1" {
 		learnedValues = func() []autolearn.Value { return autolearn.WithDemoHouseState(automationEngine.Values()) }
 	}
+	// Demo: the learned values exist only after a daily round, so the demo runs
+	// one more daily round after the first one, once.
+	demoFast := strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1"
+	demoRequested := false
 	engineLoop.afterRound = func() {
+		// The effects come before the gate, which drops the adopted suggestion from the shown state.
+		seasonClose.Run(time.Now())
+		effectLoop.Run(time.Now())
 		gateSuggestions(suggestions, automationEngine, func() ([]byte, error) { return configManager.Read("automation_rules") }, engineGroups(), suggestionExists, time.Now())
 		publishLearned(learnedStore, learnedValues, client, engineGroups()["habit"], learnedExists, time.Now())
-		seasonClose.Run(time.Now())
+		if demoFast && !demoRequested {
+			demoRequested = true
+			automationEngine.RequestDaily()
+		}
 	}
 	go engineLoop.Run(ctx)
 

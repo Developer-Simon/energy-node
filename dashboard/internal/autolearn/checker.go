@@ -43,6 +43,8 @@ type Checker struct {
 	pv PVSource
 	// replay gives the input of the replay checks, nil until SetReplaySource is called.
 	replay func() *Input
+	// effects gives the effect findings of the adopted suggestions, nil until SetEffectSource is called.
+	effects func(now time.Time) []Finding
 	// replayIn is the input built at replayAt, kept for checkerReplayEvery.
 	// replayBuilt is false until the first build.
 	replayIn    *Input
@@ -110,6 +112,33 @@ func (c *Checker) SetEngineSource(candidates func() []Candidate, reliabilityOn f
 	c.reliabilityOn = reliabilityOn
 }
 
+// SetEffectSource connects the effect store. Its findings are listed only for
+// rules and scenarios that still came from a learned suggestion.
+func (c *Checker) SetEffectSource(effects func(now time.Time) []Finding) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.effects = effects
+}
+
+// effectsLocked returns the effect findings of rules that still came from a
+// learned suggestion. Nothing is returned without a source or without a readable document.
+func (c *Checker) effectsLocked(now time.Time) []Finding {
+	if c.effects == nil || !c.docOK {
+		return nil
+	}
+	marks := learnedMarks(c.doc)
+	var out []Finding
+	for _, f := range c.effects(now) {
+		if len(f.RuleIDs) == 0 {
+			continue
+		}
+		if _, ok := marks[f.RuleIDs[0]]; ok {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // SetReplaySource gives the checker the input the replay evidence and the
 // minute noise are read from, the same data the engine reads. Without it the
 // frequent check keeps its fallback hysteresis and no replay evidence.
@@ -145,7 +174,7 @@ func hasEnabledRule(doc Doc) bool {
 	return false
 }
 
-// Findings returns the static, observed and reliability findings without the
+// Findings returns the static, observed, reliability and effect findings without the
 // ignored ones, ordered by severity and ID, at most 20. Ignored IDs of rules that no longer
 // exist are removed from the ignored file here.
 func (c *Checker) Findings(now time.Time) []Finding {
@@ -158,6 +187,7 @@ func (c *Checker) Findings(now time.Time) []Finding {
 	all := StaticFindings(c.doc, c.entityExists)
 	all = append(all, ObservedFindingsWithPV(c.doc, c.obs.Snapshot(), c.season, c.pv, c.replayInputLocked(now), now, c.thresholds)...)
 	all = append(all, c.reliabilityLocked()...)
+	all = append(all, c.effectsLocked(now)...)
 	sort.SliceStable(all, func(i, j int) bool {
 		ri, rj := severityRank[all[i].Severity], severityRank[all[j].Severity]
 		if ri != rj {

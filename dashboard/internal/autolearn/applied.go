@@ -7,9 +7,12 @@ import (
 )
 
 // AppliedIn reports whether the rule document already holds the condition that
-// one of the add_condition fixes of f would add. A finding that was applied
-// stops being a suggestion.
+// one of the add_condition fixes of f would add, or a rule or scenario was adopted
+// from the suggestion f. A finding that was applied stops being a suggestion.
 func (f Finding) AppliedIn(doc Doc) bool {
+	if f.ID != "" && adoptedFrom(f.ID, doc) {
+		return true
+	}
 	for _, fix := range f.Apply {
 		if FixApplied(fix, doc) {
 			return true
@@ -228,4 +231,20 @@ func sameValue(a, b any) bool {
 		return false
 	}
 	return reflect.DeepEqual(na, nb)
+}
+
+// adoptedFrom reports whether a rule or scenario of doc was adopted from the
+// suggestion with the ID.
+func adoptedFrom(id string, doc Doc) bool {
+	for _, r := range doc.Rules {
+		if r.LearnedFrom != nil && r.LearnedFrom.Suggestion == id {
+			return true
+		}
+	}
+	for _, sc := range doc.Scenarios {
+		if sc.LearnedFrom != nil && sc.LearnedFrom.Suggestion == id {
+			return true
+		}
+	}
+	return false
 }

@@ -16,7 +16,7 @@ function load() {
   // Das Skript laeuft im Kontext ohne Timer, der Einlauf braucht setTimeout.
   dom.window.setTimeout = setTimeout;
   vm.runInContext(source, dom.getInternalVMContext());
-  return { api: dom.window.AutomationEvidence, document: dom.window.document };
+  return { api: dom.window.AutomationEvidence, document: dom.window.document, window: dom.window };
 }
 
 const t = (key) => key;
@@ -502,4 +502,68 @@ test('the evidence entrance is gated by is-enter and has a reduced-motion rule',
   const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
   assert.match(reduced, /auto-learn-chart-fade 200ms ease-out both/);
   assert.doesNotMatch(css, /(^|\n)\.auto-learn-is \{[^}]*animation/);
+});
+
+test('the weekly action unit of a scale shows its catalog text on the axis', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 12, soll_value: 4, unit: 'actions_week' }, t));
+  assert.ok(axisLabels(host).every((text) => text.endsWith(' automations.learn.unit.actions_week')), axisLabels(host).join('|'));
+});
+
+test('a scale with before and since labels names the lanes Vorher and Seitdem', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 80, soll_value: 40, unit: 'kwh_week', labels: ['before', 'since'] }, t));
+  const lanes = Array.from(host.querySelectorAll('.auto-learn-lane-label')).map((n) => n.textContent);
+  assert.deepEqual(lanes, ['automations.learn.lane.before', 'automations.learn.lane.since']);
+});
+
+test('a scale with before and since labels wraps lanes and axis for the wider label column', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 80, soll_value: 40, unit: 'kwh_week', labels: ['before', 'since'] }, t));
+  const wrap = host.querySelector('.auto-learn-labelled');
+  assert.ok(wrap, 'wrapper exists');
+  assert.equal(wrap.querySelectorAll('.auto-learn-lane').length, 2);
+  assert.ok(wrap.querySelector('.auto-learn-axis'), 'axis sits inside the wrapper');
+});
+
+test('a scale without labels has no labelled wrapper', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 80, soll_value: 40 }, t));
+  assert.equal(host.querySelector('.auto-learn-labelled'), null);
+});
+
+test('a scale without labels keeps the Ist and Soll lanes', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 80, soll_value: 40 }, t));
+  const lanes = Array.from(host.querySelectorAll('.auto-learn-lane-label')).map((n) => n.textContent);
+  assert.deepEqual(lanes, ['automations.learn.lane.ist', 'automations.learn.lane.soll']);
+});
+
+test('scale axis labels below 10 keep one decimal', () => {
+  const { api, document } = load();
+  const host = mount(document, api.render({ shape: 'scale', ist_value: 2.5, soll_value: 1, unit: 'kwh_week' }, t));
+  assert.deepEqual(axisLabels(host).map((text) => text.split(' ')[0]), ['0', '2.5', '5']);
+});
+
+test('a clock bar scale runs over the day and labels 00:00, 12:00 and 24:00 without a unit', () => {
+  const { api, document } = load();
+  const html = api.render({ shape: 'scale', scales: [{ name: 'time', ist: 1200, soll: 1260, unit: 'clock' }] }, t);
+  const host = mount(document, html);
+  assert.deepEqual(axisLabels(host), ['00:00', '12:00', '24:00']);
+  const istBar = host.querySelector('rect.auto-learn-ist');
+  assert.ok(Math.abs(Number(istBar.getAttribute('width')) - (1200 / 1440) * 100) < 0.01, 'ist bar scales on 1440 minutes');
+});
+
+test('scale bar axes write decimals in the number format of the page', () => {
+  const { api, document, window } = load();
+  window.I18n = { formatNumber: (v, digits) => v.toFixed(digits).replace('.', ',') };
+  const html = api.render({ shape: 'scale', scales: [{ name: 'kwh_day', ist: 0.8, soll: 0.5 }] }, t);
+  assert.deepEqual(axisLabels(mount(document, html)), ['0', '0,48', '0,96']);
+});
+
+test('before and since axis names the unit once so the labels fit a phone', () => {
+  const { api, document } = load();
+  const html = api.render({ shape: 'scale', ist_value: 30, soll_value: 10, unit: 'actions_week', labels: ['before', 'since'] }, t);
+  const labels = axisLabels(mount(document, html));
+  assert.deepEqual(labels, ['0', '50 automations.learn.unit.actions_week']);
 });

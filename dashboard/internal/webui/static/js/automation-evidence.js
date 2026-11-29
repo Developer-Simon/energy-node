@@ -298,31 +298,45 @@
   }
 
   // Einheiten mit Katalogtext, sonst die Einheit wie geliefert.
-  const UNIT_KEYS = { kwh_week: 'automations.learn.unit.kwh_week' };
+  const UNIT_KEYS = { kwh_week: 'automations.learn.unit.kwh_week', actions_week: 'automations.learn.unit.actions_week' };
   function unitOf(ev, t) {
     return UNIT_KEYS[ev.unit] ? t(UNIT_KEYS[ev.unit]) : ev.unit;
   }
 
+  // Eine gerundete Zahl im Zahlformat der Seite, ohne Seitenformat wie geliefert.
+  function numberText(v) {
+    const format = window.I18n && window.I18n.formatNumber;
+    return format ? format(v, Number.isInteger(v) ? 0 : String(v).split('.')[1].length) : v;
+  }
+
   // Ein Balkenpaar je Parameter, wenn die Evidenz Scales liefert.
-  // i18n-keys: automations.learn.param.gain, automations.learn.param.deadband_w, automations.learn.param.max_change_w
+  // i18n-keys: automations.learn.param.gain, automations.learn.param.deadband_w, automations.learn.param.max_change_w, automations.learn.param.time, automations.learn.param.start, automations.learn.param.window_quarters, automations.learn.param.on_w, automations.learn.param.soll, automations.learn.param.kwh_day
   const PARAM_KEYS = {
     gain: 'automations.learn.param.gain',
     deadband_w: 'automations.learn.param.deadband_w',
     max_change_w: 'automations.learn.param.max_change_w',
+    time: 'automations.learn.param.time',
+    start: 'automations.learn.param.start',
+    window_quarters: 'automations.learn.param.window_quarters',
+    on_w: 'automations.learn.param.on_w',
+    soll: 'automations.learn.param.soll',
+    kwh_day: 'automations.learn.param.kwh_day',
   };
   function scaleBarsShape(ev, t) {
     return ev.scales.map((bar, index) => {
+      // Uhrzeiten laufen ueber den ganzen Tag, ohne Einheit an der Achse.
+      const clock = bar.unit === 'clock';
       const top = Math.max(bar.ist || 0, bar.soll || 0);
-      const max = top > 0 ? top * 1.2 : 1;
+      const max = clock ? DAY : (top > 0 ? top * 1.2 : 1);
       const toX = (v) => pct(v, max);
-      const unit = bar.unit ? ' ' + bar.unit : '';
-      const majors = [0, max / 2, max];
+      const unit = bar.unit && !clock ? ' ' + bar.unit : '';
+      const majors = clock ? [0, DAY / 2, DAY] : [0, max / 2, max];
       const grid = gridLines(majors.map(toX));
       // Der Einlauf staffelt die Balken je 40 ms, Soll folgt dem Ist mit 60 ms (CSS, --i).
       const istBar = '<rect class="auto-learn-ist" style="--i:' + index + '" x="0" y="1.5" width="' + toX(bar.ist || 0) + '" height="7" rx="0.8"/>'; // i18n-ignore
       const sollBar = '<rect class="auto-learn-soll auto-learn-soft" style="--i:' + index + '" x="0" y="1.5" width="' + toX(bar.soll || 0) + '" height="7" rx="0.8"/>'; // i18n-ignore
       const ticks = majors.map((v) => ({ x: toX(v), major: true }));
-      const labels = majors.map((v) => ({ x: toX(v), text: (Math.round(v * 100) / 100) + unit }));
+      const labels = majors.map((v) => ({ x: toX(v), text: clock ? clockText(v, true) : numberText(Math.round(v * 100) / 100) + unit }));
       return '<div class="auto-learn-scale-bar">' + esc(t(PARAM_KEYS[bar.name] || bar.name)) + '</div>'
         + lane(t('automations.learn.lane.ist'), laneSvg(grid + istBar)) // i18n-ignore
         + lane(t('automations.learn.lane.soll'), laneSvg(grid + sollBar), true)
@@ -347,10 +361,22 @@
     const sollBar = hasSoll ? '<rect class="auto-learn-soll auto-learn-soft" x="0" y="1.5" width="' + toX(ev.soll_value) + '" height="7" rx="0.8"/>' : '';
     const soll = hasSoll ? marks([ev.soll_value], toX, 'auto-learn-mark-soll auto-learn-mark-wide') : '';
     const ticks = majors.map((v) => ({ x: toX(v), major: true }));
-    const labels = majors.map((v) => ({ x: toX(v), text: Math.round(v) + unit }));
-    return lane(t('automations.learn.lane.ist'), laneSvg(grid + seen + istBar + threshold)) // i18n-ignore
-      + lane(t('automations.learn.lane.soll'), laneSvg(grid + sollBar + soll), true)
+    // Unter 10 mit einer Nachkommastelle im Zahlformat der Seite, sonst als Zahl.
+    const decimal = (v) => {
+      if (Math.abs(v) >= 10) return Math.round(v);
+      return numberText(Math.round(v * 10) / 10);
+    };
+    // Zwei Labels (Vorher und Seitdem) benennen die Spuren, sonst Ist und Soll.
+    const beforeSince = Array.isArray(ev.labels) && ev.labels.length === 2;
+    // Die langen Einheiten je Woche stossen auf dem Handy zusammen, dort stehen nur Anfang und Ende
+    // und die Einheit nur am Ende.
+    const named = beforeSince ? [0, max] : majors;
+    const labels = named.map((v) => ({ x: toX(v), text: decimal(v) + (beforeSince && v !== max ? '' : unit) }));
+    const body = lane(beforeSince ? t('automations.learn.lane.before') : t('automations.learn.lane.ist'), laneSvg(grid + seen + istBar + threshold)) // i18n-ignore
+      + lane(beforeSince ? t('automations.learn.lane.since') : t('automations.learn.lane.soll'), laneSvg(grid + sollBar + soll), true)
       + axisHtml(ticks, labels);
+    // Die Wortmarken Vorher und Seitdem brauchen eine breitere Spalte, Spuren und Achse teilen sie.
+    return beforeSince ? '<div class="auto-learn-labelled">' + body + '</div>' : body;
   }
 
   // Ist und Soll teilen eine Kurvenflaeche, die Soll-Ebene liegt ueber der Ist-Ebene.

@@ -5086,7 +5086,7 @@ func TestScenarioCardsShareTheFindingMark(t *testing.T) {
 	}
 	for _, want := range []string{
 		`findingFor({{.key}}.id)`,
-		`{{if eq .tour "rule"}}data-tour="rule-finding-mark"{{end}}`,
+		`{{if eq .tour "rule"}}x-bind:data-tour="findingFor({{.key}}.id)?.kind === 'effect' ? 'rule-effect' : 'rule-finding-mark'"{{end}}`,
 		`{{if eq .tour "rule"}}data-tour="rule-finding-pop"{{end}}`,
 		`x-on:click.outside="closeFinding()"`,
 	} {

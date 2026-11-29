@@ -57,6 +57,36 @@ func (m *monitoringRunner) Save() error {
 	return m.store.Save()
 }
 
+// monitoringEffects keeps the effects of the rules and scenarios that still came
+// from a learned suggestion, and returns their names by ID. Without a readable
+// rule document every effect stays, without names.
+func monitoringEffects(effects []autolearn.Finding, doc autolearn.Doc, ok bool) ([]autolearn.Finding, map[string]string) {
+	names := map[string]string{}
+	if !ok {
+		return effects, names
+	}
+	for _, r := range doc.Rules {
+		if r.LearnedFrom != nil {
+			names[r.ID] = r.Name
+		}
+	}
+	for _, sc := range doc.Scenarios {
+		if sc.LearnedFrom != nil {
+			names[sc.ID] = sc.Name
+		}
+	}
+	var out []autolearn.Finding
+	for _, f := range effects {
+		if len(f.RuleIDs) == 0 {
+			continue
+		}
+		if _, adopted := names[f.RuleIDs[0]]; adopted {
+			out = append(out, f)
+		}
+	}
+	return out, names
+}
+
 // monitoringDeviceIcon wählt das Icon eines Lerngeräts aus seiner Energie-Rolle.
 func monitoringDeviceIcon(role energy.Role, switchable bool) string {
 	switch {

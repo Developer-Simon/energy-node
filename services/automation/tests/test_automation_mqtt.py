@@ -2290,3 +2290,30 @@ def test_malformed_hold_seconds_on_a_publish_rule_is_reported_not_raised(hold):
     automation._validate_rule(rule, 0, errors, set(), 30)
     assert "condition[0]: hold_seconds must be a number or a learned value" in errors[0]
     assert len(errors) == 1
+
+
+LEARNED_FROM = {"suggestion": "Pumpe bei Export", "kind": "threshold", "at": 1700000000}
+
+
+def test_learned_from_passes_validation_for_rule_and_scenario(tmp_path):
+    scenario = {"id": "s1", "name": "S", "enabled": True, "learned_from": LEARNED_FROM,
+                "when": {"conditions": [{"type": "sun_window", "from": "sunrise", "to": "sunset"}]}}
+    doc = document(rules=[rule(learned_from=LEARNED_FROM)])
+    doc["scenarios"] = [scenario]
+    result = automation.load_and_validate(write_doc(tmp_path, doc))
+    assert result.rules[0]["learned_from"] == LEARNED_FROM
+    assert result.scenarios[0]["learned_from"] == LEARNED_FROM
+
+
+def test_learned_from_stays_out_of_state_and_history():
+    rule_def = rule_with_hold(hold_seconds=0, cooldown_seconds=0)
+    rule_def["learned_from"] = LEARNED_FROM
+    history_events = []
+    doc, engine, published, events = engine_with(
+        [rule_def], history_sink=lambda rule_id, event: history_events.append((rule_id, event)))
+    results = engine.tick(doc, balance={"grid_export": 900}, balance_age=0, topic_values={}, now_ts=1000.0)
+    assert results["r1"]["result"] == "fired"
+    state_doc = automation.build_state_document(results, events, at=1000.0, online=True)
+    assert "learned_from" not in json.dumps(state_doc)
+    assert len(history_events) == 1
+    assert "learned_from" not in json.dumps(history_events[0][1])

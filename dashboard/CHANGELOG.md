@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.11.22-pre.37 (2026-11-06)
+## v0.11.22-pre.38 (2026-11-06)
 
 ### Features
 
@@ -36,10 +36,23 @@
 - **autolearn:** Automation suggestions for surplus and load shifts are checked against your data (#295) (6c255ad)
 - **autolearn:** Learning functions can take minute values from Home Assistant (#294) (7aa657e)
 - **monitoring:** Monitoring shows the forecast check, a year comparison and the learned values as a usual day (#297) (4f93975)
+- **dashboard:** show system versions on the versions page (#299) (18a2b0b)
+- **automations:** mark rules that came from a learned suggestion (f85130f)
+- **webui:** record which suggestion a saved rule came from (ae2baed)
+- **autolearn:** measure the effect of an adopted suggestion against the season (a1e9dc6)
+- **autolearn:** keep the effect of adopted rules in a store (f0d3d9e)
+- **autolearn:** show the effect of adopted suggestions on the rule and in the band (d024c0d)
+- **autolearn:** report when an adopted suggestion drifts with the season (479c125)
+- **webui:** show the effect of adopted suggestions in the band (85a5fed)
+- **webui:** show the effect and season drift of adopted suggestions (a71c920)
+- **demo:** show an effect and a season drift (71ee735)
+- **demo:** show every effect state and drift kind (c3e766b)
+- **webui:** let a tour expand the suggestions band (fa55c0a)
+- **monitoring:** check the results of adopted suggestions in Monitoring (f4755bb)
+- **automations:** Monitoring checks the results of adopted suggestions and rules report a season drift (#300)
 - **dashboard:** read the system package versions (8d025b3)
 - **dashboard:** serve system versions to setup users (8e71270)
 - **dashboard:** show the kernel and the Debian point release (93d002d)
-- **dashboard:** show system versions on the versions page (#299)
 - **autolearn:** expose forecast days and the rules that read a learned value (25d731e)
 - **demo:** seed a forecast check and a year of season weeks (4a39a77)
 - **monitoring:** serve the forecast check and the season weeks from the api (d11383f)
@@ -354,6 +367,21 @@
 - **storage:** wipe old file system signatures before formatting a stick (#245) (aeafa63)
 - **storage:** set up, back up and replug the additional drive reliably (#247) (b668394)
 - **automations:** correct the learning feature after the full review (#296) (88f3c75)
+- **webui:** mark rules adopted from the suggestions band (6e20041)
+- **autolearn:** accept baseline weeks with five days of data (fbbda8c)
+- **autolearn:** keep the comparison values when a drifted rule is replaced (a95dcb5)
+- **webui:** show the assistant for a drift fix and fit the effect card (fdb5ff8)
+- **autolearn:** compare only values that drift with the season (51a586e)
+- **backup:** include the measured effects in the backup (7aa2448)
+- **autolearn:** show only the override count without a measure (b591b99)
+- **autolearn:** keep rating a surplus window after its rule was adopted (cfc5906)
+- **autolearn:** judge the season drift only after a complete daily round (573643f)
+- **demo:** keep every effect state visible on any day (65558cd)
+- **webui:** write the drift scale axes in the number format of the page (43f4528)
+- **webui:** name the scenario in the surplus window drift (e41a11d)
+- **demo:** adopt the surplus window as a scenario and count one effect in hand switches (49a32f9)
+- **webui:** fit the effect axis on phones and say what a threshold fix does (0b4bef6)
+- **webui:** label only the ends of the before and since axis (222cf12)
 - **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
 - **monitoring:** keep texts and locale out of the insight model (57e2a44)
 - **monitoring:** show the legend items for statistics weeks and gaps (82cde6e)
@@ -518,6 +546,7 @@
 
 ### Tests
 
+- **demo:** expect a sure effect beside the estimates (aa987aa)
 - **demo:** fake the system packages for the versions page (ca2dc1e)
 - **autolearn:** keep the cycle test window open until today (ab438d5)
 - **webui:** follow the template cache-bust mark (c30a3db)
@@ -541,6 +570,7 @@
 
 ### Chores
 
+- **webui:** bump the cache marks of the changed automation assets (fa93e53)
 - **dashboard:** bump the cache-bust marks for the system card (31ecbb8)
 - **dashboard:** move the cache history rows to the current pre-release (8a60da5)
 - **monitoring:** drop the texts of the old learned values list (d6da484)

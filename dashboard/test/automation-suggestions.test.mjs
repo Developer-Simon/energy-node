@@ -31,6 +31,9 @@ const FIX_CODES = ['min_runtime', 'repeat', 'open_rule', 'add_condition', 'shift
 const BUTTONS = ['open_assistant', 'later', 'never', 'undo'];
 const BAND_KEYS = ['title', 'count_one', 'count_many', 'learning', 'more', 'less'];
 const GROUPS = ['habit', 'check', 'reliability', 'energy'];
+const EFFECT_CODES = ['effect.ok', 'effect.not_measurable', 'effect.waiting', 'effect.no_baseline'];
+const SEASON_CODES = ['season_shift.switch_time', 'season_shift.away_standby', 'season_shift.surplus_window', 'season_shift.generic'];
+const PARAM_CODES = ['time', 'start', 'window_quarters', 'on_w', 'kwh_day', 'gain', 'deadband_w', 'max_change_w'];
 
 // Every catalog key the band needs, for one language.
 function requiredKeys() {
@@ -48,6 +51,11 @@ function requiredKeys() {
   keys.push('automations.learn.hint.dismissed', 'automations.learn.lane.ist', 'automations.learn.lane.soll');
   keys.push('automations.learn.drop_failed');
   keys.push('automations.learn.season.heating', 'automations.learn.unit.kwh_week');
+  // Wirkung: Befunde der Regelwirkung, Spurmarken, Einheiten, Parameter und Befunde zur Jahreszeit.
+  keys.push('automations.learn.lane.before', 'automations.learn.lane.since', 'automations.learn.unit.actions_week');
+  EFFECT_CODES.forEach((code) => ['title', 'line', 'text'].forEach((part) => keys.push(`automations.learn.${code}.${part}`)));
+  SEASON_CODES.forEach((code) => ['title', 'line', 'text'].forEach((part) => keys.push(`automations.learn.${code}.${part}`)));
+  PARAM_CODES.forEach((name) => keys.push(`automations.learn.param.${name}`));
   return keys;
 }
 
@@ -405,6 +413,13 @@ test('the assistant button needs a template fix and the editing permission', asy
   assert.deepEqual(plain(band.actionsOf(band.items[0])), { assistant: false, apply: false, later: true, dismiss: true });
   assert.deepEqual(plain(band.actionsOf(band.items[1])), { assistant: true, apply: false, later: true, dismiss: true });
   assert.equal(band.fixOf(band.items[1]).template, 'follow_switch');
+  close();
+});
+
+test('originOf gives the id and the kind of the suggestion for the assistant', async () => {
+  const { band, close } = loadBand(listRoutes({ enabled: true, suggestions: [withTemplate(finding('t:1', { kind: 'temp_limit' }))], learning: { since: 1, devices: 1, days: 1 } }));
+  await band.load();
+  assert.deepEqual(plain(band.originOf(band.items[0])), { suggestion: 't:1', kind: 'temp_limit' });
   close();
 });
 
@@ -782,5 +797,62 @@ test('an unknown monitoring request keeps the band as it is and the request', as
   band.openRequested();
   assert.equal(band.open, '');
   assert.equal(window.__automationSuggestionRequest__, 'zz:9');
+  close();
+});
+
+test('effect codes translate the unit and the waiting date through the page format', () => {
+  const { api } = load({ formatDate: (d) => 'Datum ' + d.getDate() + '.' + (d.getMonth() + 1) + '.' });
+  const { t } = recorder();
+  const r = api.resolveSummary({ code: 'effect.ok', params: { unit: 'kwh_week', before: 1.25, since: 0.8 } }, t);
+  assert.equal(r.params.unit, 'automations.learn.unit.kwh_week');
+  assert.equal(r.params.before, '1.3');
+  const w = api.resolveSummary({ code: 'effect.waiting', params: { unit: 'actions_week', date: '2026-12-01' } }, t);
+  assert.equal(w.params.unit, 'automations.learn.unit.actions_week');
+  assert.equal(w.params.date, 'Datum 1.12.');
+});
+
+test('effect dates stay ISO without a page date format', () => {
+  const { api } = load();
+  const { t } = recorder();
+  const w = api.resolveSummary({ code: 'effect.waiting', params: { date: '2026-12-01' } }, t);
+  assert.equal(w.params.date, '2026-12-01');
+});
+
+test('season shift codes get the translated parameter name, unknown kinds use the generic text', () => {
+  const { api } = load();
+  const { t } = recorder();
+  const known = api.resolveSummary({ code: 'season_shift.surplus_window', params: { key: 'window_quarters', old: 8, new: 12, device: 'Wallbox' } }, t);
+  assert.equal(known.code, 'season_shift.surplus_window');
+  assert.equal(known.params.param, 'automations.learn.param.window_quarters');
+  const unknown = api.resolveSummary({ code: 'season_shift.other', params: { key: 'on_w', old: 5, new: 7 } }, t);
+  assert.equal(unknown.code, 'season_shift.generic');
+  assert.equal(unknown.params.param, 'automations.learn.param.on_w');
+});
+
+test('withRuleName copies the finding and names its rule or scenario, with the id as fallback', () => {
+  const { api } = load();
+  const doc = { rules: [{ id: 'r1', name: 'Pumpe Nacht' }], scenarios: [{ id: 's1', name: 'Urlaub' }] };
+  const s = { id: 'effect:r1', kind: 'effect', rule_ids: ['r1'], summary: { code: 'effect.ok', params: { before: 1 } } };
+  const named = api.withRuleName(s, doc);
+  assert.equal(named.summary.params.rule, 'Pumpe Nacht');
+  assert.equal(named.summary.params.before, 1);
+  assert.equal(s.summary.params.rule, undefined, 'the original finding stays as it was');
+  assert.equal(api.withRuleName({ ...s, rule_ids: ['s1'] }, doc).summary.params.rule, 'Urlaub');
+  assert.equal(api.withRuleName({ ...s, rule_ids: ['x9'] }, doc).summary.params.rule, 'x9');
+});
+
+test('scale axis labels below 10 use the decimal comma of the page format', () => {
+  const { evidence, document } = load(germanI18n);
+  const host = document.createElement('div');
+  host.innerHTML = evidence.render({ shape: 'scale', ist_value: 2.5, soll_value: 1, unit: 'kwh_week' }, (key) => key);
+  const labels = Array.from(host.querySelectorAll('.auto-learn-axis-label')).map((n) => n.textContent.split(' ')[0]);
+  assert.deepEqual(labels, ['0', '2,5', '5']);
+});
+
+test('the band has no effect actions, adopted rules are checked in monitoring', () => {
+  const { band, close } = loadBand(listRoutes({ enabled: false, suggestions: [] }));
+  assert.equal(band.openRuleOf, undefined);
+  assert.equal('openRule' in band.actionsOf(finding('p:1')), false);
+  assert.equal('hide' in band.actionsOf(finding('p:1')), false);
   close();
 });

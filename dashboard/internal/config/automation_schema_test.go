@@ -300,3 +300,43 @@ func TestAutomationSchemaAcceptsLearnedValues(t *testing.T) {
 		}
 	}
 }
+
+// learned_from marks a rule or a scenario that came from a learned suggestion.
+// All three keys are required and no other key is allowed.
+func TestAutomationSchemaCasesLearnedFrom(t *testing.T) {
+	ruleWith := func(learned string) string {
+		return `{"version":1,"settings":` + defaultAutomationSettings + `,"rules":[{"id":"r1","name":"R","enabled":true,` +
+			`"conditions":[{"type":"balance_threshold","field":"grid_export","comparison":"above","threshold":800,"hysteresis":0,"hold_seconds":0}],` +
+			`"actions":[{"type":"notification","severity":"info","title":"t","message":"m"}],` +
+			`"learned_from":` + learned + `}],"scenarios":[]}`
+	}
+	scenarioWith := func(learned string) string {
+		return automationDoc(defaultAutomationSettings,
+			`[`+strings.Replace(minimalScenario("x"), `"enabled":true,`, `"enabled":true,"learned_from":`+learned+`,`, 1)+`]`)
+	}
+	valid := `{"suggestion":"Pumpe bei Export","kind":"threshold_low","at":1700000000}`
+	cases := []struct {
+		name string
+		doc  string
+		ok   bool
+	}{
+		{"rule with learned_from", ruleWith(valid), true},
+		{"scenario with learned_from", scenarioWith(valid), true},
+		{"rule without at", ruleWith(`{"suggestion":"x","kind":"threshold"}`), false},
+		{"scenario without at", scenarioWith(`{"suggestion":"x","kind":"threshold"}`), false},
+		{"negative at", ruleWith(`{"suggestion":"x","kind":"threshold","at":-1}`), false},
+		{"empty suggestion", ruleWith(`{"suggestion":"","kind":"threshold","at":0}`), false},
+		{"suggestion over 200 characters", ruleWith(`{"suggestion":"` + strings.Repeat("a", 201) + `","kind":"threshold","at":0}`), false},
+		{"kind with upper case", ruleWith(`{"suggestion":"x","kind":"Threshold","at":0}`), false},
+		{"unknown key in learned_from", ruleWith(`{"suggestion":"x","kind":"threshold","at":0,"extra":1}`), false},
+	}
+	for _, tc := range cases {
+		err := ValidateDocument([]byte(tc.doc), automationSchema(t))
+		if tc.ok && err != nil {
+			t.Errorf("%s: expected acceptance, got %v", tc.name, err)
+		}
+		if !tc.ok && err == nil {
+			t.Errorf("%s: expected rejection", tc.name)
+		}
+	}
+}

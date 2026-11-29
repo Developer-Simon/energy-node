@@ -29,7 +29,7 @@ type Ack struct {
 // Quelle (Kettenbefund), sonst null. FirstSeen und Ack setzt der Store.
 type Notice struct {
 	ID       string              `json:"id"`
-	Source   string              `json:"source"`   // energy, chain, learn
+	Source   string              `json:"source"`   // energy, chain, learn, effect, suggest
 	Severity string              `json:"severity"` // warn, info
 	Code     string              `json:"code"`
 	Params   map[string]any      `json:"params,omitempty"`
@@ -50,14 +50,20 @@ type Input struct {
 	// Suggestions are the suggestions of the band as the automations page shows
 	// them. Each one becomes a notice that opens it there.
 	Suggestions []autolearn.Finding
+	// Effects are the measured effects of adopted suggestions. RuleNames gives
+	// the names of their rules and scenarios by ID.
+	Effects   []autolearn.Finding
+	RuleNames map[string]string
 }
 
-// Collect baut die Meldungen in fester Reihenfolge: energy, chain, learn.
+// Collect baut die Meldungen in fester Reihenfolge: energy, chain, learn,
+// effect, suggest.
 func Collect(in Input) []Notice {
 	out := []Notice{}
 	out = append(out, energyNotices(in)...)
 	out = append(out, chainNotices(in.Snapshot)...)
 	out = append(out, learnNotices(in.Findings)...)
+	out = append(out, effectNotices(in.Effects, in.RuleNames)...)
 	out = append(out, suggestionNotices(in.Suggestions)...)
 	return out
 }
@@ -232,6 +238,42 @@ func learnNotices(findings []autolearn.Finding) []Notice {
 		}
 		if len(f.Facts) > 0 {
 			n.Facts = append([]autolearn.Fact(nil), f.Facts...)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// effectNotices turns the measured effects into notices. They check an adopted
+// suggestion and ask for nothing, so the step only opens the rule or scenario.
+func effectNotices(list []autolearn.Finding, names map[string]string) []Notice {
+	var out []Notice
+	for _, f := range list {
+		if len(f.RuleIDs) == 0 {
+			continue
+		}
+		rule := f.RuleIDs[0]
+		params := make(map[string]any, len(f.Summary.Params)+3)
+		for k, v := range f.Summary.Params {
+			params[k] = v
+		}
+		params["kind"] = f.Kind
+		params["confidence"] = f.Confidence
+		params["rule"] = rule
+		if name := names[rule]; name != "" {
+			params["rule"] = name
+		}
+		n := Notice{
+			ID:       f.ID,
+			Source:   "effect",
+			Severity: learnSeverity(f.Severity),
+			Code:     f.Summary.Code,
+			Params:   params,
+			Steps:    []Step{{Code: "rule_open", Target: "rule", IDs: []string{rule}}},
+		}
+		if f.Evidence.Shape != "" {
+			ev := f.Evidence
+			n.Evidence = &ev
 		}
 		out = append(out, n)
 	}

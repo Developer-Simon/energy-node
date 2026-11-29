@@ -366,13 +366,8 @@ hidden. With **Habits** off, the band stays empty.
 
 While the node is still learning, the band reads **Learning for N days from M
 devices** and shows no cards. A new installation needs at least 10 days before
-the first card can appear. Each kind of pattern needs its own minimum:
-
-| Pattern | Needs |
-|---|---|
-| Switching time | The device is switched by hand at about the same time on 10 days. |
-| Run time | 10 runs, two of them far longer than usual. |
-| Follows another device | 10 switchings of the first device, and the second device follows in most of them. |
+the first card can appear. Each kind of pattern needs its own minimum data, see
+[Kinds of suggestions and findings](automations-learning.md#kinds-of-suggestions-and-findings).
 
 ### Cards
 

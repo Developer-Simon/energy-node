@@ -5,28 +5,31 @@ title: "Monitoring"
 # Monitoring
 
 The **Monitoring** tab collects what the node wants you to look at. It shows
-notices about the energy balance, the measurement chains and the learning
-functions, it shows the forecast the node uses for the surplus, the comparison
-with the previous year, and the values the system has learned. The tab sits
-before [Diagnostics](diagnostics.md). It needs the permission
-`view_monitoring`, see [Settings, Users](settings-users.md#permissions). While a
-notice is new, the tab shows a dot.
+notices about the energy balance, the measurement chains, the learning functions
+and the results of adopted suggestions. It also shows the forecast the node uses
+for the surplus, the comparison with the previous year, and the values the system
+has learned. The tab sits before [Diagnostics](diagnostics.md). It needs the
+permission `view_monitoring`, see [Rights](#rights). While a notice is new, the
+tab shows a dot.
 
 Diagnostics stays a separate tab. It covers devices, services and the broker.
 Monitoring covers the energy side and what the system has learned.
+
+The learning itself, the suggestions and the effects of adopted suggestions are
+described on one page, [Automations: Learning](automations-learning.md).
 
 ## Notices
 
 The top left of the tab switches between **Notices**, **Learned values** and
 **Forecast**. The filter on the right limits the notices to **All**, **Energy**,
-**Learning** or **Suggestions**.
+**Learning**, **Suggestions** or **Results check**.
 
 The list has two groups, **New** and **Acknowledged**. Select a notice to see its
 card. The card has the text, the facts of the notice, the evidence if there is
 one, the recommended steps and the footer with the acknowledgement. On a narrow
 screen the card opens below the notice, and a second tap closes it again.
 
-Notices come from three sources:
+Notices come from five sources:
 
 | Source | Notices |
 |---|---|
@@ -34,12 +37,13 @@ Notices come from three sources:
 | Measurement chains | A finding of a [measurement chain](energy.md#measurement-chains), such as a unit error, a frozen value, a contradiction or a sign error. The card shows the time since the finding started. |
 | Learning | A finding that belongs to no rule and to no suggestion, for example a fixed shade that reduces the PV power, a battery that is full early or empty before morning, or a rising base load without a switchable device. The card shows the direction and height of the shade, the calendar weeks, the loss per year and a daily curve. |
 | Suggestions | Every suggestion of the [suggestion band](automations-rules.md#suggestions). **Open suggestion** opens it on the Automations page. The chip **Suggestions** lists only these, **All** includes them. |
+| Results check | The measured [result](automations-learning.md#results-check) of an adopted suggestion, with the value before and since and its confidence, for eight weeks after the change. **Open the rule** shows the rule or scenario on the Automations page. |
 
 Findings that belong to a rule stay on the rule card in
 [Automations](automations-rules.md). Findings with a suggestion to apply stay in
 the suggestion band of [Automations](automations.md).
 
-## Acknowledging
+### Acknowledging
 
 **Acknowledge** moves a notice to the group **Acknowledged**. Its dot goes away,
 and the tab only counts the new notices. The notice stays visible while its
@@ -47,11 +51,10 @@ condition lasts. The footer then shows when and by whom it was acknowledged. Whe
 the condition ends, the notice disappears. If it comes back later, it is new
 again.
 
-The acknowledgement belongs to the node, not to a user. Acknowledging needs the
-permission `edit_setup`. Without it the card says that only users with the setup
-right can acknowledge. **Mark as new again** takes the acknowledgement back.
+The acknowledgement belongs to the node, not to a user. **Mark as new again**
+takes the acknowledgement back.
 
-## Recommended steps
+### Recommended steps
 
 Each notice lists its steps. A step explains what to do and, where it makes sense,
 a button leads to the place for it:
@@ -61,11 +64,21 @@ a button leads to the place for it:
 - **Measurement chain** opens the dialog of the chain on the Energy tab.
 - **Efficiency** and **Device map** open their tabs.
 - **Learned values** switches the tab to the learned values.
+- **Open the rule** shows the checked rule or scenario on the Automations page.
 
 A step that leads to a place you may not see is hidden, and its text stays. A
 shade notice names the direction and the height. It also says that nothing needs
 to be done when the shade cannot be removed, because the remaining surplus and
 the surplus window already leave it out.
+
+### Energy line
+
+The Energy tab no longer shows the notices itself. Instead, the top of the tab
+has a summary line with a bell. It says how many notices about energy are open,
+how many of them are new, and it offers **Open in monitoring**, which opens the
+tab with the filter *Energy*. Without open notices the line says that there are no
+open notices about energy. The line is hidden without the permission
+`view_monitoring`.
 
 ## Forecast
 
@@ -138,29 +151,41 @@ Two more cards follow the picture:
 - **System** shows the PV reserve and the remaining surplus of today, each once
   it is learned. A link leads to the Forecast view.
 
-The view shows these values:
+The PV reserve is marked as an estimate until it comes from the minute values.
+The table lists all learned values. The keys are the names under which the values
+are published on MQTT, see
+[Learned values in conditions](automations-learning.md#learned-values-in-conditions).
 
-| Name | Meaning | Unit |
-|---|---|---|
-| Start of day | The learned start of the day, the point at which the usual day begins. | time of day |
-| Night rest | The night rest of the house, shown as a band in the house row. | time span |
-| House state | Whether the house is usually active or quiet. | active or quiet |
-| PV reserve | The PV power still available. It is marked as an estimate until it comes from the minute values. | W |
-| Remaining surplus today | The surplus the rest of the day is expected to bring, see the Forecast view. | kWh |
-| Usual switch-on time | The time at which the device is usually switched on. | time of day |
-| Usual switch-off time | The time at which the device is usually switched off. | time of day |
-| Usual runtime | How long the device usually runs at a time. | min |
-| Typical operating power | The power the device usually draws while it runs. | W |
-| Typical cycle energy | The energy the device usually takes per run, see One run. | kWh |
+| Key | Meaning | Unit | Origin (detector) |
+|---|---|---|---|
+| `site/day_start` | Start of the day, per day type | Clock time | `learn_day_bounds` |
+| `site/night_rest` | Night rest, per day type | Clock time | `learn_day_bounds` |
+| `site/house_state` | House state, for example quiet | State | `learn_house_state` |
+| `site/pv_reserve_w` | PV reserve | W | `learn_pv_reserve` |
+| `site/surplus_left_wh` | Remaining surplus today | Wh | `learn_surplus` |
+| `site/base_w` | Base load of the house at night | W | `baseload` |
+| `site/battery_full_at` | Time the battery is usually full | Clock time | `battery` |
+| `site/night_wh` | Energy the house takes from the battery at night | Wh | `battery` |
+| `device/<id>/usual_on` | Usual switch-on time | Clock time | `learn_switch_time` |
+| `device/<id>/usual_off` | Usual switch-off time | Clock time | `learn_switch_time` |
+| `device/<id>/usual_runtime_s` | Usual runtime of one run | s | `learn_runtime` |
+| `device/<id>/op_power_w` | Typical operating power | W | `learn_cycles` |
+| `device/<id>/cycle_wh` | Typical energy of one cycle | Wh | `learn_cycles` |
+
+`<id>` is the ID of the device. The five device values appear once per device
+that has enough data.
 
 If pattern learning is off, the view only shows a note that you can turn it on
 under *Settings, Learning*.
 
-## Energy line
+## Rights
 
-The Energy tab no longer shows the notices itself. Instead, the top of the tab
-has a summary line with a bell. It says how many notices about energy are open,
-how many of them are new, and it offers **Open in monitoring**, which opens the
-tab with the filter *Energy*. Without open notices the line says that there are no
-open notices about energy. The line is hidden without the permission
-`view_monitoring`.
+| Right | What it allows |
+|---|---|
+| `view_monitoring` | Shows the Monitoring tab, its notices, the learned values, the forecast, the year comparison and the energy line |
+| `edit_setup` | Acknowledges a notice and takes the acknowledgement back. Without it the card says that only users with the setup right can acknowledge |
+| The right to reset the learning features | Needed for **Delete learned data** in the learning settings |
+
+A step that leads to a place you may not see is hidden, see
+[Recommended steps](#recommended-steps). The permissions are set on the users
+page, see [Settings, Users](settings-users.md#permissions).

@@ -34,6 +34,19 @@
     // Ohne gemessenen Verbraucher bleibt der Name leer, der Text nennt dann den Verbraucher ohne Messung.
     if (code === 'baseload.drift' && !params.candidate) params.candidate = t('automations.learn.baseload.candidate.none');
     if (code === 'battery.empty_early' && !params.candidates) params.candidates = t('automations.learn.battery.candidate.none');
+    // Wirkung: die Einheit als Katalogtext, das Datum im Format der Seite.
+    if (code.indexOf('effect.') === 0) {
+      // i18n-keys: automations.learn.unit.kwh_week, automations.learn.unit.actions_week
+      if (params.unit) params.unit = t(CAT + 'unit.' + params.unit);
+      const formatDate = window.I18n && window.I18n.formatDate;
+      if (params.date && formatDate) params.date = formatDate(new Date(params.date + 'T12:00:00'));
+    }
+    // Schaltzeit, Verbrauch und Fenster haben je einen Katalogtext. Unbekannte Arten nehmen den allgemeinen.
+    if (code.indexOf('season_shift.') === 0) {
+      // i18n-keys: automations.learn.param.time, automations.learn.param.start, automations.learn.param.window_quarters, automations.learn.param.on_w, automations.learn.param.soll, automations.learn.param.kwh_day, automations.learn.param.gain, automations.learn.param.deadband_w, automations.learn.param.max_change_w
+      if (params.key) params.param = t(CAT + 'param.' + params.key);
+      if (!/^season_shift\.(switch_time|away_standby|surplus_window)$/.test(code)) code = 'season_shift.generic';
+    }
     if (/^switch_time\.sun_(on|off)$/.test(code)) {
       const offset = Number(params.offset_min) || 0;
       params.minutes = Math.abs(offset);
@@ -93,7 +106,17 @@
 
   // Zahlen der Befunde als Zeilen aus Bezeichnung und Wert, wie im Vorschlagsband.
   const factRows = (facts, t) => (facts || []).map((f) => ({ label: t(CAT + 'fact.' + f.code, {}), value: valueOf(f, t) }));
-  const api = { arrange, title, line, text, legend, resolveSummary, factRows };
+  // Der Befund nennt seine Regel oder Szene beim Namen. Ohne Treffer bleibt die Kennung.
+  function withRuleName(finding, doc) {
+    const ids = finding && Array.isArray(finding.rule_ids) ? finding.rule_ids : [];
+    const id = ids[0];
+    const known = ((doc && doc.rules) || []).concat((doc && doc.scenarios) || []);
+    const hit = known.find((x) => x && x.id === id);
+    const name = hit && hit.name ? hit.name : id;
+    const summary = finding.summary || {};
+    return { ...finding, summary: { ...summary, params: { ...(summary.params || {}), rule: name } } };
+  }
+  const api = { arrange, title, line, text, legend, resolveSummary, factRows, withRuleName };
   window.AutomationSuggestions = api;
 
   // Vorschlagsband oberhalb der Regeln. Laedt einmal beim Oeffnen der Seite. Die
@@ -278,6 +301,8 @@
       fixOf(s) { return (s.apply || []).find((f) => f && f.template) || null; },
       // Ein Befehl mit Ops schreibt seine Pfade direkt in den Regelentwurf (applyFix der Seite).
       opFixOf(s) { return (s.apply || []).find((f) => f && !f.template && Array.isArray(f.ops) && f.ops.length > 0) || null; },
+      // Herkunft fuer den Assistenten: Id und Art des Vorschlags, learned_from der angelegten Regel.
+      originOf(s) { return { suggestion: s.id, kind: s.kind }; },
       applyLabelOf(s, t) {
         const fix = this.opFixOf(s);
         return fix ? t(CAT + 'fix.' + fix.code, {}) : '';
@@ -286,7 +311,6 @@
         const edit = Boolean(this.canEdit) && Boolean(s);
         return { assistant: edit && Boolean(this.fixOf(s)), apply: edit && Boolean(this.opFixOf(s)), later: edit, dismiss: edit };
       },
-
       async send(s, action) {
         const response = await window.fetch(base() + REQUEST_PATH + '/' + encodeURIComponent(s.id) + '/' + action, {
           method: 'POST',

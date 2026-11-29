@@ -1,6 +1,6 @@
 {{define "automations-finding"}}
               <template x-if="findingFor({{.key}}.id)">
-                <button class="auto-learn-mark" type="button" aria-haspopup="dialog" {{if eq .tour "rule"}}data-tour="rule-finding-mark"{{end}}
+                <button class="auto-learn-mark" type="button" aria-haspopup="dialog" {{if eq .tour "rule"}}x-bind:data-tour="findingFor({{.key}}.id)?.kind === 'effect' ? 'rule-effect' : 'rule-finding-mark'"{{end}}
                         x-bind:class="'is-' + findingFor({{.key}}.id)?.severity + (findingOpen === findingFor({{.key}}.id)?.id ? ' is-open' : '')"
                         x-bind:aria-expanded="findingOpen === findingFor({{.key}}.id)?.id ? 'true' : 'false'"
                         x-on:click.stop="toggleFinding({{.key}}.id, $el)"
@@ -26,7 +26,7 @@
                       <div class="auto-learn-pop-actions" x-show="canEditAutomations">
                         <template x-for="(fix, index) in (finding.apply || [])" x-bind:key="index">
                           <button class="auto-btn-text auto-learn-fix" type="button" x-bind:class="{ 'is-primary': index === 0 }" {{if eq .tour "rule"}}x-bind:data-tour="index === 0 ? 'rule-finding-fix' : null"{{end}}
-                                  x-on:click="applyFix(fix, finding)" x-text="fixLabel(fix)"></button>
+                                  x-on:click="applyFix(fix, finding, false)" x-text="fixLabel(fix)"></button>
                         </template>
                         <button class="auto-btn-text is-ghost auto-learn-ignore" type="button" x-on:click="ignoreFinding(finding)">{{t "automations.learn.ignore"}}</button>
                       </div>

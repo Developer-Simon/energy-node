@@ -178,3 +178,24 @@ func TestOpsAppliedMixesRuleAndScenarioGroups(t *testing.T) {
 		t.Fatal("scenario not applied, the group as a whole is not applied")
 	}
 }
+
+// TestAppliedInAdoptedScenarioCountsAsApplied checks that a suggestion adopted
+// into a scenario is applied, the rule case is covered by the gate test.
+func TestAppliedInAdoptedScenarioCountsAsApplied(t *testing.T) {
+	doc := Doc{Scenarios: []Scenario{{ID: "nulleinspeisung", LearnedFrom: &LearnedFrom{Suggestion: "regulator:nulleinspeisung", Kind: "regulator", At: 1}}}}
+	if !(Finding{ID: "regulator:nulleinspeisung"}).AppliedIn(doc) {
+		t.Error("finding adopted into a scenario not counted as applied")
+	}
+}
+
+// TestAppliedInOtherSuggestionStaysOpen checks that an adopted suggestion with
+// another ID does not apply the finding.
+func TestAppliedInOtherSuggestionStaysOpen(t *testing.T) {
+	doc := Doc{Rules: []Rule{{ID: "r1", LearnedFrom: &LearnedFrom{Suggestion: "x:other", Kind: "x", At: 1}}}}
+	if (Finding{ID: "x:mine"}).AppliedIn(doc) {
+		t.Error("finding with another ID counted as applied")
+	}
+	if (Finding{}).AppliedIn(doc) {
+		t.Error("finding without ID counted as applied")
+	}
+}

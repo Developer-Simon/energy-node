@@ -19,7 +19,7 @@
     </div>
     <div class="monitoring-filters" role="group" aria-label="{{t "monitoring.filter.label"}}" x-show="view === 'notices'">
       <template x-for="f in filters()" x-bind:key="f.id">
-        <button type="button" class="monitoring-chip" x-bind:class="{ 'is-on': filter === f.id }" x-bind:aria-pressed="filter === f.id ? 'true' : 'false'" x-on:click="setFilter(f.id)">
+        <button type="button" class="monitoring-chip" x-bind:data-tour="f.id === 'effect' ? 'monitoring-effect' : null" x-bind:class="{ 'is-on': filter === f.id }" x-bind:aria-pressed="filter === f.id ? 'true' : 'false'" x-on:click="setFilter(f.id)">
           <span x-text="f.label"></span><span class="monitoring-chip-count" x-text="f.count"></span>
         </button>
       </template>
