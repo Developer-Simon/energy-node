@@ -95,3 +95,29 @@ func TestParseImagerOutputCutsALongError(t *testing.T) {
 		t.Errorf("length = %d, want %d", n, maxErrorMessage)
 	}
 }
+
+func TestParseImagerOutputMacRecording(t *testing.T) {
+	counts := map[Phase]int{}
+	for _, p := range parseFile(t, "testdata/imager-mac-ok.txt") {
+		counts[p.Phase]++
+	}
+	if counts[PhaseAuthorizing] != 1 || counts[PhaseAuthorized] != 1 || counts[PhaseWrite] == 0 || counts[PhaseVerify] == 0 || counts[PhaseDone] != 1 || counts[PhaseError] != 0 {
+		t.Fatalf("phase counts = %v, want one authorizing, one authorized, write, verify, exactly one done and no error", counts)
+	}
+}
+
+func TestParseImagerOutputMacDenied(t *testing.T) {
+	// Nicht aufgezeichnet: die Zeilen sind aus dem Quellcode (macfile.cpp) gebaut.
+	out := "Device path detected, using macOS authorization...\nAuthorization cancelled by user\n"
+	var got []Progress
+	if err := ParseImagerOutput(strings.NewReader(out), func(p Progress) { got = append(got, p) }); err != nil {
+		t.Fatal(err)
+	}
+	counts := map[Phase]int{}
+	for _, p := range got {
+		counts[p.Phase]++
+	}
+	if counts[PhaseDenied] != 1 || counts[PhaseError] != 0 {
+		t.Fatalf("got %+v, want exactly one denied and no error", got)
+	}
+}

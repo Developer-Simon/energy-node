@@ -446,12 +446,14 @@ type jobRun struct {
 	p      *plan
 	active StepID // step that is currently active, "" if none
 
-	hk       HostKey
-	phase    Phase // last write or verify phase seen
-	sawDone  bool
-	errMsg   string
-	errPhase Phase
-	samples  []rateSample
+	hk          HostKey
+	authorizing bool  // macOS fragt nach dem Recht, Vorbereitungszeilen schliessen Adminrechte nicht
+	denied      bool  // macOS-Dialog abgelehnt
+	phase       Phase // last write or verify phase seen
+	sawDone     bool
+	errMsg      string
+	errPhase    Phase
+	samples     []rateSample
 }
 
 type rateSample struct {
@@ -673,6 +675,9 @@ func (r *jobRun) runImager(a WriteArgs) (JobState, *JobError) {
 	if perr != nil {
 		return r.fail(codeWriteFailed, perr.Error())
 	}
+	if r.denied {
+		return r.fail(codeRightsDenied, "")
+	}
 	if r.errMsg != "" {
 		code := codeWriteFailed
 		if r.errPhase == PhaseVerify {
@@ -724,10 +729,19 @@ func (r *jobRun) eject() {
 func (r *jobRun) onProgress(p Progress) {
 	switch p.Phase {
 	case PhasePrepare:
-		if r.active == StepRights {
+		if r.active == StepRights && !r.authorizing {
 			r.done(StepRights)
 		}
+	case PhaseAuthorizing:
+		r.authorizing = true
+		r.move(StepRights)
+	case PhaseAuthorized:
+		r.authorizing = false
+		r.done(StepRights)
+	case PhaseDenied:
+		r.denied = true
 	case PhaseWrite:
+		r.authorizing = false
 		r.phase = PhaseWrite
 		if r.active != StepWrite {
 			r.move(StepWrite)

@@ -807,3 +807,82 @@ func TestAFailedJobEjectsNothing(t *testing.T) {
 		t.Fatal("ejected after a failed write")
 	}
 }
+
+// scriptedOut liefert die Ausgabe Zeile fuer Zeile. Vor jeder Zeile ruft hook den Index auf,
+// der Scanner liest die naechste Zeile erst, wenn die vorige verarbeitet ist.
+type scriptedOut struct {
+	lines []string
+	i     int
+	hook  func(i int)
+}
+
+func (s *scriptedOut) Read(p []byte) (int, error) {
+	if s.i >= len(s.lines) {
+		return 0, io.EOF
+	}
+	if s.hook != nil {
+		s.hook(s.i)
+	}
+	n := copy(p, s.lines[s.i])
+	s.i++
+	return n, nil
+}
+
+func stepState(v JobView, id StepID) StepState {
+	for _, s := range v.Steps {
+		if s.ID == id {
+			return s.State
+		}
+	}
+	return ""
+}
+
+func TestRunImagerMapsMacDenialToRightsDenied(t *testing.T) {
+	// Nicht aufgezeichnet: die Ausgabe ist aus dem Quellcode (macfile.cpp) gebaut.
+	out := "  Unmounting drive...Opening macOS device: /dev/rdisk7\n" +
+		"Device path detected, using macOS authorization...\n" +
+		"Authorization cancelled by user\n" +
+		"Error: Error opening disk device\n"
+	fr := &fakeRun{out: out, code: 1}
+	w := newTestWriter(t, []Drive{sdb}, fr)
+	if err := w.Start(context.Background(), okWrite); err != nil {
+		t.Fatal(err)
+	}
+	v := waitJob(t, w)
+	if v.State != JobFailed || v.Error == nil || v.Error.Code != codeRightsDenied {
+		t.Fatalf("state = %s, error = %+v, want %s", v.State, v.Error, codeRightsDenied)
+	}
+}
+
+func TestRunImagerKeepsRightsStepWhileMacAsks(t *testing.T) {
+	lines := []string{
+		"  Unmounting drive...Opening macOS device: /dev/rdisk7\n",
+		"Device path detected, using macOS authorization...\n",
+		"  Opening drive...Device max write transfer: 2097152 bytes\n",
+		"Successfully opened device, fd=11 (direct I/O enabled)\n",
+		"  Writing: [>                    ] 0 %\n",
+		"Write successful.\n",
+	}
+	var seen []StepState
+	w := newTestWriter(t, []Drive{sdb}, &fakeRun{})
+	// Vor Zeile 2 ist der Dialog offen, vor Zeile 4 ist er beantwortet.
+	w.Run = func(context.Context, string, ...string) (io.ReadCloser, func() (int, error), error) {
+		out := &scriptedOut{lines: lines}
+		out.hook = func(i int) {
+			if i == 2 || i == 4 {
+				seen = append(seen, stepState(w.View(), StepRights))
+			}
+		}
+		return io.NopCloser(out), func() (int, error) { return 0, nil }, nil
+	}
+	if err := w.Start(context.Background(), okWrite); err != nil {
+		t.Fatal(err)
+	}
+	v := waitJob(t, w)
+	if v.State != JobDone {
+		t.Fatalf("state = %s, error = %+v, want done", v.State, v.Error)
+	}
+	if len(seen) != 2 || seen[0] != StepActive || seen[1] != StepDone {
+		t.Fatalf("rights step while the dialog was open and after it = %v, want [active done]", seen)
+	}
+}
