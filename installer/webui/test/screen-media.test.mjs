@@ -1144,3 +1144,43 @@ test('Die Ursache ohne DHCP steht in der Fehlersuche nur bei Debian', () => {
   const doc = mediaTemplate();
   assert.equal(guardOf(doc, '[x-text="t(\'media.done.slow.dhcp\')"]').getAttribute('x-if'), 'isDebian');
 });
+
+test('die Restzeit zaehlt zwischen zwei Meldungen herunter', async (t) => {
+  const { screen } = writer();
+  t.after(() => screen.destroy());
+  await screen.init();
+  screen.changedAt -= 2000;
+  await screen.poll();
+  assert.match(screen.remainingText, /00:01/, '3 Sekunden Schaetzung, 2 vergangen');
+});
+
+test('ohne neue Werte zeigt die Zeile die laufende Zeit statt einer Schaetzung', async (t) => {
+  const { screen } = writer();
+  t.after(() => screen.destroy());
+  await screen.init();
+  screen.changedAt -= 20000;
+  screen.stepAt -= 65000;
+  await screen.poll();
+  assert.match(screen.remainingText, /01:05/);
+  assert.ok(!screen.remainingText.includes('00:03'));
+});
+
+test('beim Abbrechen verschwindet die Restzeit', async (t) => {
+  const { screen } = writer({ 'GET /api/media/job': job({ cancelling: true }) });
+  t.after(() => screen.destroy());
+  await screen.init();
+  assert.equal(screen.cancelling, true);
+  assert.equal(screen.remainingText, '');
+});
+
+test('der Hinweis zu den Adminrechten steht nur, solange der Schritt offen ist', async (t) => {
+  const { screen, shell } = writer();
+  t.after(() => screen.destroy());
+  shell.shared.mediaPlatform = 'windows';
+  const note = (state) => screen.rightsNote({ id: 'rights', state });
+  assert.equal(note('pending'), true);
+  assert.equal(note('active'), true);
+  assert.equal(note('done'), false);
+  assert.equal(note('failed'), false);
+  assert.equal(screen.rightsNote({ id: 'write', state: 'active' }), false);
+});

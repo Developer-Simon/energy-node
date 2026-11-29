@@ -793,6 +793,12 @@
       timer: null,
       // group: 'pi' oder 'debian', bestimmt die Ersatzschritte.
       group: '',
+      // Zeitpunkte der letzten Aenderung, fuer die Zeile unter dem Balken.
+      now: 0,
+      changedAt: 0,
+      stepAt: 0,
+      mark: '',
+      stepId: '',
 
       get shell() {
         return window.Installer.shell;
@@ -829,14 +835,46 @@
       },
 
       get remainingText() {
-        var seconds = window.MediaModel.remaining(this.job);
-        if (seconds === null) {
+        if (!this.running || this.cancelling) {
           return '';
         }
-        return this.shell.t('media.write.remaining', {
-          time: window.Format.elapsed(seconds * 1000),
+        var status = window.MediaModel.writeStatus(this.job, this.now - this.changedAt, this.now - this.stepAt);
+        if (!status) {
+          return '';
+        }
+        return this.shell.t(status.key, {
+          time: window.Format.elapsed(status.seconds * 1000),
           rate: window.Format.megabytes(this.job.rate, this.shell.lang),
         });
+      },
+
+      // cancelling: der Abbruch ist verlangt, der Imager laeuft noch.
+      get cancelling() {
+        return this.running && !!(this.job && this.job.cancelling);
+      },
+
+      // rightsNote: der Hinweis auf die Abfrage von Windows, solange sie noch kommt oder offen ist.
+      rightsNote(row) {
+        return row.id === 'rights' && this.platform === 'windows' && (row.state === 'pending' || row.state === 'active');
+      },
+
+      // track: merkt sich, wann sich Schritt und Prozent zuletzt geaendert haben.
+      track(job) {
+        var now = Date.now();
+        var active = (job.steps || []).find(function (step) {
+          return step.state === 'active';
+        });
+        var stepId = active ? active.id : '';
+        var mark = stepId + ':' + job.percent;
+        if (stepId !== this.stepId) {
+          this.stepId = stepId;
+          this.stepAt = now;
+        }
+        if (mark !== this.mark) {
+          this.mark = mark;
+          this.changedAt = now;
+        }
+        this.now = now;
       },
 
       get log() {
@@ -849,6 +887,8 @@
         var media = this.shell.shared.media;
         this.failed = false;
         this.job = null;
+        this.mark = '';
+        this.stepId = '';
         try {
           await window.Api.post('/api/media/write', {
             device: media.device,
@@ -883,6 +923,7 @@
           return;
         }
         this.job = job;
+        this.track(job);
         if (job.state === 'idle' || job.state === 'running') {
           return;
         }

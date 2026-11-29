@@ -65,6 +65,9 @@
   var WAIT_PI = 10 * 60 * 1000;
   var WAIT_DEBIAN = 30 * 60 * 1000;
 
+  // Ohne neue Werte fuer diese Zeit gilt die Restzeit nicht mehr.
+  var STALL_MS = 15000;
+
   // Die Ersatzschritte, wenn der Server keine schickt. Pi richtet die Einstellungen
   // mit dem Imager ein, Debian legt sie beim Umbau des Images ab (patch).
   var STEPS_PI = ['download', 'checksum', 'rights', 'write', 'verify', 'customize', 'eject'];
@@ -369,6 +372,27 @@
         return null;
       }
       return Math.max(0, Math.round((job.bytes_total - job.bytes_done) / job.rate));
+    },
+
+    // writeStatus: die Zeile unter dem Balken beim Schreiben und Nachpruefen.
+    // sinceChange: Millisekunden seit sich Schritt oder Prozent geaendert
+    // haben, stepAge: seit Beginn des Schritts. Solange Werte kommen, zaehlt
+    // die Restzeit herunter, danach laeuft eine Uhr. null in anderen Schritten.
+    writeStatus: function (job, sinceChange, stepAge) {
+      var active = ((job && job.steps) || []).find(function (step) {
+        return step.state === 'active';
+      });
+      if (!active || (active.id !== 'write' && active.id !== 'verify')) {
+        return null;
+      }
+      var left = window.MediaModel.remaining(job);
+      if (left !== null && sinceChange < STALL_MS) {
+        var rest = left - Math.floor(sinceChange / 1000);
+        if (rest > 0) {
+          return { key: 'media.write.remaining', seconds: rest };
+        }
+      }
+      return { key: 'media.write.busy', seconds: Math.floor(stepAge / 1000) };
     },
 
     // remembered: was der Rechner fuer das naechste Medium behaelt. Keine

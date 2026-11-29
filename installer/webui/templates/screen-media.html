@@ -464,18 +464,21 @@
             </span>
             <span>
               <span x-text="t(row.labelKey)"></span>
-              <template x-if="row.id === 'rights' && platform === 'windows'"><span class="media-step-note" x-text="t('media.rights.windows')"></span></template>
+              <template x-if="rightsNote(row)"><span class="media-step-note" x-text="t('media.rights.windows')"></span></template>
             </span>
           </li>
         </template>
       </ol>
 
-      <div class="media-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent" :aria-label="t('media.write.title')">
+      <div class="media-bar" :class="{ 'media-bar--busy': running }" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent" :aria-label="t('media.write.title')">
         <span class="media-bar-fill" :style="{ width: percent + '%' }"></span>
       </div>
       <div class="media-hint" x-text="remainingText"></div>
-      <template x-if="running">
+      <template x-if="running && !cancelling">
         <div class="media-hint" x-text="t('media.write.cancel_hint')"></div>
+      </template>
+      <template x-if="cancelling">
+        <div class="media-hint" role="status" x-text="t('media.write.cancelling')"></div>
       </template>
 
       <details class="media-log">
@@ -488,7 +491,7 @@
 
   <footer class="foot">
     <span class="foot-spacer"></span>
-    <template x-if="running"><button type="button" class="ghost" @click="cancel()" x-text="t('action.cancel')"></button></template>
+    <template x-if="running"><button type="button" class="ghost" :disabled="cancelling" @click="cancel()" x-text="t('action.cancel')"></button></template>
     <template x-if="failed"><button type="button" class="ghost" @click="back()" x-text="t('action.back')"></button></template>
     <template x-if="failed"><button type="button" class="primary" @click="retry()" x-text="t('action.retry')"></button></template>
   </footer>
