@@ -18,6 +18,16 @@ func hideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 }
 
+// utf8CodePage ist CP_UTF8.
+const utf8CodePage = 65001
+
+// prepareShimConsole stellt die Pseudokonsole auf UTF-8. Der Imager schreibt UTF-8,
+// sonst liest die Konsole die Bytes in der OEM-Codepage.
+func prepareShimConsole() {
+	_ = windows.SetConsoleCP(utf8CodePage)
+	_ = windows.SetConsoleOutputCP(utf8CodePage)
+}
+
 // shimExe liefert den Pfad des eigenen Programms, das den Zwischenprozess startet.
 var shimExe = os.Executable
 

@@ -3,6 +3,7 @@ package media
 import (
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -58,5 +59,39 @@ func TestParseImagerOutputWindowsRecording(t *testing.T) {
 	}
 	if counts[PhaseWrite] == 0 || counts[PhaseVerify] == 0 || counts[PhaseDone] != 1 || counts[PhaseError] != 0 {
 		t.Fatalf("phase counts = %v, want write, verify, exactly one done and no error", counts)
+	}
+}
+
+func TestParseImagerOutputCollectsAMultiLineError(t *testing.T) {
+	out := "  Writing: [--->  ] 45 %\r\n" +
+		"Error: Error writing to storage device.Some writes failed to complete. This could be caused by:\r\n" +
+		"  • Bad sectors\r\n" +
+		"\r\n" +
+		"• A hardware failurePlease try again.\r\n" +
+		"job process pid=1 C:\\x.exe\r\n"
+	var got []Progress
+	if err := ParseImagerOutput(strings.NewReader(out), func(p Progress) { got = append(got, p) }); err != nil {
+		t.Fatal(err)
+	}
+	last := got[len(got)-1]
+	want := "Error writing to storage device. Some writes failed to complete. This could be caused by: • Bad sectors • A hardware failure Please try again."
+	if last.Phase != PhaseError || last.Message != want {
+		t.Errorf("last = %+v\nwant message %q", last, want)
+	}
+	for _, p := range got[1:] {
+		if p.Phase != PhaseError {
+			t.Errorf("unexpected phase after the error: %+v", p)
+		}
+	}
+}
+
+func TestParseImagerOutputCutsALongError(t *testing.T) {
+	out := "Error: x\n" + strings.Repeat("more text\n", 200)
+	var last Progress
+	if err := ParseImagerOutput(strings.NewReader(out), func(p Progress) { last = p }); err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(last.Message)); n != maxErrorMessage {
+		t.Errorf("length = %d, want %d", n, maxErrorMessage)
 	}
 }

@@ -162,6 +162,7 @@ func RunShim(name string, args []string) int {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return 125
 	}
+	prepareShimConsole()
 	cmd := exec.Command(name, args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
