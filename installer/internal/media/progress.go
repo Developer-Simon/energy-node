@@ -18,6 +18,10 @@ const (
 	PhaseVerify  Phase = "verify"
 	PhaseDone    Phase = "done"
 	PhaseError   Phase = "error"
+	// macOS: der Imager wartet auf das Recht, dann auf die Antwort des Dialogs.
+	PhaseAuthorizing Phase = "authorizing"
+	PhaseAuthorized  Phase = "authorized"
+	PhaseDenied      Phase = "denied"
 )
 
 // Progress is one event read from the imager output.
@@ -129,6 +133,14 @@ func parseImagerLine(raw string) (Progress, bool) {
 		if rest, ok := strings.CutPrefix(line, prefix); ok {
 			return Progress{Phase: PhaseError, Message: strings.TrimSpace(rest)}, true
 		}
+	}
+	switch {
+	case strings.HasPrefix(line, "Device path detected, using macOS authorization"):
+		return Progress{Phase: PhaseAuthorizing}, true
+	case strings.HasPrefix(line, "Successfully opened device"):
+		return Progress{Phase: PhaseAuthorized}, true
+	case strings.HasPrefix(line, "Authorization cancelled by user"):
+		return Progress{Phase: PhaseDenied}, true
 	}
 	for _, prefix := range imagerIgnored {
 		if strings.HasPrefix(line, prefix) {

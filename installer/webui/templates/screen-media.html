@@ -468,7 +468,7 @@
             </span>
             <span>
               <span x-text="t(row.labelKey)"></span>
-              <template x-if="rightsNote(row)"><span class="media-step-note" x-text="t('media.rights.windows')"></span></template>
+              <template x-if="rightsNote(row)"><span class="media-step-note" x-text="t('media.rights.' + platform)"></span></template>
             </span>
           </li>
         </template>

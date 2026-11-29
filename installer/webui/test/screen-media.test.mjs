@@ -1206,3 +1206,67 @@ test('ein kleines Medium bekommt beim Pi einen Hinweis und bleibt waehlbar', asy
   screen.group = 'debian';
   assert.equal(screen.tightForSetup, false);
 });
+
+const BREW = 'brew install --cask raspberry-pi-imager';
+const DARWIN_MISSING = Object.assign({}, STATUS, {
+  platform: 'darwin',
+  imager: { found: false, kind: '', version: '', too_old: false },
+  links: [{ kind: 'website', url: 'https://www.raspberrypi.com/software/' }, { kind: 'brew', command: BREW }],
+});
+
+test('darwin missing card shows website and brew command', async () => {
+  const { screen, shell } = device({ 'GET /api/media/status': DARWIN_MISSING });
+  await screen.init();
+
+  assert.equal(screen.state, 'missing');
+  assert.equal(shell.shared.mediaPlatform, 'darwin');
+  assert.deepEqual(screen.links.map((link) => link.kind), ['website', 'brew']);
+  assert.equal(screen.links[1].command, BREW);
+  assert.equal(screen.imagerTextKey, 'media.imager.missing.text.darwin');
+});
+
+test('darwin rights hint', async (t) => {
+  const { screen, shell } = writer();
+  t.after(() => screen.destroy());
+  shell.shared.mediaPlatform = 'darwin';
+  await screen.init();
+  assert.equal(screen.rightsNote({ id: 'rights', state: 'active' }), true);
+  assert.equal(screen.rightsNote({ id: 'rights', state: 'done' }), false);
+  shell.shared.mediaPlatform = 'linux';
+  assert.equal(screen.rightsNote({ id: 'rights', state: 'active' }), false);
+
+  const note = guardOf(mediaTemplate(), '.media-step-note');
+  assert.equal(note.getAttribute('x-if'), 'rightsNote(row)');
+  assert.equal(note.content.querySelector('.media-step-note').getAttribute('x-text'), "t('media.rights.' + platform)");
+  assert.ok(realCatalog('de')['media.rights.darwin'], 'der Text fuer macOS ist im Katalog');
+});
+
+// Ein Pi-Lauf auf macOS, der Schritt 2 mit leerer WLAN-Liste oeffnet.
+function darwinSettings(platform, responses = {}) {
+  return settings(responses, {
+    shell: { shared: { media: { device: 'pi4', settings: null, drive: null, confirm: '' }, mediaPlatform: platform } },
+  });
+}
+
+test('darwin step 2 shows no networks in range', async () => {
+  const { screen, calls } = darwinSettings('darwin');
+  await screen.init();
+
+  assert.equal(calls.filter((call) => call.key === 'GET /api/media/wifi-networks').length, 0, 'kein Suchlauf');
+  assert.equal(screen.scanning, false);
+  assert.deepEqual(plain(screen.rows), []);
+  assert.equal(screen.showInput, true, 'nur das Namensfeld bleibt');
+  assert.equal(screen.noNetworkScan, true);
+
+  screen.form.wifiOn = true;
+  screen.form.ssid = 'Werkstatt';
+  screen.form.wifiPassword = 'egal-1234';
+  await screen.checkWifi();
+  assert.equal(calls.filter((call) => call.key === 'POST /api/media/wifi-check').length, 0, 'keine Passwortpruefung');
+  assert.equal(screen.wifiState, '');
+
+  const linux = darwinSettings('linux');
+  await linux.screen.init();
+  assert.equal(linux.calls.filter((call) => call.key === 'GET /api/media/wifi-networks').length, 1, 'Linux sucht weiter');
+  assert.equal(linux.screen.noNetworkScan, false);
+});

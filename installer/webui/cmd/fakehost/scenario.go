@@ -20,7 +20,7 @@ const fingerprint = "SHA256:xK9v+Lm2Qd8pR4tN1wZa7YcB3fH6jE0sU5gV2nP8kQo"
 
 type options struct {
 	dashboard bool
-	// mediaPlatform: die Plattform des Mediums, "windows" oder leer (Linux).
+	// mediaPlatform: die Plattform des Mediums, "windows", "darwin" oder leer (Linux).
 	mediaPlatform string
 	// mediaImagerMissing: kein Raspberry Pi Imager gefunden.
 	mediaImagerMissing bool

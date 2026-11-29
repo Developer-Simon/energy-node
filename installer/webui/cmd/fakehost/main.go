@@ -51,11 +51,11 @@ func main() {
 	deltaFails := flag.Bool("delta-verify-fails", false, "die Teilübertragung besteht die Prüfung nicht: Vorbereiten scheitert, bis das ganze Paket neu übertragen wird")
 	packageOffline := flag.String("package-offline", "", "diese Pakete lassen sich nicht herunterladen, Format caddy[,tailscale]: Vorbereiten fragt, bis je Paket geantwortet ist")
 	diagnoseDelay := flag.Duration("diagnose-delay", 0, "Pause zwischen den Abschnitten der Diagnose im Strom, apt wartet das Achtfache (0: die Diagnose kommt auf einmal)")
-	mediaPlatform := flag.String("media-platform", "", "Plattform des Mediums: windows (Webseite und winget-Befehl) oder leer fuer Linux")
+	mediaPlatform := flag.String("media-platform", "", "Plattform des Mediums: windows (Webseite und winget-Befehl), darwin (Webseite und Homebrew-Befehl) oder leer fuer Linux")
 	mediaImagerMissing := flag.Bool("media-imager-missing", false, "kein Raspberry Pi Imager gefunden: die Fehlerkarte erscheint")
 	flag.Parse()
-	if *mediaPlatform != "" && *mediaPlatform != "windows" {
-		log.Fatalf("-media-platform: %q ist unbekannt, erlaubt sind windows oder leer", *mediaPlatform)
+	if *mediaPlatform != "" && *mediaPlatform != "windows" && *mediaPlatform != "darwin" {
+		log.Fatalf("-media-platform: %q ist unbekannt, erlaubt sind windows, darwin oder leer", *mediaPlatform)
 	}
 	// Den Updater gibt es nur im Dashboard: das Szenario bringt den Wirt mit.
 	if *scenario == "updater" {

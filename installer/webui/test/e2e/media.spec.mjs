@@ -171,3 +171,14 @@ test('windows ohne Imager zeigt Webseite und den winget-Befehl, auf 390 px ohne 
   assertNoOverflow(await layoutAt(page), 'media-device (Windows ohne Imager)');
   await context.close();
 }));
+
+test('darwin ohne Imager zeigt Webseite und den Homebrew-Befehl, auf 390 px ohne Scroll', () => withHost(['--media-platform', 'darwin', '--media-imager-missing'], async (host) => {
+  const { page, context } = await openPage(browser, host.url);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.locator('.mode-i', { hasText: 'Medium' }).click();
+  await page.locator('.app[data-screen="media-device"] .media-notice').waitFor();
+  const command = (await page.locator('.media-cmd').textContent()).trim();
+  assert.equal(command, 'brew install --cask raspberry-pi-imager');
+  assertNoOverflow(await layoutAt(page), 'media-device (macOS ohne Imager)');
+  await context.close();
+}));
