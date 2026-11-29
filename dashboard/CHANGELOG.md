@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.11.22-pre.38 (2026-11-06)
+## v0.11.22-pre.39 (2026-11-06)
 
 ### Features
 
@@ -546,6 +546,7 @@
 
 ### Tests
 
+- **smoke:** split the main run into four independent runs (fa7e3df)
 - **demo:** expect a sure effect beside the estimates (aa987aa)
 - **demo:** fake the system packages for the versions page (ca2dc1e)
 - **autolearn:** keep the cycle test window open until today (ab438d5)
@@ -605,6 +606,10 @@
 - **dev:** update the cache-bust history rows after the rebase (a2c2157)
 - **webui:** record the cache-bust history for the performance check assets (c01d9e9)
 - **webui:** record the cache-bust marks of the performance page (5b896c1)
+
+### CI
+
+- parallelize the smoke test and run the macOS media check (#302)
 
 ## v0.11.20 (2026-11-16)
 
