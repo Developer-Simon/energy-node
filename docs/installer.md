@@ -163,8 +163,8 @@ and for 64-bit ARM computers with UEFI, the installer builds a USB stick that
 installs Debian 13 on the device by itself. Pick the **Generic** entries in the
 device list. The installer downloads the Debian 13 netinst image for the
 architecture, checks the signature of its checksum file and then builds the
-stick from the image on this computer. Like the Pi card, the stick needs Linux
-for now. 32-bit x86 (i386) is not supported.
+stick from the image on this computer. Like the Pi card, the stick can be built
+on Linux, Windows and macOS. 32-bit x86 (i386) is not supported.
 
 1. **Settings.** Choose a device name and a user, as for the Pi. The emergency
    password for a screen and keyboard is on by default here, and you can
@@ -196,7 +196,8 @@ for now. 32-bit x86 (i386) is not supported.
    key the installer created, **Continue to setup** becomes active. If the
    device does not answer after 30 minutes, the page lists the usual causes:
    no network connection, mDNS blocked on the network, the wrong boot drive, or
-   no DHCP on the cable. You can also enter the device's IP address there.
+   no DHCP on the cable. You can also enter the device's IP address there. The
+   installer checks the device at that address against the same host key.
 
 The installer chooses the target disk by its size:
 
