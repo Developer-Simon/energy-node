@@ -140,12 +140,13 @@ func energyNotices(in Input) []Notice {
 	if len(in.Config.RoleNeeded) > 0 {
 		ids := append([]string{}, in.Config.RoleNeeded...)
 		sort.Strings(ids)
+		labels := roleNeededLabels(snap, ids)
 		out = append(out, Notice{
 			ID:       "energy:role_needed",
 			Source:   "energy",
 			Severity: "info",
 			Code:     "role_needed",
-			Params:   map[string]any{"ids": ids},
+			Params:   map[string]any{"ids": ids, "labels": labels},
 			Steps: []Step{
 				{Code: "set_role", Target: "energy.focus", IDs: ids},
 				{Code: "role_keep", Target: "action.role_keep", IDs: ids},
@@ -154,6 +155,31 @@ func energyNotices(in Input) []Notice {
 	}
 
 	return out
+}
+
+// roleNeededLabels names the values in ids in the same order: the label of the
+// resolved entity, else the name of the unassigned value, else the entity ID.
+func roleNeededLabels(snap energy.Snapshot, ids []string) []string {
+	names := map[string]string{}
+	for _, e := range snap.Unassigned {
+		if e.Name != "" {
+			names[e.EntityID] = e.Name
+		}
+	}
+	for _, e := range snap.Entities {
+		if e.Label != "" {
+			names[e.EntityID] = e.Label
+		}
+	}
+	labels := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if name := names[id]; name != "" {
+			labels = append(labels, name)
+		} else {
+			labels = append(labels, id)
+		}
+	}
+	return labels
 }
 
 func chainNotices(snap energy.Snapshot) []Notice {

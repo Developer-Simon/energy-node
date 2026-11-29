@@ -49,6 +49,30 @@ func TestCollectEnergyNotices(t *testing.T) {
 	}
 }
 
+func TestRoleNeededLabels(t *testing.T) {
+	in := Input{
+		Snapshot: energy.Snapshot{
+			Entities:   []energy.ResolvedEntity{{EntityID: "x", Label: "Speicher Leistung"}},
+			Unassigned: []energy.UnassignedEntity{{EntityID: "y", Name: "Zähler"}},
+		},
+		Config: settings.EnergyConfig{RoleNeeded: []string{"z", "y", "x"}},
+	}
+	var rn *Notice
+	got := Collect(in)
+	for i := range got {
+		if got[i].ID == "energy:role_needed" {
+			rn = &got[i]
+		}
+	}
+	if rn == nil {
+		t.Fatal("no role_needed notice")
+	}
+	want := []string{"Speicher Leistung", "Zähler", "z"}
+	if !reflect.DeepEqual(rn.Params["labels"], want) {
+		t.Errorf("labels = %v, want %v", rn.Params["labels"], want)
+	}
+}
+
 func TestCollectMeasuredWithLoadRoleIsQuiet(t *testing.T) {
 	in := Input{Config: settings.EnergyConfig{
 		Interpretation: energy.Interpretation{LoadMode: energy.LoadModeMeasured},
