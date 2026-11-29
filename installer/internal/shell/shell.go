@@ -75,6 +75,9 @@ type embeddedWindow interface {
 // logic without a real display.
 var newWebview func(url string) (embeddedWindow, error)
 
+// windowReady runs once an embedded window exists, before its event loop starts.
+var windowReady = func() {}
+
 // Open shows url in a window and reports which fallback stage answered
 // (see Mode). For ModeWebview it does not return until the window is
 // closed -- the caller must have started its HTTP server and be ready to
@@ -87,6 +90,7 @@ func Open(url string) (Mode, error) {
 	if newWebview != nil {
 		win, err := newWebview(url)
 		if err == nil {
+			windowReady()
 			win.Run()
 			win.Destroy()
 			return ModeWebview, nil

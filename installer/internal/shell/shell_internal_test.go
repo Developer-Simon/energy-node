@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -105,5 +106,25 @@ func TestOpenFallsBackToStage4WhenNothingIsOnPath(t *testing.T) {
 	}
 	if mode != ModeURLOnly {
 		t.Errorf("mode = %v, want ModeURLOnly", mode)
+	}
+}
+
+type orderWindow struct{ calls *[]string }
+
+func (w orderWindow) Run()     { *w.calls = append(*w.calls, "run") }
+func (w orderWindow) Destroy() { *w.calls = append(*w.calls, "destroy") }
+
+func TestOpenReportsTheWindowBeforeItRuns(t *testing.T) {
+	var calls []string
+	prevWebview, prevReady := newWebview, windowReady
+	newWebview = func(url string) (embeddedWindow, error) { return orderWindow{&calls}, nil }
+	windowReady = func() { calls = append(calls, "ready") }
+	t.Cleanup(func() { newWebview, windowReady = prevWebview, prevReady })
+
+	if _, err := Open("http://127.0.0.1:1/"); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if got := strings.Join(calls, " "); got != "ready run destroy" {
+		t.Errorf("calls = %q", got)
 	}
 }
