@@ -102,6 +102,19 @@
       ]
     },
     {
+      "id": "regel_entfeuchter_folgt_keller",
+      "name": "Entfeuchter mit dem Kellerrelais aus",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "coupling:relais_keller:off:plug_entfeuchter:off", "kind": "coupling", "at": 20},
+      "conditions": [
+        {"type": "entity_value", "entity_id": "relais_keller_switch_1", "topic": "relais/keller/1/output", "comparison": "equals", "text": "OFF", "hold_seconds": 60}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "plug/entfeuchter/output/set", "entity_id": "plug_entfeuchter_steckdose", "payload_source": "constant", "payload": "OFF"}
+      ]
+    },
+    {
       "id": "regel_wp_haus_ruhig",
       "name": "Wärmepumpe aus, wenn das Haus ruhig ist",
       "enabled": true,
@@ -154,20 +167,6 @@
       ]
     },
     {
-      "id": "regel_trockner_ueberschuss",
-      "name": "Trockner an im Überschussfenster",
-      "enabled": true,
-      "cooldown_seconds": 600,
-      "learned_from": {"suggestion": "surplus:waeschetrockner", "kind": "surplus_window", "at": 20},
-      "conditions": [
-        {"type": "time_window", "weekdays": [], "start": "09:00", "end": "14:00"},
-        {"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 700, "hysteresis": 100, "hold_seconds": 30}
-      ],
-      "actions": [
-        {"type": "publish", "topic": "plug/waeschetrockner/output/set", "entity_id": "waeschetrockner_steckdose", "payload_source": "constant", "payload": "ON"}
-      ]
-    },
-    {
       "id": "regel_einspeisung_entfeuchter",
       "name": "Entfeuchter an bei viel Einspeisung",
       "enabled": true,
@@ -203,6 +202,26 @@
         }
       },
       "on_end": { "actions": [ { "type": "publish", "topic": "outstation/apsystems_dach/max_power_limit_w/set", "payload_source": "constant", "payload": "800" } ] }
+    },
+    {
+      "id": "szene_trockner_ueberschuss",
+      "name": "Trockner bei Überschuss",
+      "enabled": true,
+      "learned_from": {"suggestion": "surplus:waeschetrockner", "kind": "surplus_window", "at": 20},
+      "template": "surplus_switch",
+      "when": {
+        "conditions": [
+          {"type": "learned_value", "learned": "site/pv_reserve_w", "comparison": "above", "threshold": 3000, "fallback": 0, "hysteresis": 100, "max_age_s": 1800, "hold_seconds": 120}
+        ]
+      },
+      "on_start": {"actions": []},
+      "while": {
+        "mode": "hold",
+        "actions": [{"type": "publish", "topic": "plug/waeschetrockner/output/set", "entity_id": "waeschetrockner_steckdose", "payload_source": "constant", "payload": "ON"}],
+        "repeat_seconds": 60
+      },
+      "on_end": {"actions": [{"type": "publish", "topic": "plug/waeschetrockner/output/set", "entity_id": "waeschetrockner_steckdose", "payload_source": "constant", "payload": "OFF"}]},
+      "max_duration_s": 7200
     },
     {
       "id": "nulleinspeisung_last",

@@ -1123,9 +1123,10 @@ func TestDemoSeedShowsEveryEffectState(t *testing.T) {
 			{"regel_wasch_ueberschuss_an", "effect", "effect.ok"},
 			{"regel_wasch_ueberschuss_an", "season_shift", "season_shift.threshold"},
 			{"regel_wp_ueberschuss_hoch", "effect", "effect.waiting"},
-			{"regel_trockner_ueberschuss", "effect", "effect.no_baseline"},
-			{"regel_trockner_ueberschuss", "season_shift", "season_shift.surplus_window"},
+			{"szene_trockner_ueberschuss", "effect", "effect.no_baseline"},
+			{"szene_trockner_ueberschuss", "season_shift", "season_shift.surplus_window"},
 			{"nulleinspeisung", "effect", "effect.count_only"},
+			{"regel_entfeuchter_folgt_keller", "effect", "effect.ok"},
 		}
 		for _, w := range want {
 			f, ok := demoFindingFor(findings, w.rule, w.kind)
@@ -1151,6 +1152,33 @@ func TestDemoSeedShowsEveryEffectState(t *testing.T) {
 		}
 		if bal, ok := demoFindingFor(findings, "regel_balkon_gelernt_aus", "effect"); ok && bal.Confidence != "estimate" {
 			t.Errorf("%s: balcony confidence = %q, want estimate", name, bal.Confidence)
+		}
+
+		// One effect counts hand switches, so the demo shows that unit with figures.
+		// Without a season figure for actions it stays an estimate.
+		if f, ok := demoFindingFor(findings, "regel_entfeuchter_folgt_keller", "effect"); ok {
+			if got := f.Summary.Params["unit"]; got != effectUnitActions || f.Confidence != "estimate" {
+				t.Errorf("%s: follow rule unit = %v, confidence = %q, want %q and estimate", name, got, f.Confidence, effectUnitActions)
+			}
+		}
+
+		// The surplus templates of the assistant create a scenario, so the adopted
+		// window suggestion of the demo is one and the drift fix replaces it.
+		adopted, err := ParseDoc(raw)
+		if err != nil {
+			t.Fatalf("%s: parse stamped rules: %v", name, err)
+		}
+		var scenario bool
+		for _, sc := range adopted.Scenarios {
+			scenario = scenario || (sc.LearnedFrom != nil && sc.LearnedFrom.Kind == "surplus_window")
+		}
+		for _, r := range adopted.Rules {
+			if r.LearnedFrom != nil && r.LearnedFrom.Kind == "surplus_window" {
+				t.Errorf("%s: rule %s is adopted from a window suggestion, the assistant creates a scenario", name, r.ID)
+			}
+		}
+		if !scenario {
+			t.Errorf("%s: no scenario adopted from a window suggestion", name)
 		}
 
 		// The threshold rule has a measured effect that the band shows with the grid share.

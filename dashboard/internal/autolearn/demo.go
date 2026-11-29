@@ -1179,6 +1179,11 @@ var demoEffects = map[string]demoEffectSpec{
 	},
 	// The scenario has no measure, only its count.
 	"nulleinspeisung": {},
+	// Measured in hand switches: about thirty a week before, about a third since.
+	"regel_entfeuchter_folgt_keller": {
+		unit: effectUnitActions, group: "habit", device: demoPlugDry,
+		before: []float64{30, 31, 29, 30},
+	},
 	// The away standby drifts: the kWh per day sat at 0,8 when adopted, now it is 0,5.
 	"regel_wp_haus_ruhig": {
 		unit: effectUnitKWh, group: "habit", device: demoHeatPump,
@@ -1198,7 +1203,7 @@ var demoEffects = map[string]demoEffectSpec{
 		series: []float64{1, 1.5, 2, 2.5},
 	},
 	// The surplus window drifts: it was 60 quarters from 08:00 when adopted, now it is about 8 to 21.
-	"regel_trockner_ueberschuss": {
+	"szene_trockner_ueberschuss": {
 		unit: effectUnitKWh, group: effectGroupEnergy, device: demoDryer,
 		values: map[string]float64{"start": 480, "window_quarters": 60, "on_w": 3000},
 		series: []float64{-2, -2.5, -3, -3.5},
