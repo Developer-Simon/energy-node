@@ -906,12 +906,17 @@ async function learningShot(name, width, height, run) {
   }
 }
 
-async function monitoringView(page, name, label) {
-  const panel = page.locator('#monitoring-panel');
-  const button = panel.getByRole('button', { name: label, exact: true }).or(panel.getByRole('tab', { name: label, exact: true })).first();
-  await need(button, name, `Schalter ${label}`);
+// Schaltet die Ansicht ueber den Reiter mit dem data-tour-Anker (role="tab") um.
+async function monitoringView(page, name, tourId) {
+  const button = page.locator(`#monitoring-panel [data-tour="${tourId}"]`);
+  await need(button, name, `[data-tour="${tourId}"]`);
   await button.click();
   await page.waitForTimeout(2000);
+}
+
+// Die sichtbare Ansicht des Monitorings (Meldungen, Lernwerte oder Prognose).
+function monitoringContent(page) {
+  return page.locator('#monitoring-panel .monitoring-view:visible');
 }
 
 async function settingsPage(page, id) {
@@ -931,24 +936,26 @@ async function learning() {
     await list.locator('.monitoring-li').first().click();
     await page.waitForTimeout(1500);
     await page.mouse.move(1, 1);
-    await element(list, name);
+    const box = monitoringContent(page);
+    await need(box, name, '#monitoring-panel .monitoring-view');
+    await element(box, name);
   });
 
   await learningShot('dashboard-monitoring-learned', 1280, 900, async (page, name) => {
     await tab(page, 'monitoring');
-    await monitoringView(page, name, 'Learned values');
+    await monitoringView(page, name, 'monitoring-learned');
     await page.mouse.move(1, 1);
-    const box = page.locator('[data-tour="monitoring-learned"]');
-    await need(box, name, '[data-tour="monitoring-learned"]');
+    const box = monitoringContent(page);
+    await need(box, name, '#monitoring-panel .monitoring-view:visible');
     await element(box, name);
   });
 
   await learningShot('dashboard-monitoring-forecast', 1280, 1100, async (page, name) => {
     await tab(page, 'monitoring');
-    await monitoringView(page, name, 'Forecast');
+    await monitoringView(page, name, 'monitoring-forecast');
     await page.mouse.move(1, 1);
-    const box = page.locator('[data-tour="monitoring-forecast"]');
-    await need(box, name, '[data-tour="monitoring-forecast"]');
+    const box = monitoringContent(page);
+    await need(box, name, '#monitoring-panel .monitoring-view:visible');
     await element(box, name);
   });
 
@@ -974,12 +981,14 @@ async function learning() {
     await tab(page, 'automations');
     await page.locator('#automations-tab-rules').click();
     await page.waitForTimeout(1000);
-    const mark = page.locator('.auto-learn-mark').first();
+    // Nur die Marken der Regeln, sichtbar: Szenarien haben eigene Marken, die hier verborgen sind.
+    const mark = page.locator('[data-tour="rule-item"] .auto-learn-mark:visible').first();
     await need(mark, name, '.auto-learn-mark');
     await mark.click();
     await page.waitForTimeout(1200);
     await page.mouse.move(1, 1);
-    const pop = page.locator('[data-tour="rule-finding-pop"]');
+    // Mehrere Popover tragen den Anker, das erste sichtbare ist das geoeffnete.
+    const pop = page.locator('[data-tour="rule-finding-pop"]:visible').first();
     await need(pop, name, '[data-tour="rule-finding-pop"]');
     await element(pop, name);
   });
@@ -988,13 +997,28 @@ async function learning() {
     await tab(page, 'automations');
     await page.locator('#automations-tab-rules').click();
     await page.waitForTimeout(1000);
-    const learned = page.locator('[data-tour="rule-learned-value"]');
-    await need(learned, name, '[data-tour="rule-learned-value"]');
-    const item = page.locator('[data-tour="rule-item"]').filter({ has: learned }).first();
-    if (!await item.locator('[data-tour="rule-learned-value"]').first().isVisible()) {
-      await item.locator('.automation-rule-head').first().click();
-      await page.waitForTimeout(1200);
+    // Der Lernwert steht nur im Bearbeiten-Modus der Regel. Also jede Regel aufklappen,
+    // in den Modus schalten und die erste mit dem Anker behalten, die anderen wieder zumachen.
+    const items = page.locator('[data-tour="rule-item"]');
+    let item = null;
+    for (let i = 0; i < await items.count() && !item; i++) {
+      const candidate = items.nth(i);
+      const head = candidate.locator('.automation-rule-head').first();
+      const edit = candidate.locator('.automation-rule-head button[aria-pressed]').first();
+      await head.click();
+      await page.waitForTimeout(800);
+      await edit.click();
+      await page.waitForTimeout(1000);
+      if (await candidate.locator('[data-tour="rule-learned-value"]').count() > 0) {
+        item = candidate;
+        break;
+      }
+      await edit.click();
+      await page.waitForTimeout(500);
+      await head.click();
+      await page.waitForTimeout(500);
     }
+    if (!item) throw new Error(`${name}: [data-tour="rule-learned-value"] fehlt`);
     await page.mouse.move(1, 1);
     await element(item, name);
   });
