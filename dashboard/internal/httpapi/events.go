@@ -260,6 +260,17 @@ var registryStreamKeepAlive = 20 * time.Second
 // beginnt nach dem EventSource-Reconnect mit einem frischen Rumpf.
 const registryStreamQueueSize = 4
 
+// sseNoCompression haelt einen Reverse-Proxy davon ab, einen SSE-Strom zu
+// komprimieren. Caddy 2.6.2 (Debian bookworm) komprimiert erst ab 512 Byte und
+// leert seinen Encoder beim Flush nicht, ein kurzes hello blieb so im Proxy
+// haengen. Caddy komprimiert nur Antworten ohne Content-Encoding, neuere
+// Versionen lassen auch no-transform in Ruhe. Die Caddyfile der Node gehoert
+// dem Betreiber, deshalb sorgt der Handler selbst dafuer.
+func sseNoCompression(h http.Header) {
+	h.Set("Content-Encoding", "identity")
+	h.Set("Cache-Control", h.Get("Cache-Control")+", no-transform")
+}
+
 // handleEvents bedient den /api/v1/events-SSE-Strom. Alle Verbindungen
 // teilen sich einen Poll-Loop im Hub. Er baut jedes abonnierte Thema einmal
 // je Aenderung und schickt jeder Verbindung nur ihre Themen (?topics=).
@@ -335,6 +346,7 @@ func handleEventsWithStreams(reg *registry.Registry, store *settings.Store, reso
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
+		sseNoCompression(w.Header())
 
 		selection := parseDeviceSelection(r.URL.Query().Get("devices")).String()
 		latest, updates, cancel := hub.SubscribeWith(requestedTopics(r), selection)

@@ -63,8 +63,8 @@
 ### Fixes
 
 - **installer:** ask for the pinned host key type when probing and signing in (#241) (a5e2b38)
+- A typed IP address in medium step 5 no longer reports a foreign device (#303) (29450b8)
 - **installer:** accept a typed IP address in media step 5 (dd8e8bc)
-- A typed IP address in medium step 5 no longer reports a foreign device (#303)
 - **installer:** watch for cancel while the UAC prompt is open (ec65d4c)
 - **installer:** hand the console pipe to the copy goroutine (527d98f)
 - **installer:** match Windows volumes when PowerShell wraps the access paths (8e1ab65)

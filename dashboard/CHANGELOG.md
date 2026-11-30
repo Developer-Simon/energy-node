@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.11.22-pre.40 (2026-11-06)
+## v0.11.23-pre.40 (2026-11-06)
 
 ### Features
 
@@ -367,11 +367,12 @@
 - **storage:** wipe old file system signatures before formatting a stick (#245) (aeafa63)
 - **storage:** set up, back up and replug the additional drive reliably (#247) (b668394)
 - **automations:** correct the learning feature after the full review (#296) (88f3c75)
+- Monitoring names values without a role and links to the learning settings (#303) (29450b8)
+- **history:** keep proxies from compressing the event streams (#304) (0298760)
+- **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
 - **monitoring:** add the text for the learning settings button (50b5e84)
 - **monitoring:** name the values of the role notice (9462d1f)
 - **monitoring:** open the learning settings from the learned values (a07ed43)
-- Monitoring names values without a role and links to the learning settings (#303)
-- **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
 - **webui:** mark rules adopted from the suggestions band (6e20041)
 - **autolearn:** accept baseline weeks with five days of data (fbbda8c)
 - **autolearn:** keep the comparison values when a drifted rule is replaced (a95dcb5)
