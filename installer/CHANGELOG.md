@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.4-pre.9 (2026-11-15)
+## v0.3.4-pre.10 (2026-11-15)
 
 ### Features
 
@@ -63,6 +63,8 @@
 ### Fixes
 
 - **installer:** ask for the pinned host key type when probing and signing in (#241) (a5e2b38)
+- **installer:** accept a typed IP address in media step 5 (dd8e8bc)
+- A typed IP address in medium step 5 no longer reports a foreign device (#303)
 - **installer:** watch for cancel while the UAC prompt is open (ec65d4c)
 - **installer:** hand the console pipe to the copy goroutine (527d98f)
 - **installer:** match Windows volumes when PowerShell wraps the access paths (8e1ab65)
@@ -104,8 +106,8 @@
 
 ### CI
 
+- parallelize the smoke test and run the macOS media check (#302) (30421b0)
 - run the macOS media check as a job of the CI workflow (765c84e)
-- parallelize the smoke test and run the macOS media check (#302)
 - check the media mode on a macOS runner with a RAM disk (f1eb28c)
 - run the installer media tests on Windows (c7d413f)
 

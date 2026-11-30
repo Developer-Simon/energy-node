@@ -183,34 +183,10 @@ select.schema-control {
 .energy-monitoring-line.is-calm .energy-monitoring-line-text { color: var(--text-muted); }
 .energy-monitoring-line.is-calm .energy-monitoring-line-open { background: none; color: var(--text-muted); font-weight: 400; }
 
-/* Hinweisstreifen: immer sichtbar, damit Zuklappen der Interpretation nie
-   eine Warnung verbirgt. Jede Meldung blendet einzeln ueber x-transition ein. */
-/* Gruppierte Inset-Liste statt gestapelter Einzelkarten: eine Flaeche, Haarlinien
-   zwischen den Zeilen, ein Symbol vorne. Die Warnfarbe sitzt nur im Symbol, die
-   Flaeche bleibt ruhig. Ohne sichtbare Zeile verschwindet die ganze Liste. */
-.energy-notices {
-  display: grid; margin: 1rem 0; overflow: hidden;
-  border: 1px solid var(--border-soft); border-radius: var(--radius-md); background: var(--panel);
-}
-.energy-notices:empty,
-.energy-notices:not(:has(> .energy-notice:not([x-cloak]):not([style*="display: none"]))) { display: none; }
-.energy-notice {
-  display: flex; align-items: flex-start; gap: .65rem; margin: 0; padding: .7rem .9rem;
-  font-size: .88rem; line-height: 1.5; color: var(--text);
-}
-.energy-notice + .energy-notice { border-top: 1px solid var(--border-soft); }
-.energy-notice-icon { flex: none; width: 1.05rem; height: 1.05rem; margin-top: .2rem; color: var(--warn-line); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.energy-notice-body { min-width: 0; }
-.energy-unassigned .energy-notice-icon { color: var(--text-faint); }
-.energy-unassigned p { margin: 0; }
-.energy-unassigned ul { margin: .4rem 0 0; padding-left: 1.2rem; color: var(--text-subtle); }
-
 /* Chain findings as tiles below the notice list: one tile per chain, the title
    opens the details, the details list every finding of the chain. The fold is a
    grid row 0fr to 1fr and clips the padding of its inner box while closed; the
    padding sits on that inner box, so an open fold shows it in full. */
-.energy-chain-findings { display: grid; gap: .5rem; margin: 0 0 var(--energy-section-gap); }
-.energy-chain-findings:not(:has(.energy-chain-finding)) { display: none; }
 .energy-chain-finding {
   min-width: 0; border: 1px solid var(--border-soft); border-radius: var(--radius-md);
   background: var(--panel-alt); animation: energy-chain-finding-in 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
@@ -424,7 +400,7 @@ select.schema-control {
 }
 @media (prefers-contrast: more) {
   .energy-roles-group, .energy-role-row, .energy-acc,
-  .energy-notices, .energy-role-summary div { border-color: var(--border); }
+  .energy-role-summary div { border-color: var(--border); }
   .energy-mode-note { border-left-color: var(--border); background: var(--panel); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1052,7 +1028,7 @@ select.schema-control {
 .tiny-tuya-diagnostics { margin: .8rem 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); overflow: hidden; }
 .tiny-tuya-diagnostics summary { cursor: pointer; padding: .6rem .8rem; color: var(--warn); }
 .tiny-tuya-diagnostics pre { margin: 0; padding: .8rem; overflow: auto; white-space: pre-wrap; color: var(--text); }
-/* .energy-acc / .energy-unassigned: siehe den Energie-Rollen-Block weiter
+/* .energy-acc: siehe den Energie-Rollen-Block weiter
    oben und das Akkordeon am Dateiende (2026-10, <details> wurde .energy-acc). */
 
 /* Mobil: einspaltiges Formularraster - stand vorher im 700px-Block von
@@ -1407,7 +1383,7 @@ div.devicemap-view-menu-row { cursor: default; }
 /* One rhythm between the main tiles of the energy page. Each tile used to
    bring its own margin (1rem, 18px, 1.2rem, and none between the role table
    and the groups), so the gaps differed. */
-#energy-panel > .energy-notices, #energy-panel > .energy-plant,
+#energy-panel > .energy-plant,
 #energy-panel > .energy-accordion { margin: 0 0 var(--energy-section-gap); }
 
 /* Energy page settings as an exclusive accordion (energy.page.js

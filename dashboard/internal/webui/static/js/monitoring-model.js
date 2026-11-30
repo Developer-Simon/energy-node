@@ -159,6 +159,9 @@
       if ((p.more || 0) > 0) rows.push(['', t('monitoring.fact.more', { n: p.more })]);
       return rows;
     }
+    if (notice.code === 'role_needed') {
+      return (p.labels || []).map((label) => [t('monitoring.fact.value'), label]);
+    }
     if (sourceOf(notice) === 'learn' && p.kind === 'shade') return shadeFacts(notice, p, t);
     if (sourceOf(notice) === 'effect') {
       const confidence = p.confidence === 'high' ? t('automations.learn.confidence.sure') : t('automations.learn.confidence.estimate');

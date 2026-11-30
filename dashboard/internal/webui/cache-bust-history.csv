@@ -1,4 +1,9 @@
 version,date,asset,v,note
+v0.11.22-pre.40,2026-11-30,css/manager.css,54,
+v0.11.22-pre.40,2026-11-30,js/energy.page.js,19,
+v0.11.22-pre.40,2026-11-30,js/monitoring-model.js,6,
+v0.11.22-pre.40,2026-11-30,js/monitoring.page.js,5,
+v0.11.22-pre.40,2026-11-30,js/settings.page.js,45,
 v0.11.22-pre.38,2026-11-29,css/automations.css,26,
 v0.11.22-pre.38,2026-11-29,js/automation-evidence.js,7,
 v0.11.22-pre.38,2026-11-29,js/automation-suggestions.js,7,

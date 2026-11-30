@@ -75,7 +75,7 @@
   <!-- Lernwerte: ein üblicher Tag, Lauf und Anlage (Aufbau wie in der Entwurfsseite) -->
   <div class="monitoring-view" x-show="view === 'learned'" x-cloak>
     <template x-if="!learned.enabled">
-      <p class="monitoring-muted">{{t "monitoring.learned.off"}}</p>
+      <p class="monitoring-muted">{{t "monitoring.learned.off"}} <button type="button" class="pill-button" x-on:click="goLearningSettings()">{{t "monitoring.learned.off_open"}}</button></p>
     </template>
     <div class="monitoring-learned">
       <template x-if="learned.enabled">

@@ -89,6 +89,11 @@ test('steps hide role_keep without edit_energy', () => {
   assert.equal(on.label, 'monitoring.step.role_keep.button');
 });
 
+test('role_needed facts list the labels', () => {
+  const notice = { code: 'role_needed', source: 'energy', params: { ids: ['a', 'b'], labels: ['Speicher', 'b'] } };
+  assert.deepEqual(M.facts(notice, t), [['monitoring.fact.value', 'Speicher'], ['monitoring.fact.value', 'b']]);
+});
+
 test('shade facts read direction and height from the id', () => {
   const notice = {
     id: 'learn:shade:225:15',

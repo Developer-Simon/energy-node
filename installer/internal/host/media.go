@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/media"
+	"github.com/Developer-Simon/energy-node-installer/internal/transport"
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -37,6 +38,9 @@ var imagerEnv = media.Env{
 		return exec.CommandContext(ctx, name, args...).Output()
 	},
 }
+
+// mediaProbe prueft einen Rechner per SSH. Tests ersetzen ihn.
+var mediaProbe = media.Probe
 
 // mediaSupported liefert MEDIA_UNSUPPORTED, wenn der Rechner keine Medien
 // vorbereiten kann oder kein Medienverzeichnis gesetzt ist.
@@ -343,6 +347,8 @@ func (h *Host) MediaCancel(ctx context.Context) error {
 
 // MediaReachable prueft, ob der Node unter host antwortet. Der erwartete
 // Schluessel ist der, den der Installer fuer diesen Host in known_hosts gepinnt hat.
+// Ohne eigenen Eintrag, etwa bei einer eingetippten IP-Adresse, gilt der
+// Schluessel des zuletzt geschriebenen Mediums.
 func (h *Host) MediaReachable(ctx context.Context, host string) (hostapi.MediaReachability, error) {
 	if err := h.mediaSupported(); err != nil {
 		return hostapi.MediaReachability{}, err
@@ -350,8 +356,39 @@ func (h *Host) MediaReachable(ctx context.Context, host string) (hostapi.MediaRe
 	if host == "" || strings.ContainsRune(host, '/') || strings.ContainsFunc(host, unicode.IsSpace) {
 		return hostapi.MediaReachability{}, apiError("BAD_REQUEST", http.StatusBadRequest, host)
 	}
-	r := media.Probe(ctx, host, pinnedKey(h.cfg.KnownHostsPath, host))
-	return hostapi.MediaReachability{Reachable: r.Reachable, KeyMatches: r.KeyMatches}, nil
+	target := ""
+	if w, err := h.writer(); err == nil {
+		if t := w.View().Target; t != nil {
+			target = t.Host
+		}
+	}
+	return h.mediaReachable(ctx, host, target), nil
+}
+
+// mediaReachable prueft host gegen den erwarteten Schluessel. Passt ein vom
+// Medium geliehener Schluessel, pinnt es ihn auch fuer host, damit Einrichten
+// unter dieser Adresse ohne Fingerabdruck-Abfrage verbindet.
+func (h *Host) mediaReachable(ctx context.Context, host, target string) hostapi.MediaReachability {
+	want, borrowed := expectedMediaKey(h.cfg.KnownHostsPath, host, target)
+	r := mediaProbe(ctx, host, want)
+	if r.KeyMatches && borrowed {
+		// Scheitert das Pinnen, fragt Einrichten wie sonst nach dem Fingerabdruck.
+		_ = transport.PinHostKey(h.cfg.KnownHostsPath, host, want)
+	}
+	return hostapi.MediaReachability{Reachable: r.Reachable, KeyMatches: r.KeyMatches}
+}
+
+// expectedMediaKey liefert den Schluessel, den host zeigen muss. Hat host
+// keinen eigenen Eintrag, gilt der des Mediums unter target, borrowed ist dann true.
+func expectedMediaKey(path, host, target string) (ssh.PublicKey, bool) {
+	if key := pinnedKey(path, host); key != nil {
+		return key, false
+	}
+	if target == "" || knownhosts.Normalize(target) == knownhosts.Normalize(host) {
+		return nil, false
+	}
+	key := pinnedKey(path, target)
+	return key, key != nil
 }
 
 // pinnedKey liest den Schluessel, den known_hosts fuer host fuehrt. nil heisst: keiner.

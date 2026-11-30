@@ -617,10 +617,6 @@
       return this.socWithoutCapacity > 0;
     },
 
-    get socCapacityWarning() {
-      return tn('energy.page.soc_capacity_warning', this.socWithoutCapacity);
-    },
-
     customRoleOptions() {
       return Object.entries(this.categories)
         .sort(([, a], [, b]) => compareLabels(a.label, b.label))

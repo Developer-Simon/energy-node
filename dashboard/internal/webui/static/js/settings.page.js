@@ -832,6 +832,15 @@
     init() {
       const requested = new URLSearchParams(window.location.search).get('page');
       if (SETTINGS_PAGES.includes(requested)) this.activeSettingsPage = requested;
+      // Ein Sprung von einer anderen Seite, etwa vom Monitoring zu den Lernfunktionen.
+      const pending = window.__settingsPageRequest__;
+      delete window.__settingsPageRequest__;
+      if (SETTINGS_PAGES.includes(pending)) this.activeSettingsPage = pending;
+      window.addEventListener('settings-page-open', (event) => {
+        delete window.__settingsPageRequest__;
+        const page = event.detail && event.detail.page;
+        if (SETTINGS_PAGES.includes(page)) this.choosePage(page);
+      });
       this.$watch('activeSettingsPage', (page) => this.ensureSubpage(page).catch(() => {}));
       this.ensureSubpage(this.activeSettingsPage).catch(() => {});
       this.$nextTick(() => {
