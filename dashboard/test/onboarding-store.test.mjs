@@ -286,7 +286,7 @@ test('exploreVersions groups the server highlights in the model shape', async ()
   assert.equal(guest.steps.length, 1);
   assert.deepEqual({ ...guest.steps[0], open: [...guest.steps[0].open] }, {
     panel: 'settings-panel', page: 'users', target: '[data-tour="guest"]', device: '', need: 'user_management', when: undefined, unmet: false,
-    title: 'Gast', text: 'Hier', open: [], literal: true,
+    title: 'Gast', text: 'Hier', unavailable: '', open: [], literal: true,
   });
 
   // tour null: nur Text, keine Schritte.

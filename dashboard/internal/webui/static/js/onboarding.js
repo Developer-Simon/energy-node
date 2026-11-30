@@ -346,6 +346,7 @@
             open: Array.isArray(s.open) ? s.open : [],
             title: localized(s.title, s.title?.en),
             text: localized(s.text, s.text?.en),
+            unavailable: s.unavailable ? localized(s.unavailable, s.unavailable.en) : '',
             literal: true,
           })),
         };
