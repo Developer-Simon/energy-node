@@ -343,9 +343,12 @@ The dashboard's own views keep reading the snapshot, not this topic.
 
 ## Learning files
 
-The data for this lives in `autolearn/pvraster.json`, `autolearn/pvmodel.json`,
+The learning features keep the PV shade raster, the learned PV model, the
+weather data, the device cycles and the surplus forecast in
+`autolearn/pvraster.json`, `autolearn/pvmodel.json`,
 `autolearn/pvweather.json`, `autolearn/cycles.json` and
-`autolearn/forecast.json`. The learned PV model needs the location of the
-house, see the learning settings.
+`autolearn/forecast.json` in the data directory.
 
-A switch that follows a rule is recognised by the automation state document, which counts the firings of each rule in `fire_count` and records the time of the last one in `fired_at`.
+The origin of a switch comes from the automation state document. It counts the
+firings of each rule in `fire_count` and records the time of the last one in
+`fired_at`. A switch that follows such a firing counts as a rule switch.

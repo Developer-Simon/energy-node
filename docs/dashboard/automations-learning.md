@@ -198,6 +198,8 @@ power**. The note names the time of day, the weeks of the year and a rough
 yearly loss in kWh, and it draws the day curve with the best possible curve
 dashed. It is only information and has no fix.
 
+The learned PV model needs the location of the house, see the [learning features](settings.md#learning-features).
+
 ### Away suggestion
 
 The suggestions band can suggest switching off a device while the house is
