@@ -136,9 +136,9 @@ Plain HTTP on port 8080 works right away. Admin sessions are blocked over plain
 HTTP, so for HTTPS and the admin login put Caddy in front.
 
 The installer sets up Caddy as step 70 from the pinned package in the
-installation package, see [Packages you must install outdated
-first](manual-installation.md#3-packages-you-must-install-outdated-first). By hand, install
-Caddy on the node first. On ARMv6, take the `armv6` or `armhf` build from the
+installation package, see
+[Packages you must install outdated first](manual-installation.md#3-packages-you-must-install-outdated-first).
+By hand, install Caddy on the node first. On ARMv6, take the `armv6` or `armhf` build from the
 Caddy project, since your distribution may not ship one. Then install the
 repository's `Caddyfile`:
 

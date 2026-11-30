@@ -1,8 +1,8 @@
 ---
 title: "Manual installation"
 anchor_moves:
-  31-tailscale--install-1620-then-update: index.html#31-tailscale-install-1620-then-update
-  33-go-and-nodejs--do-not-install-them-on-the-node: index.html#33-go-and-nodejs-do-not-install-them-on-the-node
+  31-tailscale--install-1620-then-update: manual-installation.html#31-tailscale-install-1620-then-update
+  33-go-and-nodejs--do-not-install-them-on-the-node: manual-installation.html#33-go-and-nodejs-do-not-install-them-on-the-node
 ---
 
 # Manual installation
