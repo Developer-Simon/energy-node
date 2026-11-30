@@ -61,6 +61,10 @@ type baseloadNight struct {
 	night float64
 	// dev is the average power of each device with a record in the night, W.
 	dev map[string]float64
+	// tempC is the mean outdoor temperature over the night quarters with a
+	// value, C. hasTemp is set from half of the night quarters on.
+	tempC   float64
+	hasTemp bool
 }
 
 // baseLoadRun returns the drift finding and the learned site/base_w.
@@ -132,6 +136,8 @@ func baseloadNights(in *Input) []baseloadNight {
 		}
 		var quarters []int
 		var load []float64
+		var tempSum float64
+		tempN := 0
 		seen := true
 		for q := 0; q < dayQuarters; q++ {
 			if !baseloadNightQuarter(q, ds, nr) {
@@ -142,9 +148,17 @@ func baseloadNights(in *Input) []baseloadNight {
 				seen = false
 			}
 			load = append(load, float64(f.Site.LoadTotal[q]))
+			if p := f.Site.TempC[q]; p != nil {
+				tempSum += float64(*p)
+				tempN++
+			}
 		}
 		if !seen || len(load) == 0 {
 			continue
+		}
+		var tempC float64
+		if tempN > 0 {
+			tempC = tempSum / float64(tempN)
 		}
 		_, week := t.ISOWeek()
 		dev := map[string]float64{}
@@ -163,7 +177,8 @@ func baseloadNights(in *Input) []baseloadNight {
 				dev[id] = sum / float64(n)
 			}
 		}
-		out = append(out, baseloadNight{date: f.Day, week: week, at: t, group: g, night: basePercentile10(load), dev: dev})
+		out = append(out, baseloadNight{date: f.Day, week: week, at: t, group: g, night: basePercentile10(load), dev: dev,
+			tempC: tempC, hasTemp: 2*tempN >= len(quarters)})
 	}
 	return out
 }
@@ -180,7 +195,7 @@ func baseloadNightQuarter(q int, dayStart, nightRest float64) bool {
 // of the same weeks of the earlier years when the season store has them, else
 // the reference of the window. The spread is the MAD of the nights.
 func baseLoadDrift(in *Input, ns []baseloadNight) []Candidate {
-	exp := baseloadExpect(in, ns)
+	exp, tempAdj := baseloadExpect(in, ns)
 	loads := make([]float64, len(ns))
 	for i, n := range ns {
 		loads[i] = n.night
@@ -207,7 +222,7 @@ func baseLoadDrift(in *Input, ns []baseloadNight) []Candidate {
 		return nil
 	}
 	if !rising {
-		return baseloadFall(ns, at, before, after, shift)
+		return baseloadFall(ns, at, before, after, shift, tempAdj)
 	}
 	device := baseloadDevice(in, ns, at, shift)
 	date := ns[at].date
@@ -230,6 +245,9 @@ func baseLoadDrift(in *Input, ns []baseloadNight) []Candidate {
 		Evidence: Evidence{Shape: "scale", Unit: "W", IstValue: &after0, SollValue: &before0},
 		Device:   device,
 		Benefit:  &benefit,
+	}
+	if tempAdj {
+		finding.Facts = []Fact{{Code: "temp_adjusted", Value: true}}
 	}
 	if device != "" && in.Devices[device].Switchable {
 		finding.Apply = []Fix{{Code: "night_off", Template: "night_off",
@@ -255,7 +273,7 @@ func baseLoadDrift(in *Input, ns []baseloadNight) []Candidate {
 // baseloadFall reports a sustained fall of the nights from before to after. It
 // names no device and suggests no rule: a lower base load is a notice for the
 // monitoring, with no saving to win back, so the benefit stays empty.
-func baseloadFall(ns []baseloadNight, at int, before, after []float64, shift float64) []Candidate {
+func baseloadFall(ns []baseloadNight, at int, before, after []float64, shift float64, tempAdj bool) []Candidate {
 	w := baseloadRound(-shift, baseloadRoundW)
 	after0, before0 := Median(after), Median(before)
 	finding := Finding{
@@ -269,6 +287,9 @@ func baseloadFall(ns []baseloadNight, at int, before, after []float64, shift flo
 		}},
 		Evidence: Evidence{Shape: "scale", Unit: "W", IstValue: &after0, SollValue: &before0},
 	}
+	if tempAdj {
+		finding.Facts = []Fact{{Code: "temp_adjusted", Value: true}}
+	}
 	return []Candidate{{
 		Finding:     finding,
 		Detector:    "baseload",
@@ -280,32 +301,77 @@ func baseloadFall(ns []baseloadNight, at int, before, after []float64, shift flo
 	}}
 }
 
-// baseloadExpect returns the expected night load of each night. With the same
-// weeks of baseloadMinYears earlier years in the season store that is their
-// median, else the reference of the window.
-func baseloadExpect(in *Input, ns []baseloadNight) []float64 {
+// baseloadTempExpect returns the expected night load of each night from its
+// outdoor temperature: a heating hinge fitted over the nights with a
+// temperature. Nights without one get the median of the expectations. ok is
+// false when fewer than baseloadMinNights nights have a temperature or the fit
+// is not trustworthy.
+func baseloadTempExpect(ns []baseloadNight) ([]float64, bool) {
+	var temp, y []float64
+	for _, n := range ns {
+		if n.hasTemp {
+			temp = append(temp, n.tempC)
+			y = append(y, n.night)
+		}
+	}
+	if len(temp) < baseloadMinNights {
+		return nil, false
+	}
+	knee, a, b, _, ok := FitKnee(temp, y, false)
+	if !ok {
+		return nil, false
+	}
+	exp := make([]float64, len(ns))
+	var known []float64
+	for i, n := range ns {
+		if n.hasTemp {
+			exp[i] = a + b*math.Max(0, knee-n.tempC)
+			known = append(known, exp[i])
+		}
+	}
+	fallback := Median(known)
+	for i, n := range ns {
+		if !n.hasTemp {
+			exp[i] = fallback
+		}
+	}
+	return exp, true
+}
+
+// baseloadExpect returns the expected night load of each night and whether a
+// night took its expectation from the temperature. Per night the order is: the
+// median of the same weeks of baseloadMinYears earlier years in the season
+// store, else the temperature expectation, else the reference of the window.
+func baseloadExpect(in *Input, ns []baseloadNight) ([]float64, bool) {
 	loads := make([]float64, 0, baseloadRefNights)
 	for i := 0; i < len(ns) && i < baseloadRefNights; i++ {
 		loads = append(loads, ns[i].night)
 	}
 	ref := Median(loads)
+	temp, tempOK := baseloadTempExpect(ns)
 	exp := make([]float64, len(ns))
+	usedTemp := false
 	for i, n := range ns {
 		exp[i] = ref
-		if in.Season == nil {
-			continue
+		fromTemp := tempOK
+		if tempOK {
+			exp[i] = temp[i]
 		}
-		var vals []float64
-		for _, w := range in.Season.Same(n.at, n.week, baseloadMinYears) {
-			if w.BaseW > 0 {
-				vals = append(vals, w.BaseW)
+		if in.Season != nil {
+			var vals []float64
+			for _, w := range in.Season.Same(n.at, n.week, baseloadMinYears) {
+				if w.BaseW > 0 {
+					vals = append(vals, w.BaseW)
+				}
+			}
+			if len(vals) >= baseloadMinYears {
+				exp[i] = Median(vals)
+				fromTemp = false
 			}
 		}
-		if len(vals) >= baseloadMinYears {
-			exp[i] = Median(vals)
-		}
+		usedTemp = usedTemp || fromTemp
 	}
-	return exp
+	return exp, usedTemp
 }
 
 // baseloadSeasonKnown reports whether every night has its expectation from the

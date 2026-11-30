@@ -588,6 +588,7 @@
   "automations.learn.fact.season_months": "Months in the season",
   "automations.learn.fact.settle_s": "Settling time in seconds",
   "automations.learn.fact.spread_min": "Spread",
+  "automations.learn.fact.temp_adjusted": "Outdoor temperature taken into account",
   "automations.learn.fact.window_s": "Time window",
   "automations.learn.fix.add_condition": "Add a condition",
   "automations.learn.fix.disable_duplicate": "Turn this rule off",

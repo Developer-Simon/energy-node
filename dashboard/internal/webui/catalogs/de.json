@@ -588,6 +588,7 @@
   "automations.learn.fact.season_months": "Monate in der Saison",
   "automations.learn.fact.settle_s": "Ausregelzeit in Sekunden",
   "automations.learn.fact.spread_min": "Streuung",
+  "automations.learn.fact.temp_adjusted": "Außentemperatur berücksichtigt",
   "automations.learn.fact.window_s": "Zeitfenster",
   "automations.learn.fix.add_condition": "Bedingung ergänzen",
   "automations.learn.fix.disable_duplicate": "Diese Regel ausschalten",
