@@ -33,8 +33,12 @@ func startStream(t *testing.T, hub *Hub) *bufio.Reader {
 	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("content type = %q", ct)
 	}
-	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store, no-transform" {
 		t.Fatalf("cache control = %q", cc)
+	}
+	// Caddy komprimiert nur ohne Content-Encoding, siehe ServeStream.
+	if ce := resp.Header.Get("Content-Encoding"); ce != "identity" {
+		t.Fatalf("content encoding = %q, want identity", ce)
 	}
 	t.Cleanup(hub.Close)
 	return bufio.NewReader(resp.Body)
