@@ -18,6 +18,14 @@
 // das Layout danach wieder her. Mit demo/demo.sh --docs laufen Tagesband und
 // Verlauf bereits und bewegen sich.
 //
+//   demo/demo.sh --reset
+//   node dashboard/test/browser/docs-screenshots.mjs --learning
+//
+// --learning nimmt die Bilder der Lernfunktionen auf (Monitoring, Automationen,
+// Effizienz, Energie, Geraetekarte, Einstellungen) und laeuft gegen die dauerhafte
+// Demo auf der Standardadresse. Nach demo/demo.sh --reset zuerst 2 min warten, bis
+// der erste Lernlauf gelaufen ist.
+//
 // Ohne Namen werden alle Bilder ausser dashboard-history,
 // dashboard-settings-versions, dashboard-statistics, dashboard-statistics-mobile und dashboard-service-logs geschrieben. Namen als Argumente begrenzen den
 // Lauf auf genau diese Bilder.
@@ -40,6 +48,7 @@ function parseArgs(argv) {
     password: 'smoketest1234',
     history: false,
     cards: false,
+    learning: false,
     recordMinutes: null,
     names: [],
   };
@@ -48,6 +57,7 @@ function parseArgs(argv) {
     const [flag, inlineValue] = argv[i].split(/=(.*)/s);
     if (flag === '--history') { args.history = true; continue; }
     if (flag === '--cards') { args.cards = true; continue; }
+    if (flag === '--learning') { args.learning = true; continue; }
     const value = inlineValue ?? argv[++i];
     if (flag === '--url') args.url = value.replace(/\/$/, '');
     else if (flag === '--out') args.out = path.resolve(value);
@@ -367,7 +377,6 @@ async function all() {
   }
 
   const subpages = [
-    ['dashboard-settings-general', 'settings-general', 819],
     ['dashboard-settings-backup', 'settings-backup', 1300],
     ['dashboard-settings-checklist', 'settings-checklist', 1100, async (page) => {
       await page.locator('#settings-checklist .ob-cl-switch').getByText('Set up', { exact: true }).click();
@@ -880,6 +889,179 @@ async function deviceMapShowcase() {
   await s.ctx.close();
 }
 
+// Wartet auf den Anker eines Bildes. Fehlt er, bricht der Lauf mit dem Bildnamen ab.
+// "attached" statt "visible", weil Lernwerte in eingeklappten Regeln verborgen sind.
+async function need(locator, name, what) {
+  await locator.first().waitFor({ state: 'attached', timeout: 20000 }).catch(() => { throw new Error(`${name}: ${what} fehlt`); });
+}
+
+// Eine Sitzung je Bild, die Sitzung schliesst auch bei einem Fehler.
+async function learningShot(name, width, height, run) {
+  if (!want(name)) return;
+  const s = await session(width, height);
+  try {
+    await run(s.page, name);
+  } finally {
+    await s.ctx.close();
+  }
+}
+
+async function monitoringView(page, name, label) {
+  const panel = page.locator('#monitoring-panel');
+  const button = panel.getByRole('button', { name: label, exact: true }).or(panel.getByRole('tab', { name: label, exact: true })).first();
+  await need(button, name, `Schalter ${label}`);
+  await button.click();
+  await page.waitForTimeout(2000);
+}
+
+async function settingsPage(page, id) {
+  await tab(page, 'settings');
+  await page.locator(`#settings-panel [role="tab"][aria-controls="${id}"]`).click();
+  await page.waitForTimeout(2000);
+  await page.mouse.move(1, 1);
+}
+
+// Die Bilder der Lernfunktionen fuer die dauerhafte Demo (demo/demo.sh --reset).
+async function learning() {
+  await learningShot('dashboard-monitoring-notices', 1280, 900, async (page, name) => {
+    await tab(page, 'monitoring');
+    const list = page.locator('[data-tour="monitoring-list"]');
+    await need(list, name, '[data-tour="monitoring-list"]');
+    await need(list.locator('.monitoring-li'), name, 'erste Meldung (.monitoring-li)');
+    await list.locator('.monitoring-li').first().click();
+    await page.waitForTimeout(1500);
+    await page.mouse.move(1, 1);
+    await element(list, name);
+  });
+
+  await learningShot('dashboard-monitoring-learned', 1280, 900, async (page, name) => {
+    await tab(page, 'monitoring');
+    await monitoringView(page, name, 'Learned values');
+    await page.mouse.move(1, 1);
+    const box = page.locator('[data-tour="monitoring-learned"]');
+    await need(box, name, '[data-tour="monitoring-learned"]');
+    await element(box, name);
+  });
+
+  await learningShot('dashboard-monitoring-forecast', 1280, 1100, async (page, name) => {
+    await tab(page, 'monitoring');
+    await monitoringView(page, name, 'Forecast');
+    await page.mouse.move(1, 1);
+    const box = page.locator('[data-tour="monitoring-forecast"]');
+    await need(box, name, '[data-tour="monitoring-forecast"]');
+    await element(box, name);
+  });
+
+  await learningShot('dashboard-automation-suggestions', 1280, 900, async (page, name) => {
+    await tab(page, 'automations');
+    const band = page.locator('[data-tour="auto-learn-band"]');
+    await need(band, name, '[data-tour="auto-learn-band"]');
+    await need(band.locator('.auto-learn-tile'), name, 'erste Karte (.auto-learn-tile)');
+    await band.locator('.auto-learn-tile').first().click();
+    await page.waitForTimeout(1500);
+    await page.mouse.move(1, 1);
+    await element(band, name);
+  });
+
+  await learningShot('dashboard-automation-finding-popover', 1280, 900, async (page, name) => {
+    // Die Demo bekommt die Lernregeln ueber die Konsole, danach die Seite neu laden.
+    const inserted = await fetch(`${args.consoleUrl}/api/autolearn/insert_all`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    });
+    if (!inserted.ok) throw new Error(`Lernregeln einfuegen: HTTP ${inserted.status}`);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(2500);
+    await tab(page, 'automations');
+    await page.locator('#automations-tab-rules').click();
+    await page.waitForTimeout(1000);
+    const mark = page.locator('.auto-learn-mark').first();
+    await need(mark, name, '.auto-learn-mark');
+    await mark.click();
+    await page.waitForTimeout(1200);
+    await page.mouse.move(1, 1);
+    const pop = page.locator('[data-tour="rule-finding-pop"]');
+    await need(pop, name, '[data-tour="rule-finding-pop"]');
+    await element(pop, name);
+  });
+
+  await learningShot('dashboard-automation-learned-value', 1280, 900, async (page, name) => {
+    await tab(page, 'automations');
+    await page.locator('#automations-tab-rules').click();
+    await page.waitForTimeout(1000);
+    const learned = page.locator('[data-tour="rule-learned-value"]');
+    await need(learned, name, '[data-tour="rule-learned-value"]');
+    const item = page.locator('[data-tour="rule-item"]').filter({ has: learned }).first();
+    if (!await item.locator('[data-tour="rule-learned-value"]').first().isVisible()) {
+      await item.locator('.automation-rule-head').first().click();
+      await page.waitForTimeout(1200);
+    }
+    await page.mouse.move(1, 1);
+    await element(item, name);
+  });
+
+  await learningShot('dashboard-efficiency', 1280, 1100, async (page, name) => {
+    await tab(page, 'efficiency');
+    await need(page.locator('[data-tour="efficiency-page"]'), name, '[data-tour="efficiency-page"]');
+    const chain = page.locator('.efficiency-item', { hasText: 'Balkonspeicher' }).first();
+    await need(chain, name, 'Kette Balkonspeicher (.efficiency-item)');
+    await chain.click();
+    await page.waitForTimeout(2500);
+    await page.mouse.move(1, 1);
+    await scrollToTabs(page);
+    await shot(page, name);
+  });
+
+  await learningShot('dashboard-energy-chains', 1280, 900, async (page, name) => {
+    await tab(page, 'energy');
+    const toggle = page.locator('[data-tour="energy-chains-toggle"]');
+    await need(toggle, name, '[data-tour="energy-chains-toggle"]');
+    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+    await page.waitForTimeout(1200);
+    await page.mouse.move(1, 1);
+    const section = page.locator('[data-tour="energy-chains"]');
+    await need(section, name, '[data-tour="energy-chains"]');
+    await element(section, name);
+  });
+
+  await learningShot('dashboard-device-map-losses', 1440, 900, async (page, name) => {
+    await tab(page, 'devicemap');
+    const losses = page.locator('[data-tour="devicemap-layer-losses"]');
+    await need(losses, name, '[data-tour="devicemap-layer-losses"]');
+    if (await losses.getAttribute('aria-pressed') !== 'true') await losses.click();
+    await page.waitForTimeout(2500);
+    await page.mouse.move(1, 1);
+    await scrollToTabs(page);
+    await shot(page, name);
+  });
+
+  await learningShot('dashboard-settings-learning', 1280, 1000, async (page, name) => {
+    await settingsPage(page, 'settings-general');
+    const record = page.locator('[data-tour="learning-record"]');
+    await need(record, name, '[data-tour="learning-record"]');
+    await element(record, name);
+  });
+
+  await learningShot('dashboard-settings-network', 1280, 1000, async (page, name) => {
+    await settingsPage(page, 'settings-network');
+    const overview = page.locator('[data-tour="network-overview"]');
+    await need(overview, name, '[data-tour="network-overview"]');
+    await element(overview, name);
+  });
+
+  await learningShot('dashboard-settings-storage', 1280, 900, async (page, name) => {
+    await settingsPage(page, 'settings-storage');
+    const system = page.locator('[data-tour="storage-system"]');
+    await need(system, name, '[data-tour="storage-system"]');
+    await element(system, name);
+  });
+
+  await learningShot('dashboard-settings-performance', 1280, 1100, async (page, name) => {
+    await settingsPage(page, 'settings-performance');
+    await scrollToTabs(page);
+    await shot(page, name);
+  });
+}
+
 // Eine Karte je Typ in ihrer Mindestbreite (min_span Spalten) auf einer
 // eigenen Layout-Seite. Die Spalten werden auf das Rastermindestmass 18rem
 // festgesetzt, Karten mit fills_height auf ihre Mindesthoehe. Karten ohne
@@ -940,6 +1122,7 @@ async function cards() {
 try {
   if (args.history) await history();
   else if (args.cards) await cards();
+  else if (args.learning) await learning();
   else await all();
 } finally {
   await browser.close();
