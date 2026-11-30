@@ -539,31 +539,32 @@ func roundThreshold(v float64, unit string, down bool) float64 {
 	if v == 0 {
 		return 0
 	}
-	// roundEps absorbs floating point noise before Floor or Ceil.
-	const roundEps = 1e-9
 	if unit == "W" {
-		n := math.Ceil(v/wattStepW - roundEps)
-		if down {
-			n = math.Floor(v/wattStepW + roundEps)
-		}
-		return max(wattStepW, n*wattStepW)
+		return max(wattStepW, roundStep(v, wattStepW, down))
 	}
 	e := int(math.Floor(math.Log10(math.Abs(v))+roundEps)) - 1
-	if e >= 0 {
-		step := math.Pow10(e)
-		n := math.Ceil(v/step - roundEps)
+	return roundStep(v, math.Pow10(e), down)
+}
+
+// roundEps absorbs floating point noise before Floor or Ceil.
+const roundEps = 1e-9
+
+// roundStep rounds v to a multiple of step, down or up. A step below 1 is
+// divided by its reciprocal, so 0.43 stays exactly 0.43.
+func roundStep(v, step float64, down bool) float64 {
+	if step < 1 {
+		p := math.Round(1 / step)
+		n := math.Ceil(v*p - roundEps)
 		if down {
-			n = math.Floor(v/step + roundEps)
+			n = math.Floor(v*p + roundEps)
 		}
-		return n * step
+		return n / p
 	}
-	// A step below 1 is divided, so 0.43 stays exactly 0.43.
-	p := math.Pow10(-e)
-	n := math.Ceil(v*p - roundEps)
+	n := math.Ceil(v/step - roundEps)
 	if down {
-		n = math.Floor(v*p + roundEps)
+		n = math.Floor(v/step + roundEps)
 	}
-	return n / p
+	return n * step
 }
 
 // suggestionValue is the threshold as Op value: an int for whole numbers, so

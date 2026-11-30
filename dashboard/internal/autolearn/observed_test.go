@@ -626,3 +626,16 @@ func ruleDoc(t *testing.T, cond string) Doc {
 	  "conditions": [`+cond+`],
 	  "actions": [{"type": "publish", "topic": "heater/set", "payload_source": "constant", "payload": "1"}]}]}`)
 }
+
+// The window is the 14 calendar days up to and including the day of now. The
+// day before it has the largest maximum and must not count.
+func TestRankedExtremeWindowEndsBeforeFourteenDays(t *testing.T) {
+	today := testNow.Unix() / 86400
+	ranges := rankedDays(nil, []float64{2600, 2450, 2380}, DayRange{Min: 100, Max: 1000})
+	ranges = append(ranges, DayRange{Day: today - 14, Min: 100, Max: 9000})
+
+	got, ok := rankedExtreme(ranges, testNow, true)
+	if !ok || got != 2380 {
+		t.Fatalf("rankedExtreme = %v, %v, want 2380, true", got, ok)
+	}
+}
