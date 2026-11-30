@@ -428,7 +428,7 @@ The check reports eleven kinds of findings. Each one names the rules involved.
 | Can never be met | The conditions rule each other out, for example above 500 W and below 300 W on the same value. | Rules |
 | Device missing | The rule uses an entity that is no longer in the device registry. | Rules and registry |
 | Triggers very often | The rule fired at least 12 times within one hour of the last 24 hours. | Observed triggers |
-| Never triggers | An enabled rule did not fire for 14 days, although it has been known for 14 days and its value has been seen on 7 days. | Observed triggers and values |
+| Never triggers | An enabled rule known for 14 days did not fire in that time, and its value, seen on at least 7 days, never reached the threshold. | Observed triggers and values |
 | Flapping | Two rules switch the same device back and forth faster than the device tolerates. | Rules and observed switching |
 | No effect | A rule sends its command, but the device does not change in several cases. | Rules and observed switching |
 | Often overridden | The device is switched back by hand or from outside soon after the rule switched it. | Rules and observed switching |
@@ -508,16 +508,16 @@ house. They are shown as soon as the data is there. None of them adds a load.
   the temperature when the night load depends on it, so the start of the heating
   season is not reported. A real rise that comes together with falling
   temperatures can then stay hidden. The finding names a device that explains at least half of
-  the rise and, for a switchable device, offers the template **Night off**. Without a switchable device the finding appears as a notice on the [Monitoring](monitoring.md) page.
+  the rise and, for a switchable device, offers the template **Off at night**. Without a switchable device the finding appears as a notice on the [Monitoring](monitoring.md) page.
 - **Battery full early**: The battery reaches 97 % before the sun is highest, on
   most of the last days. This is information only and appears as a notice on
   the [Monitoring](monitoring.md) page.
 - **Battery empty before morning**: The battery is empty before sunrise, and it
   was not just as empty in the same weeks of the year before. The finding names
   the devices that use most of the missing night energy. It needs a record of
-  the year before and stays silent until the node has collected it. With a switchable device it offers **Night off**, without one it appears as a notice on the [Monitoring](monitoring.md) page.
+  the year before and stays silent until the node has collected it. With a switchable device it offers **Off at night**, without one it appears as a notice on the [Monitoring](monitoring.md) page.
 
-The template **Night off** switches a device off from the usual night rest to
+The template **Off at night** switches a device off from the usual night rest to
 the usual start of the day. Without learned values it uses 23:00 to 06:00.
 
 ### The mark and the popover

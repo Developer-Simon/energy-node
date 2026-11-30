@@ -184,8 +184,7 @@ learning features**, which opens *Settings, Learning*.
 | Right | What it allows |
 |---|---|
 | `view_monitoring` | Shows the Monitoring tab, its notices, the learned values, the forecast, the year comparison and the energy line |
-| `edit_setup` | Acknowledges a notice and takes the acknowledgement back. Without it the card says that only users with the setup right can acknowledge |
-| The right to reset the learning features | Needed for **Delete learned data** in the learning settings |
+| `edit_setup` | Acknowledges a notice and takes the acknowledgement back. Also needed for **Delete learned data** in the learning settings. Without it the card says that only users with the setup right can acknowledge |
 
 A step that leads to a place you may not see is hidden, see
 [Recommended steps](#recommended-steps). The permissions are set on the users

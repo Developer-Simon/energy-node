@@ -37,6 +37,7 @@
         - { label: "History", url: "dashboard/history.md" }
         - { label: "Statistics", url: "dashboard/statistics.md" }
         - { label: "Energy", url: "dashboard/energy.md" }
+        - { label: "Efficiency", url: "dashboard/efficiency.md" }
         - { label: "Device map", url: "dashboard/device-map.md" }
         - { label: "Monitoring", url: "dashboard/monitoring.md" }
         - label: "Automations"

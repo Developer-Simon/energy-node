@@ -58,9 +58,7 @@ shows how serious the finding is, from a note to a warning to an error.
 
 ## Kinds of suggestions and findings
 
-The tables give the minimum data each kind needs before it can appear. The
-numbers are the limits in the code, so they may differ slightly from the
-description in the design notes.
+The tables give the minimum data each kind needs before it can appear.
 
 ### Habits
 
@@ -104,8 +102,8 @@ These checks always run.
 
 | Kind | What it says | Minimum data |
 |---|---|---|
-| Never triggers | A rule has not fired for 14 days, and its threshold lies outside what was measured | 14 days |
-| Triggers very often | A rule fires more than 12 times within one hour | 12 triggers in one hour |
+| Never triggers | A rule known for 14 days has not fired in that time, and its threshold lies outside every value measured on at least 7 days | 14 days, values on 7 days |
+| Triggers very often | A rule fires at least 12 times within one hour of the last 24 hours | 12 triggers in one hour |
 | Contradicts, duplicate, can never be met, device missing | Problems that the rule text alone shows | None, shown at once |
 
 ## Learned values in conditions
@@ -211,13 +209,13 @@ The following stay:
 - hidden findings from **Ignore**,
 - your settings, including the learning switches.
 
-The reset needs the right to reset the learning features.
+The reset needs the permission `edit_setup`.
 
 ## Performance levels
 
 Learning costs computing time and memory. The learning level decides how much
 the node does and how many minute values it keeps in memory. The levels are
-**Automatic**, **Balanced**, **Economical** and **Full**. The
+**Automatic**, **Economical**, **Balanced** and **Full**. The
 minute values kept in memory cover 3 days at the economical level, 7 days at
 the balanced level and 14 days at the full level. The
 [performance page](../operating/performance.md) describes the levels.
