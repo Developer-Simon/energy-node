@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/autolearn"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/chainwatch"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/sun"
 )
 
 func TestValidateNodeDeviceID(t *testing.T) {
@@ -182,5 +184,34 @@ func TestHoldsFromEnv(t *testing.T) {
 	got := holdsFromEnv(env(map[string]string{"ENERGY_NODE_CHAIN_HOLD_SECONDS": "30"}))
 	if got != (chainwatch.Holds{Drift: want, Frozen: want, Contradiction: want, Unit: want, Clear: want}) {
 		t.Fatalf("30 s: got %+v, want all five at 30 s", got)
+	}
+}
+
+// The location notice needs learning switched on, a readable rules document,
+// no location in it and a PV plant.
+func TestLocationMissing(t *testing.T) {
+	pv := map[string]energy.Assignment{"pv": {Role: energy.RolePV}}
+	grid := map[string]energy.Assignment{"grid": {Role: energy.RoleGridImport}}
+	withLocation := autolearn.Doc{Location: &sun.Location{Lat: 52.52, Lon: 13.405}}
+	tests := []struct {
+		name        string
+		patternsOn  bool
+		docOK       bool
+		doc         autolearn.Doc
+		assignments map[string]energy.Assignment
+		want        bool
+	}{
+		{"all conditions hold", true, true, autolearn.Doc{}, pv, true},
+		{"learning switched off", false, true, autolearn.Doc{}, pv, false},
+		{"rules unreadable", true, false, autolearn.Doc{}, pv, false},
+		{"location set", true, true, withLocation, pv, false},
+		{"no PV plant", true, true, autolearn.Doc{}, grid, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := locationMissing(tt.patternsOn, tt.docOK, tt.doc, tt.assignments); got != tt.want {
+				t.Errorf("locationMissing = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

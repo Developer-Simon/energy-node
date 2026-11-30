@@ -57,10 +57,15 @@ func (s *PVModelStore) Set(m PVModel) {
 }
 
 // SetShade replaces the shade cells of the stored model with a copy of keys.
-// An empty list clears them. The next Save writes the change.
+// An empty list clears them. Without a stored model it does nothing, so a run
+// that ends after a reset cannot leave shade cells for a later model. The next
+// Save writes the change.
 func (s *PVModelStore) SetShade(keys [][2]int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.ok {
+		return
+	}
 	cp := append([][2]int(nil), keys...)
 	if len(cp) == len(s.model.Shade) && equalKeys(cp, s.model.Shade) {
 		return

@@ -335,6 +335,10 @@ func shadeEvidence(r *Raster, m PVModel, days []DayFile, clearDays map[string]bo
 	if err != nil {
 		return Evidence{}, false
 	}
+	// The best curve is the model without the shade cells of an earlier run,
+	// so the dashed line shows the best possible curve on the measurement.
+	unshaded := m
+	unshaded.Shade = nil
 	ev := Evidence{
 		Shape:    "curve",
 		Quarters: make([]float32, dayQuarters),
@@ -345,7 +349,7 @@ func shadeEvidence(r *Raster, m PVModel, days []DayFile, clearDays map[string]bo
 		ev.Quarters[q] = pick.Site.PV[q]
 		az, el := sun.Position(shadeQuarterTime(midnight, q), site.Lat, site.Lon)
 		ev.SollQ[q] = float32(m.Best(az, el, nil))
-		ev.BestQ[q] = float32(m.Best(az, el, r))
+		ev.BestQ[q] = float32(unshaded.Best(az, el, r))
 	}
 	return ev, true
 }

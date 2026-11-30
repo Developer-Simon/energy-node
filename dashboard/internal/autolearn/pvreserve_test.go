@@ -242,3 +242,16 @@ func TestLoadWeatherWithoutDaysKeepsOldMedian(t *testing.T) {
 		t.Errorf("season = %v, want 0.7", s)
 	}
 }
+
+// Twenty lifts on one day are fewer than sixty samples, so the season median
+// stays at its default. The weather factor of the lifts is (3000+600)/4000 = 0.9.
+func TestWeatherFewLiftsKeepMedian(t *testing.T) {
+	var w Weather
+	t0 := time.Date(2026, 11, 21, 1, 0, 0, 0, time.Local)
+	for i := 0; i < 20; i++ {
+		w.LiftForLoad(t0.Add(time.Duration(i)*time.Hour), 3000, 600, 4000)
+	}
+	if s := w.season(); s != 0.5 {
+		t.Errorf("season after 20 lifts = %v, want 0.5", s)
+	}
+}

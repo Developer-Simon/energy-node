@@ -25,8 +25,10 @@ type region struct {
 
 // ruleRegion returns the region of a rule. Only numeric comparisons and
 // time windows are read, other condition types and learned values are left
-// out. Conditions on the same signal intersect, and so do time windows. It
-// reports false when the region is empty, which unsatisfiable already reports.
+// out. Conditions on the same signal intersect, and so do time windows. An
+// interval whose lower bound is not below its upper bound is empty, so above
+// 500 with below 500 is empty. It reports false when the region is empty,
+// which unsatisfiable already reports.
 func ruleRegion(r Rule) (region, bool) {
 	out := region{iv: map[string][2]float64{}}
 	for _, c := range r.Conditions {
@@ -65,7 +67,7 @@ func ruleRegion(r Rule) (region, bool) {
 		}
 	}
 	for _, bounds := range out.iv {
-		if bounds[0] > bounds[1] {
+		if bounds[0] >= bounds[1] {
 			return region{}, false
 		}
 	}
@@ -160,15 +162,16 @@ func rangesMeet(a, b Rule) bool {
 }
 
 // regionsMeet reports whether two regions share a situation. Intervals of the
-// same signal overlap, where equal bounds count as overlapping. When both have
-// a week, they share a quarter hour.
+// same signal overlap only when the larger lower bound lies below the smaller
+// upper bound, so above 500 and below 500 are apart. When both have a week,
+// they share a quarter hour.
 func regionsMeet(a, b region) bool {
 	for key, ai := range a.iv {
 		bi, ok := b.iv[key]
 		if !ok {
 			continue
 		}
-		if math.Max(ai[0], bi[0]) > math.Min(ai[1], bi[1]) {
+		if math.Max(ai[0], bi[0]) >= math.Min(ai[1], bi[1]) {
 			return false
 		}
 	}

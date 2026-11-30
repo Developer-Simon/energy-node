@@ -335,3 +335,25 @@ func TestPairFindingsLearnedRulesSkipped(t *testing.T) {
 		t.Errorf("findings = %+v, want none", findings)
 	}
 }
+
+// The windows 22:00 to 06:00 and 05:00 to 07:00 share 05:00 to 06:00, so the
+// two rules can fire together, and the pair is a warning contradiction.
+func TestPairFindingsMidnightWindows(t *testing.T) {
+	doc := staticDoc(t, `{
+	  "rules": [
+	    {"id": "a", "name": "Wallbox on", "enabled": true,
+	     "conditions": [{"type": "time_window", "start": "22:00", "end": "06:00", "weekdays": []}],
+	     "actions": [{"type": "publish", "topic": "wallbox/set", "payload_source": "constant", "payload": "on"}]},
+	    {"id": "b", "name": "Wallbox off", "enabled": true,
+	     "conditions": [{"type": "time_window", "start": "05:00", "end": "07:00", "weekdays": []}],
+	     "actions": [{"type": "publish", "topic": "wallbox/set", "payload_source": "constant", "payload": "off"}]}
+	  ]
+	}`)
+	f := expectSingleFinding(t, pairFindings(doc.Rules))
+	if f.Kind != "contradiction" {
+		t.Errorf("Kind = %q, want contradiction", f.Kind)
+	}
+	if f.Severity != "warn" {
+		t.Errorf("Severity = %q, want warn", f.Severity)
+	}
+}

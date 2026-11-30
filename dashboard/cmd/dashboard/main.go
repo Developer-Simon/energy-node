@@ -721,15 +721,7 @@ func main() {
 		if effectsOn() {
 			in.Effects, in.RuleNames = monitoringEffects(effectStore.Measured(time.Now()), doc, ok)
 		}
-		// Eine PV-Anlage ohne Standort in den Regeln: die Meldung bittet darum.
-		hasPV := false
-		for _, a := range in.Config.Assignments {
-			if a.Role == energy.RolePV {
-				hasPV = true
-				break
-			}
-		}
-		in.LocationMissing = ok && doc.Location == nil && hasPV
+		in.LocationMissing = locationMissing(effectsOn(), ok, doc, in.Config.Assignments)
 		return in
 	}
 	monitoringStore := monitoring.OpenStore(filepath.Join(autolearnDir, "monitoring.json"), log.Printf)
@@ -2056,4 +2048,19 @@ func performanceBusy(jobDir string) func() bool {
 		}
 		return progress.State == "pending" || progress.State == "running"
 	}
+}
+
+// locationMissing reports whether the notice asks for the site location: the
+// pattern learning is on, the rules document could be read, it has no location
+// and a PV plant is assigned.
+func locationMissing(patternsOn, docOK bool, doc autolearn.Doc, assignments map[string]energy.Assignment) bool {
+	if !patternsOn || !docOK || doc.Location != nil {
+		return false
+	}
+	for _, a := range assignments {
+		if a.Role == energy.RolePV {
+			return true
+		}
+	}
+	return false
 }

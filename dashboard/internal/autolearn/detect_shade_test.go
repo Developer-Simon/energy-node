@@ -205,7 +205,73 @@ func TestShadeRunClearsVanishedShade(t *testing.T) {
 
 	flat, flatDays := shadeFixture(t, m, func(i, j int) float64 { return 0.95 })
 	runShadeStore(t, flat, store, flatDays)
-	if got, _ := store.Model(); len(got.Shade) != 0 {
+	got, _ := store.Model()
+	if len(got.Shade) != 0 {
 		t.Fatalf("Shade = %v after the shade vanished, want empty", got.Shade)
+	}
+	// A cell that was shaded before now gives the larger of its raster value and the model.
+	az, el := 212.5, 13.5
+	w, ok := flat.Cell(az, el)
+	if !ok {
+		t.Fatal("flat raster has no value in the former shade")
+	}
+	want := got.Best(az, el, nil)
+	if w > want {
+		want = w
+	}
+	if best := got.Best(az, el, flat); !nearly(best, want) {
+		t.Errorf("Best in the former shade = %v, want %v", best, want)
+	}
+}
+
+// The second run must show the same best curve as the first one. The model
+// keeps the shade cells of the first run, so the best curve must not use them.
+// Today is 2026-02-01, so the evidence day is 2026-01-31, the last clear day
+// before today. Its afternoon sun crosses the shade in quarters of the day.
+func TestShadeEvidenceSecondRunKeepsBest(t *testing.T) {
+	m := shadeModel()
+	r, days := shadeFixture(t, m, func(i, j int) float64 {
+		if shadeInCell(i, j) {
+			return 0.4
+		}
+		return 0.95
+	})
+	store := shadeStore(t, m)
+	loc := berlinLoc(t)
+	now := time.Date(2026, 2, 1, 12, 0, 0, 0, loc)
+	in := &Input{Now: now, Loc: loc, Days: days, Doc: Doc{Location: shadeSite}}
+	det := NewShadeDetector(func() *Raster { return r }, store)
+	first := det.Run(context.Background(), in, "")
+	second := det.Run(context.Background(), in, "")
+	if len(first) != 1 || len(second) != 1 {
+		t.Fatalf("got %d and %d candidates, want 1 and 1", len(first), len(second))
+	}
+	a := first[0].Finding.Evidence
+	b := second[0].Finding.Evidence
+	for q := range b.BestQ {
+		if a.BestQ[q] != b.BestQ[q] {
+			t.Errorf("quarter %d: second run BestQ = %v, first run %v", q, b.BestQ[q], a.BestQ[q])
+		}
+	}
+
+	midnight, err := time.ParseInLocation(dayLayout, "2026-01-31", loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shaded := false
+	for q := range b.BestQ {
+		az, el := sun.Position(shadeQuarterTime(midnight, q), shadeSite.Lat, shadeSite.Lon)
+		w, ok := r.Cell(az, el)
+		key := r.index(az, el)
+		if !ok || !shadeInCell(key[0], key[1]) {
+			continue
+		}
+		shaded = true
+		if float64(b.BestQ[q]) <= w {
+			t.Errorf("quarter %d in the shade: BestQ = %v, want above the cell value %v", q, b.BestQ[q], w)
+		}
+	}
+	if !shaded {
+		t.Fatal("no quarter of the evidence day lies in a shade cell")
 	}
 }

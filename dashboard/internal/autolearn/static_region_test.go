@@ -89,3 +89,20 @@ func TestRegionEmptyForDisjointTimeWindows(t *testing.T) {
 		t.Errorf("ruleRegion ok = true, want false for disjoint time windows")
 	}
 }
+
+// A shared bound is no common situation: above 500 and below 500 never hold together.
+func TestRegionsApartOnSharedBound(t *testing.T) {
+	a := regionRule(t, "a", gridExportAbove500)
+	b := regionRule(t, "b", gridExportBelow500)
+	if regionsMeet(mustRegion(t, a), mustRegion(t, b)) {
+		t.Errorf("regionsMeet = true, want false")
+	}
+}
+
+func TestRegionsMeetOnSameLowerBound(t *testing.T) {
+	a := regionRule(t, "a", gridExportAbove500)
+	b := regionRule(t, "b", gridExportAbove500)
+	if !regionsMeet(mustRegion(t, a), mustRegion(t, b)) {
+		t.Errorf("regionsMeet = false, want true")
+	}
+}
