@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 140" role="img" style="font: 14px sans-serif">
+  <title>Results check timeline: baseline weeks 1 to 4, a partial week 5 after the suggestion is adopted, and weeks 6 to 13 with the measured effect</title>
+  <defs>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="6" stroke="currentColor" stroke-width="1.5"/>
+    </pattern>
+  </defs>
+
+  <rect x="20" y="30" width="184" height="26" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <rect x="204" y="30" width="46" height="26" fill="url(#hatch)" stroke="currentColor" stroke-width="1.5"/>
+  <rect x="250" y="30" width="368" height="26" rx="4" style="fill: var(--accent, #2f8f6f); fill-opacity: 0.25" stroke="currentColor" stroke-width="1.5"/>
+
+  <line x1="204" y1="18" x2="204" y2="76" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="208" y="14" fill="currentColor">suggestion adopted</text>
+
+  <line x1="20" y1="70" x2="618" y2="70" stroke="currentColor" stroke-width="1.5"/>
+  <g stroke="currentColor" stroke-width="1.5">
+    <line x1="20" y1="64" x2="20" y2="76"/>
+    <line x1="66" y1="64" x2="66" y2="76"/>
+    <line x1="112" y1="64" x2="112" y2="76"/>
+    <line x1="158" y1="64" x2="158" y2="76"/>
+    <line x1="204" y1="64" x2="204" y2="76"/>
+    <line x1="250" y1="64" x2="250" y2="76"/>
+    <line x1="296" y1="64" x2="296" y2="76"/>
+    <line x1="342" y1="64" x2="342" y2="76"/>
+    <line x1="388" y1="64" x2="388" y2="76"/>
+    <line x1="434" y1="64" x2="434" y2="76"/>
+    <line x1="480" y1="64" x2="480" y2="76"/>
+    <line x1="526" y1="64" x2="526" y2="76"/>
+    <line x1="572" y1="64" x2="572" y2="76"/>
+  </g>
+
+  <g fill="currentColor" text-anchor="middle">
+    <text x="43" y="92">1</text>
+    <text x="89" y="92">2</text>
+    <text x="135" y="92">3</text>
+    <text x="181" y="92">4</text>
+    <text x="227" y="92">5</text>
+    <text x="273" y="92">6</text>
+    <text x="319" y="92">7</text>
+    <text x="365" y="92">8</text>
+    <text x="411" y="92">9</text>
+    <text x="457" y="92">10</text>
+    <text x="503" y="92">11</text>
+    <text x="549" y="92">12</text>
+    <text x="595" y="92">13</text>
+
+    <text x="112" y="116">baseline,</text>
+    <text x="112" y="134">up to 4 weeks</text>
+    <text x="227" y="116">partial week,</text>
+    <text x="227" y="134">not counted</text>
+    <text x="434" y="116">effect measured,</text>
+    <text x="434" y="134">shown in Monitoring for 8 weeks</text>
+  </g>
+</svg>

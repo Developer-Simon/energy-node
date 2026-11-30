@@ -18,7 +18,9 @@
 // Testwirt im Szenario vorlage angehalten bei Schritt 85),
 // installer-connect.png (Verbindung mit ausgefuelltem Formular),
 // installer-fingerprint.png (erster Kontakt, Fingerabdruck offen) und
-// installer-result.png (Ergebnis einer fertigen Erstinstallation).
+// installer-result.png (Ergebnis einer fertigen Erstinstallation),
+// installer-media-pi.png (Medium fuer den Pi, Einstellungen) und
+// installer-media-debian.png (Medium fuer den x86-Stick, Einstellungen).
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -168,6 +170,22 @@ async function result() {
   return { context, page, stop: () => host.stop() };
 }
 
+// Medium: Geraet waehlen, weiter zu den Einstellungen des Mediums.
+async function media(optionText) {
+  const host = await startFakehost(['--lang', 'en', '--trusted']);
+  const context = await browser.newContext({ viewport: { width: 1080, height: 760 } });
+  const page = await context.newPage();
+  await page.goto(host.url);
+  await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
+  await page.locator('.mode-i', { hasText: 'Media' }).click();
+  await page.locator('.app[data-screen="media-device"] .body [role="radiogroup"]').waitFor();
+  await page.locator('.media-opt', { hasText: optionText }).click();
+  await page.getByRole('button', { name: en['action.next'], exact: true }).click();
+  await page.locator('.app[data-screen="media-settings"]').waitFor();
+  await page.waitForTimeout(800);
+  return { context, page, stop: () => host.stop() };
+}
+
 // Die Diagnose: Modus-Kachel, Verbindung, Live-Log mit Zeilen.
 async function diagnose() {
   const host = await startFakehost(['--lang', 'en', '--trusted']);
@@ -259,6 +277,18 @@ try {
     await page.waitForTimeout(800);
     await shot(page, 'installer-changelog');
     await context.close();
+  }
+  if (want('installer-media-pi')) {
+    const { context, page, stop } = await media('Pi 3, 3+, Zero 2 W');
+    await shot(page, 'installer-media-pi');
+    await context.close();
+    await stop();
+  }
+  if (want('installer-media-debian')) {
+    const { context, page, stop } = await media('x86 64-bit');
+    await shot(page, 'installer-media-debian');
+    await context.close();
+    await stop();
   }
 } finally {
   await host.stop();
