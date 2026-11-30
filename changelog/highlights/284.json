@@ -17,12 +17,16 @@
           "panel": "automations-panel",
           "target": "rule-learned-value",
           "text": {
-            "de": "Uhrzeiten, Schwellen und Haltezeiten können jetzt dem folgen, was der Knoten gelernt hat. Wechsle von Fester Wert zu Lernwert, wähle den gelernten Wert und lege eine untere und obere Grenze fest. Der Lernwert verlässt diese Grenzen nie, und solange nichts gelernt ist, gilt der Ersatzwert. Der Umschalter erscheint erst, wenn der Knoten für dieses Feld einen Lernwert hat.",
-            "en": "Times, thresholds and hold times can now follow what the node has learned. Switch from Fixed value to Learned value, pick what was learned and set a lower and upper bound. The learned value never leaves these bounds, and the fallback applies while nothing is learned. The switch only shows once the node has a learned value for this field."
+            "de": "Uhrzeiten, Schwellen und Haltezeiten können jetzt dem folgen, was der Knoten gelernt hat. Wechsle von Fester Wert zu Lernwert, wähle den gelernten Wert und lege eine untere und obere Grenze fest. Der Lernwert verlässt diese Grenzen nie, und solange nichts gelernt ist, gilt der Ersatzwert.",
+            "en": "Times, thresholds and hold times can now follow what the node has learned. Switch from Fixed value to Learned value, pick what was learned and set a lower and upper bound. The learned value never leaves these bounds, and the fallback applies while nothing is learned."
           },
           "title": {
             "de": "Fester Wert oder Lernwert",
             "en": "Fixed value or learned value"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald die Node für ein Feld einen Lernwert hat.",
+            "en": "Appears once the node has a learned value for a field."
           }
         }
       ]

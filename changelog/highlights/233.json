@@ -42,6 +42,10 @@
           "title": {
             "de": "Laufwerk einrichten",
             "en": "Set up the drive"
+          },
+          "unavailable": {
+            "de": "Erscheint, solange kein zusätzliches Laufwerk eingerichtet ist.",
+            "en": "Shown while no additional drive is set up."
           }
         },
         {

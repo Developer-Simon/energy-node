@@ -2120,6 +2120,10 @@
             "title": {
               "de": "Überarbeitete Einzelregeln",
               "en": "Reworked single rules"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald es eine Regel gibt.",
+              "en": "Appears once a rule exists."
             }
           },
           {
@@ -2168,6 +2172,10 @@
             "title": {
               "de": "Letzte Auslösungen",
               "en": "Latest triggers"
+            },
+            "unavailable": {
+              "de": "Erscheint bei einer Regel mit eingeschaltetem Verlauf.",
+              "en": "Appears on a rule with its history switched on."
             }
           },
           {

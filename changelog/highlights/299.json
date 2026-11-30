@@ -21,6 +21,10 @@
           "title": {
             "de": "Systemversionen",
             "en": "System versions"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald die Node ihre Systemprogramme gemeldet hat.",
+            "en": "Appears once the node has reported its system programs."
           }
         }
       ]
