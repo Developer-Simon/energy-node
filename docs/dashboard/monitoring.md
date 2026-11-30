@@ -35,7 +35,7 @@ Notices come from five sources:
 |---|---|
 | Energy balance | The house load is set to measured, but no meter has the role house meter. A battery level exists without a capacity in kWh. Power values have no role. Values were left without a role by a measurement chain. |
 | Measurement chains | A finding of a [measurement chain](energy.md#measurement-chains), such as a unit error, a frozen value, a contradiction or a sign error. The card shows the time since the finding started. |
-| Learning | A finding that belongs to no rule and to no suggestion, for example a fixed shade that reduces the PV power, a battery that is full early or empty before morning, or a rising base load without a switchable device. The card shows the direction and height of the shade, the calendar weeks, the loss per year and a daily curve. |
+| Learning | A finding that belongs to no rule and to no suggestion, for example a fixed shade that reduces the PV power, a battery that is full early or empty before morning, or a rising base load without a switchable device. For a plant with a PV role, a missing location is reported here too. The card shows the direction and height of the shade, the calendar weeks, the loss per year and a daily curve. |
 | Suggestions | Every suggestion of the [suggestion band](automations-rules.md#suggestions). **Open suggestion** opens it on the Automations page. The chip **Suggestions** lists only these, **All** includes them. |
 | Results check | The measured [result](automations-learning.md#results-check) of an adopted suggestion, with the value before and since and its confidence, for eight weeks after the change. **Open the rule** shows the rule or scenario on the Automations page. |
 
@@ -64,6 +64,7 @@ a button leads to the place for it:
 - **Measurement chain** opens the dialog of the chain on the Energy tab.
 - **Efficiency** and **Device map** open their tabs.
 - **Learned values** switches the tab to the learned values.
+- **Enter location** opens the settings of the Automations page.
 - **Open the rule** shows the checked rule or scenario on the Automations page.
 
 A step that leads to a place you may not see is hidden, and its text stays. A
