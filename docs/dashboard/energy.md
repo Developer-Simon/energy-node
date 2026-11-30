@@ -130,7 +130,7 @@ measurement, as before, and a sub-device changes nothing else.
 
 ## Measurement chains
 
-![A measurement chain from the inverter to the wallbox, with one counting point and three reference points](../images/measurement-chain.svg)
+![A measurement chain from the inverter to the wallbox, with one counting point and three reference points](../images/measurement-chain.svg){: .sketch}
 
 A measurement chain is a row of power meters that measure the same path, for
 example the meter at the inverter, the meter at the sub-distribution and the

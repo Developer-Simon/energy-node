@@ -229,7 +229,7 @@ Once you adopt a suggestion, the node measures what it changed.
 
 ### Results check
 
-![Timeline of the results check: up to four weeks of baseline, the partial week of the change, then eight weeks of measured effect](../images/results-check-timeline.svg)
+![Timeline of the results check: up to four weeks of baseline, the partial week of the change, then eight weeks of measured effect](../images/results-check-timeline.svg){: .sketch}
 
 - The first effect appears in the first full calendar week after the change.
   Until then the mark on the rule says **Effect visible from** and a date.
