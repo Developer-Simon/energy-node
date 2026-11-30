@@ -36,10 +36,12 @@
             - { label: "Device dialog", url: "dashboard/device-modal.md" }
         - { label: "History", url: "dashboard/history.md" }
         - { label: "Statistics", url: "dashboard/statistics.md" }
-        - { label: "Energy", url: "dashboard/energy.md" }
         - { label: "Efficiency", url: "dashboard/efficiency.md" }
         - { label: "Device map", url: "dashboard/device-map.md" }
         - { label: "Monitoring", url: "dashboard/monitoring.md" }
+        - { label: "Configuration editor", url: "dashboard/configuration.md" }
+        - { label: "Energy", url: "dashboard/energy.md" }
+        - { label: "Diagnostics", url: "dashboard/diagnostics.md" }
         - label: "Automations"
           url: "dashboard/automations.md"
           children:
@@ -48,21 +50,19 @@
             - { label: "Scenarios", url: "dashboard/automations-scenarios.md" }
             - { label: "Single rules", url: "dashboard/automations-rules.md" }
             - { label: "Learning", url: "dashboard/automations-learning.md" }
-        - { label: "Diagnostics", url: "dashboard/diagnostics.md" }
-        - { label: "Configuration editor", url: "dashboard/configuration.md" }
         - label: "Settings"
           url: "dashboard/settings.md"
           children:
             - { label: "Appearance", url: "dashboard/settings-appearance.md" }
             - { label: "History", url: "dashboard/settings-history.md" }
+            - { label: "Network", url: "dashboard/settings-network.md" }
             - { label: "MQTT", url: "dashboard/settings-mqtt.md" }
             - { label: "Tailscale & TinyTuya", url: "dashboard/settings-wizards.md" }
-            - { label: "Network", url: "dashboard/settings-network.md" }
             - { label: "Users", url: "dashboard/settings-users.md" }
             - { label: "Backup", url: "dashboard/settings-backup.md" }
             - { label: "Performance", url: "dashboard/settings-performance.md" }
-            - { label: "Checklist", url: "dashboard/settings-checklist.md" }
             - { label: "Versions & updates", url: "dashboard/settings-versions.md" }
+            - { label: "Checklist", url: "dashboard/settings-checklist.md" }
             - { label: "System", url: "dashboard/settings-system.md" }
         - { label: "Colour schemes", url: "dashboard/themes.md" }
     - label: "Device services"
