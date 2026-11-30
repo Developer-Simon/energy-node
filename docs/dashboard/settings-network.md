@@ -17,6 +17,8 @@ only over HTTPS. The permission is set under
 
 ## Connection
 
+![The connection card with LAN and Wi-Fi](../images/dashboard-settings-network.png)
+
 The top card shows the two ways the node can reach the network. Each one has
 its own state:
 

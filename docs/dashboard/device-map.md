@@ -42,6 +42,8 @@ How to read a node:
 | Roles | every device with an energy role, connected to the Energy Node |
 | Losses | the loss of each measurement chain between two devices, off by default |
 
+![The device map with the Losses layer on](../images/dashboard-device-map-losses.png)
+
 The losses layer adds up the loss of every segment of a measurement chain that
 runs between two different devices. Segments inside one device are left out.
 Two chains over the same pair of devices add up. The figures per chain are on

@@ -4,6 +4,8 @@ title: "Settings: Performance"
 
 # Settings: Performance
 
+![The Performance page with the budget and the polling rates](../images/dashboard-settings-performance.png)
+
 The tab **Performance** under *Settings*. Viewing it needs the permission
 `view_diagnostics`. **Apply** works only over HTTPS, and each row needs the
 right of what it changes: `edit_setup` for the budget, the live update and

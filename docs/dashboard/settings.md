@@ -69,6 +69,8 @@ trigger history and write nothing new, so they have no switch.
 
 ### Recording
 
+![The Recording card of the learning features](../images/dashboard-settings-learning.png)
+
 **Keep profiles** sets how many days of daily profiles stay, from 14 to 365
 days. The default is 56 days. Chains and automations share one recording, and
 each value is written only once. The card shows the memory in use and how much

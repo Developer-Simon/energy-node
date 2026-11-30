@@ -22,6 +22,8 @@ nothing new.
 
 ## The suggestions band
 
+![The suggestions band with an open suggestion](../images/dashboard-automation-suggestions.png)
+
 The band sits above the list on the **Automations** page.
 
 - It shows up to three suggestions side by side. **+N** counts the rest, up to
@@ -217,6 +219,8 @@ A condition can use a learned value instead of a fixed number or time. The field
 Once you adopt a suggestion, the node measures what it changed.
 
 ### Results check
+
+![Timeline of the results check: up to four weeks of baseline, the partial week of the change, then eight weeks of measured effect](../images/results-check-timeline.svg)
 
 - The first effect appears in the first full calendar week after the change.
   Until then the mark on the rule says **Effect visible from** and a date.

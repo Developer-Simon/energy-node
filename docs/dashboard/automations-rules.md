@@ -176,6 +176,8 @@ Each of these fields has a switch between **Fixed value** and **Learned value**:
 
 ### Bounds, fallback and shift
 
+![A time window that follows a learned switch off time, with its bounds, fallback, shift and origin line](../images/dashboard-automation-learned-value.png)
+
 A learned value always needs three settings:
 
 - **At least** and **At most** for numbers, or **Earliest** and **Latest** for
@@ -356,6 +358,8 @@ The template **Off at night** switches a device off from the usual night rest to
 the usual start of the day. Without learned values it uses 23:00 to 06:00.
 
 ### The mark and the popover
+
+![The popover of a rule check finding with its fix](../images/dashboard-automation-finding-popover.png)
 
 A rule with open findings shows a mark at its head, labelled **Show the finding
 for this rule**. A click opens a popover with:

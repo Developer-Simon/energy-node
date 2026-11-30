@@ -4,6 +4,8 @@ title: "Additional drive"
 
 # Additional drive
 
+![The Storage page with the system drive, the storage health and the save interval](../images/dashboard-settings-storage.png)
+
 An additional drive takes the running data and the backups off the SD card. This
 protects the card, which wears out under constant writes, and gives the node
 room for backups. The drive is set up under *Settings, Storage*. The tab is only

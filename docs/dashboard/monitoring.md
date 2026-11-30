@@ -20,6 +20,8 @@ described on one page, [Automations: Learning](automations-learning.md).
 
 ## Notices
 
+![The Monitoring tab with the notices and an open notice card](../images/dashboard-monitoring-notices.png)
+
 The top left of the tab switches between **Notices**, **Learned values** and
 **Forecast**. The filter on the right limits the notices to **All**, **Energy**,
 **Learning**, **Suggestions** or **Results check**.
@@ -83,6 +85,8 @@ open notices about energy. The line is hidden without the permission
 
 ## Forecast
 
+![The Forecast view with the status card, the last 14 days and the year comparison](../images/dashboard-monitoring-forecast.png)
+
 The **Forecast** view shows how well the node estimates the surplus. At 10:00
 each day the node estimates the remaining surplus of the day, the value
 `site/surplus_left_wh`. The status card names the rules that use this value. If
@@ -128,6 +132,8 @@ The view needs the permission `view_monitoring`. A young node shows a note until
 a previous year exists, because the season memory fills up week by week.
 
 ## Learned values
+
+![A usual day, one run and the system values in the Learned values view](../images/dashboard-monitoring-learned.png)
 
 The **Learned values** view shows what the system has learned. It opens with **A
 usual day**, a picture of one day on a 24 hour axis. A label at the top says
