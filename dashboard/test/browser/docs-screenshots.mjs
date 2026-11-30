@@ -899,6 +899,16 @@ async function need(locator, name, what) {
 async function learningShot(name, width, height, run) {
   if (!want(name)) return;
   const s = await session(width, height);
+  // Warnmeldungen und die schwebende Aktionsleiste stoeren in allen Lernbildern.
+  const hide = '.notification-toasts, .energy-actionbar-dock { display: none !important; }';
+  await s.ctx.addInitScript((css) => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const st = document.createElement('style');
+      st.textContent = css;
+      document.head.appendChild(st);
+    });
+  }, hide);
+  await s.page.addStyleTag({ content: hide });
   try {
     await run(s.page, name);
   } finally {
@@ -997,28 +1007,20 @@ async function learning() {
     await tab(page, 'automations');
     await page.locator('#automations-tab-rules').click();
     await page.waitForTimeout(1000);
-    // Der Lernwert steht nur im Bearbeiten-Modus der Regel. Also jede Regel aufklappen,
-    // in den Modus schalten und die erste mit dem Anker behalten, die anderen wieder zumachen.
-    const items = page.locator('[data-tour="rule-item"]');
-    let item = null;
-    for (let i = 0; i < await items.count() && !item; i++) {
-      const candidate = items.nth(i);
-      const head = candidate.locator('.automation-rule-head').first();
-      const edit = candidate.locator('.automation-rule-head button[aria-pressed]').first();
-      await head.click();
-      await page.waitForTimeout(800);
-      await edit.click();
-      await page.waitForTimeout(1000);
-      if (await candidate.locator('[data-tour="rule-learned-value"]').count() > 0) {
-        item = candidate;
-        break;
-      }
-      await edit.click();
-      await page.waitForTimeout(500);
-      await head.click();
-      await page.waitForTimeout(500);
+    // Die Demo-Regel mit einem gelernten Zeitfenster. Aufgeklappt zeigt sie den Lernwert,
+    // sonst wird ihr Bearbeiten-Modus geoeffnet.
+    const item = page.locator('[data-tour="rule-item"]', { hasText: 'Balkonsteckdose zur üblichen Zeit aus' }).first();
+    await need(item, name, 'Regel Balkonsteckdose zur üblichen Zeit aus');
+    await item.locator('.automation-rule-head').first().click();
+    await page.waitForTimeout(1200);
+    const learned = item.locator('[data-tour="rule-learned-value"]');
+    if (await learned.count() === 0 || !await learned.first().isVisible()) {
+      const edit = item.getByRole('button', { name: 'Edit', exact: true }).first();
+      if (await edit.count()) await edit.click();
+      else await item.locator('.automation-rule-head button[aria-pressed]').first().click();
+      await page.waitForTimeout(1500);
     }
-    if (!item) throw new Error(`${name}: [data-tour="rule-learned-value"] fehlt`);
+    await need(learned, name, '[data-tour="rule-learned-value"] in der Regel');
     await page.mouse.move(1, 1);
     await element(item, name);
   });
@@ -1069,8 +1071,6 @@ async function learning() {
   await learningShot('dashboard-settings-learning', 1280, 1000, async (page, name) => {
     await settingsPage(page, 'settings-general');
     // Der schwebende Speichern-Knopf verdeckt die Karte.
-    await page.addStyleTag({ content: '#settings-panel .energy-actionbar-dock { display: none !important; }' });
-    await page.waitForTimeout(300);
     const record = page.locator('[data-tour="learning-record"]');
     await need(record, name, '[data-tour="learning-record"]');
     await element(record, name);
