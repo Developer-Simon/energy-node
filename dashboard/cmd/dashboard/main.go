@@ -711,16 +711,25 @@ func main() {
 		if monitoringSuggestions != nil {
 			in.Suggestions = monitoringSuggestions()
 		}
-		if effectsOn() {
-			var doc autolearn.Doc
-			ok := false
-			if raw, err := configManager.Read("automation_rules"); err == nil {
-				if parsed, err := autolearn.ParseDoc(raw); err == nil {
-					doc, ok = parsed, true
-				}
+		var doc autolearn.Doc
+		ok := false
+		if raw, err := configManager.Read("automation_rules"); err == nil {
+			if parsed, err := autolearn.ParseDoc(raw); err == nil {
+				doc, ok = parsed, true
 			}
+		}
+		if effectsOn() {
 			in.Effects, in.RuleNames = monitoringEffects(effectStore.Measured(time.Now()), doc, ok)
 		}
+		// Eine PV-Anlage ohne Standort in den Regeln: die Meldung bittet darum.
+		hasPV := false
+		for _, a := range in.Config.Assignments {
+			if a.Role == energy.RolePV {
+				hasPV = true
+				break
+			}
+		}
+		in.LocationMissing = ok && doc.Location == nil && hasPV
 		return in
 	}
 	monitoringStore := monitoring.OpenStore(filepath.Join(autolearnDir, "monitoring.json"), log.Printf)

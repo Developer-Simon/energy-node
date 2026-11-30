@@ -54,6 +54,9 @@ type Input struct {
 	// the names of their rules and scenarios by ID.
 	Effects   []autolearn.Finding
 	RuleNames map[string]string
+	// LocationMissing is set when the rules have no site location, although a
+	// PV plant is assigned. Then the location notice asks for it.
+	LocationMissing bool
 }
 
 // Collect baut die Meldungen in fester Reihenfolge: energy, chain, learn,
@@ -63,6 +66,15 @@ func Collect(in Input) []Notice {
 	out = append(out, energyNotices(in)...)
 	out = append(out, chainNotices(in.Snapshot)...)
 	out = append(out, learnNotices(in.Findings)...)
+	if in.LocationMissing {
+		out = append(out, Notice{
+			ID:       "learn:no_location",
+			Source:   "learn",
+			Severity: "info",
+			Code:     "no_location",
+			Steps:    []Step{{Code: "set_location", Target: "location"}},
+		})
+	}
 	out = append(out, effectNotices(in.Effects, in.RuleNames)...)
 	out = append(out, suggestionNotices(in.Suggestions)...)
 	return out
