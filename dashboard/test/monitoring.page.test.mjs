@@ -160,3 +160,19 @@ test('the rule step opens the automations tab and asks it to show the rule', asy
   assert.deepEqual(seen, ['tab', 'rule r1']);
   assert.equal(window.__automationFocusRequest__, 'r1');
 });
+
+test('the location step opens the automations tab and asks it to open the location settings', async () => {
+  const notices = [{ id: 'learn:no_location', source: 'learn', severity: 'warn', code: 'no_location', params: {}, steps: [{ code: 'set_location', target: 'location' }], first_seen: NOW, ack: null }];
+  const { component, window } = createPanel({ roles: ['view_automations'], notices });
+  await component.load();
+  const seen = [];
+  const tab = window.document.createElement('button');
+  tab.setAttribute('role', 'tab');
+  tab.setAttribute('aria-controls', 'automations-panel');
+  tab.addEventListener('click', () => seen.push('tab'));
+  window.document.body.appendChild(tab);
+  window.addEventListener('automation-open-location', () => seen.push('location'));
+  component.runStep(component.notices[0], 0);
+  assert.deepEqual(seen, ['tab', 'location']);
+  assert.equal(window.__automationLocationRequest__, true);
+});

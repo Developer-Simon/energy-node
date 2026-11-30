@@ -196,3 +196,16 @@ test('the rule step needs the right to view automations', () => {
   assert.equal(withRight.label, 'monitoring.step.rule_open.button');
   assert.equal(M.steps(notice, {}, t)[0].target, '');
 });
+
+test('the location step needs the view_automations right and the notice reads its own texts', () => {
+  const notice = { id: 'learn:no_location', source: 'learn', severity: 'warn', code: 'no_location', steps: [{ code: 'set_location', target: 'location', ids: [] }] };
+  const withRight = M.steps(notice, { view_automations: true }, t)[0];
+  assert.equal(withRight.target, 'location');
+  assert.equal(withRight.label, 'monitoring.step.set_location.button');
+  assert.equal(M.steps(notice, {}, t)[0].target, '');
+  assert.equal(M.steps(notice, {}, t)[0].label, '');
+  assert.equal(M.isLearned(notice), false);
+  assert.equal(M.title(notice, t), 'monitoring.notice.no_location.title');
+  assert.equal(M.text(notice, t), 'monitoring.notice.no_location.text');
+  assert.equal(M.sourceOf(notice), 'learn');
+});

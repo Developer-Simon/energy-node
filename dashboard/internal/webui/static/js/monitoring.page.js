@@ -236,6 +236,7 @@
         if (step.target === 'learned') { this.goLearned(step.key); return; }
         if (step.target === 'suggestion') { this.goSuggestion((step.ids || [])[0]); return; }
         if (step.target === 'rule') { this.goRule((step.ids || [])[0]); return; }
+        if (step.target === 'location') { this.goLocation(); return; }
         if (step.target === 'action.role_keep') { this.roleKeep(step.ids); return; }
         const panel = panelFor(step.target);
         if (!panel) return;
@@ -275,6 +276,17 @@
         this.$nextTick(() => {
           if (window.__automationFocusRequest__ !== id) return;
           window.dispatchEvent(new CustomEvent('automation-focus-rule', { detail: { id } }));
+        });
+      },
+
+      // Sprung zu den Standort-Einstellungen der Automationen. Wie goRule: Reiter zuerst,
+      // die Seite nimmt die Anfrage beim Laden oder über das Ereignis entgegen.
+      goLocation() {
+        window.__automationLocationRequest__ = true;
+        openTab('automations-panel');
+        this.$nextTick(() => {
+          if (!window.__automationLocationRequest__) return;
+          window.dispatchEvent(new CustomEvent('automation-open-location'));
         });
       },
 

@@ -4643,3 +4643,25 @@ test('night_off and quiet_off prefer the entity of the prefill over the device',
     assert.equal(prefillToAnswers(id, { entity: 5 }), null);
   }
 });
+
+test('the location request opens the location settings on load and on the event', async () => {
+  const { component, window } = createAutomationsPanel();
+  window.fetch = async (url) => {
+    if (url.endsWith('/api/v1/configurations/automation_rules')) {
+      return { ok: true, json: async () => ({ version: 1, settings: {}, rules: [] }) };
+    }
+    if (url.endsWith('/api/v1/devices')) return { ok: true, json: async () => [] };
+    if (url.endsWith('/api/v1/auth/session')) return { ok: true, json: async () => ({ csrf_token: 'tok', automations: true }) };
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  window.__automationLocationRequest__ = true;
+  await component.load();
+  assert.equal(component.settingsOpen, true);
+  assert.equal(window.__automationLocationRequest__, null);
+  component.settingsOpen = false;
+  window.__automationLocationRequest__ = true;
+  window.dispatchEvent(new window.CustomEvent('automation-open-location'));
+  assert.equal(component.settingsOpen, true);
+  assert.equal(window.__automationLocationRequest__, null);
+  window.close();
+});
