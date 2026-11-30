@@ -149,7 +149,7 @@ The General page is gone. Its settings moved:
   check are on the Storage page, see [Additional drive](../operating/storage.md).
 - **Settings revisions** sit at the bottom of the Learning features and
   Appearance pages.
-- The live update interval is no longer a setting.
+- The live update interval is a row on the [Performance](settings-performance.md) page.
 - The list of bundled libraries with their licences is at the bottom of every
   settings page.
 
