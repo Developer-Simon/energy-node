@@ -14,7 +14,7 @@ that was measured and which optimisations came out of it.
 > from a shared CPU budget, applies them on one click, checks the effect for 15
 > minutes and offers a rollback. The commands in §1 explain where the figures
 > come from. They are background, not the way to measure any more. See
-> [Settings: Performance](../dashboard/settings-performance.md) at the end of this page.
+> [Settings: Performance](../dashboard/settings-performance.md).
 
 The measurement was taken on 2026-08-29 on the live node, a Raspberry Pi 1
 Model B Rev 2 (ARMv6, single core, 512 MB of which 427 MB are usable and the
