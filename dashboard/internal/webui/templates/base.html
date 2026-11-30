@@ -73,7 +73,7 @@
   <link rel="icon" href="{{.BasePath}}/static/img/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="{{.BasePath}}/static/img/apple-touch-icon.png">
   <link rel="stylesheet" href="{{.BasePath}}/static/css/base.css?v=54">
-  <link rel="stylesheet" href="{{.BasePath}}/static/css/onboarding.css?v=6">
+  <link rel="stylesheet" href="{{.BasePath}}/static/css/onboarding.css?v=7">
   <!-- Not deferred: every defer-Skript below (and every lazily loaded panel
        script) reads dashboardPath()/__DASHBOARD_BASE_PATH__ at request time,
        so the prefix has to exist before the first of them runs. -->
@@ -345,10 +345,10 @@
   <script src="{{.BasePath}}/static/js/onboarding-motion.js?v=1" defer></script>
   <script src="{{.BasePath}}/static/js/onboarding-spotlight.js?v=3" defer></script>
   <script src="{{.BasePath}}/static/js/onboarding-actions.js?v=5" defer></script>
-  <script src="{{.BasePath}}/static/js/onboarding-model.js?v=6" defer></script>
+  <script src="{{.BasePath}}/static/js/onboarding-model.js?v=7" defer></script>
   <script src="{{.BasePath}}/static/js/highlight-details.js?v=1" defer></script>
   <script src="{{.BasePath}}/static/js/onboarding-steps.js?v=4" defer></script>
-  <script src="{{.BasePath}}/static/js/onboarding.js?v=9" defer></script>
+  <script src="{{.BasePath}}/static/js/onboarding.js?v=10" defer></script>
   <script src="{{.BasePath}}/static/js-deps/htmx.min.js" defer></script>
   <script src="{{.BasePath}}/static/js-deps/alpine-collapse.min.js" defer></script>
   <script src="{{.BasePath}}/static/js-deps/alpine.min.js" defer></script>
@@ -538,6 +538,13 @@
               <p class="ob-bar-state ob-bar-state--lost" x-show="lost && !done">
                 <span>{{t "onboarding.bar.lost"}}</span>
                 <button type="button" class="ob-link" x-on:click="again()">{{t "onboarding.bar.show_again"}}</button>
+              </p>
+              <p class="ob-bar-state ob-bar-state--hidden" x-show="hidden && !done">
+                <svg class="ob-bar-state-icon" aria-hidden="true"><use href="#ico-info"></use></svg>
+                <span class="ob-bar-state-copy">
+                  <span class="ob-bar-state-head">{{t "onboarding.hidden"}}</span>
+                  <span class="ob-bar-state-note" x-show="step?.hiddenNote" x-text="step?.hiddenNote"></span>
+                </span>
               </p>
             </div>
           </template>
