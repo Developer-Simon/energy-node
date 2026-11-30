@@ -29,20 +29,11 @@ with an icon and a short description. On narrow screens a button above the
 content shows the current page. Tapping it opens the full list as a sheet from
 the bottom. Swiping sideways on the button moves to the previous or next page.
 
-## Moved settings
+The Appearance and Learning features pages keep their earlier versions under
+**Settings revisions** at the bottom. The list of bundled libraries with their
+licences is at the bottom of every settings page.
 
-The General page is gone. Its settings moved:
-
-- **Health threshold** is now **Stale values** on the [MQTT](settings-mqtt.md) page.
-- **Save running values**, the former sweep interval, and the storage health
-  check are on the Storage page, see [Additional drive](../operating/storage.md).
-- **Settings revisions** sit at the bottom of the Learning features and
-  Appearance pages.
-- The live update interval is a row on the [Performance](settings-performance.md) page.
-- The list of bundled libraries with their licences is at the bottom of every
-  settings page.
-
-## Other pages
+## Pages
 
 | Page | Tabs | What you set there |
 |---|---|---|
