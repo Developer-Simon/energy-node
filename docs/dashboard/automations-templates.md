@@ -499,7 +499,7 @@ When the learned house state is **House is quiet** and the device is on. Then th
 
 ### Requirements
 
-Needs a switch that reports its state, and **Learn patterns** in the [learning features](settings.md#learning-features). The house state counts for 2 hours, see [The house is quiet](automations-rules.md#the-house-is-quiet).
+Needs a switch that reports its state, and **Learn patterns** in the [learning features](settings.md#learning-features). The house state counts for 2 hours, see [The house is quiet](automations-learned-values.md#the-house-is-quiet).
 
 ### Options
 
@@ -523,7 +523,7 @@ During the time window from the learned night rest to the learned start of the d
 
 ### Requirements
 
-Needs a switch. The base load and battery findings of the [rule check](automations-rules.md#energy-findings) offer this template.
+Needs a switch. The base load and battery findings of the [rule check](automations-rule-check.md#energy-findings) offer this template.
 
 ### Options
 

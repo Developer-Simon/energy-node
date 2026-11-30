@@ -1,13 +1,29 @@
 ---
 title: "Automations: Single rules"
 anchor_moves:
-  what-is-learned: automations-learning.html#what-is-learned
-  seasons-and-the-sun: automations-learning.html#seasons-and-the-sun
-  outdoor-temperature-and-heating-season: automations-learning.html#outdoor-temperature-and-heating-season
-  energy-learned-values: automations-learning.html#energy-learned-values
-  shade-on-the-pv-curve: automations-learning.html#shade-on-the-pv-curve
-  away-suggestion: automations-learning.html#away-suggestion
-  where-a-switch-came-from: automations-learning.html#where-a-switch-came-from
+  learned-values: automations-learned-values.html
+  which-fields-take-a-learned-value: automations-learned-values.html#which-fields-take-a-learned-value
+  bounds-fallback-and-shift: automations-learned-values.html#bounds-fallback-and-shift
+  the-house-is-quiet: automations-learned-values.html#the-house-is-quiet
+  what-the-rule-card-shows: automations-learned-values.html#what-the-rule-card-shows
+  year-course-of-a-learned-value: automations-learned-values.html#year-course-of-a-learned-value
+  learned-value-condition: automations-learned-values.html#learned-value-condition
+  rule-check: automations-rule-check.html
+  what-is-checked: automations-rule-check.html#what-is-checked
+  fixes-of-the-reliability-findings: automations-rule-check.html#fixes-of-the-reliability-findings
+  energy-findings: automations-rule-check.html#energy-findings
+  the-mark-and-the-popover: automations-rule-check.html#the-mark-and-the-popover
+  ignoring-a-finding: automations-rule-check.html#ignoring-a-finding
+  the-dot-on-the-automations-tab: automations-rule-check.html#the-dot-on-the-automations-tab
+  where-the-data-is-stored: automations-rule-check.html#where-the-data-is-stored
+  suggestions: automations-learning.html#the-suggestions-band
+  what-is-learned: automations-what-is-learned.html#what-is-learned
+  seasons-and-the-sun: automations-what-is-learned.html#seasons-and-the-sun
+  outdoor-temperature-and-heating-season: automations-what-is-learned.html#outdoor-temperature-and-heating-season
+  energy-learned-values: automations-what-is-learned.html#energy-learned-values
+  shade-on-the-pv-curve: automations-what-is-learned.html#shade-on-the-pv-curve
+  away-suggestion: automations-what-is-learned.html#away-suggestion
+  where-a-switch-came-from: automations-learning-results.html#where-a-switch-came-from
   learning-phase: automations-learning.html#the-suggestions-band
   cards: automations-learning.html#the-suggestions-band
   what-you-can-do: automations-learning.html#the-suggestions-band
@@ -158,239 +174,9 @@ automatically, so a rule never points at a different device without you
 noticing. If the entity is no longer in the registry at all, the rule keeps
 running with the saved topic.
 
-## Learned values
+## Learned values and the rule check
 
-Some fields of a rule can take a learned value instead of a fixed number or
-time. The node learns the value from your devices and your house, and the rule
-uses it as soon as it is known. A rule still never changes by itself. The rule
-keeps the learned value only because you chose it in the editor.
-
-### Which fields take a learned value
-
-Each of these fields has a switch between **Fixed value** and **Learned value**:
-
-- the threshold of a balance condition,
-- the value of a topic or entity condition, with **above** or **below** only,
-- the start and the end of a time window,
-- the hold time of every condition except the chain conditions.
-
-### Bounds, fallback and shift
-
-![A time window that follows a learned switch off time, with its bounds, fallback, shift and origin line](../images/dashboard-automation-learned-value.png)
-
-A learned value always needs three settings:
-
-- **At least** and **At most** for numbers, or **Earliest** and **Latest** for
-  times. The learned value is kept between these bounds.
-- **Without a learned value** is the fallback. It applies when nothing has been
-  learned yet, when the stored value cannot be read, or when it is older than 7
-  days. The fallback must lie between the bounds, and the minimum must not be
-  above the maximum. The editor says so if it is not.
-- **Shift** is optional. It is added after the value has been kept within the
-  bounds, in the unit of the field, so minutes for times. A shift lets a time
-  window keep its length, because its end moves with its start.
-
-The age limit is `max_age_s` in the rule file. It defaults to 604800 seconds,
-which is 7 days. Older values count as missing, and the fallback applies.
-
-### The house is quiet
-
-The condition type **House state** is met when the learned house state equals
-**House is quiet** or **House is active**. Without a fresh value, the choice
-**Without a fresh value** applies. The template **Off when the house is quiet**
-switches a device off in that case. It sets its age limit to 2 hours (7200
-seconds) instead of 7 days.
-
-### What the rule card shows
-
-A condition that takes a learned value shows three things:
-
-- a chip with the name of the learned value and its current value,
-- a range scale with the bounds and the current value,
-- an origin line that says where the value comes from. It reads **Learned from
-  N days** or **Learned from N runs**, with the time since the last change. When
-  the value was clamped, it reads **Set to the bound, the learned value is ...**.
-  When the fallback applies, it reads **Fallback value, because nothing has been
-  learned yet or the value is too old**.
-
-### Year course of a learned value
-
-The rule card draws the course of a learned value over the year as a small line
-under its scale. A sentence names the month with the highest value and the month
-with the lowest. The line appears from 8 weeks of data on.
-
-### Learned value condition
-
-The condition type **Learned value** compares a learned number with a
-threshold. Use it for numbers such as the PV reserve. The condition is met
-when the learned number is **above** or **below** the threshold. The threshold
-is a fixed number, or a reference to another learned value with its bounds.
-You choose the type in the rule editor, and in scenarios too.
-
-| Field | Meaning |
-|---|---|
-| `learned` | The learned number, for example `site/pv_reserve_w` |
-| `comparison` | `above` or `below` |
-| `threshold` | A fixed number, or a learned reference |
-| `hysteresis` | Gap around the threshold, so the condition does not flicker |
-| `fallback` | The number compared when the learned value is missing or older than `max_age_s` |
-| `max_age_s` | Age limit in seconds, 604800 (7 days) by default |
-| `hold_seconds` | Time the condition must stay met before it counts |
-
-The hysteresis works as for balance conditions. With **above** the condition
-turns on at the threshold and turns off at the threshold minus the hysteresis.
-
-## Suggestions
-
-The band above the list shows suggestions from how your devices are used. How
-it works, what the tags mean and what each button does is described in
-[The suggestions band](automations-learning.md#the-suggestions-band).
-
-## Rule check
-
-The rule check reads all rules and reports findings where a rule cannot work as
-you probably intend. It runs on the dashboard and never changes a rule by
-itself. Only you change a rule, in the editor, and it takes effect when you
-save the document as usual.
-
-### What is checked
-
-The check reports eleven kinds of findings. Each one names the rules involved.
-
-| Finding | What it means | Based on |
-|---|---|---|
-| Competes with a regulator | The rule publishes to the topic of an enabled scenario regulator, so the device gets two commands in turn. | Rules and scenarios |
-| Contradicts another rule | Two rules send different commands to the same topic, and their conditions are the same or can apply at the same time. | Rules |
-| Duplicate | Two rules do exactly the same. One of the two is enough. | Rules |
-| Can never be met | The conditions rule each other out, for example above 500 W and below 300 W on the same value. | Rules |
-| Device missing | The rule uses an entity that is no longer in the device registry. | Rules and registry |
-| Triggers very often | The rule fired at least 12 times within one hour of the last 24 hours. | Observed triggers |
-| Never triggers | An enabled rule known for 14 days did not fire in that time, and its value, seen on at least 7 days, never reached the threshold. | Observed triggers and values |
-| Flapping | Two rules switch the same device back and forth faster than the device tolerates. | Rules and observed switching |
-| No effect | A rule sends its command, but the device does not change in several cases. | Rules and observed switching |
-| Often overridden | The device is switched back by hand or from outside soon after the rule switched it. | Rules and observed switching |
-| Runs while offline | The start of the rule's time window falls into the usual offline time of the device. | Rules and observed switching |
-
-A contradiction between rules with the same conditions is a fault. When the
-rules only overlap, it is a warning, because they may never actually meet there.
-The check compares thresholds on the same value and time windows with their
-weekdays. All other conditions count as open. Rules with a learned value are not
-compared.
-
-**Never triggers** suggests the value that was reached on three of the last 14
-days. Thresholds on the energy balance are rounded to 50 W, all other
-thresholds to two significant digits.
-
-A threshold that was reached in earlier months of the last year does not count
-as a fault. Such a rule gets the note **Resting for the season** instead, which
-is only information and has no fix.
-
-The observed checks need data. A new installation has no history yet, so
-**Triggers very often**, **Never triggers** and the reliability checks stay
-silent until enough is recorded. The reliability checks need:
-
-- **Flapping**: three changes between the two rules, over at least one day.
-- **No effect**: three commands without effect.
-- **Often overridden**: five switches set back within the time limit.
-- **Runs while offline**: 14 days of data.
-
-The check lists at most 20 findings, the most severe first.
-
-### Fixes of the reliability findings
-
-The four reliability findings follow the **Reliability** switch in the
-[learning settings](settings.md#learning-features). With the switch off they do
-not appear.
-
-- **Flapping** offers **Set a minimum runtime**. It sets the hold time of the
-  first condition of the rule that switches the device off. The hold time is the
-  longer of the device's minimum runtime and three times the switching period.
-  The minimum runtime is 10 minutes for a heat pump, 3 minutes for a wallbox,
-  2 minutes for other switchable devices and none for lights.
-- **No effect** reads the cause from the failed commands. When the device could
-  not be reached at those times, or the failures bunch up at one time of day,
-  only **Open rule** is offered. When the failures are spread over the day,
-  **Merge as a repeat** sets a repeat every 60 seconds, so the command is sent
-  again while the rule's conditions hold.
-- **Often overridden** offers **Add a condition** when a time of day, a day
-  type, the house load or the surplus separates the switches that were set back
-  from the accepted ones. Otherwise it offers **Shift the time window**, which
-  moves the start of the window to the usual time of the switch back.
-- **Runs while offline** offers **Move before the outage**. It moves the start
-  of the time window 5 minutes before the usual offline time of the device.
-
-Each fix changes only the draft in the browser, as described above.
-
-### Energy findings
-
-These findings use the operating power of a device and the learned values of the
-house. They are shown as soon as the data is there. None of them adds a load.
-
-- **Feedback**: A rule switches on a load whose own power pushes the surplus
-  below the switch-off threshold, so the rule turns itself off again. The
-  finding shows the thresholds as a scale and offers **Widen the thresholds** for
-  both rules in one step. It needs the learned operating power of the device and
-  follows the **Reliability** switch. **Flapping** names feedback as the cause
-  when the changes coincide with the power step of the load.
-- **Competition**: Two or more rules start in the same quarter hour on the same
-  surplus, and the grid supplies power afterwards. The finding shows a staircase
-  of thresholds, one step per rule. A step that is rarely reached in the
-  recent weeks is marked as resting. **Stagger the thresholds** applies the
-  staircase to all rules at once.
-- **Resting for the season until week n**: A PV threshold that the learned PV
-  curve reaches again in a later calendar week shows that week. A threshold the
-  plant never reaches stays **Never triggers**.
-- **Base load rises**: The night load of the house stays higher than expected
-  for several weeks. With an outdoor temperature sensor the expectation follows
-  the temperature when the night load depends on it, so the start of the heating
-  season is not reported. A real rise that comes together with falling
-  temperatures can then stay hidden. The finding names a device that explains at least half of
-  the rise and, for a switchable device, offers the template **Off at night**. Without a switchable device the finding appears as a notice on the [Monitoring](monitoring.md) page.
-- **Battery full early**: The battery reaches 97 % before the sun is highest, on
-  most of the last days. This is information only and appears as a notice on
-  the [Monitoring](monitoring.md) page.
-- **Battery empty before morning**: The battery is empty before sunrise, and it
-  was not just as empty in the same weeks of the year before. The finding names
-  the devices that use most of the missing night energy. It needs a record of
-  the year before and stays silent until the node has collected it. With a switchable device it offers **Off at night**, without one it appears as a notice on the [Monitoring](monitoring.md) page.
-
-The template **Off at night** switches a device off from the usual night rest to
-the usual start of the day. Without learned values it uses 23:00 to 06:00.
-
-### The mark and the popover
-
-![The popover of a rule check finding with its fix](../images/dashboard-automation-finding-popover.png)
-
-A rule with open findings shows a mark at its head, labelled **Show the finding
-for this rule**. A click opens a popover with:
-
-- the cause, as a title and a sentence, with the facts behind it,
-- a before and after graphic that shows the recorded triggers or values next to
-  the threshold, where the finding has such evidence,
-- one or two prepared fixes as buttons, for example **Hysteresis 100 W**,
-  **Cooldown 10 minutes**, **Threshold to 350** or **Turn this rule off**. A
-  finding without a prepared fix offers **Open rule** only.
-
-A fix changes only the draft in the browser. It opens the rule in the editor, and
-the change reaches the device when you save the document, as with any other
-edit. The system never saves a fix on its own.
-
-### Ignoring a finding
-
-**Ignore** hides a finding. The page then shows **Finding hidden** with an undo
-button, which shows the finding again. Hidden findings stay hidden after a
-reload. A finding of a rule that no longer exists is removed from the list of
-hidden findings automatically. Ignoring needs the automations role.
-
-### The dot on the Automations tab
-
-While findings are open, the **Automations** tab shows a dot. The dot goes away
-when no open finding is left, either because you fixed the rules or because you
-ignored the findings.
-
-### Where the data is stored
-
-The check keeps its observations in `<dataDir>/autolearn/checks.json` and the
-hidden findings in `<dataDir>/autolearn/ignored.json`. Both files belong to the
-history part of a backup. The endpoints are described in the
-[dashboard API](../developing/api-data.md).
+Fields of a rule can follow a learned value instead of a fixed number, see
+[Learned values](automations-learned-values.md). The
+[rule check](automations-rule-check.md) reports rules that cannot work as
+intended and offers a fix.

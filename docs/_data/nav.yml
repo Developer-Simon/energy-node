@@ -49,7 +49,11 @@
             - { label: "Templates", url: "dashboard/automations-templates.md" }
             - { label: "Scenarios", url: "dashboard/automations-scenarios.md" }
             - { label: "Single rules", url: "dashboard/automations-rules.md" }
+            - { label: "Learned values", url: "dashboard/automations-learned-values.md" }
+            - { label: "Rule check", url: "dashboard/automations-rule-check.md" }
             - { label: "Learning", url: "dashboard/automations-learning.md" }
+            - { label: "What the node learns", url: "dashboard/automations-what-is-learned.md" }
+            - { label: "Results and learning data", url: "dashboard/automations-learning-results.md" }
         - label: "Settings"
           url: "dashboard/settings.md"
           children:

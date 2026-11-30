@@ -6,7 +6,7 @@
     "*": {
       "de": "Die Regelprüfung erkennt doppelte Regeln, Rückkopplung, Konkurrenz um den Überschuss, eine steigende Grundlast und Akkuprobleme. Die Marke an der Regel nennt die Ursache mit einer Grafik und schlägt eine Lösung vor. Gespeichert wird erst, wenn du speicherst.",
       "image": "dashboard-automation-finding-popover.png",
-      "doc": "dashboard/automations-rules.html#rule-check",
+      "doc": "dashboard/automations-rule-check.html",
       "en": "The rule check finds duplicate rules, feedback, competition for the surplus, a rising base load and battery problems. The mark on the rule names the cause with a chart and suggests a fix. Nothing is saved until you save."
     }
   },

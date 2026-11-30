@@ -51,20 +51,20 @@ PV reserve, the remaining surplus or shade. For a plant with a PV role the
 
 **Outdoor temperature** takes a temperature sensor. The node stores its value in
 the daily profiles and uses it for the heating season, see
-[Outdoor temperature and heating season](automations-learning.md#outdoor-temperature-and-heating-season).
+[Outdoor temperature and heating season](automations-what-is-learned.md#outdoor-temperature-and-heating-season).
 
 Under **Fine-tuning**, two switches sit above **Exclude devices**. They only
 appear while **Learn patterns** is on, and each works on its own.
 
-- **Habits** turns the [suggestions](automations-rules.md#suggestions) for
+- **Habits** turns the [suggestions](automations-learning.md#the-suggestions-band) for
   switching times, run times and devices that follow another device on or off.
 - **Reliability** turns the reliability checks of the
-  [rule check](automations-rules.md#rule-check) on or off: flapping, no effect,
+  [rule check](automations-rule-check.md) on or off: flapping, no effect,
   overridden, runs while offline, feedback and competition.
 
 **Exclude devices** opens a picker for the devices that the learning leaves out.
 **Allow all** removes every exclusion. The trigger and value checks of the
-[rule check](automations-rules.md#rule-check) always run. They only read the
+[rule check](automations-rule-check.md) always run. They only read the
 trigger history and write nothing new, so they have no switch.
 
 ### Recording
@@ -132,7 +132,7 @@ removes them too.
 values and the data behind them, the day profiles and the minute values among
 them. Dismissed suggestions, ignored hints and the counters of the rule check
 stay. The full list is in
-[Deleting the learned data](automations-learning.md#deleting-the-learned-data).
+[Deleting the learned data](automations-learning-results.md#deleting-the-learned-data).
 
 ### New features
 
