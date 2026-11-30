@@ -25,7 +25,7 @@ The node watches how you use your devices and how your rules behave. From that
 it makes suggestions for rules, measures what an adopted suggestion changed,
 and keeps learned values that rules can use. This page gives the overview. The
 details of single rules are in [Single rules](automations-rules.md), the
-settings are in [Learning features](settings.md#learning-features).
+settings are in [Learning features](settings-learning.md).
 
 ## What the node never does
 

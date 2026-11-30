@@ -57,6 +57,7 @@
         - label: "Settings"
           url: "dashboard/settings.md"
           children:
+            - { label: "Learning features", url: "dashboard/settings-learning.md" }
             - { label: "Appearance", url: "dashboard/settings-appearance.md" }
             - { label: "History", url: "dashboard/settings-history.md" }
             - { label: "Network", url: "dashboard/settings-network.md" }

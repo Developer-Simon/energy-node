@@ -119,7 +119,7 @@ commands.
 A regulating scenario publishes every step it calculates, whether or not the
 output changes. The node keeps the steps of each scenario, in memory and on the
 same place and for the same days as the
-[minute values](settings.md#learning-features). Each step has one of four
+[minute values](settings-learning.md). Each step has one of four
 reasons:
 
 - **sent**: the new output went to the device.

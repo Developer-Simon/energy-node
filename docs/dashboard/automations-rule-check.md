@@ -55,7 +55,7 @@ The check lists at most 20 findings, the most severe first.
 ## Fixes of the reliability findings
 
 The four reliability findings follow the **Reliability** switch in the
-[learning settings](settings.md#learning-features). With the switch off they do
+[learning settings](settings-learning.md). With the switch off they do
 not appear.
 
 - **Flapping** offers **Set a minimum runtime**. It sets the hold time of the

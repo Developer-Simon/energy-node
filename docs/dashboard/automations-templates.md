@@ -499,7 +499,7 @@ When the learned house state is **House is quiet** and the device is on. Then th
 
 ### Requirements
 
-Needs a switch that reports its state, and **Learn patterns** in the [learning features](settings.md#learning-features). The house state counts for 2 hours, see [The house is quiet](automations-learned-values.md#the-house-is-quiet).
+Needs a switch that reports its state, and **Learn patterns** in the [learning features](settings-learning.md). The house state counts for 2 hours, see [The house is quiet](automations-learned-values.md#the-house-is-quiet).
 
 ### Options
 

@@ -19,7 +19,7 @@ What the node learns from your devices and your house, and where the values come
 - the PV reserve and the surplus left today, from the solar system.
 
 The learned values follow the **Learn patterns** switch and the **Habits**
-switch in the [learning settings](settings.md#learning-features). With
+switch in the [learning settings](settings-learning.md). With
 **Learn patterns** off, the values stay at their last state, and rules that use
 them fall back to their fallback after 7 days.
 
@@ -34,7 +34,7 @@ count.
 The sun needs a location in the automation settings. Without one, the node
 learns neither the best PV curve nor the PV reserve, the remaining surplus or
 shade. While **Learn patterns** is on, it shows the hint **Location missing** on
-the [learning features](settings.md#automations) page, and for a plant with a PV
+the [learning features](settings-learning.md#automations) page, and for a plant with a PV
 role also on the [Monitoring](monitoring.md) page. The sun times are then not
 used, and every switching time stays a clock time.
 
@@ -51,7 +51,7 @@ sun time condition to the rule.
 
 ## Outdoor temperature and heating season
 
-Set the outdoor temperature on the [learning features](settings.md#automations)
+Set the outdoor temperature on the [learning features](settings-learning.md#automations)
 page. Only temperature sensors can be chosen. The node writes the average of
 each 15 minutes into the daily profiles. Days without a value are left out of
 the temperature model.
@@ -114,7 +114,7 @@ best possible curve follows the measured power, so the PV reserve and the
 surplus values leave the shade out. When the shade disappears, the next check
 removes it again.
 
-The learned PV model needs the location of the house, see the [learning features](settings.md#learning-features).
+The learned PV model needs the location of the house, see the [learning features](settings-learning.md).
 
 ## Away suggestion
 

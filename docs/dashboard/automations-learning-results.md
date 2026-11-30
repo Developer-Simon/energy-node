@@ -53,7 +53,7 @@ The learning features record where each switching command comes from. The
 dashboard tells a rule from a hand switch and from an outside change. A command
 sent through the dashboard is a hand switch, and everything else counts as
 outside. The daily profiles hold these origins in 15 minute steps and are kept
-for 56 days by default, see [Recording](settings.md#recording). Nothing changes
+for 56 days by default, see [Recording](settings-learning.md#recording). Nothing changes
 a rule by itself. Learned patterns only appear as suggestions.
 
 ## What is kept
@@ -66,7 +66,7 @@ a rule by itself. Learned patterns only appear as suggestions.
   by hand in the dashboard, and from outside, such as a wall switch or a
   manufacturer app. The minute values are kept in memory, on an extra drive or on
   the system drive. The settings card explains the choice, see
-  [Recording](settings.md#recording).
+  [Recording](settings-learning.md#recording).
 - **Home Assistant** can be the source of the minute values when the Companion is
   connected. After a restart, the node fetches the gaps from Home Assistant when
   it needs them. These fetched values are not stored.
