@@ -267,3 +267,29 @@ func TestRuleRunWStopsAtOff(t *testing.T) {
 		}
 	}
 }
+
+func TestRuleRunWStartsAtMidnight(t *testing.T) {
+	// Ein Lauf in Viertelstunde 0 startet dort. Eine Regel in 0 zählt.
+	var dd DeviceDay
+	dd.OnMin[0], dd.OnMin[1] = 15, 15
+	dd.Rule[0] = 1
+	dd.AvgW[0], dd.AvgW[1] = 2000, 2000
+	w := ruleRunW(&dd)
+	for q := range w {
+		want := 0.0
+		if q == 0 || q == 1 {
+			want = 2000
+		}
+		if w[q] != want {
+			t.Errorf("with rule: ruleW[%d] = %.0f, want %.0f", q, w[q], want)
+		}
+	}
+	// Ohne Regel in Viertelstunde 0 ist der Lauf vor Mitternacht begonnen.
+	dd.Rule[0] = 0
+	w = ruleRunW(&dd)
+	for q := range w {
+		if w[q] != 0 {
+			t.Errorf("without rule: ruleW[%d] = %.0f, want 0", q, w[q])
+		}
+	}
+}

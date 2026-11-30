@@ -561,14 +561,15 @@ func houseWindowOf(byDate map[string]*DayFile, day time.Time, q int) (baseMetric
 
 // ruleRunW liefert je Viertelstunde die Leistung eines Laufs, den eine Regel
 // gestartet hat. Ein Lauf beginnt in Viertelstunde q, wenn er dort läuft und
-// vorher nicht. Er ist ein Regel-Lauf, wenn die Regel ihn in q gestartet hat
-// und weder Handgriff noch Ext ihn berührt. Er zählt bis vor die nächste
-// Viertelstunde ohne Lauf. Ein Lauf, der vor Mitternacht begann, ist kein
-// Regel-Lauf, denn die Tagesdatei allein zeigt seinen Anfang nicht.
+// vorher nicht. Für q = 0 gilt die Viertelstunde davor als aus, ein Lauf in 0
+// startet also dort. Er ist ein Regel-Lauf, wenn die Regel ihn in q gestartet
+// hat und weder Handgriff noch Ext ihn berührt. Er zählt bis vor die nächste
+// Viertelstunde ohne Lauf. Ein Lauf, der vor Mitternacht begann, hat in 0 keine
+// Regel (Rule[0] == 0) und zählt deshalb nicht.
 func ruleRunW(dd *DeviceDay) [dayQuarters]float64 {
 	var w [dayQuarters]float64
 	for q := 0; q < dayQuarters; q++ {
-		if dd.OnMin[q] == 0 || q == 0 || dd.OnMin[q-1] != 0 {
+		if dd.OnMin[q] == 0 || (q > 0 && dd.OnMin[q-1] != 0) {
 			continue
 		}
 		if dd.Rule[q] == 0 || dd.Hand[q] != 0 || dd.Ext[q] != 0 {
