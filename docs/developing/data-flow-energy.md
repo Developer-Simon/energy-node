@@ -340,3 +340,12 @@ seconds, after the balance, from the same snapshot. The code is `energy.BuildCha
 The balance and the chain signals stay separate topics, so a chain signal never
 changes the balance. The automation conditions are the only planned readers.
 The dashboard's own views keep reading the snapshot, not this topic.
+
+## Learning files
+
+The data for this lives in `autolearn/pvraster.json`, `autolearn/pvmodel.json`,
+`autolearn/pvweather.json`, `autolearn/cycles.json` and
+`autolearn/forecast.json`. The learned PV model needs the location of the
+house, see the learning settings.
+
+A switch that follows a rule is recognised by the automation state document, which counts the firings of each rule in `fire_count` and records the time of the last one in `fired_at`.

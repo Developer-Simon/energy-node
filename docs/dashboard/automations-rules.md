@@ -1,5 +1,17 @@
 ---
 title: "Automations: Single rules"
+anchor_moves:
+  what-is-learned: automations-learning.html#what-is-learned
+  seasons-and-the-sun: automations-learning.html#seasons-and-the-sun
+  outdoor-temperature-and-heating-season: automations-learning.html#outdoor-temperature-and-heating-season
+  energy-learned-values: automations-learning.html#energy-learned-values
+  shade-on-the-pv-curve: automations-learning.html#shade-on-the-pv-curve
+  away-suggestion: automations-learning.html#away-suggestion
+  where-a-switch-came-from: automations-learning.html#where-a-switch-came-from
+  learning-phase: automations-learning.html#the-suggestions-band
+  cards: automations-learning.html#the-suggestions-band
+  what-you-can-do: automations-learning.html#the-suggestions-band
+  rules-stay-yours: automations-learning.html#the-suggestions-band
 ---
 
 # Automations: Single rules
@@ -179,23 +191,6 @@ A learned value always needs three settings:
 The age limit is `max_age_s` in the rule file. It defaults to 604800 seconds,
 which is 7 days. Older values count as missing, and the fallback applies.
 
-### What is learned
-
-- the usual switch on time, the usual switch off time and the usual runtime of
-  each device,
-- the start of the day and the night rest of the house, without the power of
-  devices that a rule switched on,
-- the house state, **House is active** or **House is quiet**, from the
-  consumption of the last hours,
-- the typical operating power and the typical cycle energy of a device, once
-  it has run at least 8 cycles,
-- the PV reserve and the surplus left today, from the solar system.
-
-The learned values follow the **Learn patterns** switch and the **Habits**
-switch in the [learning settings](settings.md#learning-features). With
-**Learn patterns** off, the values stay at their last state, and rules that use
-them fall back to their fallback after 7 days.
-
 ### The house is quiet
 
 The condition type **House state** is met when the learned house state equals
@@ -203,14 +198,6 @@ The condition type **House state** is met when the learned house state equals
 **Without a fresh value** applies. The template **Off when the house is quiet**
 switches a device off in that case. It sets its age limit to 2 hours (7200
 seconds) instead of 7 days.
-
-### Away suggestion
-
-The suggestions band can suggest switching off a device while the house is
-away. It only suggests switchable devices whose mean energy on the absence days
-is above 0.2 kWh and below half of their mean on the other days. Devices that
-run all the time, such as fridges, are left out, because switching them off
-would do harm.
 
 ### What the rule card shows
 
@@ -223,50 +210,6 @@ A condition that takes a learned value shows three things:
   the value was clamped, it reads **Set to the bound, the learned value is ...**.
   When the fallback applies, it reads **Fallback value, because nothing has been
   learned yet or the value is too old**.
-
-### Seasons and the sun
-
-The node keeps a season memory. It holds weekly figures per calendar week for
-three years, in the data directory and in the backup. When the memory is empty,
-for example after an update to this version, the node fills the past weeks once
-from the energy statistics. A week with fewer than four days of data does not
-count.
-
-The sun needs a location in the automation settings. Without one, the node
-learns neither the best PV curve nor the PV reserve, the remaining surplus or
-shade. While **Learn patterns** is on, it shows the hint **Location missing** on
-the [learning features](settings.md#automations) page, and for a plant with a PV
-role also on the [Monitoring](monitoring.md) page. The sun times are then not
-used, and every switching time stays a clock time.
-
-**Switch times** can follow the clock or the sun. A habit that follows sunset
-or sunrise is suggested as a sun habit. Its time window starts at the event plus
-the offset and lasts 5 minutes. When the sun times barely moved over the learning
-period, around the solstices for example, the two cannot be told apart, and the
-clock applies. The season check runs again later and then decides. Clock habits
-use local time, so the change to summer time does not move them.
-
-**Overridden** shows two sun features, the sun elevation and the minutes to
-sunset, when they explain why a rule was overridden. The suggested fix adds a
-sun time condition to the rule.
-
-### Outdoor temperature and heating season
-
-Set the outdoor temperature on the [learning features](settings.md#automations)
-page. Only temperature sensors can be chosen. The node writes the average of
-each 15 minutes into the daily profiles. Days without a value are left out of
-the temperature model.
-
-When the energy use of a device rises as the outdoor temperature falls, the node
-finds the temperature below which the rise starts. This is the knee. If the
-knee is found, the season **Heating season, below X °C** applies to the findings
-that depend on it. Such a finding rests while the average outdoor temperature of
-the last 3 days stays above the knee.
-
-The suggestion **only below X °C** adds an outdoor temperature condition to a
-rule. It only runs when the outdoor temperature is below the knee. The
-suggestion appears when the device uses clearly more energy in cold weeks than
-in warm ones.
 
 ### Year course of a learned value
 
@@ -295,119 +238,11 @@ You choose the type in the rule editor, and in scenarios too.
 The hysteresis works as for balance conditions. With **above** the condition
 turns on at the threshold and turns off at the threshold minus the hysteresis.
 
-### Energy learned values
-
-The node also learns from the energy side of your house. These values are
-numbers with a unit, and they can be used wherever a number takes a learned
-value.
-
-- **Typical operating power** of a device, in W. The node watches when a device
-  runs a cycle, for example a washing machine. A cycle starts when the power
-  stays above a limit for two minutes and ends after a pause. The value is the
-  usual power while the device works, rounded to 10 W.
-- **Typical cycle energy** of a device, in Wh, rounded to 10 Wh. A device with
-  several programs gets the value of the program it runs most often. The other
-  programs are listed in the origin line of the value.
-- **PV reserve**, in W. It is the power the solar system could deliver right now
-  and does not, for example because a regulator holds it back. The node learns
-  what the system can deliver on a clear sky from the few moments when it ran
-  unthrottled, and scales that with the weather of the day. A load that switches
-  on and is covered by the solar power counts as a measurement too. Without a
-  recent measurement the weather factor returns to a usual value. Once 60
-  measured minutes exist within 28 days, that is their median. The value prefers
-  to promise too little. Without an unthrottled moment for two hours it is halved
-  and marked **Estimate**.
-- **Surplus left today**, in Wh. It is the solar energy that the house will not
-  use for the rest of the day. The node looks for the days that behaved like
-  today so far and reports an amount that was reached on three of four of them.
-  A nightly check compares the forecast with what happened. When the forecast is
-  not better than a plain seasonal median over 14 days, the median is published
-  and marked **Estimate**.
-
-A value marked **Estimate** is a guess, not a measurement. The rule editor shows
-the mark next to the current value.
-
-The assistants use the typical operating power too. When you choose a device in
-the template for surplus switching or surplus charging, the switch on threshold
-starts at the operating power plus 100 W, rounded up to 100 W.
-
-### Shade on the PV curve
-
-If the solar system is shaded by a tree or a building at the same place in the
-sky on many clear days, the node reports **A fixed shadow is pulling down PV
-power**. The note names the time of day, the weeks of the year and a rough
-yearly loss in kWh, and it draws the day curve with the best possible curve
-dashed. It is only information and has no fix. In the shaded part of the sky the
-best possible curve follows the measured power, so the PV reserve and the
-surplus values leave the shade out. When the shade disappears, the next check
-removes it again.
-
-The data for this lives in `autolearn/pvraster.json`, `autolearn/pvmodel.json`,
-`autolearn/pvweather.json`, `autolearn/cycles.json` and
-`autolearn/forecast.json`. The learned PV model needs the location of the
-house, see the learning settings.
-
-## Where a switch came from
-
-The learning features record where each switching command comes from. The
-dashboard tells a rule from a hand switch and from an outside change. A switch
-that follows a rule is recognised by the automation state document, which
-counts the firings of each rule in `fire_count` and records the time of the last
-one in `fired_at`. A command sent through the dashboard is a hand switch, and
-everything else counts as outside. The daily profiles hold these origins in
-15 minute steps and are kept for 56 days by default, see
-[Recording](settings.md#recording). Nothing changes a rule by itself. Learned
-patterns only appear as suggestions.
-
 ## Suggestions
 
-The band above the list shows suggestions that come from how your devices are
-used. Each one is a pattern that the node found in the daily profiles: a device
-you switch at about the same time each day, a run that often lasts far longer
-than usual, or a device that another device follows. The band only suggests.
-A rule changes only when you create or edit it yourself.
-
-The band needs **Learn patterns** to be on in the
-[learning settings](settings.md#learning-features). With it off, the band is
-hidden. With **Habits** off, the band stays empty.
-
-### Learning phase
-
-While the node is still learning, the band reads **Learning for N days from M
-devices** and shows no cards. A new installation needs at least 10 days before
-the first card can appear. Each kind of pattern needs its own minimum data, see
-[Kinds of suggestions and findings](automations-learning.md#kinds-of-suggestions-and-findings).
-
-### Cards
-
-A card shows the kind of pattern, the device and a tag, **Sure** or **Estimate**.
-**Sure** means the pattern is clear. **Estimate** means it is likely, but the
-data is still thin. The card also shows the weeks it applies to, or **Applies
-all year**. Below the title, a graphic shows what happened and what the
-suggestion would change, together with the facts behind it.
-
-The numbers on a card stay the same until they change clearly, so the card does
-not jump around from one minute to the next. The band shows three suggestions.
-**+N** shows the rest, up to 20 in total. A suggestion is not shown when it would
-save very little, or when it would duplicate or contradict a rule you already
-have.
-
-### What you can do
-
-- **Open in assistant** opens the assistant with the matching template filled
-  in. Nothing is saved until you press **Create** on the summary page. The
-  button only appears when a template fits, see [Templates](automations-templates.md).
-- **Later** hides the suggestion for seven days.
-- **Do not suggest again** hides the suggestion for good.
-
-After **Later** or **Do not suggest again**, the band shows **Suggestion hidden**
-with an **Undo** button for six seconds. After that the suggestion stays hidden.
-
-### Rules stay yours
-
-The system never changes a rule by itself, not even when you accept a
-suggestion. Accepting only opens the assistant. The rule is added when you
-create it there, and it is saved with the rest of the document.
+The band above the list shows suggestions from how your devices are used. How
+it works, what the tags mean and what each button does is described in
+[The suggestions band](automations-learning.md#the-suggestions-band).
 
 ## Rule check
 

@@ -51,7 +51,7 @@ PV reserve, the remaining surplus or shade. For a plant with a PV role the
 
 **Outdoor temperature** takes a temperature sensor. The node stores its value in
 the daily profiles and uses it for the heating season, see
-[Outdoor temperature and heating season](automations-rules.md#outdoor-temperature-and-heating-season).
+[Outdoor temperature and heating season](automations-learning.md#outdoor-temperature-and-heating-season).
 
 Under **Fine-tuning**, two switches sit above **Exclude devices**. They only
 appear while **Learn patterns** is on, and each works on its own.
