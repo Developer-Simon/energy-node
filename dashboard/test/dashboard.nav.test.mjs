@@ -253,21 +253,6 @@ test('fitNav schiebt die letzten Tabs in die Liste Weitere', () => {
   assert.equal(nav.querySelector('.nav-more').hidden, false);
 });
 
-test('fitNav markiert den Einstellungs-Tab in der Liste Weitere', () => {
-  const html = `${TABS}<button id="tab-settings" class="tab" role="tab" aria-controls="settings-panel">Einstellungen</button><span class="nav-more" hidden></span>`;
-  const { component, window } = createShell(html);
-  const nav = window.document.getElementById('dashboard-tabs');
-  Object.defineProperty(nav, 'clientWidth', { value: 250 });
-  nav.querySelectorAll('button.tab').forEach((tab) => Object.defineProperty(tab, 'offsetWidth', { value: 100 }));
-  Object.defineProperty(nav.querySelector('.nav-more'), 'offsetWidth', { value: 80 });
-  component.navMode = 'more';
-  component.fitNav();
-  const flagged = component.overflowNav.filter((item) => item.settings);
-  assert.equal(flagged.length, 1);
-  assert.equal(flagged[0].key, 'tab-settings');
-  assert.equal(component.overflowNav.find((item) => item.key === 'tab-devices').settings, false);
-});
-
 test('fitNav tut im Modus menu nichts und raeumt vorherige Ausblendungen auf', () => {
   const { component, nav } = createRow({ navWidth: 250 });
   component.fitNav();
@@ -431,4 +416,121 @@ test('activeTabLabel laesst versteckte Zusaetze weg', () => {
   const { component } = createShell(html, { bodyAttrs: 'data-initial-panel="energy-panel"' });
   component.activePanel = 'energy-panel';
   assert.equal(component.activeTabLabel, 'Energie');
+});
+
+// Hinweispunkte der Reiterleiste: eine Quelle fuer Reiter, Liste "Weitere" und
+// Menueknopf.
+const DOT_FLAGS = {
+  'tab-monitoring': 'monitoringNew',
+  'tab-energy': 'energySuggestionsOpen',
+  'tab-automations': 'automationFindingsOpen',
+  'tab-settings': 'learningNewOpen',
+};
+const DOT_TABS = `${ALL_TABS}
+  <button id="tab-monitoring" class="tab" role="tab" aria-controls="monitoring-panel">Monitoring</button>
+  <button id="tab-efficiency" class="tab" role="tab" aria-controls="efficiency-panel">Effizienz</button>
+`;
+function quietShell(navHtml = DOT_TABS) {
+  const shell = createShell(navHtml);
+  shell.component.efficiencyTabNew = false;
+  return shell;
+}
+
+test('jeder Hinweis setzt den Punkt genau an seinem Reiter', () => {
+  for (const [id, flag] of Object.entries(DOT_FLAGS)) {
+    const { component } = quietShell();
+    assert.equal(component.tabHasDot(id), false, id);
+    component[flag] = true;
+    assert.equal(component.tabHasDot(id), true, id);
+    assert.equal(component.tabHasDot('tab-devices'), false, id);
+  }
+});
+
+test('der Einstellungs-Punkt steht auch fuer ungesehene Neuerungen der Checkliste', () => {
+  const { component } = quietShell();
+  component.$store = { onboarding: { unseenCount: 2 } };
+  assert.equal(component.tabHasDot('tab-settings'), true);
+  component.$store.onboarding.unseenCount = 0;
+  assert.equal(component.tabHasDot('tab-settings'), false);
+});
+
+test('der Effizienz-Punkt braucht eine Messkette, sonst ist der Reiter verborgen', () => {
+  const { component } = createShell(DOT_TABS);
+  component.efficiencyTabNew = true;
+  component.hasChains = false;
+  assert.equal(component.tabHasDot('tab-efficiency'), false);
+  component.hasChains = true;
+  assert.equal(component.tabHasDot('tab-efficiency'), true);
+});
+
+test('der Menueknopf zeigt den Punkt fuer jeden vorhandenen Reiter mit Hinweis', () => {
+  const { component } = quietShell();
+  assert.equal(component.anyTabDot, false);
+  component.monitoringNew = true;
+  assert.equal(component.anyTabDot, true);
+});
+
+test('ein Hinweis ohne Reiter setzt keinen Punkt am Menueknopf', () => {
+  const { component } = quietShell(TABS);
+  component.$store = { onboarding: { unseenCount: 1 } };
+  assert.equal(component.anyTabDot, false);
+});
+
+test('Weitere zeigt den Punkt nur, wenn ein versteckter Reiter einen Hinweis hat', () => {
+  const { component } = createRow({ navWidth: 250 });
+  component.efficiencyTabNew = false;
+  component.fitNav();
+  assert.equal(component.overflowHasDot, false);
+  component.automationFindingsOpen = true;
+  assert.equal(component.overflowHasDot, true);
+  component.automationFindingsOpen = false;
+  component.monitoringNew = true;
+  assert.equal(component.overflowHasDot, false);
+});
+
+const webui = path.join(here, '..', 'internal', 'webui');
+const baseTemplate = fs.readFileSync(path.join(webui, 'templates', 'base.html'), 'utf8');
+const navShell = baseTemplate.slice(baseTemplate.indexOf('<div class="nav-shell"'), baseTemplate.indexOf('<div class="page-content">'));
+const baseCss = fs.readFileSync(path.join(webui, 'static', 'css', 'base.css'), 'utf8');
+
+test('alle Punkte der Reiterleiste nutzen tab-dot und haengen hinter der Beschriftung', () => {
+  assert.doesNotMatch(navShell, /ob-marker|efficiency-tab-dot/);
+  for (const id of [...Object.keys(DOT_FLAGS), 'tab-efficiency']) {
+    const button = navShell.match(new RegExp(`<button id="${id}"[^\n]*?</button>`))[0];
+    assert.equal(button.match(/class="tab-dot"/g).length, 1, id);
+    assert.ok(button.includes(`x-show="tabHasDot('${id}')"`), id);
+    assert.match(button, /\{\{t "nav\.[a-z_]+"\}\}<span class="tab-dot"/, id);
+  }
+  assert.match(navShell, /<span class="tab-dot" aria-hidden="true" x-show="anyTabDot" x-cloak><\/span>/);
+  assert.match(navShell, /<span class="tab-dot" aria-hidden="true" x-show="overflowHasDot" x-cloak><\/span>/);
+  assert.match(navShell, /<span x-text="item\.label"><\/span><span class="tab-dot" aria-hidden="true" x-show="tabHasDot\(item\.key\)" x-cloak><\/span>/);
+});
+
+test('vor dem Start von Alpine blitzt kein Punkt auf', () => {
+  const dots = navShell.match(/<span class="tab-dot"[^>]*>/g);
+  assert.equal(dots.length, 8);
+  for (const dot of dots) assert.ok(dot.includes(' x-cloak'), dot);
+});
+
+test('der Punkt sitzt oben rechts, nur in den senkrechten Listen hinter dem Text', () => {
+  assert.match(baseCss, /\n\.tab-dot \{ position: absolute; top: \.55rem; right: \.3rem; width: 7px; height: 7px; border-radius: 50%; background: var\(--accent\); \}/);
+  assert.match(baseCss, /\n\.nav-more-list \.tab-dot \{ position: static;/);
+  assert.match(baseCss, /\.nav-shell\[data-nav-mode="menu"\] nav#dashboard-tabs \.tab-dot \{ position: static;/);
+  assert.match(baseCss, /\.nav-menu-toggle \{ position: relative;/);
+});
+
+// Duerfen Reiter schrumpfen, misst fitNav zu schmale Breiten, laesst zu viele
+// in der Zeile und "Device-Map" bricht um.
+test('im Modus Weitere behalten die Reiter beim Messen ihre volle Breite', () => {
+  assert.match(baseCss, /\n\.nav-shell\[data-nav-mode="more"\] nav#dashboard-tabs \.tab \{ flex-shrink: 0; \}/);
+});
+
+// Die Reiterleiste bricht in Zeilen um (flex-wrap: wrap). Senkrecht wird daraus
+// eine zweite Spalte, sobald die Liste hoeher ist als ihre Obergrenze.
+test('das Aufklappmenue bleibt einspaltig und erreicht jeden Eintrag', () => {
+  const list = baseCss.match(/\n  \.nav-shell\[data-nav-mode="menu"\] nav#dashboard-tabs \{([^}]*)\}/)[1];
+  assert.match(list, /flex-wrap: nowrap;/);
+  const open = baseCss.match(/\n  \.nav-shell\[data-nav-mode="menu"\] nav#dashboard-tabs\.nav-open \{([^}]*)\}/)[1];
+  assert.match(open, /max-height: 60rem;/);
+  assert.match(open, /overflow-y: auto;/);
 });

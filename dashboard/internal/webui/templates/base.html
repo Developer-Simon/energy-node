@@ -72,8 +72,8 @@
   <link rel="icon" href="{{.BasePath}}/static/img/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="{{.BasePath}}/static/img/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="{{.BasePath}}/static/img/apple-touch-icon.png">
-  <link rel="stylesheet" href="{{.BasePath}}/static/css/base.css?v=54">
-  <link rel="stylesheet" href="{{.BasePath}}/static/css/onboarding.css?v=7">
+  <link rel="stylesheet" href="{{.BasePath}}/static/css/base.css?v=55">
+  <link rel="stylesheet" href="{{.BasePath}}/static/css/onboarding.css?v=8">
   <!-- Not deferred: every defer-Skript below (and every lazily loaded panel
        script) reads dashboardPath()/__DASHBOARD_BASE_PATH__ at request time,
        so the prefix has to exist before the first of them runs. -->
@@ -155,7 +155,7 @@
             x-bind:aria-expanded="navOpen ? 'true' : 'false'"
             x-on:click="navOpen = !navOpen">
       <span x-text="activeTabLabel">{{t "nav.overview"}}</span>
-      <span class="ob-marker" aria-hidden="true" x-show="$store.onboarding.unseenCount"></span>
+      <span class="tab-dot" aria-hidden="true" x-show="anyTabDot" x-cloak></span>
       <span class="nav-menu-chevron" aria-hidden="true"></span>
     </button>
     <nav id="dashboard-tabs" role="tablist" aria-label="{{t "nav.tabs_label"}}"
@@ -193,15 +193,15 @@
 {{if index .Can "view_devices"}}    <button id="tab-devices" class="tab" role="tab" aria-controls="devices-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'devices-panel' }" x-bind:aria-selected="activePanel === 'devices-panel'" x-on:click="setActivePanel('devices-panel')">{{t "nav.devices"}}</button>{{end}}
 {{if index .Can "view_history"}}    <button id="tab-history" class="tab" role="tab" aria-controls="history-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'history-panel' }" x-bind:aria-selected="activePanel === 'history-panel'" x-on:click="setActivePanel('history-panel')">{{t "nav.history"}}</button>{{end}}
 {{if index .Can "view_stats"}}    <button id="tab-stats" class="tab" role="tab" aria-controls="stats-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'stats-panel' }" x-bind:aria-selected="activePanel === 'stats-panel'" x-on:click="setActivePanel('stats-panel')">{{t "nav.stats"}}</button>{{end}}
-{{if and .Manager (index .Can "view_efficiency")}}<button id="tab-efficiency" class="tab" role="tab" aria-controls="efficiency-panel" aria-selected="false" type="button" x-show="hasChains" x-bind:class="{ active: activePanel === 'efficiency-panel' }" x-bind:aria-selected="activePanel === 'efficiency-panel'" x-on:click="setActivePanel('efficiency-panel')">{{t "nav.efficiency"}}<span class="efficiency-tab-dot" aria-hidden="true" x-show="efficiencyTabNew"></span><span class="visually-hidden" x-show="efficiencyTabNew">{{t "nav.new"}}</span></button>{{end}}
+{{if and .Manager (index .Can "view_efficiency")}}<button id="tab-efficiency" class="tab" role="tab" aria-controls="efficiency-panel" aria-selected="false" type="button" x-show="hasChains" x-bind:class="{ active: activePanel === 'efficiency-panel' }" x-bind:aria-selected="activePanel === 'efficiency-panel'" x-on:click="setActivePanel('efficiency-panel')">{{t "nav.efficiency"}}<span class="tab-dot" aria-hidden="true" x-show="tabHasDot('tab-efficiency')" x-cloak></span><span class="visually-hidden" x-show="efficiencyTabNew">{{t "nav.new"}}</span></button>{{end}}
 {{if and .Manager (index .Can "view_device_map")}}    <button id="tab-devicemap" class="tab" role="tab" aria-controls="devicemap-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'devicemap-panel' }" x-bind:aria-selected="activePanel === 'devicemap-panel'" x-on:click="setActivePanel('devicemap-panel')">{{t "nav.devicemap"}}</button>{{end}}
-{{if index .Can "view_monitoring"}}<button id="tab-monitoring" class="tab" role="tab" aria-controls="monitoring-panel" aria-selected="false" type="button" data-tour="monitoring-tab" x-bind:class="{ active: activePanel === 'monitoring-panel' }" x-bind:aria-selected="activePanel === 'monitoring-panel'" x-on:click="setActivePanel('monitoring-panel')">{{t "nav.monitoring"}}<span class="efficiency-tab-dot" aria-hidden="true" x-show="monitoringNew"></span><span class="visually-hidden" x-show="monitoringNew">{{t "nav.new"}}</span></button>{{end}}
+{{if index .Can "view_monitoring"}}<button id="tab-monitoring" class="tab" role="tab" aria-controls="monitoring-panel" aria-selected="false" type="button" data-tour="monitoring-tab" x-bind:class="{ active: activePanel === 'monitoring-panel' }" x-bind:aria-selected="activePanel === 'monitoring-panel'" x-on:click="setActivePanel('monitoring-panel')">{{t "nav.monitoring"}}<span class="tab-dot" aria-hidden="true" x-show="tabHasDot('tab-monitoring')" x-cloak></span><span class="visually-hidden" x-show="monitoringNew">{{t "nav.new"}}</span></button>{{end}}
     {{if .Manager}}
 {{if index .Can "view_config"}}    <button id="tab-config" class="tab" role="tab" aria-controls="config-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'config-panel' }" x-bind:aria-selected="activePanel === 'config-panel'" x-on:click="setActivePanel('config-panel')">{{t "nav.config"}}</button>{{end}}
-{{if index .Can "view_energy"}}    <button id="tab-energy" class="tab" role="tab" aria-controls="energy-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'energy-panel' }" x-bind:aria-selected="activePanel === 'energy-panel'" x-on:click="setActivePanel('energy-panel')">{{t "nav.energy"}}<span class="efficiency-tab-dot" aria-hidden="true" x-show="energySuggestionsOpen"></span><span class="visually-hidden" x-show="energySuggestionsOpen">{{t "nav.suggestions_open"}}</span></button>{{end}}
+{{if index .Can "view_energy"}}    <button id="tab-energy" class="tab" role="tab" aria-controls="energy-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'energy-panel' }" x-bind:aria-selected="activePanel === 'energy-panel'" x-on:click="setActivePanel('energy-panel')">{{t "nav.energy"}}<span class="tab-dot" aria-hidden="true" x-show="tabHasDot('tab-energy')" x-cloak></span><span class="visually-hidden" x-show="energySuggestionsOpen">{{t "nav.suggestions_open"}}</span></button>{{end}}
 {{if index .Can "view_diagnostics"}}    <button id="tab-diagnostics" class="tab" role="tab" aria-controls="diagnostics-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'diagnostics-panel' }" x-bind:aria-selected="activePanel === 'diagnostics-panel'" x-on:click="setActivePanel('diagnostics-panel')">{{t "nav.diagnostics"}}</button>{{end}}
-{{if index .Can "view_automations"}}    {{if index .InstalledServices "automation"}}<button id="tab-automations" class="tab" role="tab" aria-controls="automations-panel" x-bind:class="{ active: activePanel === 'automations-panel' }" x-bind:aria-selected="activePanel === 'automations-panel'" x-on:click="setActivePanel('automations-panel')">{{t "nav.automations"}}<span class="efficiency-tab-dot" aria-hidden="true" x-show="automationFindingsOpen"></span><span class="visually-hidden" x-show="automationFindingsOpen">{{t "nav.findings_open"}}</span></button>{{end}}{{end}}
-    <button id="tab-settings" class="tab" role="tab" aria-controls="settings-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'settings-panel' }" x-bind:aria-selected="activePanel === 'settings-panel'" x-on:click="setActivePanel('settings-panel')"><span class="ob-marker ob-marker--tab" aria-hidden="true" hidden></span>{{t "nav.settings"}}<span class="efficiency-tab-dot" aria-hidden="true" x-show="learningNewOpen"></span><span class="visually-hidden" x-show="learningNewOpen">{{t "nav.learning_new"}}</span></button>
+{{if index .Can "view_automations"}}    {{if index .InstalledServices "automation"}}<button id="tab-automations" class="tab" role="tab" aria-controls="automations-panel" x-bind:class="{ active: activePanel === 'automations-panel' }" x-bind:aria-selected="activePanel === 'automations-panel'" x-on:click="setActivePanel('automations-panel')">{{t "nav.automations"}}<span class="tab-dot" aria-hidden="true" x-show="tabHasDot('tab-automations')" x-cloak></span><span class="visually-hidden" x-show="automationFindingsOpen">{{t "nav.findings_open"}}</span></button>{{end}}{{end}}
+    <button id="tab-settings" class="tab" role="tab" aria-controls="settings-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'settings-panel' }" x-bind:aria-selected="activePanel === 'settings-panel'" x-on:click="setActivePanel('settings-panel')">{{t "nav.settings"}}<span class="tab-dot" aria-hidden="true" x-show="tabHasDot('tab-settings')" x-cloak></span><span class="visually-hidden" x-show="learningNewOpen">{{t "nav.learning_new"}}</span></button>
     {{end}}
     {{/* Modus "Weitere": passen nicht alle Tabs in die Zeile, blendet fitNav()
          den Rest aus und zeigt ihn in dieser Liste (dashboard.js). */}}
@@ -211,13 +211,13 @@
               x-bind:class="{ active: overflowNav.some((item) => item.active) }"
               x-on:click="navMoreOpen = !navMoreOpen">
         <span>{{t "nav.more"}}</span>
-        <span class="ob-marker" aria-hidden="true" x-show="$store.onboarding.unseenCount && overflowNav.some((item) => item.settings)"></span>
+        <span class="tab-dot" aria-hidden="true" x-show="overflowHasDot" x-cloak></span>
         <span class="nav-menu-chevron" aria-hidden="true"></span>
       </button>
       <div id="dashboard-more-list" class="nav-more-list" role="menu" x-show="navMoreOpen" x-cloak>
         <template x-for="item in overflowNav" x-bind:key="item.key">
           <button type="button" role="menuitem" x-bind:class="{ active: item.active }"
-                  x-on:click="item.el.click(); navMoreOpen = false"><span x-text="item.label"></span><span class="ob-marker" aria-hidden="true" x-show="item.settings && $store.onboarding.unseenCount"></span></button>
+                  x-on:click="item.el.click(); navMoreOpen = false"><span x-text="item.label"></span><span class="tab-dot" aria-hidden="true" x-show="tabHasDot(item.key)" x-cloak></span></button>
         </template>
       </div>
     </span>
@@ -339,7 +339,7 @@
   <script src="{{.BasePath}}/static/js/history-maintenance.js?v=1" defer></script>
   <script src="{{.BasePath}}/static/js/history-recorder.js?v=13" defer></script>
   <script src="{{.BasePath}}/static/js/notifications.js?v=2" defer></script>
-  <script src="{{.BasePath}}/static/js/dashboard.js?v=55" defer></script>
+  <script src="{{.BasePath}}/static/js/dashboard.js?v=56" defer></script>
   <script src="{{.BasePath}}/static/js/update-bar.js?v=7" defer></script>
   <script src="{{.BasePath}}/static/js/overview.page.js?v=6" defer></script>
   <script src="{{.BasePath}}/static/js/onboarding-motion.js?v=1" defer></script>
@@ -348,7 +348,7 @@
   <script src="{{.BasePath}}/static/js/onboarding-model.js?v=7" defer></script>
   <script src="{{.BasePath}}/static/js/highlight-details.js?v=1" defer></script>
   <script src="{{.BasePath}}/static/js/onboarding-steps.js?v=4" defer></script>
-  <script src="{{.BasePath}}/static/js/onboarding.js?v=10" defer></script>
+  <script src="{{.BasePath}}/static/js/onboarding.js?v=11" defer></script>
   <script src="{{.BasePath}}/static/js-deps/htmx.min.js" defer></script>
   <script src="{{.BasePath}}/static/js-deps/alpine-collapse.min.js" defer></script>
   <script src="{{.BasePath}}/static/js-deps/alpine.min.js" defer></script>

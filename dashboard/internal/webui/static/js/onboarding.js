@@ -966,13 +966,5 @@
     window.matchMedia?.(PHONE)?.addEventListener('change', (event) => window.Alpine.store('onboarding').resize(event.matches ? 'phone' : 'desktop'));
   });
 
-  // Marker am Einstellungs-Tab, solange es ungesehene Neuerungen gibt. Das
-  // Element steht im Template, hier schaltet nur seine Sichtbarkeit.
-  document.addEventListener('alpine:initialized', () => {
-    const marker = document.querySelector('#tab-settings .ob-marker--tab');
-    if (!marker) return;
-    window.Alpine.effect(() => { marker.hidden = !window.Alpine.store('onboarding').unseenCount; });
-  });
-
   window.obOnboarding = { openPlace, waitFor, resolveTarget, dotOffset };
 })();

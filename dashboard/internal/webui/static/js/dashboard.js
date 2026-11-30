@@ -106,6 +106,9 @@
     return copy.textContent.trim();
   };
 
+  // Reiter, die einen Hinweispunkt tragen koennen (siehe tabHasDot).
+  const DOT_TABS = ['tab-efficiency', 'tab-monitoring', 'tab-energy', 'tab-automations', 'tab-settings'];
+
   const dashboardShell = () => ({
     activePanel: document.body.dataset.initialPanel || 'overview-panel',
     // Der Reiter Effizienz zeigt sich nur, solange es Messketten gibt. Der
@@ -192,11 +195,31 @@
         label: tabLabel(tab),
         el: tab,
         active: tab.classList.contains('active'),
-        // Der Einstellungs-Tab traegt den Marker fuer ungesehene Neuerungen.
-        settings: tab.id === 'tab-settings',
       }));
       more.hidden = rest.length === 0;
       if (rest.length === 0) this.navMoreOpen = false;
+    },
+
+    // Hat der Reiter einen Hinweis? Eine Quelle fuer den Punkt am Reiter, in der
+    // Liste "Weitere" und an den beiden Menueknoepfen.
+    tabHasDot(id) {
+      switch (id) {
+        case 'tab-efficiency': return this.hasChains && this.efficiencyTabNew;
+        case 'tab-monitoring': return this.monitoringNew;
+        case 'tab-energy': return this.energySuggestionsOpen;
+        case 'tab-automations': return this.automationFindingsOpen;
+        // Ein Punkt fuer beides: ungesehene Neuerungen und neue Lernfunktionen.
+        case 'tab-settings': return this.learningNewOpen || Boolean(this.$store?.onboarding?.unseenCount);
+        default: return false;
+      }
+    },
+
+    get anyTabDot() {
+      return DOT_TABS.some((id) => this.tabHasDot(id) && Boolean(document.getElementById(id)));
+    },
+
+    get overflowHasDot() {
+      return this.overflowNav.some((item) => this.tabHasDot(item.key));
     },
 
     // Welcher Eintrag aktiv ist, steht in den Klassen der Tabs (Alpine setzt sie
