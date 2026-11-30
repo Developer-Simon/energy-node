@@ -166,6 +166,10 @@
 .ob-bar-state { display: flex; align-items: center; gap: .45rem; margin: .25rem 0 0; font-size: .88rem; }
 .ob-bar-state--done { color: var(--ok); font-weight: 600; }
 .ob-bar-state--lost { flex-wrap: wrap; color: var(--text-muted); }
+.ob-bar-state--hidden { align-items: flex-start; color: var(--text-muted); }
+.ob-bar-state-icon { flex: none; width: 1em; height: 1em; margin-top: .15em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ob-bar-state-copy { display: grid; gap: .1rem; }
+.ob-bar-state-head { font-weight: 600; }
 /* Sprachwahl in der Vorstellung: die Pille aus der Masthead (base.css), nur
    mit Beschriftung darueber. */
 .ob-lang { display: grid; gap: .3rem; margin-top: .35rem; }

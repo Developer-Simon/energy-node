@@ -26,6 +26,10 @@
           "title": {
             "de": "Vorschläge aus deinen Geräten",
             "en": "Suggestions from your devices"
+          },
+          "unavailable": {
+            "de": "Erscheint, wenn das Lernen aus deinen Geräten eingeschaltet ist.",
+            "en": "Appears when learning from your devices is on."
           }
         },
         {
@@ -40,6 +44,10 @@
           "title": {
             "de": "Die besten Ideen kommen zuerst",
             "en": "The best ideas come first"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald die Node einen Vorschlag gelernt hat.",
+            "en": "Appears once the node has learned a suggestion."
           }
         },
         {
@@ -57,6 +65,10 @@
           "title": {
             "de": "Den Beleg ansehen",
             "en": "See the evidence"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald die Node einen Vorschlag gelernt hat.",
+            "en": "Appears once the node has learned a suggestion."
           }
         },
         {
@@ -91,6 +103,10 @@
           "title": {
             "de": "Die Marke an der Regel",
             "en": "The mark on the rule"
+          },
+          "unavailable": {
+            "de": "Erscheint an einer Regel aus einem übernommenen Vorschlag nach der ersten vollen Woche.",
+            "en": "Appears on a rule from an adopted suggestion after its first full week."
           }
         }
       ]

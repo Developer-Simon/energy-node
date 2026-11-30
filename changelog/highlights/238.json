@@ -55,6 +55,10 @@
           "title": {
             "de": "Notfall-Hotspot",
             "en": "Emergency hotspot"
+          },
+          "unavailable": {
+            "de": "Erscheint nur auf Geräten mit WLAN.",
+            "en": "Only on devices with Wi-Fi."
           }
         }
       ]

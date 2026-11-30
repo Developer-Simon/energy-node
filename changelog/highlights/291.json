@@ -39,6 +39,10 @@
           "title": {
             "de": "Meldungen und Quittung",
             "en": "Notices and acknowledgement"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald es eine Meldung gibt.",
+            "en": "Appears once there is a notice."
           }
         },
         {

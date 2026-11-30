@@ -346,6 +346,7 @@
             open: Array.isArray(s.open) ? s.open : [],
             title: localized(s.title, s.title?.en),
             text: localized(s.text, s.text?.en),
+            unavailable: s.unavailable ? localized(s.unavailable, s.unavailable.en) : '',
             literal: true,
           })),
         };
@@ -604,6 +605,7 @@
     left: false,
     done: false,
     lost: false,
+    hidden: false,
     direction: 1,
     drag: null,
     cleanup: [],
@@ -701,6 +703,7 @@
       if (!step) return;
       this.done = this.s.mode !== 'explore' && this.s.mode !== 'welcome' && this.s.stateOf(step.id) === 'done' && this.s.mode !== 'change';
       this.lost = false;
+      this.hidden = false;
       this.revealedAgain = false;
       // Neuer Schritt: Blatt wieder aufziehen, damit der Text zu lesen ist.
       // Verdeckt es danach das Ziel, klappt avoid() es erneut ein.
@@ -715,6 +718,7 @@
         if (step !== this.step) return;
         this.target = null;
         this.spot.hide();
+        this.hidden = Boolean(step.unmet);
         return;
       }
       this.spot.hold();
@@ -741,20 +745,13 @@
         // nicht zu sehen ist. So geht nichts verloren und die Tour springt nicht von selbst.
         if (step.literal) {
           this.target = null;
-          if (step.baseText === undefined) {
-            step.baseText = step.text;
-            this.s.steps[this.s.index].text = `${step.text} ${t('onboarding.hidden')}`;
-          }
+          this.hidden = true;
+          this.watchTarget(step);
           return;
         }
         // Ziel fehlt (anderer Dienst, Recht, Layout): Schritt ueberspringen.
         if (!this.last) this.s.index += 1; else this.s.finish();
         return;
-      }
-      // Das Ziel ist wieder da: der Hinweis auf das fehlende Ziel entfaellt.
-      if (step.baseText !== undefined) {
-        this.s.steps[this.s.index].text = step.baseText;
-        delete step.baseText;
       }
       this.target = el;
       // Leerer Bereich: Leertext statt Erklärung, erst jetzt sind die Karten da.
@@ -892,6 +889,16 @@
     },
     back() { if (this.s.index > 0) this.s.index -= 1; },
     again() { this.lost = false; this.show(); },
+    // Fehlt das Ziel eines Neuerungs-Schritts, sieht die Tour jede Sekunde nach
+    // und zeigt den Schritt neu, sobald es da ist. Schrittwechsel beendet das.
+    watchTarget(step) {
+      const timer = setInterval(() => {
+        if (step !== this.step) return clearInterval(timer);
+        const el = resolveTarget(step.target, this.actions?.scope);
+        if (el && window.obSpotlight.visibleRect(el)) { clearInterval(timer); this.show(); }
+      }, 1000);
+      this.cleanup.push(() => clearInterval(timer));
+    },
     checklist() {
       const mode = this.s.mode === 'setup' || this.s.mode === 'change' || this.s.finished?.mode === 'setup' ? 'setup' : 'explore';
       this.s.checklistMode = this.s.isAdmin ? mode : 'explore';

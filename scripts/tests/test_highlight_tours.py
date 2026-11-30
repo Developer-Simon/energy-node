@@ -338,3 +338,24 @@ def test_check_passes_for_a_folded_highlight(tmp_path):
     write_file(repo, "191.json", {"de": {"*": "Haupt"}})
     write_file(repo, "192.json", {"de": {"*": "Touren"}, "folded_into": 191})
     assert ht.main(["check", "--repo", str(repo), "--pr", "192"]) == 0
+
+
+def test_unavailable_is_an_optional_text():
+    step = {**STEP, "unavailable": {"en": "Appears once a chain exists", "de": "Erscheint, sobald es eine Messkette gibt"}}
+    assert ht.validate(tours({"steps": [step]})) == []
+    resolved = ht.resolve(tours({"steps": [step]}), 190, "dashboard")
+    assert resolved["steps"][0]["unavailable"] == {"en": "Appears once a chain exists", "de": "Erscheint, sobald es eine Messkette gibt"}
+
+
+def test_resolve_leaves_unavailable_out_when_missing():
+    assert "unavailable" not in ht.resolve(tours({"steps": [STEP]}), 190, "dashboard")["steps"][0]
+
+
+@pytest.mark.parametrize("value, problem", [
+    ({"en": "x"}, "unavailable for de is missing"),
+    ({"en": "x", "de": " "}, "unavailable for de is empty"),
+    ("x", "unavailable must be an object keyed by language"),
+])
+def test_unavailable_needs_every_language(value, problem):
+    problems = ht.validate(tours({"steps": [{**STEP, "unavailable": value}]}))
+    assert any(problem in p for p in problems)

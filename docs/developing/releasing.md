@@ -588,6 +588,9 @@ The rules:
   quotes inside the expression.
 * `title` and `text` need `en` and every language of
   `highlight_i18n.LANGUAGES`. No text may be empty. Unknown keys are an error.
+* `unavailable` is optional. It needs `en` and every language like `text`. The tour bar
+  shows it under "Not visible right now" while the target is missing, and the tour spots
+  the target once it appears.
 * `*` and target keys work as for the details. A key with a target replaces the
   `*` object as a whole.
 
