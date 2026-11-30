@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.11.23-pre.41 (2026-11-06)
+## v0.11.23-pre.42 (2026-11-06)
 
 ### Features
 
@@ -38,6 +38,10 @@
 - **monitoring:** Monitoring shows the forecast check, a year comparison and the learned values as a usual day (#297) (4f93975)
 - **dashboard:** show system versions on the versions page (#299) (18a2b0b)
 - **automations:** Monitoring checks the results of adopted suggestions and rules report a season drift (#300) (d9e023b)
+- **onboarding:** pass the unavailable reason of tour steps to the web UI (cf6a666)
+- **onboarding:** keep tour step hints out of the step text (03bc065)
+- **onboarding:** show a missing tour target as a status line and spot it once it appears (f0728db)
+- **onboarding:** show a missing tour target as a status line with its reason (#307)
 - **monitoring:** add a notice for a missing site location (e85cf0b)
 - **monitoring:** ask for the site location when PV learning needs it (9300975)
 - **automations:** mark rules that came from a learned suggestion (f85130f)
@@ -370,6 +374,10 @@
 - **storage:** set up, back up and replug the additional drive reliably (#247) (b668394)
 - **automations:** correct the learning feature after the full review (#296) (88f3c75)
 - Monitoring names values without a role and links to the learning settings (#303) (29450b8)
+- **automations:** correct the learning methods after the spec check (#306) (0296218)
+- **onboarding:** draw the status line icon as an outline (77f5e56)
+- **history:** keep proxies from compressing the event streams (#304) (0298760)
+- **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
 - **autolearn:** learn the season median of the weather factor from measured minutes (ca31a44)
 - **autolearn:** count a load that the PV covers as a weather measurement (d5ffb8e)
 - **autolearn:** need a known off state before a switch counts as turned on (0ad8879)
@@ -380,9 +388,6 @@
 - **autolearn:** suggest the threshold reached on three of the last 14 days (da6fe78)
 - **autolearn:** find contradicting rules whose ranges meet (ea018f3)
 - **autolearn:** correct the findings of the branch review (ee702d3)
-- **automations:** correct the learning methods after the spec check (#306)
-- **history:** keep proxies from compressing the event streams (#304) (0298760)
-- **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
 - **monitoring:** add the text for the learning settings button (50b5e84)
 - **monitoring:** name the values of the role notice (9462d1f)
 - **monitoring:** open the learning settings from the learned values (a07ed43)
@@ -591,6 +596,7 @@
 
 ### Chores
 
+- **webui:** move the cache-bust rows to the rebased version (b91bedc)
 - **webui:** bump cache marks for the learning follow-up (556b5ae)
 - **energy:** drop the styles and getter of the old energy notices (a864af2)
 - **monitoring:** drop the old notice keys, bump the changed assets, describe the button (c99833b)
