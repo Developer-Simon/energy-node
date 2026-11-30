@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" style="font: 14px sans-serif">
-  <title>Measurement chain: four points from the inverter to the wallbox, with the counting point at the sub-distribution</title>
+  <title>Measurement chain: four points from the inverter to the wallbox, with the counting point at the distribution board</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
@@ -30,8 +30,7 @@
   <g fill="currentColor" text-anchor="middle">
     <text x="74" y="104">Inverter</text>
     <text x="74" y="140">reference point</text>
-    <text x="238" y="98">Sub-</text>
-    <text x="238" y="116">distribution</text>
+    <text x="238" y="104">Distribution</text>
     <text x="238" y="140">counting point</text>
     <text x="402" y="104">Wallbox meter</text>
     <text x="402" y="140">reference point</text>
