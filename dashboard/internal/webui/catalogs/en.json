@@ -507,6 +507,8 @@
   "automations.learn.check.competition.title": "Rules compete for the same surplus",
   "automations.learn.check.contradiction.text": "“{rule}” and “{other}” have the same conditions but send different commands to {topic}.",
   "automations.learn.check.contradiction.title": "Contradicts “{other}”",
+  "automations.learn.check.contradiction_range.text": "“{rule}” and “{other}” can apply at the same time and then send different commands to {topic}.",
+  "automations.learn.check.contradiction_range.title": "Contradicts “{other}”",
   "automations.learn.check.duplicate.text": "“{rule}” does exactly the same as “{other}”. One of the two rules is enough.",
   "automations.learn.check.duplicate.title": "Duplicate of “{other}”",
   "automations.learn.check.feedback.text": "“{rule}” switches {device} on, and the load then pulls the surplus below the switch-off limit. The rule therefore switches itself off again.",

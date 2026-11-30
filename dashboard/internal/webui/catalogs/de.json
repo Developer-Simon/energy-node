@@ -507,6 +507,8 @@
   "automations.learn.check.competition.title": "Regeln konkurrieren um denselben Überschuss",
   "automations.learn.check.contradiction.text": "„{rule}“ und „{other}“ haben dieselben Bedingungen, schicken aber verschiedene Befehle an {topic}.",
   "automations.learn.check.contradiction.title": "Widerspricht „{other}“",
+  "automations.learn.check.contradiction_range.text": "„{rule}“ und „{other}“ können gleichzeitig zutreffen und schicken dann verschiedene Befehle an {topic}.",
+  "automations.learn.check.contradiction_range.title": "Widerspricht „{other}“",
   "automations.learn.check.duplicate.text": "„{rule}“ macht genau dasselbe wie „{other}“. Eine der beiden Regeln reicht.",
   "automations.learn.check.duplicate.title": "Doppelt mit „{other}“",
   "automations.learn.check.feedback.text": "„{rule}“ schaltet {device} ein, und die Last zieht danach den Überschuss unter die Ausschaltgrenze. Die Regel schaltet sich deshalb selbst wieder aus.",

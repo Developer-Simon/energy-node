@@ -276,3 +276,62 @@ func TestStaticSkipsRulesWithLearnedValues(t *testing.T) {
 		t.Errorf("findings = %+v, want none", findings)
 	}
 }
+
+func TestPairFindingsRangeContradictionIsWarn(t *testing.T) {
+	doc := staticDoc(t, `{
+	  "rules": [
+	    {"id": "a", "name": "Wallbox on", "enabled": true,
+	     "conditions": [{"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 500}],
+	     "actions": [{"type": "publish", "topic": "wallbox/set", "payload_source": "constant", "payload": "on"}]},
+	    {"id": "b", "name": "Wallbox off", "enabled": true,
+	     "conditions": [{"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 800}],
+	     "actions": [{"type": "publish", "topic": "wallbox/set", "payload_source": "constant", "payload": "off"}]}
+	  ]
+	}`)
+	f := expectSingleFinding(t, pairFindings(doc.Rules))
+	if f.Kind != "contradiction" || f.ID != "contradiction:a:b" {
+		t.Errorf("Kind/ID = %q/%q", f.Kind, f.ID)
+	}
+	if f.Severity != "warn" {
+		t.Errorf("Severity = %q, want warn", f.Severity)
+	}
+	if f.Summary.Code != "check.contradiction_range" {
+		t.Errorf("Summary.Code = %q, want check.contradiction_range", f.Summary.Code)
+	}
+}
+
+func TestPairFindingsSameConditionsStayBad(t *testing.T) {
+	doc := staticDoc(t, `{
+	  "rules": [
+	    {"id": "a", "name": "Wallbox on", "enabled": true,
+	     "conditions": [{"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 500}],
+	     "actions": [{"type": "publish", "topic": "wallbox/set", "payload_source": "constant", "payload": "on"}]},
+	    {"id": "b", "name": "Wallbox off", "enabled": true,
+	     "conditions": [{"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 500}],
+	     "actions": [{"type": "publish", "topic": "wallbox/set", "payload_source": "constant", "payload": "off"}]}
+	  ]
+	}`)
+	f := expectSingleFinding(t, pairFindings(doc.Rules))
+	if f.Kind != "contradiction" || f.Severity != "bad" {
+		t.Errorf("Kind/Severity = %q/%q, want contradiction/bad", f.Kind, f.Severity)
+	}
+	if f.Summary.Code != "check.contradiction" {
+		t.Errorf("Summary.Code = %q, want check.contradiction", f.Summary.Code)
+	}
+}
+
+func TestPairFindingsLearnedRulesSkipped(t *testing.T) {
+	doc := staticDoc(t, `{
+	  "rules": [
+	    {"id": "a", "name": "Wallbox on", "enabled": true,
+	     "conditions": [{"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": {"learned": "device/wallbox_1/usual_runtime_s", "min": 60, "max": 14400, "fallback": 3600}}],
+	     "actions": [{"type": "publish", "topic": "wallbox/set", "payload_source": "constant", "payload": "on"}]},
+	    {"id": "b", "name": "Wallbox off", "enabled": true,
+	     "conditions": [{"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 800}],
+	     "actions": [{"type": "publish", "topic": "wallbox/set", "payload_source": "constant", "payload": "off"}]}
+	  ]
+	}`)
+	if findings := pairFindings(doc.Rules); len(findings) != 0 {
+		t.Errorf("findings = %+v, want none", findings)
+	}
+}
