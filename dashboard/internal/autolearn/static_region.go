@@ -8,8 +8,9 @@ import (
 // Festlegung: a week is compared in quarter hours, the grid the rules run on.
 // A quarter counts when a window touches it.
 const (
+	minutesPerHour    = 60
 	minutesPerQuarter = 15
-	quartersPerDay    = 24 * 60 / minutesPerQuarter
+	quartersPerDay    = 24 * minutesPerHour / minutesPerQuarter
 	weekdaysPerWeek   = 7
 	weekQuarters      = weekdaysPerWeek * quartersPerDay
 )
@@ -109,8 +110,8 @@ func windowMask(c Condition) ([weekQuarters]bool, bool) {
 	if err != nil {
 		return mask, false
 	}
-	start := startH*60 + startM
-	end := endH*60 + endM
+	start := startH*minutesPerHour + startM
+	end := endH*minutesPerHour + endM
 	days := fields.Weekdays
 	if len(days) == 0 {
 		for day := 0; day < weekdaysPerWeek; day++ {

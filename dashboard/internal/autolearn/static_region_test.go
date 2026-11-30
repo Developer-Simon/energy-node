@@ -22,15 +22,21 @@ const (
 	sunWindow           = `{"type": "sun_window", "from": "sunrise", "to": "sunset"}`
 )
 
+// mustRegion returns the region of a rule and fails the test when the region
+// is empty, so that a missing region cannot pass as meeting everything.
+func mustRegion(t *testing.T, r Rule) region {
+	t.Helper()
+	reg, ok := ruleRegion(r)
+	if !ok {
+		t.Fatalf("ruleRegion(%s) ok = false, want true", r.ID)
+	}
+	return reg
+}
+
 func TestRegionsMeetOnOverlappingThresholds(t *testing.T) {
 	a := regionRule(t, "a", gridExportAbove500)
 	b := regionRule(t, "b", gridExportAbove800)
-	ra, okA := ruleRegion(a)
-	rb, okB := ruleRegion(b)
-	if !okA || !okB {
-		t.Fatalf("ruleRegion ok = %v/%v, want true/true", okA, okB)
-	}
-	if !regionsMeet(ra, rb) {
+	if !regionsMeet(mustRegion(t, a), mustRegion(t, b)) {
 		t.Errorf("regionsMeet = false, want true")
 	}
 }
@@ -38,9 +44,7 @@ func TestRegionsMeetOnOverlappingThresholds(t *testing.T) {
 func TestRegionsApartOnDisjointThresholds(t *testing.T) {
 	a := regionRule(t, "a", gridExportAbove1000)
 	b := regionRule(t, "b", gridExportBelow500)
-	ra, _ := ruleRegion(a)
-	rb, _ := ruleRegion(b)
-	if regionsMeet(ra, rb) {
+	if regionsMeet(mustRegion(t, a), mustRegion(t, b)) {
 		t.Errorf("regionsMeet = true, want false")
 	}
 }
@@ -48,19 +52,23 @@ func TestRegionsApartOnDisjointThresholds(t *testing.T) {
 func TestRegionsMeetAcrossMidnight(t *testing.T) {
 	a := regionRule(t, "a", `{"type": "time_window", "start": "22:00", "end": "06:00", "weekdays": []}`)
 	b := regionRule(t, "b", `{"type": "time_window", "start": "05:00", "end": "07:00", "weekdays": []}`)
-	ra, _ := ruleRegion(a)
-	rb, _ := ruleRegion(b)
-	if !regionsMeet(ra, rb) {
+	if !regionsMeet(mustRegion(t, a), mustRegion(t, b)) {
 		t.Errorf("regionsMeet = false, want true")
+	}
+}
+
+func TestRegionsApartAcrossMidnight(t *testing.T) {
+	a := regionRule(t, "a", `{"type": "time_window", "start": "22:00", "end": "06:00", "weekdays": []}`)
+	b := regionRule(t, "b", `{"type": "time_window", "start": "06:30", "end": "07:00", "weekdays": []}`)
+	if regionsMeet(mustRegion(t, a), mustRegion(t, b)) {
+		t.Errorf("regionsMeet = true, want false")
 	}
 }
 
 func TestRegionsApartOnWeekdays(t *testing.T) {
 	a := regionRule(t, "a", `{"type": "time_window", "start": "08:00", "end": "09:00", "weekdays": [0, 1, 2, 3, 4]}`)
 	b := regionRule(t, "b", `{"type": "time_window", "start": "08:00", "end": "09:00", "weekdays": [5, 6]}`)
-	ra, _ := ruleRegion(a)
-	rb, _ := ruleRegion(b)
-	if regionsMeet(ra, rb) {
+	if regionsMeet(mustRegion(t, a), mustRegion(t, b)) {
 		t.Errorf("regionsMeet = true, want false")
 	}
 }
@@ -68,9 +76,16 @@ func TestRegionsApartOnWeekdays(t *testing.T) {
 func TestRegionsIgnoreOtherConditionTypes(t *testing.T) {
 	a := regionRule(t, "a", sunWindow, gridExportAbove500)
 	b := regionRule(t, "b", gridExportAbove800)
-	ra, _ := ruleRegion(a)
-	rb, _ := ruleRegion(b)
-	if !regionsMeet(ra, rb) {
+	if !regionsMeet(mustRegion(t, a), mustRegion(t, b)) {
 		t.Errorf("regionsMeet = false, want true")
+	}
+}
+
+func TestRegionEmptyForDisjointTimeWindows(t *testing.T) {
+	r := regionRule(t, "a",
+		`{"type": "time_window", "start": "08:00", "end": "09:00", "weekdays": []}`,
+		`{"type": "time_window", "start": "10:00", "end": "11:00", "weekdays": []}`)
+	if _, ok := ruleRegion(r); ok {
+		t.Errorf("ruleRegion ok = true, want false for disjoint time windows")
 	}
 }
