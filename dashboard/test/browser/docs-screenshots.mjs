@@ -1069,7 +1069,7 @@ async function learning() {
   await learningShot('dashboard-settings-learning', 1280, 1000, async (page, name) => {
     await settingsPage(page, 'settings-general');
     // Der schwebende Speichern-Knopf verdeckt die Karte.
-    await page.addStyleTag({ content: '#settings-save { visibility: hidden !important; }' });
+    await page.addStyleTag({ content: '#settings-panel .energy-actionbar-dock { display: none !important; }' });
     await page.waitForTimeout(300);
     const record = page.locator('[data-tour="learning-record"]');
     await need(record, name, '[data-tour="learning-record"]');
