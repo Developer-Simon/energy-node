@@ -331,3 +331,10 @@ def test_validate_body_command(tmp_path, capsys):
     bad.write_text(body_with("{oops"), encoding="utf-8")
     assert ht.main(["validate-body", "--body-file", str(bad)]) == 1
     assert "no valid JSON" in capsys.readouterr().err
+
+
+def test_check_passes_for_a_folded_highlight(tmp_path):
+    repo = make_repo(tmp_path)
+    write_file(repo, "191.json", {"de": {"*": "Haupt"}})
+    write_file(repo, "192.json", {"de": {"*": "Touren"}, "folded_into": 191})
+    assert ht.main(["check", "--repo", str(repo), "--pr", "192"]) == 0

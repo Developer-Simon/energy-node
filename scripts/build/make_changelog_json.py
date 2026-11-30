@@ -112,6 +112,18 @@ def mark_highlights(releases):
     return releases
 
 
+def fold_highlights(releases, translations):
+    """Nimmt PR-Eintraegen mit "folded_into" (highlight_i18n.FOLDED_KEY) das
+    Highlight. Sie bleiben in der Liste Alles, das Haupt-Highlight erzaehlt
+    das Feature als Ganzes."""
+    for release in releases:
+        for group in release["groups"]:
+            for entry in group["entries"]:
+                if "pr" in entry and highlight_i18n.folded_into(translations, entry["pr"]) is not None:
+                    entry["highlight"] = False
+    return releases
+
+
 def read_version(path):
     """Version einer Komponente als "vX.Y.Z" - aus VERSION oder manifest.json."""
     return parse_version(path.read_text(encoding="utf-8"), path.suffix)
@@ -186,6 +198,7 @@ def build_document(repo, table, *, bundle_version, max_releases, generated_at, i
         changelog = repo / row["changelog"]
         releases = mark_highlights(parse_changelog(changelog.read_text(encoding="utf-8"))) if changelog.is_file() else []
         target = row.get("target", row["id"])
+        fold_highlights(releases, translations)
         attach_translations(releases, translations, target)
         attach_details(releases, repo, translations, target, image_ref)
         attach_tours(releases, translations, target)

@@ -378,3 +378,21 @@ def test_parse_prerelease_heading():
     releases = mcj.parse_changelog("## v0.4.6-pre.2 (2026-11-06)\n\n### Features\n\n- add a thing (#7)\n")
     assert [(r["version"], r["date"]) for r in releases] == [("v0.4.6-pre.2", "2026-11-06")]
     assert releases[0]["groups"][0]["entries"][0]["pr"] == 7
+
+
+def test_a_folded_pr_is_no_highlight_but_stays_in_the_list(tmp_path):
+    (tmp_path / "dashboard").mkdir()
+    (tmp_path / "dashboard/VERSION").write_text("v0.7.0\n", encoding="utf-8")
+    (tmp_path / "dashboard/CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+    (tmp_path / "changelog/highlights").mkdir(parents=True)
+    (tmp_path / "changelog/highlights/14.json").write_text(
+        '{"de": {"*": "Alter Block"}, "en": {"*": "Old block"}}', encoding="utf-8")
+    (tmp_path / "changelog/highlights/34.json").write_text(
+        '{"de": {"*": "Ding"}, "en": {"*": "A thing"}, "folded_into": 14}', encoding="utf-8")
+    table = {"components": [{"id": "dashboard", "label": "Dashboard", "kind": "app", "target": "dashboard",
+                             "version_file": "dashboard/VERSION", "changelog": "dashboard/CHANGELOG.md", "bundle": True}]}
+    doc = mcj.build_document(tmp_path, table, bundle_version="v0.7.0", max_releases=5, generated_at="x")
+    entries = doc["components"][0]["releases"][0]["groups"][0]["entries"]
+    assert (entries[0]["pr"], entries[0]["highlight"]) == (34, False)
+    assert entries[0]["i18n"] == {"de": "Ding"}, "the folded PR keeps its text in the full list"
+    assert (entries[1]["pr"], entries[1]["highlight"]) == (14, True)

@@ -341,6 +341,31 @@ entry to the open section of every component the PR changes. Editing the title
 or the description runs the workflow again and updates the entry, so a release
 cut right after the merge already lists the PR.
 
+### Folding a follow-up PR into a highlight
+
+On the prerelease line a feature often grows over several PRs. They all ship
+in the same release, so a follow-up highlight such as "chains now show their
+losses" reads as if the first part had shipped before. Fold such a PR into the
+main highlight:
+
+```json
+{
+  "de": {"*": "Messketten zeigen ihre Verluste"},
+  "en": {"*": "Show chain losses"},
+  "folded_into": 215
+}
+```
+
+The PR stays in the changelog with its texts, but it is no highlight any more.
+The dashboard, the installer, the What's new page and the release notes leave it
+out, and `highlight_tours.py check` asks for no tour. The main highlight tells
+the whole feature in its text, details and tour.
+
+`highlight_translations.py validate` checks every fold. The target needs a
+highlight file and must not be folded itself. A folded highlight carries no
+`tour` and no `details`, move them to the target. The key survives the archive
+step like the texts.
+
 ### What's new page
 
 The [What's new](../whats-new.html) page lists the highlights since v0.8.0, one

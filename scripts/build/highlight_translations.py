@@ -185,6 +185,7 @@ def validate(repo):
     translations = highlight_i18n.load_translations(repo / highlight_i18n.TRANSLATIONS_DIR)
     problems = (highlight_i18n.validate_texts(translations, highlight_i18n.targets_from_table(table))
                 + coverage(repo, table, translations)
+                + highlight_i18n.validate_folds(translations)
                 + highlight_details.validate(repo, translations)
                 + highlight_tours.validate(translations))
     for problem in problems:
