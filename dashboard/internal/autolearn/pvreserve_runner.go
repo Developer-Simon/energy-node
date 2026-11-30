@@ -151,11 +151,12 @@ func liftFrameJump(prev map[string]learnrec.DeviceMinute, cur []learnrec.DeviceM
 
 // liftJump reports the rise of a device's summed power from prev to cur when one
 // of its switches went from off to on and the rise is at least liftMinJumpW.
-// A switch missing in prev counts as off.
+// A switch missing in prev is not a known off state, so it does not count as
+// an edge.
 func liftJump(prev, cur learnrec.DeviceMinute) (jump float64, ok bool) {
 	edge := false
 	for key, on := range cur.Switch {
-		if on && !prev.Switch[key] {
+		if was, known := prev.Switch[key]; on && known && !was {
 			edge = true
 			break
 		}

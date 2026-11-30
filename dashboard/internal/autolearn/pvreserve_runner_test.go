@@ -313,3 +313,18 @@ func TestRunnerNoLiftAfterGap(t *testing.T) {
 		t.Fatalf("k = %v, want 0.5 unchanged", k)
 	}
 }
+
+func TestLiftJumpNeedsPreviousOffState(t *testing.T) {
+	cur := learnrec.DeviceMinute{ID: "heater", Power: map[string]float64{"power": 1500}, Switch: map[string]bool{"switch": true}}
+
+	// Without a known off state in prev the switch does not count as turned on.
+	if _, ok := liftJump(learnrec.DeviceMinute{ID: "heater", Power: map[string]float64{"power": 0}}, cur); ok {
+		t.Fatal("ok = true without the switch in prev, want false")
+	}
+
+	// A known off state gives the rise.
+	jump, ok := liftJump(learnrec.DeviceMinute{ID: "heater", Power: map[string]float64{"power": 0}, Switch: map[string]bool{"switch": false}}, cur)
+	if !ok || jump != 1500 {
+		t.Fatalf("liftJump = %v, %v; want 1500, true", jump, ok)
+	}
+}
