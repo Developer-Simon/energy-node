@@ -183,11 +183,16 @@ storage roles, which keep their sign.
 
 ### Findings
 
-When the learned model finds a problem in a chain, the top of the tab shows a
-notice for each finding, with its text and the suggested fix if there is one.
-**Apply suggestion** fills the change into the draft of the entity. Nothing is
-saved until you save. **Open efficiency** leads to the [Efficiency](efficiency.md#diagnosis)
-tab, and the same findings show as a warning on the [device map](device-map.md).
+The Energy tab does not list the findings of the chains itself. Its top shows a
+summary line with a bell instead. It says how many notices about energy are
+open and how many of them are new, and **Open in monitoring** opens the
+[Monitoring](monitoring.md#energy-line) tab with the filter *Energy*. There each
+chain finding has its text and its recommended steps. The step **Measurement
+chain** opens the dialog of the chain on this tab.
+
+The same findings show on the [Efficiency](efficiency.md#diagnosis) tab, where
+**Apply suggestion** fills a fix into the draft of the entity, and as a warning
+on the [device map](device-map.md). Nothing is saved until you save.
 
 ### Loss per segment
 

@@ -36,7 +36,7 @@ choose. Each area can be switched on or off.
 | Users | Accounts and roles from `users.json`. Password hashes are only included with credentials | On |
 | Credentials | Credential files for MQTT, the bridge and TinyTuya, and the password hashes of the users | Off |
 | Statistics | Monthly energy statistics | On |
-| Automation history | The history of the automation engine | On |
+| Automation history | The history of the automation engine and the learning data: suggestions, rule check, season memory, PV model, forecast, cycles, monitoring acknowledgements, see [What the backup contains](automations-learning.md#what-the-backup-contains). Minute values are not included | On |
 | Battery state | The state files of the battery state of charge devices | Off |
 
 Credentials are only written when the Credentials area is chosen and the
