@@ -157,21 +157,21 @@ The table lists all learned values. The keys are the names under which the value
 are published on MQTT, see
 [Learned values in conditions](automations-learning.md#learned-values-in-conditions).
 
-| Key | Meaning | Unit | Origin (detector) |
-|---|---|---|---|
-| `site/day_start` | Start of the day, per day type | Clock time | `learn_day_bounds` |
-| `site/night_rest` | Night rest, per day type | Clock time | `learn_day_bounds` |
-| `site/house_state` | House state, for example quiet | State | `learn_house_state` |
-| `site/pv_reserve_w` | PV reserve | W | `learn_pv_reserve` |
-| `site/surplus_left_wh` | Remaining surplus today | Wh | `learn_surplus` |
-| `site/base_w` | Base load of the house at night | W | `baseload` |
-| `site/battery_full_at` | Time the battery is usually full | Clock time | `battery` |
-| `site/night_wh` | Energy the house takes from the battery at night | Wh | `battery` |
-| `device/<id>/usual_on` | Usual switch-on time | Clock time | `learn_switch_time` |
-| `device/<id>/usual_off` | Usual switch-off time | Clock time | `learn_switch_time` |
-| `device/<id>/usual_runtime_s` | Usual runtime of one run | s | `learn_runtime` |
-| `device/<id>/op_power_w` | Typical operating power | W | `learn_cycles` |
-| `device/<id>/cycle_wh` | Typical energy of one cycle | Wh | `learn_cycles` |
+| Key | Meaning | Unit |
+|---|---|---|
+| `site/day_start` | Start of the day, per day type | Clock time |
+| `site/night_rest` | Night rest, per day type | Clock time |
+| `site/house_state` | House state, for example quiet | State |
+| `site/pv_reserve_w` | PV reserve | W |
+| `site/surplus_left_wh` | Remaining surplus today | Wh |
+| `site/base_w` | Base load of the house at night | W |
+| `site/battery_full_at` | Time the battery is usually full | Clock time |
+| `site/night_wh` | Energy the house takes from the battery at night | Wh |
+| `device/<id>/usual_on` | Usual switch-on time | Clock time |
+| `device/<id>/usual_off` | Usual switch-off time | Clock time |
+| `device/<id>/usual_runtime_s` | Usual runtime of one run | s |
+| `device/<id>/op_power_w` | Typical operating power | W |
+| `device/<id>/cycle_wh` | Typical energy of one cycle | Wh |
 
 `<id>` is the ID of the device. The five device values appear once per device
 that has enough data.

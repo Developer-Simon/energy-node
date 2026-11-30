@@ -40,6 +40,12 @@ note says so, and all changes are locked.
 A device without a Wi-Fi module shows a note in place of the network list. A
 USB Wi-Fi stick that Linux supports appears there once it is plugged in.
 
+The connection card also shows **Address for bookmarks**, for example
+`https://energy-node.local/`. The address stays the same whether the node is on
+cable or Wi-Fi, so bookmark it instead of an IP address. The row only appears
+when the node announces its name on the network (mDNS), and the copy button
+copies the address.
+
 ## Wi-Fi networks
 
 The list shows the networks in range. Each row shows the
@@ -113,12 +119,6 @@ Wi-Fi network, pull the cable first or choose *Always ready*.
 
 Without a saved Wi-Fi network the card says so, because the node then has
 nothing to fall back to. A device without a Wi-Fi module shows the card as not available.
-
-The connection card also shows **Address for bookmarks**, for example
-`https://energy-node.local/`. The address stays the same whether the node is on
-cable or Wi-Fi, so bookmark it instead of an IP address. The row only appears
-when the node announces its name on the network (mDNS), and the copy button
-copies the address.
 
 ## Emergency hotspot
 

@@ -317,7 +317,7 @@ the node does and how many minute values it keeps in memory. The levels are
 **Automatic**, **Economical**, **Balanced** and **Full**. The
 minute values kept in memory cover 3 days at the economical level, 7 days at
 the balanced level and 14 days at the full level. The
-[performance page](../operating/performance.md) describes the levels.
+[performance page](settings-performance.md) describes the levels.
 
 The [Monitoring](monitoring.md) page shows the same learned values again, under
 **Learned values**.
