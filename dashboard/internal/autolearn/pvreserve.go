@@ -19,12 +19,29 @@ const (
 	weatherKMax = 1.2
 	// weatherKDefault ist das Saisonmedian, solange keines gesetzt ist.
 	weatherKDefault = 0.5
+	// weatherHistBins ist die Anzahl der Faecher je Tag. Festlegung: 0 bis 1.2
+	// in Schritten von weatherHistStep.
+	weatherHistBins = 24
+	// weatherHistStep ist die Breite eines Fachs. Festlegung.
+	weatherHistStep = 0.05
+	// weatherHistDays ist die Anzahl gehaltener Kalendertage, der Tag von at
+	// eingeschlossen. Festlegung.
+	weatherHistDays = 28
+	// weatherMedianMin ist die Mindestzahl gemessener Minuten fuer ein
+	// Saisonmedian aus den Messungen. Festlegung.
+	weatherMedianMin = 60
 )
 
 // weatherSample ist eine gemessene oder angehobene k zum Zeitpunkt at.
 type weatherSample struct {
 	at time.Time
 	k  float64
+}
+
+// WeatherDay ist das Histogramm der gemessenen k eines Kalendertags.
+type WeatherDay struct {
+	Day  string                  `json:"day"`
+	Bins [weatherHistBins]uint16 `json:"bins"`
 }
 
 // Weather misst den Wetterfaktor k = PV-Ist / Bestkurve. Gemessen wird nur in
@@ -35,6 +52,7 @@ type Weather struct {
 	ring      [weatherRing]weatherSample
 	next      int
 	n         int
+	days      []WeatherDay
 }
 
 // WeatherSample ist eine gespeicherte Messung fuer Neustarts.
@@ -46,6 +64,7 @@ type WeatherSample struct {
 // WeatherState ist der gespeicherte Zustand von Weather fuer Neustarts.
 type WeatherState struct {
 	Median  *float64        `json:"median,omitempty"`
+	Days    []WeatherDay    `json:"days,omitempty"`
 	Samples []WeatherSample `json:"samples,omitempty"`
 }
 
@@ -64,7 +83,9 @@ func (w *Weather) Observe(at time.Time, pv, best float64, unthrottled bool) {
 	if !unthrottled || !finite(pv) || !finite(best) || best <= 0 {
 		return
 	}
-	w.push(weatherSample{at: at, k: clampK(pv / best)})
+	k := clampK(pv / best)
+	w.push(weatherSample{at: at, k: k})
+	w.record(at, k)
 }
 
 // LiftForLoad hebt k auf (pv + jump) / best, wenn eine zugeschaltete Last
@@ -79,6 +100,64 @@ func (w *Weather) LiftForLoad(at time.Time, pv, jump, best float64) {
 		return
 	}
 	w.push(weatherSample{at: at, k: k})
+	w.record(at, k)
+}
+
+// record zaehlt k in das Fach des Tages von at, haelt hoechstens weatherHistDays
+// Tage und setzt danach das Saisonmedian neu.
+func (w *Weather) record(at time.Time, k float64) {
+	loc := at.In(time.Local)
+	day := loc.Format("2006-01-02")
+	idx := -1
+	for i := range w.days {
+		if w.days[i].Day == day {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		w.days = append(w.days, WeatherDay{Day: day})
+		idx = len(w.days) - 1
+	}
+	bin := min(int(k/weatherHistStep+1e-9), weatherHistBins-1)
+	w.days[idx].Bins[bin]++
+
+	cutoff := time.Date(loc.Year(), loc.Month(), loc.Day()-(weatherHistDays-1), 0, 0, 0, 0, time.Local)
+	cutoffDay := cutoff.Format("2006-01-02")
+	kept := w.days[:0]
+	for _, d := range w.days {
+		if d.Day >= cutoffDay {
+			kept = append(kept, d)
+		}
+	}
+	w.days = kept
+	w.updateMedian()
+}
+
+// updateMedian setzt das Saisonmedian auf die Mitte des Fachs, in dem die
+// kumulierte Summe ueber alle gehaltenen Tage die Hälfte erreicht. Unter
+// weatherMedianMin Messungen bleibt das Median unveraendert.
+func (w *Weather) updateMedian() {
+	var hist [weatherHistBins]uint64
+	var total uint64
+	for _, d := range w.days {
+		for i, c := range d.Bins {
+			hist[i] += uint64(c)
+			total += uint64(c)
+		}
+	}
+	if total < weatherMedianMin {
+		return
+	}
+	var cum uint64
+	for i, c := range hist {
+		cum += c
+		if cum*2 >= total {
+			w.median = (float64(i) + 0.5) * weatherHistStep
+			w.hasMedian = true
+			return
+		}
+	}
 }
 
 // K liefert den aktuellen Wetterfaktor k zur Zeit at, dazu das 25. Perzentil
@@ -122,6 +201,7 @@ func (w *Weather) State() WeatherState {
 		m := w.median
 		st.Median = &m
 	}
+	st.Days = append([]WeatherDay(nil), w.days...)
 	start := w.start()
 	for i := 0; i < w.n; i++ {
 		s := w.ring[(start+i)%weatherRing]
@@ -137,6 +217,13 @@ func LoadWeather(st WeatherState) *Weather {
 	if st.Median != nil {
 		w.SetSeasonMedian(*st.Median)
 	}
+	for _, d := range st.Days {
+		if _, err := time.ParseInLocation("2006-01-02", d.Day, time.Local); err != nil {
+			continue
+		}
+		w.days = append(w.days, d)
+	}
+	w.updateMedian()
 	samples := st.Samples
 	if len(samples) > weatherRing {
 		samples = samples[len(samples)-weatherRing:]
