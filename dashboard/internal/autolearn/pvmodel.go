@@ -35,6 +35,9 @@ type PVModel struct {
 	CapW     float64
 	Safe     bool
 	FittedAt int64
+	// Shade are the sky cells of detected shades. In these cells the raster
+	// value counts as the expected power, see Best.
+	Shade [][2]int `json:"shade,omitempty"`
 }
 
 // pvSky is one sky position with the values the fit needs precomputed.
@@ -242,9 +245,21 @@ func FitPV(r *Raster, step float64, maxSurfaces int) (PVModel, bool) {
 	return model, true
 }
 
+// inShade reports whether the sky cell key is part of a detected shade.
+func (m PVModel) inShade(key [2]int) bool {
+	for _, k := range m.Shade {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
 // Best returns the expected PV power in W at az/el: the larger of the raster
-// cell value and the modelled surfaces, capped at CapW. Below 3 degrees of
-// sun elevation it returns 0.
+// cell value and the modelled surfaces, capped at CapW. A sky cell inside a
+// detected shade with a raster value gives that value instead of the larger
+// one, so the shade lowers the curve. Below 3 degrees of sun elevation it
+// returns 0.
 func (m PVModel) Best(az, el float64, r *Raster) float64 {
 	if el < pvRasterMinElDeg {
 		return 0
@@ -253,6 +268,9 @@ func (m PVModel) Best(az, el float64, r *Raster) float64 {
 	if r != nil {
 		if w, ok := r.Cell(az, el); ok {
 			cell = w
+			if m.inShade(r.index(az, el)) {
+				return math.Min(m.CapW, w)
+			}
 		}
 	}
 	p := newPVSky(az, el, 0)

@@ -613,7 +613,7 @@ func main() {
 	automationEngine.Register(autolearn.BaseLoadDetector)
 	automationEngine.Register(autolearn.BatteryDetector)
 	automationEngine.Register(autolearn.NewPVModelDetector(pvTracker.Snapshot, pvModelStore))
-	automationEngine.Register(autolearn.NewShadeDetector(pvTracker.Snapshot, pvModelStore.Model))
+	automationEngine.Register(autolearn.NewShadeDetector(pvTracker.Snapshot, pvModelStore))
 	// Modell und Himmelsraster fuer den Rest-Ueberschuss. Der Raster-Schnappschuss
 	// entsteht nur, wenn ein Modell da ist.
 	pvSource := func() (autolearn.PVModel, *autolearn.Raster, bool) {

@@ -2,6 +2,7 @@ package autolearn
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -59,8 +60,22 @@ func shadeFixture(t *testing.T, m PVModel, factor func(i, j int) float64) (*Rast
 	return r, days
 }
 
+// shadeStore returns a store that holds the roof model m and no shade.
+func shadeStore(t *testing.T, m PVModel) *PVModelStore {
+	t.Helper()
+	store := NewPVModelStore(filepath.Join(t.TempDir(), "pvmodel.json"))
+	store.Set(m)
+	return store
+}
+
 // runShade runs the shade detector over the fixture of the year 2026.
 func runShade(t *testing.T, r *Raster, m PVModel, days []DayFile) []Candidate {
+	t.Helper()
+	return runShadeStore(t, r, shadeStore(t, m), days)
+}
+
+// runShadeStore runs the shade detector with the given store over the fixture of the year 2026.
+func runShadeStore(t *testing.T, r *Raster, store *PVModelStore, days []DayFile) []Candidate {
 	t.Helper()
 	loc := berlinLoc(t)
 	in := &Input{
@@ -69,7 +84,7 @@ func runShade(t *testing.T, r *Raster, m PVModel, days []DayFile) []Candidate {
 		Days: days,
 		Doc:  Doc{Location: shadeSite},
 	}
-	det := NewShadeDetector(func() *Raster { return r }, func() (PVModel, bool) { return m, true })
+	det := NewShadeDetector(func() *Raster { return r }, store)
 	return det.Run(context.Background(), in, "")
 }
 
@@ -142,5 +157,55 @@ func TestShadeUnsafeModelGivesNone(t *testing.T) {
 	})
 	if cands := runShade(t, r, m, days); len(cands) != 0 {
 		t.Fatalf("got %d candidates, want 0", len(cands))
+	}
+}
+
+func TestShadeRunStoresShadeCells(t *testing.T) {
+	m := shadeModel()
+	r, days := shadeFixture(t, m, func(i, j int) float64 {
+		if shadeInCell(i, j) {
+			return 0.4
+		}
+		return 0.95
+	})
+	store := shadeStore(t, m)
+	if cands := runShadeStore(t, r, store, days); len(cands) != 1 {
+		t.Fatalf("got %d candidates, want 1", len(cands))
+	}
+	got, _ := store.Model()
+	want := map[[2]int]bool{}
+	for i := 42; i <= 45; i++ {
+		for j := 4; j <= 5; j++ {
+			want[[2]int{i, j}] = true
+		}
+	}
+	if len(got.Shade) != len(want) {
+		t.Fatalf("Shade has %d cells %v, want %d", len(got.Shade), got.Shade, len(want))
+	}
+	for _, k := range got.Shade {
+		if !want[k] {
+			t.Errorf("Shade cell %v is not in the shade", k)
+		}
+	}
+}
+
+func TestShadeRunClearsVanishedShade(t *testing.T) {
+	m := shadeModel()
+	r, days := shadeFixture(t, m, func(i, j int) float64 {
+		if shadeInCell(i, j) {
+			return 0.4
+		}
+		return 0.95
+	})
+	store := shadeStore(t, m)
+	runShadeStore(t, r, store, days)
+	if got, _ := store.Model(); len(got.Shade) == 0 {
+		t.Fatal("first run stored no shade cells")
+	}
+
+	flat, flatDays := shadeFixture(t, m, func(i, j int) float64 { return 0.95 })
+	runShadeStore(t, flat, store, flatDays)
+	if got, _ := store.Model(); len(got.Shade) != 0 {
+		t.Fatalf("Shade = %v after the shade vanished, want empty", got.Shade)
 	}
 }

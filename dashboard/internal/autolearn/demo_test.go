@@ -583,7 +583,7 @@ func TestDemoShadeCyclesAndSurplus(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	shade := NewShadeDetector(func() *Raster { return raster }, func() (PVModel, bool) { return model, true })
+	shade := NewShadeDetector(func() *Raster { return raster }, shadeStore(t, model))
 	var shades []string
 	for _, c := range shade.Run(ctx, in, "") {
 		shades = append(shades, c.Finding.ID)
@@ -694,7 +694,7 @@ func TestDemoShadeCurveSkipsTheRunningDay(t *testing.T) {
 	in.Days = days
 	raster := DemoPVRaster(now, demoLat, demoLon)
 	model := DemoPVModel(raster)
-	shade := NewShadeDetector(func() *Raster { return raster }, func() (PVModel, bool) { return model, true })
+	shade := NewShadeDetector(func() *Raster { return raster }, shadeStore(t, model))
 	cands := shade.Run(context.Background(), in, "")
 	if len(cands) == 0 {
 		t.Fatal("demo shows no shade")

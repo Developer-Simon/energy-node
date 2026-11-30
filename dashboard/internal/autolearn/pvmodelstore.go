@@ -45,13 +45,38 @@ func (s *PVModelStore) Model() (PVModel, bool) {
 	return s.model, s.ok
 }
 
-// Set replaces the stored model. The next Save writes it.
+// Set replaces the stored model. The stored shade cells are kept, a new fit
+// does not clear a shade. The next Save writes the model.
 func (s *PVModelStore) Set(m PVModel) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	m.Shade = s.model.Shade
 	s.model = m
 	s.ok = true
 	s.dirty = true
+}
+
+// SetShade replaces the shade cells of the stored model with a copy of keys.
+// An empty list clears them. The next Save writes the change.
+func (s *PVModelStore) SetShade(keys [][2]int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := append([][2]int(nil), keys...)
+	if len(cp) == len(s.model.Shade) && equalKeys(cp, s.model.Shade) {
+		return
+	}
+	s.model.Shade = cp
+	s.dirty = true
+}
+
+// equalKeys reports whether a and b hold the same sky cell keys in the same order.
+func equalKeys(a, b [][2]int) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // Save writes the model atomically: a temporary file in the same directory,
