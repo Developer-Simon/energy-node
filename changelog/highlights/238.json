@@ -5,6 +5,7 @@
   "details": {
     "*": {
       "de": "Unter Einstellungen, Netzwerk siehst du, ob die Node über LAN oder WLAN verbunden ist, suchst WLAN-Netze und verbindest dich. Schlägt eine Verbindung fehl, kehrt die Node zur bisherigen zurück. Das WLAN kann immer bereit sein oder erst einspringen, wenn das Kabel kein Netz mehr hat, die Node behält dabei ihre Adresse. Fallen Kabel und WLAN aus, öffnet sie einen Notfall-Hotspot, und ein Handy landet nach dem Verbinden von selbst auf einer Seite zum Dashboard.",
+      "image": "dashboard-settings-network.png",
       "doc": "dashboard/settings-network.html",
       "en": "Under Settings, Network you see whether the node is connected over LAN or Wi-Fi, search for Wi-Fi networks and connect. When a connection fails, the node goes back to the previous one. The Wi-Fi can stay ready all the time or step in only when the cable has no network, and the node keeps its address. When cable and Wi-Fi fail, it opens an emergency hotspot, and a phone lands on a page to the dashboard by itself after joining."
     }

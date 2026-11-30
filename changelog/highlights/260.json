@@ -5,6 +5,14 @@
   "details": {
     "*": {
       "de": "Unter Einstellungen, Leistung siehst du, wie stark die Node und ihre Dienste das Gerät auslasten, aufgeschlüsselt bis in Dashboard und Automationen. Pro Dienst wählst du die Abfragerate, der Balken zeigt sofort, was die Auswahl kostet. Nach dem Übernehmen prüft die Seite die Wirkung und bietet bei Überlast die Rücknahme an.",
+      "image": "dashboard-settings-performance.png",
+      "crop": [
+        0.22,
+        0.09,
+        0.76,
+        0.56
+      ],
+      "doc": "dashboard/settings-performance.html",
       "en": "Under Settings, Performance you see how much load the node and its services put on the device, broken down into the dashboard and the automations. You pick the polling rate per service, and the bar shows right away what the choice costs. After applying, the page checks the effect and offers a rollback on overload."
     }
   },

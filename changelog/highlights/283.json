@@ -5,6 +5,8 @@
   "details": {
     "*": {
       "de": "Ein Band über den Regeln schlägt Regeln vor, die zu deinem Verhalten passen, etwa eine Ausschaltzeit oder eine Regel zum Sonnenuntergang. Vorschläge für Überschuss und Lastverschiebung werden vorher an aufgezeichneten Minuten geprüft. Nach dem Übernehmen zeigt das Monitoring unter Erfolgskontrolle den Wert vorher und seitdem, und eine Regel warnt, wenn ihre Zeiten mit der Jahreszeit wandern.",
+      "image": "dashboard-automation-suggestions.png",
+      "doc": "dashboard/automations-learning.html#the-suggestions-band",
       "en": "A band above the rules suggests rules that fit your habits, such as a switch-off time or a rule at sunset. Suggestions for surplus and load shifts are checked against recorded minutes first. After adopting one, Monitoring shows the value before and since under Results, and a rule warns when its times drift with the season."
     }
   },

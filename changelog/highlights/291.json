@@ -5,6 +5,14 @@
   "details": {
     "*": {
       "de": "Monitoring sammelt die Meldungen zur Energie-Bilanz, zu den Messketten und zum Lernen an einer Stelle, jede mit empfohlenen Schritten und Quittung. Die Ansicht Prognose zeigt, wie gut die Überschussprognose trifft, mit einem Vergleich zu den Vorjahren. Die Lernwerte erscheinen als üblicher Tag auf einer Zeitachse, nach Anlage und Gerät.",
+      "image": "dashboard-monitoring-notices.png",
+      "crop": [
+        0.0,
+        0.0,
+        1.0,
+        0.38
+      ],
+      "doc": "dashboard/monitoring.html",
       "en": "Monitoring collects the notices about the energy balance, the measurement chains and the learning in one place, each with recommended steps and an acknowledgement. The Forecast view shows how well the surplus forecast hits, with a comparison to earlier years. The learned values appear as a usual day on a timeline, by system and device."
     }
   },
