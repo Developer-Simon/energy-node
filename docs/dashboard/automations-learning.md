@@ -105,7 +105,8 @@ These checks always run.
 
 - the usual switch on time, the usual switch off time and the usual runtime of
   each device,
-- the start of the day and the night rest of the house,
+- the start of the day and the night rest of the house, without the power of
+  devices that a rule switched on,
 - the house state, **House is active** or **House is quiet**, from the
   consumption of the last hours,
 - the typical operating power and the typical cycle energy of a device, once
@@ -126,8 +127,10 @@ from the energy statistics. A week with fewer than four days of data does not
 count.
 
 The sun needs a location in the automation settings. Without one, the node
-learns by calendar week and shows the hint **Location missing** on the
-[learning features](settings.md#automations) page. The sun times are then not
+learns neither the best PV curve nor the PV reserve, the remaining surplus or
+shade. While **Learn patterns** is on, it shows the hint **Location missing** on
+the [learning features](settings.md#automations) page, and for a plant with a PV
+role also on the [Monitoring](monitoring.md) page. The sun times are then not
 used, and every switching time stays a clock time.
 
 **Switch times** can follow the clock or the sun. A habit that follows sunset
@@ -175,8 +178,11 @@ value.
 - **PV reserve**, in W. It is the power the solar system could deliver right now
   and does not, for example because a regulator holds it back. The node learns
   what the system can deliver on a clear sky from the few moments when it ran
-  unthrottled, and scales that with the weather of the day. The value prefers to
-  promise too little. Without an unthrottled moment for two hours it is halved
+  unthrottled, and scales that with the weather of the day. A load that switches
+  on and is covered by the solar power counts as a measurement too. Without a
+  recent measurement the weather factor returns to a usual value. Once 60
+  measured minutes exist within 28 days, that is their median. The value prefers
+  to promise too little. Without an unthrottled moment for two hours it is halved
   and marked **Estimate**.
 - **Surplus left today**, in Wh. It is the solar energy that the house will not
   use for the rest of the day. The node looks for the days that behaved like
@@ -198,7 +204,10 @@ If the solar system is shaded by a tree or a building at the same place in the
 sky on many clear days, the node reports **A fixed shadow is pulling down PV
 power**. The note names the time of day, the weeks of the year and a rough
 yearly loss in kWh, and it draws the day curve with the best possible curve
-dashed. It is only information and has no fix.
+dashed. It is only information and has no fix. In the shaded part of the sky the
+best possible curve follows the measured power, so the PV reserve and the
+surplus values leave the shade out. When the shade disappears, the next check
+removes it again.
 
 The learned PV model needs the location of the house, see the [learning features](settings.md#learning-features).
 
