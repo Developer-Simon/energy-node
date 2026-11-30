@@ -290,7 +290,7 @@ func TestHighlightsPassesTourThrough(t *testing.T) {
 		  {"version":"v0.9.0","groups":[{"type":"feat","entries":[
 		    {"text":"favourites","pr":180,"breaking":false,"highlight":true,
 		     "tour":{"steps":[{"panel":"devices-panel","page":"users","target":"favorites","device":"phone","need":"view_devices",
-		       "title":{"en":"Favourites","de":"Favoriten"},"text":{"en":"Star a device","de":"Markiere ein Gerät"}}]}},
+		       "title":{"en":"Favourites","de":"Favoriten"},"text":{"en":"Star a device","de":"Markiere ein Gerät"},"unavailable":{"en":"Appears with a device","de":"Erscheint mit einem Gerät"}}]}},
 		    {"text":"backend only","pr":181,"breaking":false,"highlight":true,
 		     "tour":{"steps":[],"exempt":"Only the backend changed"}}]}]}]}]}`,
 		"installed-manifest.json": `{"version":"v0.9.0","components":{"dashboard":"v0.9.0"}}`,
@@ -313,6 +313,9 @@ func TestHighlightsPassesTourThrough(t *testing.T) {
 	}
 	if step.Title["de"] != "Favoriten" || step.Text["en"] != "Star a device" {
 		t.Fatalf("texts = %v %v", step.Title, step.Text)
+	}
+	if step.Unavailable["de"] != "Erscheint mit einem Gerät" {
+		t.Fatalf("unavailable = %v", step.Unavailable)
 	}
 	if exempt := entries[1].Tour; exempt == nil || exempt.Exempt != "Only the backend changed" || len(exempt.Steps) != 0 {
 		t.Fatalf("exempt = %+v", exempt)
