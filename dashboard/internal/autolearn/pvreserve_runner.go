@@ -5,13 +5,27 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/learnrec"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/sun"
+)
+
+const (
+	// liftMinJumpW is the smallest rise of a device's power in W that counts as
+	// a load switched on. Spec 15.10, decided by Claude.
+	liftMinJumpW = 100.0
+	// liftPVShare is the share of the jump the PV must have risen by. Spec 15.10,
+	// decided by Claude.
+	liftPVShare = 0.8
+	// liftImportShare is the share of the jump the grid import may rise by at
+	// most. Spec 15.10, decided by Claude.
+	liftImportShare = 0.2
 )
 
 // PVReserveRunner turns each minute into the PV reserve and the weather factor
@@ -29,6 +43,12 @@ type PVReserveRunner struct {
 	have     bool
 	w        float64
 	est      bool
+	// Values of the previous minute for the lift check.
+	prevHave   bool
+	prevMinute time.Time
+	prevPV     float64
+	prevImport float64
+	prevDev    map[string]learnrec.DeviceMinute
 }
 
 // NewPVReserveRunner creates the runner. location reports the site coordinates,
@@ -67,6 +87,8 @@ func (r *PVReserveRunner) ObserveMinute(f learnrec.Frame) {
 	defer r.mu.Unlock()
 	r.have = false
 	pv := f.Balance["pv"]
+	imp := f.Balance["grid_import"]
+	defer r.remember(f, pv, imp)
 	model, ok := r.models.Model()
 	if !ok || r.location == nil || pv <= 0 {
 		return
@@ -78,6 +100,15 @@ func (r *PVReserveRunner) ObserveMinute(f learnrec.Frame) {
 	az, el := sun.Position(f.Minute, lat, lon)
 	best := r.tracker.BestAt(model, az, el)
 	r.weather.Observe(f.Minute, pv, best, r.tracker.LastUnthrottled())
+	if r.prevHave && f.Minute.Sub(r.prevMinute) == time.Minute {
+		if jump, ok := liftFrameJump(r.prevDev, f.Devices); ok {
+			dPV := pv - r.prevPV
+			dImp := imp - r.prevImport
+			if dPV >= liftPVShare*jump && dImp < liftImportShare*jump {
+				r.weather.LiftForLoad(f.Minute, r.prevPV, dPV, best)
+			}
+		}
+	}
 	k, kLow, fresh := r.weather.K(f.Minute)
 	r.w, r.est = Reserve(best, pv, kLow, fresh)
 	if !model.Safe {
@@ -87,6 +118,65 @@ func (r *PVReserveRunner) ObserveMinute(f learnrec.Frame) {
 	if f.Balance != nil {
 		f.Balance["k"] = k
 	}
+}
+
+// remember keeps the values of the minute for the lift check of the next minute.
+// It runs at the end of every ObserveMinute call, also when that returns early,
+// and the caller holds r.mu. The device maps are copied.
+func (r *PVReserveRunner) remember(f learnrec.Frame, pv, imp float64) {
+	r.prevHave = pv > 0
+	r.prevMinute = f.Minute
+	r.prevPV = pv
+	r.prevImport = imp
+	r.prevDev = make(map[string]learnrec.DeviceMinute, len(f.Devices))
+	for _, d := range f.Devices {
+		r.prevDev[d.ID] = learnrec.DeviceMinute{ID: d.ID, Power: maps.Clone(d.Power), Switch: maps.Clone(d.Switch)}
+	}
+}
+
+// liftFrameJump returns the largest liftJump over the devices of the minute.
+// A device without a value in prev does not count.
+func liftFrameJump(prev map[string]learnrec.DeviceMinute, cur []learnrec.DeviceMinute) (jump float64, ok bool) {
+	for _, d := range cur {
+		p, found := prev[d.ID]
+		if !found {
+			continue
+		}
+		if j, lifted := liftJump(p, d); lifted && (!ok || j > jump) {
+			jump, ok = j, true
+		}
+	}
+	return jump, ok
+}
+
+// liftJump reports the rise of a device's summed power from prev to cur when one
+// of its switches went from off to on and the rise is at least liftMinJumpW.
+// A switch missing in prev counts as off.
+func liftJump(prev, cur learnrec.DeviceMinute) (jump float64, ok bool) {
+	edge := false
+	for key, on := range cur.Switch {
+		if on && !prev.Switch[key] {
+			edge = true
+			break
+		}
+	}
+	if !edge {
+		return 0, false
+	}
+	rise := sumPowerW(cur.Power) - sumPowerW(prev.Power)
+	if rise < liftMinJumpW {
+		return 0, false
+	}
+	return rise, true
+}
+
+// sumPowerW adds the power values of one device in W.
+func sumPowerW(power map[string]float64) float64 {
+	var sum float64
+	for _, w := range power {
+		sum += w
+	}
+	return sum
 }
 
 // Current returns the reserve of the last minute, whether it is an estimate, and
@@ -210,5 +300,7 @@ func (r *PVReserveRunner) Reset() error {
 	r.have = false
 	r.w = 0
 	r.est = false
+	r.prevHave = false
+	r.prevDev = nil
 	return removeIfExists(r.path)
 }
