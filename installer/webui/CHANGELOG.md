@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.4-pre.11 (2026-11-06)
+## v0.3.4-pre.12 (2026-11-06)
 
 ### Features
 
@@ -90,6 +90,8 @@
 
 ### Documentation
 
+- add media screenshots to the installer script and two explanatory sketches (847d02e)
+- update the user documentation and screenshots for v0.12.0 (#309)
 - **installer:** name the winget link kind (fe178db)
 - **installer:** draw the configure modules in the reference draft (ffb05a9)
 - **installer:** draw the update preview modules in the reference draft (505550a)
@@ -97,6 +99,7 @@
 
 ### Tests
 
+- **installer:** pick the update and diagnose modes by label in the docs shots (76056a6)
 - **installer:** show the node package and apply selection in the fakehost (2a14121)
 - **installer:** follow the reworded package text in the connect draft (9a90595)
 - **installer:** show the journal and tailscale log steps in the fakehost (d894248)

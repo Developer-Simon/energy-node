@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.11.23-pre.43 (2026-11-06)
+## v0.11.23-pre.44 (2026-11-06)
 
 ### Features
 
@@ -563,6 +563,7 @@
 
 ### Documentation
 
+- update the user documentation and screenshots for v0.12.0 (#309)
 - **automations:** describe replay based energy suggestions (fa34bb8)
 - **monitoring:** document the monitoring page and add the smoke check (9802fe9)
 - **storage:** describe the system disk breakdown (b2222d8)
@@ -570,6 +571,11 @@
 
 ### Tests
 
+- **docs:** add a learning screenshot group for the persistent demo (fbaefaf)
+- **docs:** use the real monitoring view containers in the learning shots (260ee3f)
+- **docs:** tidy the device map, learning and storage shots (93a15e6)
+- **docs:** hide the whole settings action bar in the learning shot (ba3da98)
+- **docs:** hide toasts and the action bar and pick a rule with a learned value (5262e8e)
 - **autolearn:** prove the region tests against empty ranges (ce30731)
 - **smoke:** split the main run into four independent runs (fa7e3df)
 - **demo:** expect a sure effect beside the estimates (aa987aa)
@@ -592,7 +598,7 @@
 
 ### Style
 
-- **dashboard:** align the tab hint dots and stop tabs from wrapping (#308)
+- **dashboard:** align the tab hint dots and stop tabs from wrapping (#308) (0eddf1b)
 - **performance:** style the learning row fold (55b33c1)
 
 ### Chores
