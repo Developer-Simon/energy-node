@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.11.22-pre.39 (2026-11-06)
+## v0.11.22-pre.40 (2026-11-06)
 
 ### Features
 
@@ -367,6 +367,10 @@
 - **storage:** wipe old file system signatures before formatting a stick (#245) (aeafa63)
 - **storage:** set up, back up and replug the additional drive reliably (#247) (b668394)
 - **automations:** correct the learning feature after the full review (#296) (88f3c75)
+- **monitoring:** add the text for the learning settings button (50b5e84)
+- **monitoring:** name the values of the role notice (9462d1f)
+- **monitoring:** open the learning settings from the learned values (a07ed43)
+- Monitoring names values without a role and links to the learning settings (#303)
 - **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
 - **webui:** mark rules adopted from the suggestions band (6e20041)
 - **autolearn:** accept baseline weeks with five days of data (fbbda8c)
@@ -571,6 +575,8 @@
 
 ### Chores
 
+- **energy:** drop the styles and getter of the old energy notices (a864af2)
+- **monitoring:** drop the old notice keys, bump the changed assets, describe the button (c99833b)
 - **webui:** bump the cache marks of the changed automation assets (fa93e53)
 - **dashboard:** bump the cache-bust marks for the system card (31ecbb8)
 - **dashboard:** move the cache history rows to the current pre-release (8a60da5)
@@ -609,7 +615,7 @@
 
 ### CI
 
-- parallelize the smoke test and run the macOS media check (#302)
+- parallelize the smoke test and run the macOS media check (#302) (30421b0)
 
 ## v0.11.20 (2026-11-16)
 
