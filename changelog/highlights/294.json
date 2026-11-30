@@ -4,5 +4,6 @@
   },
   "en": {
     "*": "Learning functions can take minute values from Home Assistant"
-  }
+  },
+  "folded_into": 279
 }

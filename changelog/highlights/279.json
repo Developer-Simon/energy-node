@@ -1,9 +1,15 @@
 {
   "de": {
-    "*": "Die Node lernt sichtbar aus deinen Geräten, die neue Seite Lernfunktionen ersetzt Allgemein"
+    "*": "Die Node lernt aus deinen Geräten, mit Jahreszeit, Sonne und Außentemperatur"
+  },
+  "details": {
+    "*": {
+      "de": "Auf der neuen Seite Lernfunktionen, die Allgemein ersetzt, schaltest du das Lernen ein und aus. Die Node merkt sich, wann Geräte schalten und wer sie schaltet, kennt Gerätezyklen, die PV-Reserve und den Rest-Überschuss des Tages und berücksichtigt Jahreszeit, Sonnenstand und Außentemperatur. Minutenwerte zeichnet sie selbst auf oder übernimmt sie aus Home Assistant. Regeln ändern sich dadurch nie von selbst.",
+      "en": "On the new Learning page, which replaces General, you switch learning on and off. The node remembers when devices switch and who switches them, knows device cycles, the PV reserve and the remaining surplus of the day, and takes the season, the sun and the outdoor temperature into account. It records minute values itself or takes them from Home Assistant. Rules never change by themselves."
+    }
   },
   "en": {
-    "*": "Add the learning page and collect device profiles"
+    "*": "The node learns from your devices, with the season, the sun and the outdoor temperature"
   },
   "tour": {
     "*": {
@@ -15,8 +21,8 @@
           "panel": "settings-panel",
           "target": "settings-learning",
           "text": {
-            "de": "Die Seite Lernfunktionen ersetzt Allgemein. Hier schaltest du das Lernen der Messketten ab, wenn du es nicht brauchst. Neu aktive Funktionen markiert ein Punkt am Reiter, mit Alle behalten quittierst du sie.",
-            "en": "The Learning features page replaces General. Here you switch off the chain learning if you do not need it. A dot on the tab marks newly active features, and Keep all acknowledges them."
+            "de": "Die Seite Lernfunktionen ersetzt Allgemein. Hier schaltest du die Lernfunktionen ein und aus, auch die der Messketten. Für Sonnenzeiten und Heizgeräte wählst du hier Standort und Außentemperatur-Sensor. Neu aktive Funktionen markiert ein Punkt am Reiter, mit Alle behalten quittierst du sie.",
+            "en": "The Learning page replaces General. Here you switch the learning functions on and off, including those of the measurement chains. For sun times and heaters you pick the location and an outdoor temperature sensor here. A dot on the tab marks newly active functions, Keep all acknowledges them."
           },
           "title": {
             "de": "Lernfunktionen an einem Ort",
@@ -51,6 +57,21 @@
           "title": {
             "de": "Aufzeichnung und Speicher",
             "en": "Recording and storage"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_diagnostics",
+          "page": "performance",
+          "panel": "settings-panel",
+          "target": "performance-learning",
+          "text": {
+            "de": "Wähle hier die Lernstufe. Die Wahl ist ein Entwurf, bis du Übernehmen drückst, und die Gesamtlast oben zeigt schon ihre Wirkung. Ein Punkt markiert die nächste Stufe, wenn die Last eine Woche niedrig blieb.",
+            "en": "Pick a learning level here. The choice is a draft until you press Apply, and the total load at the top already shows its effect. A dot marks the next level when the load stayed low for a week."
+          },
+          "title": {
+            "de": "Die Lernstufe auf der Leistungsseite",
+            "en": "The learning level on the performance page"
           }
         }
       ]

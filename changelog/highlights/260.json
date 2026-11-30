@@ -1,9 +1,15 @@
 {
   "de": {
-    "*": "Die Einstellungen zeigen unter Leistung, wie stark die Node und ihre Dienste das Gerät auslasten"
+    "*": "Die Seite Leistung zeigt die Last der Node und lässt Abfrageraten wählen"
+  },
+  "details": {
+    "*": {
+      "de": "Unter Einstellungen, Leistung siehst du, wie stark die Node und ihre Dienste das Gerät auslasten, aufgeschlüsselt bis in Dashboard und Automationen. Pro Dienst wählst du die Abfragerate, der Balken zeigt sofort, was die Auswahl kostet. Nach dem Übernehmen prüft die Seite die Wirkung und bietet bei Überlast die Rücknahme an.",
+      "en": "Under Settings, Performance you see how much load the node and its services put on the device, broken down into the dashboard and the automations. You pick the polling rate per service, and the bar shows right away what the choice costs. After applying, the page checks the effect and offers a rollback on overload."
+    }
   },
   "en": {
-    "*": "Settings now show under Performance how much load the node and its services put on the device"
+    "*": "The Performance page shows the load of the node and lets you pick polling rates"
   },
   "tour": {
     "*": {
@@ -36,6 +42,51 @@
           "title": {
             "de": "Messwerte",
             "en": "Measurements"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_diagnostics",
+          "page": "performance",
+          "panel": "settings-panel",
+          "target": "performance-measure",
+          "text": {
+            "de": "Bei Dashboard und Automationen öffnet ein Klick auf die Zeile die Aufschlüsselung. Beim Dashboard sind die Anteile gemessen, etwa Push an Browser, MQTT-Eingang und Speicherbereinigung. Bei den Automationen sind sie geschätzt und verteilen die Last gleichmäßig auf die aktiven Regeln und Szenarien.",
+            "en": "Click the Dashboard or Automation row to open its breakdown. For the dashboard the shares are measured, such as push to browsers, MQTT input and garbage collection. For automations they are estimated and spread the load evenly over the active rules and scenarios."
+          },
+          "title": {
+            "de": "Last aufschlüsseln",
+            "en": "Break the load down"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_diagnostics",
+          "page": "performance",
+          "panel": "settings-panel",
+          "target": "performance-rates",
+          "text": {
+            "de": "Pro Zeile wählst du, wie oft abgefragt wird. Die Stufen beginnen bei der Grenze des Geräts, der Balken oben zeigt sofort, was die Auswahl kostet. Mit Gleichmäßig verteilen füllst du die Reserve passend auf. Ohne dein Zutun ändert sich nichts.",
+            "en": "For each row you choose how often it polls. The steps start at the device limit and the bar above shows right away what your selection costs. Distribute evenly fills the spare capacity for you. Nothing changes unless you apply it."
+          },
+          "title": {
+            "de": "Abfrageraten wählen",
+            "en": "Choose polling rates"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_diagnostics",
+          "page": "performance",
+          "panel": "settings-panel",
+          "target": "performance-rates",
+          "text": {
+            "de": "Nach dem Übernehmen prüft die Seite 15 Minuten lang, ob die Messung zur Erwartung passt. Liegt die Last über dem Budget, bietet sie die Rücknahme an. Ohne dein Zutun ändert sich nichts. Hält die Überlast länger an, meldet die Diagnose einen Befund mit Link hierher.",
+            "en": "After you apply, the page checks for 15 minutes whether the measurement matches the expectation. If the load is above the budget, it offers a rollback. Nothing changes unless you click. If the overload lasts, the diagnostics report a finding with a link back here."
+          },
+          "title": {
+            "de": "Wirkung prüfen und zurücknehmen",
+            "en": "Check the effect and roll back"
           }
         }
       ]

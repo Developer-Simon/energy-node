@@ -248,6 +248,8 @@ def missing(repo, table, pr, translations):
     # Spaet importiert: make_changelog_json importiert dieses Modul.
     from make_changelog_json import mark_highlights, parse_changelog
 
+    if hi.folded_into(translations, pr) is not None:
+        return []
     tours = translations.get(pr, {}).get(TOUR_KEY)
     gaps = []
     for row in table["components"]:

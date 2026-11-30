@@ -4,5 +4,6 @@
   },
   "en": {
     "*": "Write a Debian install stick from the media mode"
-  }
+  },
+  "folded_into": 236
 }

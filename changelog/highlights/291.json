@@ -1,9 +1,15 @@
 {
   "de": {
-    "*": "Ein Reiter Monitoring mit Meldungen, Quittung und allen Lernwerten"
+    "*": "Der Reiter Monitoring sammelt Meldungen, die Prognoseprüfung und alle Lernwerte"
+  },
+  "details": {
+    "*": {
+      "de": "Monitoring sammelt die Meldungen zur Energie-Bilanz, zu den Messketten und zum Lernen an einer Stelle, jede mit empfohlenen Schritten und Quittung. Die Ansicht Prognose zeigt, wie gut die Überschussprognose trifft, mit einem Vergleich zu den Vorjahren. Die Lernwerte erscheinen als üblicher Tag auf einer Zeitachse, nach Anlage und Gerät.",
+      "en": "Monitoring collects the notices about the energy balance, the measurement chains and the learning in one place, each with recommended steps and an acknowledgement. The Forecast view shows how well the surplus forecast hits, with a comparison to earlier years. The learned values appear as a usual day on a timeline, by system and device."
+    }
   },
   "en": {
-    "*": "A Monitoring tab with notices, acknowledgement and all learned values"
+    "*": "The Monitoring tab collects notices, the forecast check and all learned values"
   },
   "tour": {
     "*": {
@@ -39,13 +45,30 @@
           "device": "any",
           "need": "view_monitoring",
           "open": [
+            "monitoring-forecast"
+          ],
+          "panel": "monitoring-panel",
+          "target": "monitoring-forecast",
+          "text": {
+            "de": "Die neue Ansicht Prognose zeigt, ob die Node ihrer Überschussprognose oder dem Saisonmedian folgt, und vergleicht beide über die letzten 14 Tage. Darunter vergleichst du Erzeugung, Verbrauch und mehr Woche für Woche mit den Vorjahren.",
+            "en": "The new Forecast view shows whether the node follows its surplus forecast or the season median, and compares the two over the last 14 days. Below it you compare production, consumption and more with the previous years, week by week."
+          },
+          "title": {
+            "de": "Prognose und Jahresvergleich",
+            "en": "Forecast and year comparison"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_monitoring",
+          "open": [
             "monitoring-learned"
           ],
           "panel": "monitoring-panel",
           "target": "monitoring-learned",
           "text": {
-            "de": "Die zweite Ansicht zeigt alles, was der Knoten gelernt hat, nach Anlage und Gerät, und was einem Wert noch fehlt, solange er fehlt.",
-            "en": "The second view shows everything the node has learned, grouped by system and device, and what a value still needs while it is missing."
+            "de": "Die Ansicht Lernwerte zeigt alles, was die Node gelernt hat, als üblichen Tag auf einer Zeitachse, mit Nachtruhe und den üblichen Zeiten deiner Geräte. Was einem Wert noch fehlt, steht dabei. Tippe auf eine Zeile, um den Verlauf übers Jahr zu sehen.",
+            "en": "The Learned values view shows everything the node has learned as a usual day on a timeline, with the night rest and the usual times of your devices. What a value still lacks is shown next to it. Tap a row to see its course over the year."
           },
           "title": {
             "de": "Alle Lernwerte",
