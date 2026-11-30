@@ -234,8 +234,8 @@ count.
 
 The sun needs a location in the automation settings. Without one, the node
 learns neither the best PV curve nor the PV reserve, the remaining surplus or
-shade. It shows the hint **Location missing** on the
-[learning features](settings.md#automations) page, and for a plant with a PV
+shade. While **Learn patterns** is on, it shows the hint **Location missing** on
+the [learning features](settings.md#automations) page, and for a plant with a PV
 role also on the [Monitoring](monitoring.md) page. The sun times are then not
 used, and every switching time stays a clock time.
 
@@ -313,9 +313,9 @@ value.
   what the system can deliver on a clear sky from the few moments when it ran
   unthrottled, and scales that with the weather of the day. A load that switches
   on and is covered by the solar power counts as a measurement too. Without a
-  recent measurement the weather factor returns to the usual value of the last
-  28 days. The value prefers to
-  promise too little. Without an unthrottled moment for two hours it is halved
+  recent measurement the weather factor returns to a usual value. Once 60
+  measured minutes exist within 28 days, that is their median. The value prefers
+  to promise too little. Without an unthrottled moment for two hours it is halved
   and marked **Estimate**.
 - **Surplus left today**, in Wh. It is the solar energy that the house will not
   use for the rest of the day. The node looks for the days that behaved like
@@ -441,7 +441,8 @@ weekdays. All other conditions count as open. Rules with a learned value are not
 compared.
 
 **Never triggers** suggests the value that was reached on three of the last 14
-days. Watt values are rounded to 50 W, other values to two significant digits.
+days. Thresholds on the energy balance are rounded to 50 W, all other
+thresholds to two significant digits.
 
 A threshold that was reached in earlier months of the last year does not count
 as a fault. Such a rule gets the note **Resting for the season** instead, which
