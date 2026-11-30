@@ -19,7 +19,7 @@ anchor_moves:
 
 # Settings
 
-Settings has fourteen pages: Learning features, Appearance, History, Network,
+Settings has fourteen pages: Appearance, History, Learning features, Network,
 MQTT, Tailscale, TinyTuya, Users, Backup, Storage, Performance, Versions,
 Checklist and System. Tailscale and TinyTuya only appear when the matching
 service is installed.
@@ -46,9 +46,9 @@ The General page is gone. Its settings moved:
 
 | Page | Tabs | What you set there |
 |---|---|---|
-| [Learning features](settings-learning.md) | Chains, Automations, Recording | learning of chains and automations, how long daily profiles are kept, deleting the learned data |
 | [Appearance](settings-appearance.md) | Appearance | default view, colour scheme, language and number format |
 | [History](settings-history.md) | History | recording and retention in the browser, exchange between devices, recording of the energy statistics |
+| [Learning features](settings-learning.md) | Chains, Automations, Recording | learning of chains and automations, how long daily profiles are kept, deleting the learned data |
 | [Network](settings-network.md) | Network | the connection over LAN and Wi-Fi, scanning for Wi-Fi networks, connecting and forgetting networks |
 | [MQTT](settings-mqtt.md) | MQTT | broker connection, the "Energy Node" device in Home Assistant, the bridge to the main site |
 | [Tailscale & TinyTuya](settings-wizards.md) | Tailscale, TinyTuya | the setup wizards for the tailnet and for Tuya devices |

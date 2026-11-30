@@ -57,9 +57,9 @@
         - label: "Settings"
           url: "dashboard/settings.md"
           children:
-            - { label: "Learning features", url: "dashboard/settings-learning.md" }
             - { label: "Appearance", url: "dashboard/settings-appearance.md" }
             - { label: "History", url: "dashboard/settings-history.md" }
+            - { label: "Learning features", url: "dashboard/settings-learning.md" }
             - { label: "Network", url: "dashboard/settings-network.md" }
             - { label: "MQTT", url: "dashboard/settings-mqtt.md" }
             - { label: "Tailscale & TinyTuya", url: "dashboard/settings-wizards.md" }

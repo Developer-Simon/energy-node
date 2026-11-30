@@ -4,7 +4,7 @@ title: "Settings: Learning features"
 
 # Settings: Learning features
 
-The page **Learning features** under *Settings*. It is the first page of the settings.
+The page **Learning features** under *Settings*.
 
 The learning features turn the behaviour of your devices into suggestions for
 chains and into learned values for rules. They never change a rule or a chain
