@@ -1,8 +1,14 @@
 {
   "de": {
-    "*": "Der Installer bereitet die SD-Karte für einen Raspberry Pi selbst vor, mit WLAN und SSH-Zugang"
+    "*": "Der Installer bereitet SD-Karte und Debian-Stick unter Linux, Windows und macOS vor"
+  },
+  "details": {
+    "*": {
+      "de": "Im Modus Medium schreibt der Installer eine SD-Karte für einen Raspberry Pi, mit WLAN und SSH-Zugang, oder einen Debian-Installationsstick für andere Geräte. Für den Stick braucht das Gerät ein Netzwerkkabel. Das klappt unter Linux, Windows und macOS.",
+      "en": "In the medium mode the installer writes an SD card for a Raspberry Pi, with Wi-Fi and SSH access, or a Debian install stick for other devices. The stick needs a network cable on the device. This works on Linux, Windows and macOS."
+    }
   },
   "en": {
-    "*": "The installer prepares the SD card for a Raspberry Pi itself, with Wi-Fi and SSH access set up"
+    "*": "The installer prepares an SD card or a Debian stick on Linux, Windows and macOS"
   }
 }

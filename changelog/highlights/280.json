@@ -1,8 +1,8 @@
 {
   "de": {
-    "*": "Der Konfigurationsbildschirm des Installers zeigt Dienste und Feineinstellungen als Module"
+    "*": "Der Installer zeigt Dienste als Module und wendet Änderungen ohne vollständiges Update an"
   },
   "en": {
-    "*": "Show the configure and update services as modules"
+    "*": "The installer shows services as modules and applies changes without a full update"
   }
 }

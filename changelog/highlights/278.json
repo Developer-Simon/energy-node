@@ -1,9 +1,15 @@
 {
   "de": {
-    "*": "Die Automationen-Seite markiert Regeln, die nicht tun, was sie sollen, und bietet eine Lösung an"
+    "*": "Automationen prüfen ihre Regeln und bieten eine Lösung an, wenn eine nicht wirkt"
+  },
+  "details": {
+    "*": {
+      "de": "Die Regelprüfung erkennt doppelte Regeln, Rückkopplung, Konkurrenz um den Überschuss, eine steigende Grundlast und Akkuprobleme. Die Marke an der Regel nennt die Ursache mit einer Grafik und schlägt eine Lösung vor. Gespeichert wird erst, wenn du speicherst.",
+      "en": "The rule check finds duplicate rules, feedback, competition for the surplus, a rising base load and battery problems. The mark on the rule names the cause with a chart and suggests a fix. Nothing is saved until you save."
+    }
   },
   "en": {
-    "*": "Flag rules that do not work and offer a fix"
+    "*": "Automations check their rules and offer a fix when one does not work"
   },
   "tour": {
     "*": {

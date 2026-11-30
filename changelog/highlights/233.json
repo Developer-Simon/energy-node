@@ -1,9 +1,15 @@
 {
   "de": {
-    "*": "Zusätzliches Laufwerk für laufende Daten und Backups"
+    "*": "Ein zusätzliches Laufwerk nimmt laufende Daten und Backups von der SD-Karte"
+  },
+  "details": {
+    "*": {
+      "de": "Unter Einstellungen, Speicher richtest du ein zweites Laufwerk ein, etwa einen USB-Stick oder eine SSD. Es nimmt laufende Daten und Backups auf und schont so die SD-Karte. Sticks mit mehreren Partitionen erscheinen als Gruppe, alte Reste eines Dateisystems werden vor dem Formatieren gelöscht, und ein fehlendes Laufwerk lässt sich ersetzen. Die Leiste des Systemlaufwerks teilt die Belegung in Betriebssystem, Installation, laufende Daten und Backups.",
+      "en": "Under Settings, Storage you set up a second drive, such as a USB stick or an SSD. It takes the running data and the backups and so spares the SD card. Sticks with several partitions show as a group, old file system leftovers are wiped before formatting, and a missing drive can be replaced. The bar of the system drive splits its usage into operating system, installation, running data and backups."
+    }
   },
   "en": {
-    "*": "Add an additional drive for running data and backups"
+    "*": "An additional drive takes running data and backups off the SD card"
   },
   "tour": {
     "*": {
@@ -36,6 +42,39 @@
           "title": {
             "de": "Laufwerk einrichten",
             "en": "Set up the drive"
+          }
+        },
+        {
+          "device": "any",
+          "need": "storage_manage",
+          "page": "storage",
+          "panel": "settings-panel",
+          "target": "storage-system-meter",
+          "text": {
+            "de": "Die Leiste des Systemlaufwerks teilt den belegten Platz in Betriebssystem, energy-node Installation, Laufende Daten und Backups. Was das zusätzliche Laufwerk trägt, zählt hier nicht mit.",
+            "en": "The bar of the system drive splits the used space into operating system, energy-node installation, running data and backups. What the additional drive holds does not count here."
+          },
+          "title": {
+            "de": "Belegung des Systemlaufwerks",
+            "en": "System drive usage"
+          }
+        },
+        {
+          "device": "any",
+          "need": "storage_manage",
+          "open": [
+            "storage-details-toggle"
+          ],
+          "page": "storage",
+          "panel": "settings-panel",
+          "target": "storage-system",
+          "text": {
+            "de": "Unter Details stehen Größe und Anteil jedes Teils, dazu eine kurze Erklärung, was zum Betriebssystem und was zur Installation gehört.",
+            "en": "Details lists the exact size and share of every part, with a short note for what belongs to the operating system and to the installation."
+          },
+          "title": {
+            "de": "Details",
+            "en": "Details"
           }
         }
       ]

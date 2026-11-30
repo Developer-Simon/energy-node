@@ -4,5 +4,6 @@
   },
   "en": {
     "*": "Highlight that the Debian stick needs a network cable"
-  }
+  },
+  "folded_into": 236
 }

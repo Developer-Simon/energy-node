@@ -1,9 +1,15 @@
 {
   "de": {
-    "*": "Automationen schlagen Regeln aus erlernten Gewohnheiten vor und prüfen die Zuverlässigkeit"
+    "*": "Automationen schlagen Regeln aus deinen Gewohnheiten vor und prüfen, was sie bringen"
+  },
+  "details": {
+    "*": {
+      "de": "Ein Band über den Regeln schlägt Regeln vor, die zu deinem Verhalten passen, etwa eine Ausschaltzeit oder eine Regel zum Sonnenuntergang. Vorschläge für Überschuss und Lastverschiebung werden vorher an aufgezeichneten Minuten geprüft. Nach dem Übernehmen zeigt das Monitoring unter Erfolgskontrolle den Wert vorher und seitdem, und eine Regel warnt, wenn ihre Zeiten mit der Jahreszeit wandern.",
+      "en": "A band above the rules suggests rules that fit your habits, such as a switch-off time or a rule at sunset. Suggestions for surplus and load shifts are checked against recorded minutes first. After adopting one, Monitoring shows the value before and since under Results, and a rule warns when its times drift with the season."
+    }
   },
   "en": {
-    "*": "Suggest rules from learned habits and check rule reliability"
+    "*": "Automations suggest rules from your habits and check what they achieve"
   },
   "tour": {
     "*": {
@@ -45,12 +51,46 @@
           "panel": "automations-panel",
           "target": "auto-learn-card",
           "text": {
-            "de": "Eine Karte zeigt als Balken, was beobachtet wurde und was der Vorschlag ändern würde. Im Assistenten öffnest du die Regel schon ausgefüllt, oder du schiebst den Vorschlag auf oder blendest ihn dauerhaft aus. Gespeichert wird erst, wenn du speicherst, das System ändert nie selbst eine Regel.",
-            "en": "A card shows what was observed as bars and what the suggestion would change. Open it in the assistant to get the rule prefilled, postpone it or hide it for good. Nothing is saved until you save, the system never changes a rule by itself."
+            "de": "Eine Karte zeigt als Balken, was beobachtet wurde und was der Vorschlag ändern würde, dazu ein kurzer Text mit den Daten dahinter. Eine Gewohnheit, die der Sonne folgt, wird mit Bezug auf Sonnenuntergang oder Sonnenaufgang angeboten. Im Assistenten öffnest du die Regel schon ausgefüllt, oder du schiebst den Vorschlag auf oder blendest ihn aus. Gespeichert wird erst, wenn du speicherst.",
+            "en": "A card shows as bars what was observed and what the suggestion would change, with a short text about the data behind it. A habit that follows the sun is offered relative to sunset or sunrise. You open the rule in the assistant already filled in, or you postpone the suggestion or hide it. Nothing is saved until you save."
           },
           "title": {
             "de": "Den Beleg ansehen",
             "en": "See the evidence"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_monitoring",
+          "open": [
+            "monitoring-effect"
+          ],
+          "panel": "monitoring-panel",
+          "target": "monitoring-effect",
+          "text": {
+            "de": "Nach dem Übernehmen eines Vorschlags zeigt das Monitoring unter Erfolgskontrolle den Wert vorher und seitdem. Das beginnt nach der ersten vollen Woche.",
+            "en": "After you adopt a suggestion, Monitoring shows the value before and since under Results check. It appears after the first full week."
+          },
+          "title": {
+            "de": "Erfolgskontrolle",
+            "en": "Results check"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_automations",
+          "open": [
+            "automations-rules"
+          ],
+          "panel": "automations-panel",
+          "target": "rule-effect",
+          "text": {
+            "de": "Die Regel trägt dasselbe Ergebnis. Wandern ihre Zeiten oder Werte mit der Jahreszeit, warnt die Marke und bietet eine Anpassung an.",
+            "en": "The rule carries the same result. When its times or values move with the season, the mark warns and offers an adjustment."
+          },
+          "title": {
+            "de": "Die Marke an der Regel",
+            "en": "The mark on the rule"
           }
         }
       ]
