@@ -57,7 +57,7 @@ async function preview() {
   const page = await context.newPage();
   await page.goto(host.url);
   await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
-  await page.locator('.mode-i').nth(1).click();
+  await page.locator('.mode-i', { hasText: en['entry.redeploy'] }).click();
   await page.locator('input[aria-labelledby="connect-address"]').fill('energy-node.local');
   await page.locator('input[aria-labelledby="connect-user"]').fill('pi');
   await page.locator('input[aria-labelledby="connect-password"]').fill('raspberry-7731');
@@ -193,7 +193,7 @@ async function diagnose() {
   const page = await context.newPage();
   await page.goto(host.url);
   await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
-  await page.locator('.mode-i').nth(2).click();
+  await page.locator('.mode-i', { hasText: en['entry.diagnose'] }).click();
   await page.locator('input[aria-labelledby="connect-address"]').fill('energy-node.local');
   await page.locator('input[aria-labelledby="connect-user"]').fill('pi');
   await page.locator('input[aria-labelledby="connect-password"]').fill(SECRETS.login);
