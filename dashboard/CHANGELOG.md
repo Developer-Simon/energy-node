@@ -1,12 +1,13 @@
 # Changelog
 
-## v0.11.21 (2026-11-21)
+## v0.11.22 (2026-11-30)
 
 ### Fixes
 
+- **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
+- **history:** keep proxies from compressing the event streams (#304)
 - **backup:** keep a restore alive when the battery state cannot be written (8fa7fdb)
 - **backup:** show the restore result even when the restart is not noticed (afca5ab)
-- **backup:** A restore stays in place even when the battery state cannot be written (#288)
 
 ## v0.11.20 (2026-11-16)
 
