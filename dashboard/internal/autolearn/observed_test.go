@@ -131,13 +131,13 @@ func TestObservedNeverFiredWarnWithThresholdFix(t *testing.T) {
 		t.Fatalf("fixes = %+v, want one set_threshold", f.Apply)
 	}
 	op := f.Apply[0].Ops[0]
-	if op.Path[0] != "conditions" || op.Path[1] != 0 || op.Path[2] != "threshold" || op.Value != 1350 {
-		t.Errorf("op = %v -> %v, want conditions/0/threshold -> 1350", op.Path, op.Value)
+	if op.Path[0] != "conditions" || op.Path[1] != 0 || op.Path[2] != "threshold" || op.Value != 500 {
+		t.Errorf("op = %v -> %v, want conditions/0/threshold -> 500", op.Path, op.Value)
 	}
 	if f.Evidence.Shape != "scale" || f.Evidence.Unit != "W" {
 		t.Errorf("Evidence shape/unit = %q/%q, want scale/W", f.Evidence.Shape, f.Evidence.Unit)
 	}
-	if f.Evidence.Seen != [2]float64{100, 1850} || *f.Evidence.IstValue != 3000 || *f.Evidence.SollValue != 1350 {
+	if f.Evidence.Seen != [2]float64{100, 1850} || *f.Evidence.IstValue != 3000 || *f.Evidence.SollValue != 500 {
 		t.Errorf("Evidence seen/ist/soll = %v/%v/%v", f.Evidence.Seen, *f.Evidence.IstValue, *f.Evidence.SollValue)
 	}
 	if f.Evidence.SeasonMax != nil {
@@ -510,4 +510,119 @@ func TestObservedFrequentReplayReplacesIstSpan(t *testing.T) {
 	if len(got[0].Evidence.SollSpans) != 0 {
 		t.Errorf("SollSpans = %v, want none beside the replayed Soll", got[0].Evidence.SollSpans)
 	}
+}
+
+// neverFiredRanked is a rule known for 40 days with the given day ranges under key.
+func neverFiredRanked(key string, ranges []DayRange) ObserverState {
+	return ObserverState{
+		Rules:  map[string]RuleStats{"heat": {FirstSeen: testNow.Add(-40 * 24 * time.Hour), Hours: map[int64]int{}}},
+		Values: map[string][]DayRange{key: ranges},
+	}
+}
+
+// rankedDays returns one range per day back from testNow, newest first.
+func rankedDays(mins, maxs []float64, rest DayRange) []DayRange {
+	today := testNow.Unix() / 86400
+	var out []DayRange
+	for i := 0; i < 14; i++ {
+		r := DayRange{Day: today - int64(i), Min: rest.Min, Max: rest.Max}
+		if i < len(mins) {
+			r.Min = mins[i]
+		}
+		if i < len(maxs) {
+			r.Max = maxs[i]
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func TestNeverFiredSuggestsThirdLargestDailyMax(t *testing.T) {
+	doc := observedDoc(t, "3000", "0")
+	ranges := rankedDays(nil, []float64{2600, 2450, 2380}, DayRange{Min: 100, Max: 2000})
+	st := neverFiredRanked("balance:grid_export", ranges)
+
+	got := findKind(ObservedFindings(doc, st, nil, testNow), "never_fired")
+	if len(got) != 1 {
+		t.Fatalf("never_fired findings = %d, want 1", len(got))
+	}
+	if op := got[0].Apply[0].Ops[0]; op.Value != 2350 {
+		t.Errorf("threshold = %v, want 2350", op.Value)
+	}
+}
+
+func TestNeverFiredBelowSuggestsThirdSmallestDailyMin(t *testing.T) {
+	doc := ruleDoc(t, `{"type": "balance_threshold", "field": "grid_export", "comparison": "below",
+	  "threshold": 100, "hysteresis": 0}`)
+	ranges := rankedDays([]float64{180, 210, 240}, nil, DayRange{Min: 300, Max: 500})
+	st := neverFiredRanked("balance:grid_export", ranges)
+
+	got := findKind(ObservedFindings(doc, st, nil, testNow), "never_fired")
+	if len(got) != 1 {
+		t.Fatalf("never_fired findings = %d, want 1", len(got))
+	}
+	if op := got[0].Apply[0].Ops[0]; op.Value != 250 {
+		t.Errorf("threshold = %v, want 250", op.Value)
+	}
+}
+
+func TestNeverFiredTemperatureRoundsToTwoDigits(t *testing.T) {
+	doc := ruleDoc(t, `{"type": "entity_value", "entity_id": "sensor.temp", "comparison": "above",
+	  "value": 30}`)
+	ranges := rankedDays(nil, []float64{25.4, 24.8, 24.3}, DayRange{Min: 10, Max: 20})
+	st := neverFiredRanked("entity:sensor.temp", ranges)
+
+	got := findKind(ObservedFindings(doc, st, nil, testNow), "never_fired")
+	if len(got) != 1 {
+		t.Fatalf("never_fired findings = %d, want 1", len(got))
+	}
+	if op := got[0].Apply[0].Ops[0]; op.Value != 24 {
+		t.Errorf("threshold = %v, want 24", op.Value)
+	}
+}
+
+func TestNeverFiredFewDaysFallsBackToMax(t *testing.T) {
+	doc := observedDoc(t, "3000", "0")
+	ranges := rankedDays(nil, []float64{2600, 2400}, DayRange{Min: 100, Max: 100})
+	ranges = ranges[:2]
+	st := neverFiredRanked("balance:grid_export", ranges)
+	th := DefaultThresholds()
+	th.MinRangeDays = 2
+
+	got := findKind(ObservedFindingsWith(doc, st, nil, testNow, th), "never_fired")
+	if len(got) != 1 {
+		t.Fatalf("never_fired findings = %d, want 1", len(got))
+	}
+	if op := got[0].Apply[0].Ops[0]; op.Value != 2600 {
+		t.Errorf("threshold = %v, want 2600", op.Value)
+	}
+}
+
+func TestRoundThreshold(t *testing.T) {
+	tests := []struct {
+		v    float64
+		unit string
+		down bool
+		want float64
+	}{
+		{2387, "W", true, 2350},
+		{2387, "W", false, 2400},
+		{24.3, "°C", true, 24},
+		{0.437, "", true, 0.43},
+		{30, "W", true, 50},
+	}
+	for _, tc := range tests {
+		if got := roundThreshold(tc.v, tc.unit, tc.down); got != tc.want {
+			t.Errorf("roundThreshold(%v, %q, %v) = %v, want %v", tc.v, tc.unit, tc.down, got, tc.want)
+		}
+	}
+}
+
+// ruleDoc is a static doc with one rule that has the given condition.
+func ruleDoc(t *testing.T, cond string) Doc {
+	t.Helper()
+	return staticDoc(t, `{"rules": [{"id": "heat", "name": "Heater", "enabled": true,
+	  "cooldown_seconds": 0,
+	  "conditions": [`+cond+`],
+	  "actions": [{"type": "publish", "topic": "heater/set", "payload_source": "constant", "payload": "1"}]}]}`)
 }
