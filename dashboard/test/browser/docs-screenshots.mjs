@@ -1047,19 +1047,30 @@ async function learning() {
     await element(section, name);
   });
 
-  await learningShot('dashboard-device-map-losses', 1440, 900, async (page, name) => {
+  await learningShot('dashboard-device-map-losses', 1280, 928, async (page, name) => {
     await tab(page, 'devicemap');
     const losses = page.locator('[data-tour="devicemap-layer-losses"]');
     await need(losses, name, '[data-tour="devicemap-layer-losses"]');
     if (await losses.getAttribute('aria-pressed') !== 'true') await losses.click();
     await page.waitForTimeout(2500);
+    // Toasts schliessen und die Hinweise zu neuen Positionen ausblenden, wie bei den Ebenen-Bildern.
+    await page.locator('.notification-toasts button').evaluateAll((bs) => bs.forEach((b) => b.click())).catch(() => {});
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      const panel = window.Alpine.$data(document.querySelector('#devicemap-panel'));
+      panel.placedCount = 0;
+      panel.unsaved = false;
+    });
     await page.mouse.move(1, 1);
-    await scrollToTabs(page);
-    await shot(page, name);
+    await frameMap(page, 1, 64);
+    await element(page.locator('#devicemap-panel .devicemap-stage'), name);
   });
 
   await learningShot('dashboard-settings-learning', 1280, 1000, async (page, name) => {
     await settingsPage(page, 'settings-general');
+    // Der schwebende Speichern-Knopf verdeckt die Karte.
+    await page.addStyleTag({ content: '#settings-save { visibility: hidden !important; }' });
+    await page.waitForTimeout(300);
     const record = page.locator('[data-tour="learning-record"]');
     await need(record, name, '[data-tour="learning-record"]');
     await element(record, name);
@@ -1072,11 +1083,11 @@ async function learning() {
     await element(overview, name);
   });
 
-  await learningShot('dashboard-settings-storage', 1280, 900, async (page, name) => {
+  await learningShot('dashboard-settings-storage', 1280, 1100, async (page, name) => {
     await settingsPage(page, 'settings-storage');
-    const system = page.locator('[data-tour="storage-system"]');
-    await need(system, name, '[data-tour="storage-system"]');
-    await element(system, name);
+    const overview = page.locator('[data-tour="storage-overview"]');
+    await need(overview, name, '[data-tour="storage-overview"]');
+    await element(overview, name);
   });
 
   await learningShot('dashboard-settings-performance', 1280, 1100, async (page, name) => {
