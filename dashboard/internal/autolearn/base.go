@@ -43,6 +43,7 @@ type baseRec struct {
 	load  [dayQuarters]float64
 	prof  [dayQuarters]float64 // Last geteilt durch Tagessumme, nur bei full
 	hand  [dayQuarters]float64 // Handgriffe aller Geräte je Viertelstunde
+	ruleW [dayQuarters]float64 // Leistung der per Regel gestarteten Läufe je Viertelstunde
 	group int                  // Tagestyp, -1 ohne Zuordnung
 }
 
@@ -138,6 +139,10 @@ func baseRecords(days []DayFile, loc *time.Location, today string) []baseRec {
 			}
 			for q := range dd.Hand {
 				r.hand[q] += float64(dd.Hand[q])
+			}
+			rw := ruleRunW(dd)
+			for q := range rw {
+				r.ruleW[q] += rw[q]
 			}
 		}
 		r.full = allSeen && sum > 0
@@ -554,6 +559,29 @@ func houseWindowOf(byDate map[string]*DayFile, day time.Time, q int) (baseMetric
 	return baseMetricOver(load, hand), true
 }
 
+// ruleRunW liefert je Viertelstunde die Leistung eines Laufs, den eine Regel
+// gestartet hat. Ein Lauf beginnt in Viertelstunde q, wenn er dort läuft und
+// vorher nicht. Für q = 0 gilt die Viertelstunde davor als aus, ein Lauf in 0
+// startet also dort. Er ist ein Regel-Lauf, wenn die Regel ihn in q gestartet
+// hat und weder Handgriff noch Ext ihn berührt. Er zählt bis vor die nächste
+// Viertelstunde ohne Lauf. Ein Lauf, der vor Mitternacht begann, hat in 0 keine
+// Regel (Rule[0] == 0) und zählt deshalb nicht.
+func ruleRunW(dd *DeviceDay) [dayQuarters]float64 {
+	var w [dayQuarters]float64
+	for q := 0; q < dayQuarters; q++ {
+		if dd.OnMin[q] == 0 || (q > 0 && dd.OnMin[q-1] != 0) {
+			continue
+		}
+		if dd.Rule[q] == 0 || dd.Hand[q] != 0 || dd.Ext[q] != 0 {
+			continue
+		}
+		for k := q; k < dayQuarters && dd.OnMin[k] > 0; k++ {
+			w[k] = float64(dd.AvgW[k])
+		}
+	}
+	return w
+}
+
 // baseBounds setzt je Tagestyp den Kreismedian von Tagesbeginn und Nachtruhe.
 func baseBounds(recs []baseRec, base *Base) {
 	starts := map[int][]float64{}
@@ -579,20 +607,25 @@ func baseBounds(recs []baseRec, base *Base) {
 }
 
 // baseDayBounds findet Tagesbeginn und Nachtruhe eines Tages in Minuten. Die
-// Last liegt für zwei Viertelstunden über Nachtlast + max(50 W, 3 Streuungen).
-// Der Beginn ist die erste solche Viertelstunde oder der erste Handgriff, je
-// nachdem was früher kommt. Die Nachtruhe spiegelt das vom Abend her.
+// Last ohne die per Regel gestarteten Läufe liegt für zwei Viertelstunden über
+// Nachtlast + max(50 W, 3 Streuungen). Der Beginn ist die erste solche
+// Viertelstunde oder der erste Handgriff, je nachdem was früher kommt. Die
+// Nachtruhe spiegelt das vom Abend her.
 func baseDayBounds(r *baseRec) (start, end float64, ok bool) {
-	night := r.load[:baseNight]
+	var load [dayQuarters]float64
+	for q := range load {
+		load[q] = math.Max(0, r.load[q]-r.ruleW[q])
+	}
+	night := load[:baseNight]
 	thr := basePercentile10(night) + math.Max(50, 3*MADScale(night))
 	first, last := -1, -1
 	for q := 0; q+1 < dayQuarters && first < 0; q++ {
-		if r.load[q] > thr && r.load[q+1] > thr {
+		if load[q] > thr && load[q+1] > thr {
 			first = q
 		}
 	}
 	for q := dayQuarters - 1; q >= 1 && last < 0; q-- {
-		if r.load[q] > thr && r.load[q-1] > thr {
+		if load[q] > thr && load[q-1] > thr {
 			last = q
 		}
 	}

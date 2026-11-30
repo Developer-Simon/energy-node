@@ -2,6 +2,7 @@ package autolearn
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -59,8 +60,22 @@ func shadeFixture(t *testing.T, m PVModel, factor func(i, j int) float64) (*Rast
 	return r, days
 }
 
+// shadeStore returns a store that holds the roof model m and no shade.
+func shadeStore(t *testing.T, m PVModel) *PVModelStore {
+	t.Helper()
+	store := NewPVModelStore(filepath.Join(t.TempDir(), "pvmodel.json"))
+	store.Set(m)
+	return store
+}
+
 // runShade runs the shade detector over the fixture of the year 2026.
 func runShade(t *testing.T, r *Raster, m PVModel, days []DayFile) []Candidate {
+	t.Helper()
+	return runShadeStore(t, r, shadeStore(t, m), days)
+}
+
+// runShadeStore runs the shade detector with the given store over the fixture of the year 2026.
+func runShadeStore(t *testing.T, r *Raster, store *PVModelStore, days []DayFile) []Candidate {
 	t.Helper()
 	loc := berlinLoc(t)
 	in := &Input{
@@ -69,7 +84,7 @@ func runShade(t *testing.T, r *Raster, m PVModel, days []DayFile) []Candidate {
 		Days: days,
 		Doc:  Doc{Location: shadeSite},
 	}
-	det := NewShadeDetector(func() *Raster { return r }, func() (PVModel, bool) { return m, true })
+	det := NewShadeDetector(func() *Raster { return r }, store)
 	return det.Run(context.Background(), in, "")
 }
 
@@ -142,5 +157,121 @@ func TestShadeUnsafeModelGivesNone(t *testing.T) {
 	})
 	if cands := runShade(t, r, m, days); len(cands) != 0 {
 		t.Fatalf("got %d candidates, want 0", len(cands))
+	}
+}
+
+func TestShadeRunStoresShadeCells(t *testing.T) {
+	m := shadeModel()
+	r, days := shadeFixture(t, m, func(i, j int) float64 {
+		if shadeInCell(i, j) {
+			return 0.4
+		}
+		return 0.95
+	})
+	store := shadeStore(t, m)
+	if cands := runShadeStore(t, r, store, days); len(cands) != 1 {
+		t.Fatalf("got %d candidates, want 1", len(cands))
+	}
+	got, _ := store.Model()
+	want := map[[2]int]bool{}
+	for i := 42; i <= 45; i++ {
+		for j := 4; j <= 5; j++ {
+			want[[2]int{i, j}] = true
+		}
+	}
+	if len(got.Shade) != len(want) {
+		t.Fatalf("Shade has %d cells %v, want %d", len(got.Shade), got.Shade, len(want))
+	}
+	for _, k := range got.Shade {
+		if !want[k] {
+			t.Errorf("Shade cell %v is not in the shade", k)
+		}
+	}
+}
+
+func TestShadeRunClearsVanishedShade(t *testing.T) {
+	m := shadeModel()
+	r, days := shadeFixture(t, m, func(i, j int) float64 {
+		if shadeInCell(i, j) {
+			return 0.4
+		}
+		return 0.95
+	})
+	store := shadeStore(t, m)
+	runShadeStore(t, r, store, days)
+	if got, _ := store.Model(); len(got.Shade) == 0 {
+		t.Fatal("first run stored no shade cells")
+	}
+
+	flat, flatDays := shadeFixture(t, m, func(i, j int) float64 { return 0.95 })
+	runShadeStore(t, flat, store, flatDays)
+	got, _ := store.Model()
+	if len(got.Shade) != 0 {
+		t.Fatalf("Shade = %v after the shade vanished, want empty", got.Shade)
+	}
+	// A cell that was shaded before now gives the larger of its raster value and the model.
+	az, el := 212.5, 13.5
+	w, ok := flat.Cell(az, el)
+	if !ok {
+		t.Fatal("flat raster has no value in the former shade")
+	}
+	want := got.Best(az, el, nil)
+	if w > want {
+		want = w
+	}
+	if best := got.Best(az, el, flat); !nearly(best, want) {
+		t.Errorf("Best in the former shade = %v, want %v", best, want)
+	}
+}
+
+// The second run must show the same best curve as the first one. The model
+// keeps the shade cells of the first run, so the best curve must not use them.
+// Today is 2026-02-01, so the evidence day is 2026-01-31, the last clear day
+// before today. Its afternoon sun crosses the shade in quarters of the day.
+func TestShadeEvidenceSecondRunKeepsBest(t *testing.T) {
+	m := shadeModel()
+	r, days := shadeFixture(t, m, func(i, j int) float64 {
+		if shadeInCell(i, j) {
+			return 0.4
+		}
+		return 0.95
+	})
+	store := shadeStore(t, m)
+	loc := berlinLoc(t)
+	now := time.Date(2026, 2, 1, 12, 0, 0, 0, loc)
+	in := &Input{Now: now, Loc: loc, Days: days, Doc: Doc{Location: shadeSite}}
+	det := NewShadeDetector(func() *Raster { return r }, store)
+	first := det.Run(context.Background(), in, "")
+	second := det.Run(context.Background(), in, "")
+	if len(first) != 1 || len(second) != 1 {
+		t.Fatalf("got %d and %d candidates, want 1 and 1", len(first), len(second))
+	}
+	a := first[0].Finding.Evidence
+	b := second[0].Finding.Evidence
+	for q := range b.BestQ {
+		if a.BestQ[q] != b.BestQ[q] {
+			t.Errorf("quarter %d: second run BestQ = %v, first run %v", q, b.BestQ[q], a.BestQ[q])
+		}
+	}
+
+	midnight, err := time.ParseInLocation(dayLayout, "2026-01-31", loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shaded := false
+	for q := range b.BestQ {
+		az, el := sun.Position(shadeQuarterTime(midnight, q), shadeSite.Lat, shadeSite.Lon)
+		w, ok := r.Cell(az, el)
+		key := r.index(az, el)
+		if !ok || !shadeInCell(key[0], key[1]) {
+			continue
+		}
+		shaded = true
+		if float64(b.BestQ[q]) <= w {
+			t.Errorf("quarter %d in the shade: BestQ = %v, want above the cell value %v", q, b.BestQ[q], w)
+		}
+	}
+	if !shaded {
+		t.Fatal("no quarter of the evidence day lies in a shade cell")
 	}
 }

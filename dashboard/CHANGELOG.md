@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.11.23-pre.40 (2026-11-06)
+## v0.11.23-pre.41 (2026-11-06)
 
 ### Features
 
@@ -38,6 +38,8 @@
 - **monitoring:** Monitoring shows the forecast check, a year comparison and the learned values as a usual day (#297) (4f93975)
 - **dashboard:** show system versions on the versions page (#299) (18a2b0b)
 - **automations:** Monitoring checks the results of adopted suggestions and rules report a season drift (#300) (d9e023b)
+- **monitoring:** add a notice for a missing site location (e85cf0b)
+- **monitoring:** ask for the site location when PV learning needs it (9300975)
 - **automations:** mark rules that came from a learned suggestion (f85130f)
 - **webui:** record which suggestion a saved rule came from (ae2baed)
 - **autolearn:** measure the effect of an adopted suggestion against the season (a1e9dc6)
@@ -368,6 +370,17 @@
 - **storage:** set up, back up and replug the additional drive reliably (#247) (b668394)
 - **automations:** correct the learning feature after the full review (#296) (88f3c75)
 - Monitoring names values without a role and links to the learning settings (#303) (29450b8)
+- **autolearn:** learn the season median of the weather factor from measured minutes (ca31a44)
+- **autolearn:** count a load that the PV covers as a weather measurement (d5ffb8e)
+- **autolearn:** need a known off state before a switch counts as turned on (0ad8879)
+- **autolearn:** let a detected shade cap the best PV curve (53d5881)
+- **autolearn:** expect the night base load from the outdoor temperature (839eae2)
+- **autolearn:** ignore rule started runs when learning the day start (5db0bd2)
+- **autolearn:** count a rule start in the first quarter of the day (8b74a6e)
+- **autolearn:** suggest the threshold reached on three of the last 14 days (da6fe78)
+- **autolearn:** find contradicting rules whose ranges meet (ea018f3)
+- **autolearn:** correct the findings of the branch review (ee702d3)
+- **automations:** correct the learning methods after the spec check (#306)
 - **history:** keep proxies from compressing the event streams (#304) (0298760)
 - **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
 - **monitoring:** add the text for the learning settings button (50b5e84)
@@ -533,6 +546,7 @@
 
 ### Refactors
 
+- **autolearn:** share the rounding step of the suggested threshold (d2a3351)
 - **devicemap:** call the saved chains chains like the energy page (6974b1b)
 - **chainsuggest:** read minute means from the shared collector (f1f3c68)
 - **dashboard:** feed chain learning and the rule observer through the shared collector (5b8386f)
@@ -551,6 +565,7 @@
 
 ### Tests
 
+- **autolearn:** prove the region tests against empty ranges (ce30731)
 - **smoke:** split the main run into four independent runs (fa7e3df)
 - **demo:** expect a sure effect beside the estimates (aa987aa)
 - **demo:** fake the system packages for the versions page (ca2dc1e)
@@ -576,6 +591,7 @@
 
 ### Chores
 
+- **webui:** bump cache marks for the learning follow-up (556b5ae)
 - **energy:** drop the styles and getter of the old energy notices (a864af2)
 - **monitoring:** drop the old notice keys, bump the changed assets, describe the button (c99833b)
 - **webui:** bump the cache marks of the changed automation assets (fa93e53)

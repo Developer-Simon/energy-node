@@ -177,3 +177,119 @@ func TestBaseQuietDaysWithoutManualSwitching(t *testing.T) {
 		t.Errorf("away days = %v, want exactly the %d quiet days", base.Away, len(quiet))
 	}
 }
+
+// baseRuleDay baut einen vollständigen Tag. Die Last ist nachts 100 W, die
+// Wärmepumpe läuft 05:00 bis 06:30 mit zusätzlich 2000 W, danach 600 W Haus.
+// Gerät und Startart kommen von außen, damit Regel und Handgriff gleich aussehen.
+func baseRuleDay(day time.Time, dev *DeviceDay) DayFile {
+	var load [dayQuarters]float32
+	for q := range load {
+		switch {
+		case q >= 27:
+			load[q] = 600
+		case q >= 20 && q <= 25:
+			load[q] = 2100
+		default:
+			load[q] = 100
+		}
+	}
+	f := DayFile{V: dayFileVersion, Day: day.Format(dayLayout), Devices: map[string]*DeviceDay{"heatpump": dev},
+		Events: []EventRec{}, Actions: []ActionRec{}}
+	for q := range load {
+		f.Site.Seen[q] = 1
+		f.Site.LoadTotal[q] = load[q]
+	}
+	return f
+}
+
+// baseRuleDays sind 14 gleiche Tage ab Montag, 5. Januar 2026.
+func baseRuleDays(t *testing.T, loc *time.Location, dev func() *DeviceDay) []DayFile {
+	t.Helper()
+	start := time.Date(2026, 1, 5, 0, 0, 0, 0, loc)
+	var days []DayFile
+	for i := 0; i < 14; i++ {
+		days = append(days, baseRuleDay(start.AddDate(0, 0, i), dev()))
+	}
+	return days
+}
+
+func TestDayStartIgnoresRuleStartedHeatPump(t *testing.T) {
+	loc := berlinLoc(t)
+	days := baseRuleDays(t, loc, func() *DeviceDay {
+		dd := &DeviceDay{}
+		for q := 20; q <= 25; q++ {
+			dd.OnMin[q] = 15
+			dd.AvgW[q] = 2000
+		}
+		dd.Rule[20] = 1
+		return dd
+	})
+	now := time.Date(2026, 2, 1, 12, 0, 0, 0, loc)
+	base := BuildBaseAt(days, loc, now)
+	g := base.DayType["2026-01-06"]
+	if got := base.DayStart[g]; math.Abs(got-405) > 1 {
+		t.Errorf("day start = %.1f, want 405 (06:45), not the rule started 05:00", got)
+	}
+}
+
+func TestDayStartKeepsHandStartedDevice(t *testing.T) {
+	loc := berlinLoc(t)
+	days := baseRuleDays(t, loc, func() *DeviceDay {
+		dd := &DeviceDay{}
+		for q := 20; q <= 25; q++ {
+			dd.OnMin[q] = 15
+			dd.AvgW[q] = 2000
+		}
+		dd.Hand[20] = 1
+		return dd
+	})
+	now := time.Date(2026, 2, 1, 12, 0, 0, 0, loc)
+	base := BuildBaseAt(days, loc, now)
+	g := base.DayType["2026-01-06"]
+	if got := base.DayStart[g]; math.Abs(got-300) > 1 {
+		t.Errorf("day start = %.1f, want 300 (05:00) for a hand started device", got)
+	}
+}
+
+func TestRuleRunWStopsAtOff(t *testing.T) {
+	var dd DeviceDay
+	dd.OnMin[1], dd.OnMin[2] = 15, 15
+	dd.Rule[1] = 1
+	dd.AvgW[1], dd.AvgW[2] = 2000, 2000
+	w := ruleRunW(&dd)
+	for q := range w {
+		want := 0.0
+		if q == 1 || q == 2 {
+			want = 2000
+		}
+		if w[q] != want {
+			t.Errorf("ruleW[%d] = %.0f, want %.0f", q, w[q], want)
+		}
+	}
+}
+
+func TestRuleRunWStartsAtMidnight(t *testing.T) {
+	// Ein Lauf in Viertelstunde 0 startet dort. Eine Regel in 0 zählt.
+	var dd DeviceDay
+	dd.OnMin[0], dd.OnMin[1] = 15, 15
+	dd.Rule[0] = 1
+	dd.AvgW[0], dd.AvgW[1] = 2000, 2000
+	w := ruleRunW(&dd)
+	for q := range w {
+		want := 0.0
+		if q == 0 || q == 1 {
+			want = 2000
+		}
+		if w[q] != want {
+			t.Errorf("with rule: ruleW[%d] = %.0f, want %.0f", q, w[q], want)
+		}
+	}
+	// Ohne Regel in Viertelstunde 0 ist der Lauf vor Mitternacht begonnen.
+	dd.Rule[0] = 0
+	w = ruleRunW(&dd)
+	for q := range w {
+		if w[q] != 0 {
+			t.Errorf("without rule: ruleW[%d] = %.0f, want 0", q, w[q])
+		}
+	}
+}

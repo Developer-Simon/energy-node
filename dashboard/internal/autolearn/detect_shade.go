@@ -49,28 +49,30 @@ func isShadeCandidate(c *shadeCell) bool {
 }
 
 // NewShadeDetector creates the shade detector. raster returns a copy of the
-// sky raster, model the stored roof model and whether one exists. The detector
-// runs once per round for all devices and returns no fixes.
-func NewShadeDetector(raster func() *Raster, model func() (PVModel, bool)) Detector {
+// sky raster, store holds the roof model. A finished run writes the cells of
+// all shades it finds to the store, so the best curve can use them. The
+// detector runs once per round for all devices and returns no fixes.
+func NewShadeDetector(raster func() *Raster, store *PVModelStore) Detector {
 	return Detector{
 		Name:      "shade",
 		Group:     "energy",
 		Light:     false,
 		PerDevice: false,
 		Run: func(ctx context.Context, in *Input, _ string) []Candidate {
-			return shadeRun(ctx, in, raster, model)
+			return shadeRun(ctx, in, raster, store)
 		},
 	}
 }
 
-// shadeRun finds the shades of the raster. Without a site location, a safe
-// model or a raster it returns nothing.
-func shadeRun(ctx context.Context, in *Input, raster func() *Raster, model func() (PVModel, bool)) []Candidate {
-	if ctx.Err() != nil || raster == nil || model == nil || in.Doc.Location == nil {
+// shadeRun finds the shades of the raster and stores their cells. Without a
+// site location, a safe model or a raster it returns nothing and stores
+// nothing. A run cut off by ctx stores nothing.
+func shadeRun(ctx context.Context, in *Input, raster func() *Raster, store *PVModelStore) []Candidate {
+	if ctx.Err() != nil || raster == nil || in.Doc.Location == nil {
 		return nil
 	}
 	r := raster()
-	m, ok := model()
+	m, ok := store.Model()
 	if r == nil || !ok || !m.Safe {
 		return nil
 	}
@@ -80,21 +82,26 @@ func shadeRun(ctx context.Context, in *Input, raster func() *Raster, model func(
 	}
 	site := in.Doc.Location
 	cells := shadeCells(r, m)
-	if len(cells) == 0 {
-		return nil
-	}
 	clearDays := shadeClearDays(in.Days)
 	shadeCountDays(cells, r, in.Days, clearDays, loc, site)
 
 	var out []Candidate
+	var keys [][2]int
 	for _, comp := range shadeComponents(r, cells) {
 		if ctx.Err() != nil {
 			return nil
 		}
 		if c, ok := shadeCandidate(r, m, cells, comp, in, clearDays, loc, site); ok {
 			out = append(out, c)
+			for _, sc := range comp {
+				keys = append(keys, sc.key)
+			}
 		}
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	store.SetShade(keys)
 	return out
 }
 
@@ -328,6 +335,10 @@ func shadeEvidence(r *Raster, m PVModel, days []DayFile, clearDays map[string]bo
 	if err != nil {
 		return Evidence{}, false
 	}
+	// The best curve is the model without the shade cells of an earlier run,
+	// so the dashed line shows the best possible curve on the measurement.
+	unshaded := m
+	unshaded.Shade = nil
 	ev := Evidence{
 		Shape:    "curve",
 		Quarters: make([]float32, dayQuarters),
@@ -338,7 +349,7 @@ func shadeEvidence(r *Raster, m PVModel, days []DayFile, clearDays map[string]bo
 		ev.Quarters[q] = pick.Site.PV[q]
 		az, el := sun.Position(shadeQuarterTime(midnight, q), site.Lat, site.Lon)
 		ev.SollQ[q] = float32(m.Best(az, el, nil))
-		ev.BestQ[q] = float32(m.Best(az, el, r))
+		ev.BestQ[q] = float32(unshaded.Best(az, el, r))
 	}
 	return ev, true
 }

@@ -183,7 +183,8 @@ which is 7 days. Older values count as missing, and the fallback applies.
 
 - the usual switch on time, the usual switch off time and the usual runtime of
   each device,
-- the start of the day and the night rest of the house,
+- the start of the day and the night rest of the house, without the power of
+  devices that a rule switched on,
 - the house state, **House is active** or **House is quiet**, from the
   consumption of the last hours,
 - the typical operating power and the typical cycle energy of a device, once
@@ -232,8 +233,10 @@ from the energy statistics. A week with fewer than four days of data does not
 count.
 
 The sun needs a location in the automation settings. Without one, the node
-learns by calendar week and shows the hint **Location missing** on the
-[learning features](settings.md#automations) page. The sun times are then not
+learns neither the best PV curve nor the PV reserve, the remaining surplus or
+shade. While **Learn patterns** is on, it shows the hint **Location missing** on
+the [learning features](settings.md#automations) page, and for a plant with a PV
+role also on the [Monitoring](monitoring.md) page. The sun times are then not
 used, and every switching time stays a clock time.
 
 **Switch times** can follow the clock or the sun. A habit that follows sunset
@@ -308,8 +311,11 @@ value.
 - **PV reserve**, in W. It is the power the solar system could deliver right now
   and does not, for example because a regulator holds it back. The node learns
   what the system can deliver on a clear sky from the few moments when it ran
-  unthrottled, and scales that with the weather of the day. The value prefers to
-  promise too little. Without an unthrottled moment for two hours it is halved
+  unthrottled, and scales that with the weather of the day. A load that switches
+  on and is covered by the solar power counts as a measurement too. Without a
+  recent measurement the weather factor returns to a usual value. Once 60
+  measured minutes exist within 28 days, that is their median. The value prefers
+  to promise too little. Without an unthrottled moment for two hours it is halved
   and marked **Estimate**.
 - **Surplus left today**, in Wh. It is the solar energy that the house will not
   use for the rest of the day. The node looks for the days that behaved like
@@ -331,7 +337,10 @@ If the solar system is shaded by a tree or a building at the same place in the
 sky on many clear days, the node reports **A fixed shadow is pulling down PV
 power**. The note names the time of day, the weeks of the year and a rough
 yearly loss in kWh, and it draws the day curve with the best possible curve
-dashed. It is only information and has no fix.
+dashed. It is only information and has no fix. In the shaded part of the sky the
+best possible curve follows the measured power, so the PV reserve and the
+surplus values leave the shade out. When the shade disappears, the next check
+removes it again.
 
 The data for this lives in `autolearn/pvraster.json`, `autolearn/pvmodel.json`,
 `autolearn/pvweather.json`, `autolearn/cycles.json` and
@@ -414,7 +423,7 @@ The check reports eleven kinds of findings. Each one names the rules involved.
 | Finding | What it means | Based on |
 |---|---|---|
 | Competes with a regulator | The rule publishes to the topic of an enabled scenario regulator, so the device gets two commands in turn. | Rules and scenarios |
-| Contradicts another rule | Two rules have the same conditions but send different commands to the same topic. | Rules |
+| Contradicts another rule | Two rules send different commands to the same topic, and their conditions are the same or can apply at the same time. | Rules |
 | Duplicate | Two rules do exactly the same. One of the two is enough. | Rules |
 | Can never be met | The conditions rule each other out, for example above 500 W and below 300 W on the same value. | Rules |
 | Device missing | The rule uses an entity that is no longer in the device registry. | Rules and registry |
@@ -424,6 +433,16 @@ The check reports eleven kinds of findings. Each one names the rules involved.
 | No effect | A rule sends its command, but the device does not change in several cases. | Rules and observed switching |
 | Often overridden | The device is switched back by hand or from outside soon after the rule switched it. | Rules and observed switching |
 | Runs while offline | The start of the rule's time window falls into the usual offline time of the device. | Rules and observed switching |
+
+A contradiction between rules with the same conditions is a fault. When the
+rules only overlap, it is a warning, because they may never actually meet there.
+The check compares thresholds on the same value and time windows with their
+weekdays. All other conditions count as open. Rules with a learned value are not
+compared.
+
+**Never triggers** suggests the value that was reached on three of the last 14
+days. Thresholds on the energy balance are rounded to 50 W, all other
+thresholds to two significant digits.
 
 A threshold that was reached in earlier months of the last year does not count
 as a fault. Such a rule gets the note **Resting for the season** instead, which
@@ -485,7 +504,10 @@ house. They are shown as soon as the data is there. None of them adds a load.
   curve reaches again in a later calendar week shows that week. A threshold the
   plant never reaches stays **Never triggers**.
 - **Base load rises**: The night load of the house stays higher than expected
-  for several weeks. The finding names a device that explains at least half of
+  for several weeks. With an outdoor temperature sensor the expectation follows
+  the temperature when the night load depends on it, so the start of the heating
+  season is not reported. A real rise that comes together with falling
+  temperatures can then stay hidden. The finding names a device that explains at least half of
   the rise and, for a switchable device, offers the template **Night off**. Without a switchable device the finding appears as a notice on the [Monitoring](monitoring.md) page.
 - **Battery full early**: The battery reaches 97 % before the sun is highest, on
   most of the last days. This is information only and appears as a notice on

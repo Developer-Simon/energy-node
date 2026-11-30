@@ -123,3 +123,43 @@ func TestPVTrackerSnapshotIsCopy(t *testing.T) {
 		t.Fatalf("snapshot changed with the live raster: %v -> %v", before, after)
 	}
 }
+
+func TestModelStoreSetKeepsShade(t *testing.T) {
+	store := NewPVModelStore(filepath.Join(t.TempDir(), "pvmodel.json"))
+	want := [][2]int{{42, 4}, {43, 4}}
+	store.Set(PVModel{CapW: 1})
+	store.SetShade(want)
+	store.Set(PVModel{CapW: 1})
+	m, ok := store.Model()
+	if !ok || len(m.Shade) != len(want) || m.Shade[0] != want[0] || m.Shade[1] != want[1] {
+		t.Fatalf("Shade = %v ok=%v, want %v", m.Shade, ok, want)
+	}
+}
+
+// A run that ends after "delete learned values" must not put shade cells
+// into the store that is empty, so the next fitted model has no shade.
+func TestModelStoreSetShadeAfterResetIgnored(t *testing.T) {
+	store := NewPVModelStore(filepath.Join(t.TempDir(), "pvmodel.json"))
+	store.Set(PVModel{CapW: 1})
+	if err := store.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	store.SetShade([][2]int{{42, 4}, {43, 4}})
+	store.Set(PVModel{CapW: 2})
+	m, ok := store.Model()
+	if !ok || len(m.Shade) != 0 {
+		t.Fatalf("Shade = %v ok=%v, want empty after reset", m.Shade, ok)
+	}
+}
+
+func TestModelStoreLoadsOldFileWithoutShade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pvmodel.json")
+	old := `{"Surfaces":[{"PMax":5000,"TiltDeg":30,"AzimuthDeg":180}],"CapW":6000,"Safe":true,"FittedAt":1}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, ok := NewPVModelStore(path).Model()
+	if !ok || len(m.Surfaces) != 1 || len(m.Shade) != 0 {
+		t.Fatalf("model = %+v ok=%v, want one surface and no shade", m, ok)
+	}
+}

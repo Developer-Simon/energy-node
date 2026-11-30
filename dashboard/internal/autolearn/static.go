@@ -171,8 +171,10 @@ func orphans(rule Rule, entityExists func(entityID string) bool) []Finding {
 
 // pairFindings compares every pair of enabled rules in document order. Same
 // conditions and same actions is a duplicate, same conditions with a shared
-// publish topic and another payload is a contradiction. Rules with a learned
-// value are left out, since only fixed values are compared.
+// publish topic and another payload is a contradiction. Different conditions
+// with such a publish topic are a warning when their ranges meet, since both
+// rules can then fire at the same time. Rules with a learned value are left
+// out, since only fixed values are compared.
 func pairFindings(rules []Rule) []Finding {
 	var out []Finding
 	for i := range rules {
@@ -182,6 +184,9 @@ func pairFindings(rules []Rule) []Finding {
 				continue
 			}
 			if conditionsKey(a) != conditionsKey(b) {
+				if topic, ok := conflictingPublishTopic(a, b); ok && rangesMeet(a, b) {
+					out = append(out, contradictionFinding(a, b, topic, "warn"))
+				}
 				continue
 			}
 			if actionsKey(a) == actionsKey(b) {
@@ -189,7 +194,7 @@ func pairFindings(rules []Rule) []Finding {
 				continue
 			}
 			if topic, ok := conflictingPublishTopic(a, b); ok {
-				out = append(out, contradictionFinding(a, b, topic))
+				out = append(out, contradictionFinding(a, b, topic, "bad"))
 			}
 		}
 	}
@@ -213,15 +218,22 @@ func duplicateFinding(first, second Rule) Finding {
 	}
 }
 
-func contradictionFinding(a, b Rule, topic string) Finding {
+// contradictionFinding reports two rules that send different payloads to one
+// topic. A "warn" severity is a range overlap, where the conditions differ, and
+// uses its own text, since the plain check text speaks of the same conditions.
+func contradictionFinding(a, b Rule, topic, severity string) Finding {
+	code := "check.contradiction"
+	if severity == "warn" {
+		code = "check.contradiction_range"
+	}
 	return Finding{
 		ID:         FindingID("contradiction", a.ID, b.ID),
 		Kind:       "contradiction",
 		Group:      "check",
 		RuleIDs:    []string{a.ID, b.ID},
-		Severity:   "bad",
+		Severity:   severity,
 		Confidence: "high",
-		Summary: Text{Code: "check.contradiction", Params: map[string]any{
+		Summary: Text{Code: code, Params: map[string]any{
 			"rule": a.Name, "other": b.Name, "topic": topic}},
 		Evidence: Evidence{Shape: "links", IstNames: []string{a.Name, b.Name}},
 		Apply: []Fix{

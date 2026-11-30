@@ -3,6 +3,7 @@ package autolearn
 import (
 	"context"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 )
@@ -272,4 +273,104 @@ func TestBaseLoadDriftWithSeasonNeedsOnlyFourteenNights(t *testing.T) {
 	if findings, _ := blSplit(in); len(findings) != 0 {
 		t.Fatalf("20 nights without a season gave %d findings, want none", len(findings))
 	}
+}
+
+// blWithTemp sets the outdoor temperature temp(i) in C on every night quarter
+// of day i.
+func blWithTemp(in *Input, temp func(i int) float64) *Input {
+	for i := range in.Days {
+		for q := 0; q < dayQuarters; q++ {
+			if blNight(q) {
+				v := float32(temp(i))
+				in.Days[i].Site.TempC[q] = &v
+			}
+		}
+	}
+	return in
+}
+
+// blHeatingLoad is the night load in W of a heating house at temp C.
+func blHeatingLoad(temp float64) float64 {
+	return 150 + 20*math.Max(0, 12-temp)
+}
+
+func TestBaseloadHeatingStartIsNoDrift(t *testing.T) {
+	// 60 nights, the temperature falls from 16 to 2 C, the night load follows it.
+	temp := func(i int) float64 { return 16 - 14*float64(i)/59 }
+	in := blWithTemp(blInput(60, func(i int) float64 {
+		return blHeatingLoad(temp(i))
+	}, nil), temp)
+	if findings, _ := blSplit(in); len(findings) != 0 {
+		t.Fatalf("heating start gave %d findings, want none", len(findings))
+	}
+}
+
+func TestBaseloadDriftFoundDespiteTemperature(t *testing.T) {
+	// Nights 0 to 44 cycle through 14 to 6 C, so the reference nights cover
+	// temperatures around 8 C many times. From night 45 on the temperature
+	// stays at 8 C and a heater adds 120 W.
+	cycle := []float64{14, 12, 10, 9, 8, 7, 6}
+	temp := func(i int) float64 {
+		if i >= 45 {
+			return 8
+		}
+		return cycle[i%len(cycle)]
+	}
+	in := blWithTemp(blInput(60, func(i int) float64 {
+		if i >= 45 {
+			return blHeatingLoad(temp(i)) + 120
+		}
+		return blHeatingLoad(temp(i))
+	}, func(i int) (float64, bool) {
+		if i >= 45 {
+			return 120, true
+		}
+		return 0, true
+	}), temp)
+	findings, _ := blSplit(in)
+	if len(findings) != 1 {
+		t.Fatalf("want one drift finding, got %d", len(findings))
+	}
+	f := findings[0]
+	if f.Summary.Code != "baseload.drift" || f.Device != "plug.heater" {
+		t.Errorf("summary %q with device %q, want baseload.drift with plug.heater", f.Summary.Code, f.Device)
+	}
+	if !hasFact(f.Facts, "temp_adjusted", true) {
+		t.Errorf("Facts = %+v, want temp_adjusted true", f.Facts)
+	}
+}
+
+func TestBaseloadWithoutTemperatureUnchanged(t *testing.T) {
+	in := blInput(60, func(i int) float64 {
+		if i < 20 {
+			return 180
+		}
+		return 260
+	}, func(i int) (float64, bool) {
+		if i < 20 {
+			return 0, true
+		}
+		return 80, true
+	})
+	findings, _ := blSplit(in)
+	if len(findings) != 1 {
+		t.Fatalf("want one drift finding, got %d", len(findings))
+	}
+	f := findings[0]
+	if w := f.Summary.Params["w"]; w != 80.0 {
+		t.Errorf("w = %v, want 80", w)
+	}
+	if hasFact(f.Facts, "temp_adjusted", true) || len(f.Facts) != 0 {
+		t.Errorf("Facts = %+v, want none without temperature", f.Facts)
+	}
+}
+
+// hasFact reports whether facts holds the fact code with the value want.
+func hasFact(facts []Fact, code string, want any) bool {
+	for _, f := range facts {
+		if f.Code == code && f.Value == want {
+			return true
+		}
+	}
+	return false
 }

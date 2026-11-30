@@ -22,6 +22,12 @@ const (
 	hysteresisStepW = 50.0
 	// cooldownFloorS is the shortest cooldown the frequent check proposes.
 	cooldownFloorS = 300
+	// neverFiredDays is how many calendar days the never fired suggestion looks at (Spec 15.4).
+	neverFiredDays = 14
+	// neverFiredRank is which daily extreme the never fired suggestion takes, the third one (Spec 15.4).
+	neverFiredRank = 3
+	// wattStepW is the step a watt threshold suggestion is rounded to (Festlegung).
+	wattStepW = 50.0
 )
 
 // PVSource returns the stored roof model, the sky raster and whether a model
@@ -300,16 +306,16 @@ func neverFiredFinding(rule Rule, stats RuleStats, st ObserverState, season Seas
 			lo, hi = min(lo, r.Min), max(hi, r.Max)
 		}
 		if c.Comparison == "above" && hi < x {
-			return aboveFinding(rule, i, c, x, lo, hi, season, pv, loc, now)
+			return aboveFinding(rule, i, c, x, lo, hi, ranges, season, pv, loc, now)
 		}
 		if c.Comparison == "below" && lo > x {
-			return belowFinding(rule, i, c, x, lo, hi)
+			return belowFinding(rule, i, c, x, lo, hi, ranges, now)
 		}
 	}
 	return Finding{}, false
 }
 
-func aboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, season SeasonalSource, pv PVSource, loc *sun.Location, now time.Time) (Finding, bool) {
+func aboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, ranges []DayRange, season SeasonalSource, pv PVSource, loc *sun.Location, now time.Time) (Finding, bool) {
 	var seasonMax *float64
 	var months []int
 	// unsure is a PV threshold the curve does not reach while the raster does
@@ -317,7 +323,7 @@ func aboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, season Seaso
 	unsure := false
 	if c.Type == "balance_threshold" && (c.Field == "pv" || c.Field == "grid_export") && pv != nil && loc != nil {
 		if m, r, ok := pv(); ok && m.Safe {
-			if f, ok := pvAboveFinding(rule, i, c, x, lo, hi, m, r, *loc, now); ok {
+			if f, ok := pvAboveFinding(rule, i, c, x, lo, hi, ranges, m, r, *loc, now); ok {
 				return f, true
 			}
 			unsure = true
@@ -349,7 +355,7 @@ func aboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, season Seaso
 		return Finding{}, false
 	}
 
-	s := math.Max(50, math.Floor(0.75*hi/50)*50)
+	s := suggestedAbove(ranges, hi, c, now)
 	scale.SollValue = &s
 	scale.Max = scaleMax(hi, x, s)
 	return Finding{
@@ -363,7 +369,7 @@ func aboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, season Seaso
 			"rule": rule.Name, "threshold": x}},
 		Evidence: scale,
 		Apply: []Fix{{Code: "set_threshold", RuleID: rule.ID, Ops: []Op{
-			{Path: []any{"conditions", i, thresholdKey(c)}, Value: int(s)}}}},
+			{Path: []any{"conditions", i, thresholdKey(c)}, Value: suggestionValue(s)}}}},
 	}, true
 }
 
@@ -373,7 +379,7 @@ func aboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, season Seaso
 // is never fired with the threshold fix, but only when the raster knows the
 // highest noon sun of the year. Otherwise ok is false and the caller falls back
 // to the seasonal maximum.
-func pvAboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, m PVModel, r *Raster, loc sun.Location, now time.Time) (Finding, bool) {
+func pvAboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, ranges []DayRange, m PVModel, r *Raster, loc sun.Location, now time.Time) (Finding, bool) {
 	scale := Evidence{Shape: "scale", Seen: [2]float64{lo, hi}, IstValue: &x, Unit: unitOf(c)}
 	if week, ok := SeasonWeekFor(x, m, r, loc, now); ok {
 		scale.Max = scaleMax(hi, x)
@@ -394,7 +400,7 @@ func pvAboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, m PVModel,
 		return Finding{}, false
 	}
 
-	s := math.Max(50, math.Floor(0.75*hi/50)*50)
+	s := suggestedAbove(ranges, hi, c, now)
 	scale.SollValue = &s
 	scale.Max = scaleMax(hi, x, s)
 	return Finding{
@@ -408,7 +414,7 @@ func pvAboveFinding(rule Rule, i int, c Condition, x, lo, hi float64, m PVModel,
 			"rule": rule.Name, "threshold": x}},
 		Evidence: scale,
 		Apply: []Fix{{Code: "set_threshold", RuleID: rule.ID, Ops: []Op{
-			{Path: []any{"conditions", i, thresholdKey(c)}, Value: int(s)}}}},
+			{Path: []any{"conditions", i, thresholdKey(c)}, Value: suggestionValue(s)}}}},
 	}, true
 }
 
@@ -457,8 +463,8 @@ func SeasonWeekFor(threshold float64, m PVModel, r *Raster, loc sun.Location, no
 	return 0, false
 }
 
-func belowFinding(rule Rule, i int, c Condition, y, lo, hi float64) (Finding, bool) {
-	s := math.Ceil(1.25*lo/50) * 50
+func belowFinding(rule Rule, i int, c Condition, y, lo, hi float64, ranges []DayRange, now time.Time) (Finding, bool) {
+	s := suggestedBelow(ranges, lo, c, now)
 	scale := Evidence{Shape: "scale", Seen: [2]float64{lo, hi}, IstValue: &y, SollValue: &s,
 		Unit: unitOf(c), Max: scaleMax(hi, y, s)}
 	return Finding{
@@ -472,8 +478,102 @@ func belowFinding(rule Rule, i int, c Condition, y, lo, hi float64) (Finding, bo
 			"rule": rule.Name, "threshold": y}},
 		Evidence: scale,
 		Apply: []Fix{{Code: "set_threshold", RuleID: rule.ID, Ops: []Op{
-			{Path: []any{"conditions", i, thresholdKey(c)}, Value: int(s)}}}},
+			{Path: []any{"conditions", i, thresholdKey(c)}, Value: suggestionValue(s)}}}},
 	}, true
+}
+
+// suggestedAbove is the threshold a rule that never fired above should use: the
+// third largest daily maximum of the last neverFiredDays days, rounded down. Without
+// enough days it is the largest maximum hi of all days.
+func suggestedAbove(ranges []DayRange, hi float64, c Condition, now time.Time) float64 {
+	ext, ok := rankedExtreme(ranges, now, true)
+	if !ok {
+		ext = hi
+	}
+	return roundThreshold(ext, unitOf(c), true)
+}
+
+// suggestedBelow is the threshold a rule that never fired below should use: the
+// third smallest daily minimum of the last neverFiredDays days, rounded up. Without
+// enough days it is the smallest minimum lo of all days.
+func suggestedBelow(ranges []DayRange, lo float64, c Condition, now time.Time) float64 {
+	ext, ok := rankedExtreme(ranges, now, false)
+	if !ok {
+		ext = lo
+	}
+	return roundThreshold(ext, unitOf(c), false)
+}
+
+// rankedExtreme is the neverFiredRank-th daily maximum (high) or minimum of the
+// last neverFiredDays calendar days up to and including the day of now, counted
+// from the largest maximum or the smallest minimum. ok is false with fewer days.
+func rankedExtreme(ranges []DayRange, now time.Time, high bool) (float64, bool) {
+	y, m, d := now.Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / 86400
+	var vals []float64
+	for _, r := range ranges {
+		if r.Day > today-neverFiredDays && r.Day <= today {
+			if high {
+				vals = append(vals, r.Max)
+			} else {
+				vals = append(vals, r.Min)
+			}
+		}
+	}
+	if len(vals) < neverFiredRank {
+		return 0, false
+	}
+	if high {
+		sort.Sort(sort.Reverse(sort.Float64Slice(vals)))
+	} else {
+		sort.Float64s(vals)
+	}
+	return vals[neverFiredRank-1], true
+}
+
+// roundThreshold rounds v to a threshold. Watts are rounded to wattStepW, at
+// least to wattStepW. Other values are rounded to two significant digits without
+// a lower limit. down picks the rounding towards the lower value, otherwise the
+// higher one.
+func roundThreshold(v float64, unit string, down bool) float64 {
+	if v == 0 {
+		return 0
+	}
+	if unit == "W" {
+		return max(wattStepW, roundStep(v, wattStepW, down))
+	}
+	e := int(math.Floor(math.Log10(math.Abs(v))+roundEps)) - 1
+	return roundStep(v, math.Pow10(e), down)
+}
+
+// roundEps absorbs floating point noise before Floor or Ceil.
+const roundEps = 1e-9
+
+// roundStep rounds v to a multiple of step, down or up. A step below 1 is
+// divided by its reciprocal, so 0.43 stays exactly 0.43.
+func roundStep(v, step float64, down bool) float64 {
+	if step < 1 {
+		p := math.Round(1 / step)
+		n := math.Ceil(v*p - roundEps)
+		if down {
+			n = math.Floor(v*p + roundEps)
+		}
+		return n / p
+	}
+	n := math.Ceil(v/step - roundEps)
+	if down {
+		n = math.Floor(v/step + roundEps)
+	}
+	return n * step
+}
+
+// suggestionValue is the threshold as Op value: an int for whole numbers, so
+// 0.43 is not cut to 0.
+func suggestionValue(v float64) any {
+	if v == math.Trunc(v) {
+		return int(v)
+	}
+	return v
 }
 
 // firedSince reports whether the rule triggered in an hour from since on.

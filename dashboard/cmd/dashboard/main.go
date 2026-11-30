@@ -613,7 +613,7 @@ func main() {
 	automationEngine.Register(autolearn.BaseLoadDetector)
 	automationEngine.Register(autolearn.BatteryDetector)
 	automationEngine.Register(autolearn.NewPVModelDetector(pvTracker.Snapshot, pvModelStore))
-	automationEngine.Register(autolearn.NewShadeDetector(pvTracker.Snapshot, pvModelStore.Model))
+	automationEngine.Register(autolearn.NewShadeDetector(pvTracker.Snapshot, pvModelStore))
 	// Modell und Himmelsraster fuer den Rest-Ueberschuss. Der Raster-Schnappschuss
 	// entsteht nur, wenn ein Modell da ist.
 	pvSource := func() (autolearn.PVModel, *autolearn.Raster, bool) {
@@ -711,16 +711,17 @@ func main() {
 		if monitoringSuggestions != nil {
 			in.Suggestions = monitoringSuggestions()
 		}
-		if effectsOn() {
-			var doc autolearn.Doc
-			ok := false
-			if raw, err := configManager.Read("automation_rules"); err == nil {
-				if parsed, err := autolearn.ParseDoc(raw); err == nil {
-					doc, ok = parsed, true
-				}
+		var doc autolearn.Doc
+		ok := false
+		if raw, err := configManager.Read("automation_rules"); err == nil {
+			if parsed, err := autolearn.ParseDoc(raw); err == nil {
+				doc, ok = parsed, true
 			}
+		}
+		if effectsOn() {
 			in.Effects, in.RuleNames = monitoringEffects(effectStore.Measured(time.Now()), doc, ok)
 		}
+		in.LocationMissing = locationMissing(effectsOn(), ok, doc, in.Config.Assignments)
 		return in
 	}
 	monitoringStore := monitoring.OpenStore(filepath.Join(autolearnDir, "monitoring.json"), log.Printf)
@@ -2047,4 +2048,19 @@ func performanceBusy(jobDir string) func() bool {
 		}
 		return progress.State == "pending" || progress.State == "running"
 	}
+}
+
+// locationMissing reports whether the notice asks for the site location: the
+// pattern learning is on, the rules document could be read, it has no location
+// and a PV plant is assigned.
+func locationMissing(patternsOn, docOK bool, doc autolearn.Doc, assignments map[string]energy.Assignment) bool {
+	if !patternsOn || !docOK || doc.Location != nil {
+		return false
+	}
+	for _, a := range assignments {
+		if a.Role == energy.RolePV {
+			return true
+		}
+	}
+	return false
 }

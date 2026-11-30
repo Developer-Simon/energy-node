@@ -235,3 +235,96 @@ func TestPVReserveNeedsDays(t *testing.T) {
 		t.Fatalf("Current ok=%v est=%v with unsafe model, want ok true, est true", ok, est)
 	}
 }
+
+// liftTestRunner builds a runner with a safe model, a location and a tracker
+// with a regulator, so minutes without grid export count as throttled and
+// only the lift can measure. The raster holds 4000 W at pvTestMinute. Weather
+// starts empty, so k is 0.5.
+func liftTestRunner(t *testing.T) (*PVReserveRunner, *Weather) {
+	t.Helper()
+	store := NewPVModelStore(filepath.Join(t.TempDir(), "pvmodel.json"))
+	store.Set(reserveTestModel())
+	reg := &RegulatorView{Present: true, DeadbandW: 50}
+	tr := NewPVTracker(NewRaster(5, 3), pvTestLocation, func() *RegulatorView { return reg }, pvTestDayFunc, "")
+	seed := learnrec.Frame{Minute: pvTestMinute, Balance: map[string]float64{"pv": 4000, "grid_export": 200}}
+	tr.ObserveMinute(seed)
+	tr.ObserveMinute(seed)
+	w := &Weather{}
+	return NewPVReserveRunner(tr, store, pvTestLocation, w, ""), w
+}
+
+// liftRunnerFrame is a minute with PV pv, grid import imp and one device heater
+// at heaterW with its switch on or off.
+func liftRunnerFrame(at time.Time, pv, imp, heaterW float64, on bool) learnrec.Frame {
+	return learnrec.Frame{
+		Minute:  at,
+		Balance: map[string]float64{"pv": pv, "grid_import": imp},
+		Devices: []learnrec.DeviceMinute{{
+			ID:     "heater",
+			Power:  map[string]float64{"power": heaterW},
+			Switch: map[string]bool{"switch": on},
+		}},
+	}
+}
+
+// liftRunnerObserve runs one minute through the hub order: tracker, then runner.
+func liftRunnerObserve(tr *PVTracker, r *PVReserveRunner, f learnrec.Frame) {
+	tr.ObserveMinute(f)
+	r.ObserveMinute(f)
+}
+
+func TestRunnerLiftsKWhenPVFollowsLoad(t *testing.T) {
+	r, w := liftTestRunner(t)
+	tr := r.tracker
+	liftRunnerObserve(tr, r, liftRunnerFrame(pvTestMinute.Add(-time.Minute), 1000, 0, 0, false))
+	liftRunnerObserve(tr, r, liftRunnerFrame(pvTestMinute, 2450, 50, 1500, true))
+	k, _, _ := w.K(pvTestMinute)
+	if k < 2450.0/4000.0 {
+		t.Fatalf("k = %v, want >= %v after the lift", k, 2450.0/4000.0)
+	}
+}
+
+func TestRunnerNoLiftWhenGridCoversLoad(t *testing.T) {
+	r, w := liftTestRunner(t)
+	tr := r.tracker
+	liftRunnerObserve(tr, r, liftRunnerFrame(pvTestMinute.Add(-time.Minute), 1000, 0, 0, false))
+	liftRunnerObserve(tr, r, liftRunnerFrame(pvTestMinute, 1100, 1400, 1500, true))
+	if k, _, _ := w.K(pvTestMinute); k != 0.5 {
+		t.Fatalf("k = %v, want 0.5 unchanged", k)
+	}
+}
+
+func TestRunnerNoLiftWithoutSwitchEdge(t *testing.T) {
+	r, w := liftTestRunner(t)
+	tr := r.tracker
+	liftRunnerObserve(tr, r, liftRunnerFrame(pvTestMinute.Add(-time.Minute), 1000, 0, 0, true))
+	liftRunnerObserve(tr, r, liftRunnerFrame(pvTestMinute, 2450, 50, 1500, true))
+	if k, _, _ := w.K(pvTestMinute); k != 0.5 {
+		t.Fatalf("k = %v, want 0.5 unchanged", k)
+	}
+}
+
+func TestRunnerNoLiftAfterGap(t *testing.T) {
+	r, w := liftTestRunner(t)
+	tr := r.tracker
+	liftRunnerObserve(tr, r, liftRunnerFrame(pvTestMinute.Add(-5*time.Minute), 1000, 0, 0, false))
+	liftRunnerObserve(tr, r, liftRunnerFrame(pvTestMinute, 2450, 50, 1500, true))
+	if k, _, _ := w.K(pvTestMinute); k != 0.5 {
+		t.Fatalf("k = %v, want 0.5 unchanged", k)
+	}
+}
+
+func TestLiftJumpNeedsPreviousOffState(t *testing.T) {
+	cur := learnrec.DeviceMinute{ID: "heater", Power: map[string]float64{"power": 1500}, Switch: map[string]bool{"switch": true}}
+
+	// Without a known off state in prev the switch does not count as turned on.
+	if _, ok := liftJump(learnrec.DeviceMinute{ID: "heater", Power: map[string]float64{"power": 0}}, cur); ok {
+		t.Fatal("ok = true without the switch in prev, want false")
+	}
+
+	// A known off state gives the rise.
+	jump, ok := liftJump(learnrec.DeviceMinute{ID: "heater", Power: map[string]float64{"power": 0}, Switch: map[string]bool{"switch": false}}, cur)
+	if !ok || jump != 1500 {
+		t.Fatalf("liftJump = %v, %v; want 1500, true", jump, ok)
+	}
+}

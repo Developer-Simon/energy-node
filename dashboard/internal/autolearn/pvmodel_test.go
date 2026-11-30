@@ -150,3 +150,28 @@ func TestBestPrefersCellWhenHigher(t *testing.T) {
 		t.Fatalf("Best = %v, want cell value 4000", got)
 	}
 }
+
+func TestBestUsesCellInsideShade(t *testing.T) {
+	r := NewRaster(5, 3)
+	r.Add(180, 60, 1200, "2026-11-01")
+	r.Add(180, 60, 1200, "2026-11-02")
+	m := PVModel{Surfaces: []Surface{{PMax: 3000 / pvGeom(180, 60, 30, 180), TiltDeg: 30, AzimuthDeg: 180}}, CapW: 6000}
+
+	if got := m.Best(180, 60, r); math.Abs(got-3000) > 1e-6 {
+		t.Fatalf("Best without shade = %v, want model 3000", got)
+	}
+	m.Shade = [][2]int{r.index(180, 60)}
+	if got := m.Best(180, 60, r); got != 1200 {
+		t.Fatalf("Best inside shade = %v, want cell value 1200", got)
+	}
+}
+
+func TestBestShadeWithoutCellUsesModel(t *testing.T) {
+	m := PVModel{Surfaces: []Surface{{PMax: 5000, TiltDeg: 30, AzimuthDeg: 180}}, CapW: 6000}
+	r := NewRaster(5, 3)
+	m.Shade = [][2]int{r.index(180, 60)}
+	want := 5000 * pvGeom(180, 60, 30, 180)
+	if got := m.Best(180, 60, r); math.Abs(got-want) > 1e-6 {
+		t.Fatalf("Best in empty shade cell = %v, want model %v", got, want)
+	}
+}

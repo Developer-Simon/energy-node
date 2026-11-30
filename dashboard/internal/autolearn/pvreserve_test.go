@@ -160,3 +160,98 @@ func TestWeatherLoadEmptyState(t *testing.T) {
 		t.Errorf("empty state: K = %v, fresh = %v, want 0.5, false", k, fresh)
 	}
 }
+
+// nearWithin meldet, ob a und b weniger als 0.001 auseinanderliegen.
+func nearWithin(a, b float64) bool {
+	return math.Abs(a-b) < 0.001
+}
+
+func TestWeatherSeasonMedianFromMeasurements(t *testing.T) {
+	var w Weather
+	t0 := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	observeRun(&w, t0, 80, 3200, 4000)
+
+	k, _, fresh := w.K(t0.Add(79*time.Minute + 3*time.Hour))
+	if fresh || !nearWithin(k, 0.825) {
+		t.Errorf("K ohne frische Messung = %v, fresh = %v, want nahe 0.825, false", k, fresh)
+	}
+}
+
+func TestWeatherSeasonMedianNeedsSixtySamples(t *testing.T) {
+	var w Weather
+	t0 := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	observeRun(&w, t0, 59, 3600, 4000)
+
+	if s := w.season(); s != 0.5 {
+		t.Errorf("season after 59 samples = %v, want 0.5", s)
+	}
+	w.Observe(t0.Add(59*time.Minute), 3600, 4000, true)
+	if s := w.season(); s == 0.5 {
+		t.Errorf("season after 60 samples = %v, want measured median", s)
+	}
+}
+
+func TestWeatherThrottledMinutesDoNotCount(t *testing.T) {
+	var w Weather
+	t0 := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 100; i++ {
+		w.Observe(t0.Add(time.Duration(i)*time.Minute), 3600, 4000, false)
+	}
+	if s := w.season(); s != 0.5 {
+		t.Errorf("season = %v, want 0.5", s)
+	}
+}
+
+func TestWeatherHistogramDropsOldDays(t *testing.T) {
+	var w Weather
+	day0 := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	observeRun(&w, day0, 70, 3600, 4000)
+	day30 := day0.AddDate(0, 0, 30)
+	observeRun(&w, day30, 70, 1200, 4000)
+
+	if s := w.season(); !nearWithin(s, 0.325) {
+		t.Errorf("season = %v, want nahe 0.325", s)
+	}
+}
+
+func TestWeatherStateRoundTripKeepsHistogram(t *testing.T) {
+	var w Weather
+	t0 := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	observeRun(&w, t0, 70, 3600, 4000)
+
+	raw, err := json.Marshal(w.State())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st WeatherState
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	back := LoadWeather(st)
+	if !nearly(back.season(), w.season()) {
+		t.Errorf("restored median = %v, want %v", back.season(), w.season())
+	}
+}
+
+func TestLoadWeatherWithoutDaysKeepsOldMedian(t *testing.T) {
+	var st WeatherState
+	if err := json.Unmarshal([]byte(`{"median":0.7}`), &st); err != nil {
+		t.Fatal(err)
+	}
+	if s := LoadWeather(st).season(); !nearly(s, 0.7) {
+		t.Errorf("season = %v, want 0.7", s)
+	}
+}
+
+// Twenty lifts on one day are fewer than sixty samples, so the season median
+// stays at its default. The weather factor of the lifts is (3000+600)/4000 = 0.9.
+func TestWeatherFewLiftsKeepMedian(t *testing.T) {
+	var w Weather
+	t0 := time.Date(2026, 11, 21, 1, 0, 0, 0, time.Local)
+	for i := 0; i < 20; i++ {
+		w.LiftForLoad(t0.Add(time.Duration(i)*time.Hour), 3000, 600, 4000)
+	}
+	if s := w.season(); s != 0.5 {
+		t.Errorf("season after 20 lifts = %v, want 0.5", s)
+	}
+}

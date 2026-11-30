@@ -208,3 +208,27 @@ func TestMeasuredEffectsBecomeNoticesThatOpenTheRule(t *testing.T) {
 		t.Error("Collect changed the params of the finding")
 	}
 }
+
+func TestCollectAddsLocationNotice(t *testing.T) {
+	got := Collect(Input{LocationMissing: true})
+	var n *Notice
+	for i := range got {
+		if got[i].ID == "learn:no_location" {
+			n = &got[i]
+		}
+	}
+	if n == nil {
+		t.Fatalf("got %v, want a learn:no_location notice", got)
+	}
+	if len(n.Steps) != 1 || n.Steps[0].Code != "set_location" || n.Steps[0].Target != "location" {
+		t.Errorf("steps = %+v, want set_location with target location", n.Steps)
+	}
+}
+
+func TestCollectWithoutLocationFlagHasNoLocationNotice(t *testing.T) {
+	for _, n := range Collect(Input{}) {
+		if n.ID == "learn:no_location" {
+			t.Fatalf("got notice %v without LocationMissing", n)
+		}
+	}
+}

@@ -14,7 +14,9 @@
   }
 
   // Lernbefunde, Vorschläge und Erfolgskontrolle teilen Texte und Belege der Automationen.
+  // Die Meldung "Standort fehlt" trägt source learn, hat aber keinen Lernbefund dahinter.
   function isLearned(notice) {
+    if (notice.code === 'no_location') return false;
     return sourceOf(notice) !== 'energy';
   }
 
@@ -179,7 +181,7 @@
     if (target === 'efficiency') return !!can.view_efficiency;
     if (target === 'devicemap') return !!can.view_device_map;
     if (target === 'action.role_keep') return !!can.edit_energy;
-    if (target === 'suggestion' || target === 'rule') return !!can.view_automations;
+    if (target === 'suggestion' || target === 'rule' || target === 'location') return !!can.view_automations;
     return false;
   }
 

@@ -545,6 +545,17 @@
           this._focusRuleListener = true;
           window.addEventListener('automation-focus-rule', event => this.focusRule(event.detail && event.detail.id));
         }
+        if (window.__automationLocationRequest__) {
+          window.__automationLocationRequest__ = null;
+          this.openLocationSettings();
+        }
+        if (!this._openLocationListener) {
+          this._openLocationListener = true;
+          window.addEventListener('automation-open-location', () => {
+            window.__automationLocationRequest__ = null;
+            this.openLocationSettings();
+          });
+        }
         this.csrfToken = (session && session.csrf_token) || '';
         // "automations" liefert der Sitzungsendpunkt seit Task 3; ohne die
         // Rolle werden die Test-Knoepfe gar nicht erst angeboten.
