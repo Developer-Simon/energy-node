@@ -409,11 +409,19 @@ nav .nav-more-list[hidden] { display: none; }
 nav .nav-more-list button { text-align: left; border-radius: 6px; padding: .6rem .8rem; }
 nav .nav-more-list button::after { content: none; }
 nav .nav-more-list button.active { background: var(--accent-bg); color: var(--accent); }
-.nav-menu-toggle { display: none; }
+.nav-menu-toggle { position: relative; display: none; }
+/* Hinweispunkt der Reiterleiste: oben rechts am Reiter und an den Knoepfen
+   "Weitere" und Menue (dashboard.js, tabHasDot). In den senkrechten Listen
+   steht er hinter dem Eintrag, dort waere die Ecke weit vom Text weg. */
+.tab-dot { position: absolute; top: .55rem; right: .3rem; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.nav-more-list .tab-dot { position: static; display: inline-block; margin-left: .4rem; vertical-align: middle; }
 /* Hauptmenue im Modus "Weitere" (Einstellung Darstellung, pro Browser):
    eine Zeile, der Rest steht unter "Weitere" (fitNav in dashboard.js). Im
    Modus "menu" bleibt es beim Aufklappmenue unter 700px. */
 .nav-shell[data-nav-mode="more"] nav#dashboard-tabs { flex-wrap: nowrap; position: relative; }
+/* Ohne Schrumpfen: fitNav misst sonst gestauchte Breiten, laesst zu viele Reiter
+   in der Zeile und Namen wie "Device-Map" brechen um. */
+.nav-shell[data-nav-mode="more"] nav#dashboard-tabs .tab { flex-shrink: 0; }
 .nav-shell[data-nav-mode="more"] nav#dashboard-tabs .tab.is-overflow { display: none !important; }
 .nav-shell[data-nav-mode="more"] nav#dashboard-tabs .tab-divider { display: none; }
 .nav-shell[data-nav-mode="menu"] nav#dashboard-tabs .nav-more { display: none; }
@@ -2060,12 +2068,14 @@ small { color: var(--text-muted); }
      raus auf demselben Pfad (apple-design 7). visibility haelt die
      eingeklappten Tabs aus der Tab-Reihenfolge, ohne die Auffahrt zu
      blockieren (0s verzoegert beim Schliessen, sofort beim Oeffnen).
-     max-height ist nur eine Obergrenze: 32rem fasst die zehn Manager-Tabs
-     knapp; der 4-Tab-Viewer oeffnet dadurch minimal abrupter. */
+     max-height ist nur eine Obergrenze: 60rem fasst die Manager-Tabs samt
+     eigener Seiten, darueber scrollt die Liste; kurze Listen oeffnen dadurch
+     etwas abrupter. nowrap, sonst wird aus zu viel Hoehe eine zweite Spalte. */
   .nav-shell[data-nav-mode="menu"] .nav-menu-toggle { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .6rem; margin-top: 1.5rem; }
   .nav-shell[data-nav-mode="menu"] nav#dashboard-tabs {
     margin-top: 0;
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
     padding: 0;
     overflow: hidden;
@@ -2075,7 +2085,8 @@ small { color: var(--text-muted); }
     transition: max-height .26s var(--ease-out), opacity .18s var(--ease-out), visibility 0s linear .26s;
   }
   .nav-shell[data-nav-mode="menu"] nav#dashboard-tabs.nav-open {
-    max-height: 32rem;
+    max-height: 60rem;
+    overflow-y: auto;
     opacity: 1;
     visibility: visible;
     transition: max-height .26s var(--ease-out), opacity .18s var(--ease-out), visibility 0s;
@@ -2085,6 +2096,7 @@ small { color: var(--text-muted); }
      traegt hier eine flaechige Markierung. */
   .nav-shell[data-nav-mode="menu"] nav#dashboard-tabs .tab::after { content: none; }
   .nav-shell[data-nav-mode="menu"] nav#dashboard-tabs .tab.active { background: var(--accent-bg); color: var(--accent); }
+  .nav-shell[data-nav-mode="menu"] nav#dashboard-tabs .tab-dot { position: static; display: inline-block; margin-left: .4rem; vertical-align: .15em; }
   /* In der senkrechten Liste trennt eine waagerechte Linie - der senkrechte
      Strich der Tab-Zeile stuende hier quer zur Leserichtung. */
   .nav-shell[data-nav-mode="menu"] nav#dashboard-tabs .tab-divider { align-self: stretch; width: auto; height: 0; margin: .4rem .2rem; border-left: 0; border-top: 1px solid var(--border); }
