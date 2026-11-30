@@ -63,6 +63,17 @@ func openEventStreamAt(t *testing.T, server *httptest.Server, path string) (*buf
 	if got := response.Header.Get("Content-Type"); got != "text/event-stream" {
 		t.Fatalf("Content-Type = %q, want text/event-stream", got)
 	}
+	// Caddy (auch 2.6.2) komprimiert eine Antwort nur, solange sie kein
+	// Content-Encoding traegt. Ein komprimierter Strom blieb dort leer, siehe
+	// sseNoCompression.
+	if got := response.Header.Get("Content-Encoding"); got != "identity" {
+		response.Body.Close()
+		t.Fatalf("Content-Encoding = %q, want identity", got)
+	}
+	if got := response.Header.Get("Cache-Control"); !strings.Contains(got, "no-transform") {
+		response.Body.Close()
+		t.Fatalf("Cache-Control = %q, want no-transform", got)
+	}
 	return bufio.NewReader(response.Body), func() { response.Body.Close() }
 }
 

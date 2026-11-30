@@ -147,7 +147,10 @@ func (h *Hub) ServeStream(w http.ResponseWriter, r *http.Request, onConnect func
 	}()
 
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
+	// Kein Reverse-Proxy soll den Strom komprimieren, siehe
+	// httpapi.sseNoCompression.
+	w.Header().Set("Cache-Control", "no-store, no-transform")
+	w.Header().Set("Content-Encoding", "identity")
 	flusher.Flush()
 
 	if onConnect != nil {

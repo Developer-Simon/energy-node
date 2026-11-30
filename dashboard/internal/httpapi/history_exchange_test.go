@@ -55,6 +55,17 @@ func joinStream(t *testing.T, server *httptest.Server) (string, *bufio.Reader, f
 	if got := response.Header.Get("Content-Type"); got != "text/event-stream" {
 		t.Fatalf("Content-Type = %q", got)
 	}
+	// Caddy (auch 2.6.2) komprimiert eine Antwort nur, solange sie kein
+	// Content-Encoding traegt. Ein komprimierter Strom blieb dort leer, siehe
+	// sseNoCompression.
+	if got := response.Header.Get("Content-Encoding"); got != "identity" {
+		response.Body.Close()
+		t.Fatalf("Content-Encoding = %q, want identity", got)
+	}
+	if got := response.Header.Get("Cache-Control"); !strings.Contains(got, "no-transform") {
+		response.Body.Close()
+		t.Fatalf("Cache-Control = %q, want no-transform", got)
+	}
 	reader := bufio.NewReader(response.Body)
 	event, payload := readEvent(t, reader)
 	if event != "hello" {
