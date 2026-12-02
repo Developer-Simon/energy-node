@@ -379,6 +379,7 @@
 - Monitoring names values without a role and links to the learning settings (#303) (29450b8)
 - **automations:** correct the learning methods after the spec check (#306) (0296218)
 - **dashboard:** keep the Run at most field of the scenario editor in one row (#310) (9e29569)
+- **dashboard:** reset the notice filter after the results check step and close tour dialogs (e29edc4)
 - **history:** keep proxies from compressing the event streams (#304) (0298760)
 - **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
 - **dashboard:** keep the "Run at most" field of the scenario editor in one row (e500ced)
