@@ -5,24 +5,5 @@
   "en": {
     "*": "All dialogs get the same glass look"
   },
-  "tour": {
-    "*": {
-      "steps": [
-        {
-          "device": "any",
-          "need": "view_energy",
-          "panel": "energy-panel",
-          "target": "energy-chains",
-          "text": {
-            "de": "Alle Dialoge haben jetzt dieselbe Glasoptik, so auch der Dialog, mit dem du hier einen Messketten-Vorschlag übernimmst.",
-            "en": "All dialogs now share the same glass look, including the dialog you use here to adopt a chain suggestion."
-          },
-          "title": {
-            "de": "Neue Dialoge",
-            "en": "New dialogs"
-          }
-        }
-      ]
-    }
-  }
+  "folded_into": 311
 }

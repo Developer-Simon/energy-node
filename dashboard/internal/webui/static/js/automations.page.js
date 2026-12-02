@@ -1553,7 +1553,10 @@
         },
       };
       const dialog = this.$refs.assistantDialog;
-      if (dialog && typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+      // Waehrend einer Tour ohne Modalitaet: ein modaler Dialog sperrt die Leiste der Tour.
+      if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
+        if (window.Alpine.store('onboarding')?.active) dialog.show(); else dialog.showModal();
+      }
       this.attachAssistantSheet();
       const search = this.$refs.assistantSearch;
       if (search && typeof search.focus === 'function') search.focus();

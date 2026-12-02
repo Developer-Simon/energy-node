@@ -27,12 +27,12 @@
           "need": "view_monitoring",
           "target": "monitoring-tab",
           "text": {
-            "de": "Monitoring sammelt die Meldungen zur Energie-Bilanz, zu den Messketten und zum Lernen an einer Stelle. Ein Punkt am Reiter zeigt, dass etwas Neues wartet.",
-            "en": "Monitoring gathers the notices about the energy balance, the measurement chains and the learning in one place. A dot on the tab shows that something new is waiting."
+            "de": "Unter dem neuen Monitoring finden sich Analysedaten, die nicht die Geräte, sondern das Gesamtsystem untersuchen. Dazu gehören Erkenntnisse aus der Energie-Bilanz, zu den Messketten und aus den Lernfunktionen. Sobald ein kleiner Punkt am Reiter erscheint, hat das System ein neues Verhalten oder Optimierungspotenzial erkannt.",
+            "en": "The new Monitoring holds analysis data that examines not the devices but the system as a whole. This includes findings from the energy balance, the measurement chains and the learning features. As soon as a small dot appears on the tab, the system has detected a new behavior or room for optimization."
           },
           "title": {
-            "de": "Der Reiter Monitoring",
-            "en": "The Monitoring tab"
+            "de": "Neuer Reiter Monitoring",
+            "en": "New Monitoring tab"
           }
         },
         {
@@ -41,12 +41,12 @@
           "panel": "monitoring-panel",
           "target": "monitoring-list",
           "text": {
-            "de": "Jede Meldung nennt empfohlene Schritte, und ein Schritt springt an die passende Stelle. Mit dem Recht Einrichten nimmst du eine Meldung zur Kenntnis, sie rutscht dann unter die neuen.",
-            "en": "Each notice lists the recommended steps, and a step jumps to the right place. With the setup right you mark a notice as acknowledged, it then moves below the new ones."
+            "de": "Jede Meldung empfiehlt passende Schritte, die direkt auf eine Stelle zur Umsetzung verweisen. Meldungen können aktiv zur Kenntnis genommen werden, wenn sie erstmal nicht direkt lösbar sind.",
+            "en": "Each notice recommends fitting steps that point straight to a place where you can carry them out. Notices can be actively acknowledged if they cannot be solved right away."
           },
           "title": {
-            "de": "Meldungen und Quittung",
-            "en": "Notices and acknowledgement"
+            "de": "Meldungen quittieren",
+            "en": "Acknowledge notices"
           },
           "unavailable": {
             "de": "Erscheint, sobald es eine Meldung gibt.",
@@ -57,13 +57,30 @@
           "device": "any",
           "need": "view_monitoring",
           "open": [
+            "monitoring-learned"
+          ],
+          "panel": "monitoring-panel",
+          "target": "monitoring-page",
+          "text": {
+            "de": "Die Ansicht Lernwerte zeigt alles, was die Node gelernt hat, als üblichen Tag auf einer Zeitachse, mit Nachtruhe und den üblichen Zeiten deiner Geräte. Was einem Wert noch fehlt, wird jeweils angemerkt. Tippe auf eine Zeile, um Details zur aktuellen Datenerhebung zu sehen.",
+            "en": "The Learned values view shows everything the node has learned as a usual day on a timeline, with the night rest and the usual times of your devices. What a value still lacks is noted for each one. Tap a row to see details on the current data collection."
+          },
+          "title": {
+            "de": "Alle Lernwerte",
+            "en": "All learned values"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_monitoring",
+          "open": [
             "monitoring-forecast"
           ],
           "panel": "monitoring-panel",
-          "target": "monitoring-forecast",
+          "target": "monitoring-forecast-status",
           "text": {
-            "de": "Die neue Ansicht Prognose zeigt, ob die Node ihrer Überschussprognose oder dem Saisonmedian folgt, und vergleicht beide über die letzten 14 Tage. Darunter vergleichst du Erzeugung, Verbrauch und mehr Woche für Woche mit den Vorjahren.",
-            "en": "The new Forecast view shows whether the node follows its surplus forecast or the season median, and compares the two over the last 14 days. Below it you compare production, consumption and more with the previous years, week by week."
+            "de": "Die Ansicht Prognose zeigt, inwiefern die Node in ihrer Prognose richtig liegt oder dem Saisonmedian folgt.",
+            "en": "The Forecast view shows how well the node hits its forecast or whether it follows the season median."
           },
           "title": {
             "de": "Prognose und Jahresvergleich",
@@ -74,17 +91,34 @@
           "device": "any",
           "need": "view_monitoring",
           "open": [
-            "monitoring-learned"
+            "monitoring-forecast"
           ],
           "panel": "monitoring-panel",
-          "target": "monitoring-learned",
+          "target": "monitoring-forecast-days",
           "text": {
-            "de": "Die Ansicht Lernwerte zeigt alles, was die Node gelernt hat, als üblichen Tag auf einer Zeitachse, mit Nachtruhe und den üblichen Zeiten deiner Geräte. Was einem Wert noch fehlt, steht dabei. Tippe auf eine Zeile, um den Verlauf übers Jahr zu sehen.",
-            "en": "The Learned values view shows everything the node has learned as a usual day on a timeline, with the night rest and the usual times of your devices. What a value still lacks is shown next to it. Tap a row to see its course over the year."
+            "de": "Daraus ergibt sich ein Vergleich der letzten 14 Tage. Pro Tag stehen Prognose, tatsächlicher Wert und Saisonmedian nebeneinander, mit Zeigen oder Tippen auf einen Tag liest du die Zahlen ab.",
+            "en": "This gives a comparison of the last 14 days. For each day the forecast, the actual value and the season median stand side by side, and you point at or tap a day to read the numbers."
           },
           "title": {
-            "de": "Alle Lernwerte",
-            "en": "All learned values"
+            "de": "Die letzten 14 Tage",
+            "en": "The last 14 days"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_monitoring",
+          "open": [
+            "monitoring-forecast"
+          ],
+          "panel": "monitoring-panel",
+          "target": "monitoring-forecast-year",
+          "text": {
+            "de": "Darunter vergleichst du Erzeugung, Verbrauch und mehr Woche für Woche mit den Vorjahren.",
+            "en": "Below it you compare production, consumption and more with the previous years, week by week."
+          },
+          "title": {
+            "de": "Jahresvergleich",
+            "en": "Year comparison"
           }
         }
       ]

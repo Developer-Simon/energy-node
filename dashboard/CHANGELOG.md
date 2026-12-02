@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.11.23-pre.45 (2026-11-06)
+## v0.11.23-pre.46 (2026-11-06)
 
 ### Features
 
@@ -39,6 +39,9 @@
 - **dashboard:** show system versions on the versions page (#299) (18a2b0b)
 - **automations:** Monitoring checks the results of adopted suggestions and rules report a season drift (#300) (d9e023b)
 - **onboarding:** show a missing tour target as a status line with its reason (#307) (640faee)
+- **dashboard:** finalize the v0.12.0 tours and show the dialog look in a tour (29af7ea)
+- **dashboard:** refine the v0.12.0 tour texts and keep tour steps usable (270a931)
+- **dashboard:** All dialogs get the same glass look (#311)
 - **onboarding:** pass the unavailable reason of tour steps to the web UI (cf6a666)
 - **onboarding:** keep tour step hints out of the step text (03bc065)
 - **onboarding:** show a missing tour target as a status line and spot it once it appears (f0728db)
@@ -375,10 +378,11 @@
 - **automations:** correct the learning feature after the full review (#296) (88f3c75)
 - Monitoring names values without a role and links to the learning settings (#303) (29450b8)
 - **automations:** correct the learning methods after the spec check (#306) (0296218)
-- **dashboard:** keep the "Run at most" field of the scenario editor in one row (e500ced)
-- **dashboard:** keep the Run at most field of the scenario editor in one row (#310)
+- **dashboard:** keep the Run at most field of the scenario editor in one row (#310) (9e29569)
+- **dashboard:** reset the notice filter after the results check step and close tour dialogs (e29edc4)
 - **history:** keep proxies from compressing the event streams (#304) (0298760)
 - **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
+- **dashboard:** keep the "Run at most" field of the scenario editor in one row (e500ced)
 - **onboarding:** draw the status line icon as an outline (77f5e56)
 - **autolearn:** learn the season median of the weather factor from measured minutes (ca31a44)
 - **autolearn:** count a load that the PV covers as a weather measurement (d5ffb8e)

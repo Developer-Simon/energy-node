@@ -1,6 +1,6 @@
 {
   "de": {
-    "*": "Die Versionsseite zeigt Betriebssystem, Kernel und Systemprogramme des Nodes mit ihrer Version"
+    "*": "Die Versionsseite zeigt Betriebssystem, Kernel und Systemprogramme der Node mit ihrer Version"
   },
   "en": {
     "*": "Show system versions on the versions page"
@@ -15,8 +15,8 @@
           "panel": "settings-panel",
           "target": "versions-system",
           "text": {
-            "de": "Hier stehen Betriebssystem, Kernel und die Systemprogramme des Nodes mit ihrer Version. Liegt ein Programm hinter der erwarteten Version, ist es als veraltet markiert.",
-            "en": "This card lists the operating system, the kernel and the system programs of the node with their version. A program behind the expected version is marked as outdated."
+            "de": "Zur besseren Nachvollziehbarkeit der aktuellen Installation stehen jetzt hier das aktuelle Betriebssystem, der Kernel und die Systemprogramme der Node. Ist ein Programm veraltet, wird es hier entsprechend hervorgehoben.",
+            "en": "To make the current installation easier to trace, this card now lists the current operating system, the kernel and the system programs of the node. A program that is out of date is highlighted here."
           },
           "title": {
             "de": "Systemversionen",

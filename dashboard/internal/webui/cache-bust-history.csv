@@ -1,4 +1,7 @@
 version,date,asset,v,note
+v0.11.23-pre.46,2026-12-02,css/settings-controls.css,22,
+v0.11.23-pre.46,2026-12-02,js/automations.page.js,35,
+v0.11.23-pre.46,2026-12-02,js/onboarding-actions.js,6,
 v0.11.23-pre.45,2026-12-02,css/automations.css,27,
 v0.11.23-pre.43,2026-11-30,css/base.css,55,
 v0.11.23-pre.43,2026-11-30,css/onboarding.css,8,

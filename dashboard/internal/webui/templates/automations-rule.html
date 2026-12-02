@@ -229,7 +229,7 @@
                   </section>
 
                   <div class="auto-rule-foot">
-                    <button class="auto-btn-text is-danger" type="button" x-show="canEditAutomations" x-on:click="removeRule(rule.id)">
+                    <button class="auto-btn-text is-danger" type="button" data-tour="rule-delete" x-show="canEditAutomations" x-on:click="removeRule(rule.id)">
                       <svg class="automation-icon"><use href="#ico-trash"></use></svg>
                       <span>{{t "automations.rule.footer.delete"}}</span>
                     </button>
@@ -337,7 +337,7 @@
                       <svg class="automation-icon"><use href="#ico-play"></use></svg>
                       <span>{{t "automations.rule.test_button"}}</span>
                     </button>
-                    <button class="auto-btn-text is-ghost is-danger is-icon" type="button" x-show="canEditAutomations" x-on:click="removeRule(rule.id)"
+                    <button class="auto-btn-text is-ghost is-danger is-icon" type="button" data-tour="rule-delete" x-show="canEditAutomations" x-on:click="removeRule(rule.id)"
                             x-bind:aria-label="$t('automations.rule.footer.delete')" x-bind:title="$t('automations.rule.footer.delete')">
                       <svg class="automation-icon"><use href="#ico-trash"></use></svg>
                     </button>

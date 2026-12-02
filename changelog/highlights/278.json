@@ -18,15 +18,30 @@
       "steps": [
         {
           "device": "any",
+          "need": "view_automations",
+          "panel": "automations-panel",
+          "target": "automations-page",
+          "text": {
+            "de": "Die Automationen sind ein wenig intelligenter geworden. Regeln werden ab sofort auf Probleme geprüft, es können Nutzungsmuster erkannt werden und auch energetische Optimierungen vorgeschlagen werden.",
+            "en": "Automations have become a little smarter. Rules are now checked for problems, usage patterns can be detected and energy optimizations can be suggested."
+          },
+          "title": {
+            "de": "Lernfunktionen in den Automationen",
+            "en": "Learning features in automations"
+          }
+        },
+        {
+          "device": "any",
           "need": "automations",
           "open": [
-            "@duplicate-rule"
+            "@duplicate-rule",
+            "rule-finding-mark"
           ],
           "panel": "automations-panel",
-          "target": "rule-finding-mark",
+          "target": "rule-finding-pop",
           "text": {
-            "de": "Die Automationen prüfen sich selbst. Hier macht eine Regel dasselbe wie eine andere. Die Marke erscheint schon vor dem Speichern, die Tour legt die doppelte Regel nur im Entwurf an.",
-            "en": "Automations check themselves. Here one rule does the same as another. The mark shows up before you save, the tour adds the duplicate rule to the draft only."
+            "de": "Automationsregeln prüfen sich ab jetzt selbst. Hier macht eine Regel dasselbe wie eine andere. Die Marke nennt schon vor dem Speichern die Ursache und zeigt in einer Grafik, was nicht zusammenpasst. Einen Befund kannst du auch ignorieren und mit „Rückgängig“ wieder anzeigen.",
+            "en": "Automation rules now check themselves. Here one rule does the same as another. Even before you save, the mark names the cause and shows in a graphic what does not fit together. You can also ignore a finding and show it again with “Undo”."
           },
           "title": {
             "de": "Regeln werden geprüft",
@@ -41,32 +56,18 @@
             "rule-finding-mark"
           ],
           "panel": "automations-panel",
-          "target": "rule-finding-pop",
-          "text": {
-            "de": "Die Marke nennt die Ursache und zeigt in einer Grafik, was nicht zusammenpasst. Einen Befund kannst du auch ignorieren und mit Rückgängig wieder holen.",
-            "en": "The mark names the cause and shows in a graphic what does not fit together. You can also ignore a finding and bring it back with undo."
-          },
-          "title": {
-            "de": "Ursache auf einen Blick",
-            "en": "The cause at a glance"
-          }
-        },
-        {
-          "device": "any",
-          "need": "automations",
-          "open": [
-            "@duplicate-rule",
-            "rule-finding-mark"
-          ],
-          "panel": "automations-panel",
           "target": "rule-finding-fix",
           "text": {
-            "de": "Ein Vorschlag ändert nur den Entwurf und öffnet die Regel zum Bearbeiten. Gespeichert wird erst mit Speichern, das System ändert nie selbst eine Regel.",
-            "en": "A suggestion only changes the draft and opens the rule for editing. Nothing is saved until you save, the system never changes a rule by itself."
+            "de": "Eine Prüfung bietet meist auch einen Lösungsvorschlag an. Dieser ändert nur den aktuellen Entwurf und öffnet die Änderung direkt im Bearbeitungsmodus. Es kann dann immer noch entschieden werden, den Vorschlag rückgängig zu machen.",
+            "en": "A check usually offers a suggested fix as well. It only changes the current draft and opens the change right in edit mode. You can still decide to undo the suggestion afterwards."
           },
           "title": {
             "de": "Eine Lösung zum Übernehmen",
             "en": "A fix to take"
+          },
+          "unavailable": {
+            "de": "Erscheint, wenn die Prüfung eine Lösung vorschlägt.",
+            "en": "Appears when the check suggests a fix."
           }
         }
       ]

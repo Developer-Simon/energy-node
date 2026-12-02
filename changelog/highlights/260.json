@@ -27,10 +27,25 @@
           "need": "view_diagnostics",
           "page": "performance",
           "panel": "settings-panel",
+          "target": "performance-page",
+          "text": {
+            "de": "Die Node läuft auf Geräten mit sehr unterschiedlicher Rechenleistung. Auf der Seite Leistung siehst du, wie stark die Node und ihre Dienste das Gerät auslasten, und stellst ein, wie oft Werte abgefragt und berechnet werden. Häufigere Abfragen liefern aktuellere Werte, kosten aber Rechenleistung.",
+            "en": "The node runs on devices with very different processing power. On the Performance page you see how much load the node and its services put on the device, and you set how often values are polled and calculated. More frequent polling gives fresher values but costs processing power."
+          },
+          "title": {
+            "de": "Leistung",
+            "en": "Performance"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_diagnostics",
+          "page": "performance",
+          "panel": "settings-panel",
           "target": "performance-budget",
           "text": {
-            "de": "Oben steht, wie viel von der Leistung des Geräts gerade genutzt wird. Der Balken zeigt die Grundlast und die Abfragen der Dienste, die Marke die Grenze. In den ersten Stunden läuft die Messung noch und die Werte sind geschätzt.",
-            "en": "The top shows how much of the device's capacity is in use. The bar splits the base load from the services' polling, the mark shows the limit. The first hours are still measuring, so the values are estimated."
+            "de": "Nach einer Lernphase siehst du erstmal die aktuelle Ausnutzung des Systems. Der Balken zeigt die Grundlast und die Abfragen der Dienste mit einer Marke für eine Reserve-Grenze. Bis die Lernphase abgeschlossen ist, sind die Werte geschätzt.",
+            "en": "After a learning phase you first see how much of the system is in use at the moment. The bar shows the base load and the polling of the services, with a mark for a reserve limit. Until the learning phase is over, the values are estimated."
           },
           "title": {
             "de": "Auslastung und Budget",
@@ -44,27 +59,34 @@
           "panel": "settings-panel",
           "target": "performance-measure",
           "text": {
-            "de": "Hier siehst du, wie viel Rechenleistung und Arbeitsspeicher jeder Dienst braucht, wie lange eine Abfragerunde dauert und wie viele Nachrichten er auslöst. Die Werte stammen aus den letzten 6 Stunden und liegen nur im Speicher.",
-            "en": "This shows how much processing power and memory each service needs, how long a polling round takes and how many messages it causes. The values cover the last 6 hours and are kept in memory only."
+            "de": "Unten auf der Seite siehst du, wie viel Rechenleistung und Arbeitsspeicher jeder einzelne Dienst braucht, wie lange eine Abfragerunde (ein Durchlauf, in dem ein Dienst alle seine Werte abfragt) dauert und wie viele Nachrichten er auslöst. Die Werte ergeben sich aus den letzten 6 Stunden der Betriebszeit.",
+            "en": "At the bottom of the page you see how much processing power and memory each single service needs, how long a polling round (one pass in which a service polls all its values) takes and how many messages it causes. The values come from the last 6 hours of uptime."
           },
           "title": {
-            "de": "Messwerte",
-            "en": "Measurements"
+            "de": "Leistungsmesswerte",
+            "en": "Performance measurements"
           }
         },
         {
           "device": "any",
           "need": "view_diagnostics",
+          "open": [
+            "performance-dashboard-toggle"
+          ],
           "page": "performance",
           "panel": "settings-panel",
-          "target": "performance-measure",
+          "target": "performance-dashboard",
           "text": {
-            "de": "Bei Dashboard und Automationen öffnet ein Klick auf die Zeile die Aufschlüsselung. Beim Dashboard sind die Anteile gemessen, etwa Push an Browser, MQTT-Eingang und Speicherbereinigung. Bei den Automationen sind sie geschätzt und verteilen die Last gleichmäßig auf die aktiven Regeln und Szenarien.",
-            "en": "Click the Dashboard or Automation row to open its breakdown. For the dashboard the shares are measured, such as push to browsers, MQTT input and garbage collection. For automations they are estimated and spread the load evenly over the active rules and scenarios."
+            "de": "Bei Dashboard und Automationen öffnet ein Klick auf die Zeile die Aufschlüsselung. Beim Dashboard lassen sich einzelne Aufgaben analysieren, etwa Push an Browser (Darstellungskommunikation), MQTT-Last oder Lernfunktionen. Bei den Automationen werden die Aufwände anhand der Regelkomplexität geschätzt.",
+            "en": "Click the Dashboard or Automation row to open its breakdown. For the dashboard single tasks can be analyzed, such as push to browsers (display communication), MQTT load or the learning features. For automations the effort is estimated from the complexity of the rules."
           },
           "title": {
             "de": "Last aufschlüsseln",
             "en": "Break the load down"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald die Messung Werte für das Dashboard hat.",
+            "en": "Appears once the measurement has values for the dashboard."
           }
         },
         {
@@ -74,12 +96,27 @@
           "panel": "settings-panel",
           "target": "performance-rates",
           "text": {
-            "de": "Pro Zeile wählst du, wie oft abgefragt wird. Die Stufen beginnen bei der Grenze des Geräts, der Balken oben zeigt sofort, was die Auswahl kostet. Mit Gleichmäßig verteilen füllst du die Reserve passend auf. Ohne dein Zutun ändert sich nichts.",
-            "en": "For each row you choose how often it polls. The steps start at the device limit and the bar above shows right away what your selection costs. Distribute evenly fills the spare capacity for you. Nothing changes unless you apply it."
+            "de": "Pro Zeile bzw. Dienst kann eingestellt werden, wie häufig eine Abfrage oder Werte-Berechnung stattfindet. Mindestens kann immer die für ein Gerät schnellste Rate ausgewählt werden. Während des Optimierungsvorgangs kann an der Leiste der Auslastung die potenzielle Änderung überprüft werden.",
+            "en": "For each row or service you can set how often a query or a value calculation takes place. The fastest rate of a device can always be chosen. While you optimize, the load bar shows the potential change."
           },
           "title": {
-            "de": "Abfrageraten wählen",
-            "en": "Choose polling rates"
+            "de": "Abfrageraten optimieren",
+            "en": "Optimize polling rates"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_diagnostics",
+          "page": "performance",
+          "panel": "settings-panel",
+          "target": "performance-distribute",
+          "text": {
+            "de": "Mit der Auswahl von „Gleichmäßig verteilen“ schlägt das System eine automatische Balance für das eingestellte Limit vor.",
+            "en": "With “Distribute evenly” the system proposes an automatic balance for the set limit."
+          },
+          "title": {
+            "de": "Gleichmäßig verteilen",
+            "en": "Distribute evenly"
           }
         },
         {
@@ -89,12 +126,12 @@
           "panel": "settings-panel",
           "target": "performance-rates",
           "text": {
-            "de": "Nach dem Übernehmen prüft die Seite 15 Minuten lang, ob die Messung zur Erwartung passt. Liegt die Last über dem Budget, bietet sie die Rücknahme an. Ohne dein Zutun ändert sich nichts. Hält die Überlast länger an, meldet die Diagnose einen Befund mit Link hierher.",
-            "en": "After you apply, the page checks for 15 minutes whether the measurement matches the expectation. If the load is above the budget, it offers a rollback. Nothing changes unless you click. If the overload lasts, the diagnostics report a finding with a link back here."
+            "de": "Nach einer Optimierung oder Änderung allgemein prüft das System die Erwartung gegen die Realität. Sollte die Last höher ausfallen, wird eine Rücknahme angeboten. Sollte eine Überlastung, also das dauerhafte Überschreiten der eingestellten Grenze, eintreten, erscheint eine entsprechende Diagnose-Meldung.",
+            "en": "After an optimization or any change the system checks the expectation against reality. If the load turns out higher, a rollback is offered. If an overload occurs, meaning the set limit is exceeded for a longer time, a matching diagnostics notice appears."
           },
           "title": {
-            "de": "Wirkung prüfen und zurücknehmen",
-            "en": "Check the effect and roll back"
+            "de": "Wirkung prüfen und ggf. zurücknehmen",
+            "en": "Check the effect and roll back if needed"
           }
         }
       ]

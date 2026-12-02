@@ -6,7 +6,7 @@
      sonst liefert ein direkter Aufruf der Fragment-URL den echten Inhalt
      trotz abgewaehltem Dienst. */}}
 {{if index .InstalledServices "automation"}}
-<section id="automations-panel" class="panel" role="tabpanel" aria-labelledby="tab-automations" x-bind:class="{ active: activePanel === 'automations-panel' }" x-show="activePanel === 'automations-panel'" x-data="automationsPanel()" x-init="load()">
+<section id="automations-panel" class="panel" data-tour="automations-page" role="tabpanel" aria-labelledby="tab-automations" x-bind:class="{ active: activePanel === 'automations-panel' }" x-show="activePanel === 'automations-panel'" x-data="automationsPanel()" x-init="load()">
 
   <h2>{{t "automations.list.title"}} <span x-show="!loading" x-text="online ? $t('automations.list.status_online') : $t('automations.list.status_offline')"></span></h2>
   <p x-show="loading">{{t "automations.list.loading"}}</p>
