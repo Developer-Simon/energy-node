@@ -98,6 +98,28 @@ The script strips the `-pre` suffix from every component version and sets
 `dashboard/VERSION` to `X.Y.0`. It regenerates the changelogs and opens a PR
 into `main`. The CI job refuses `-pre.` versions on PRs into `main`.
 
+#### Component minor versions
+
+The script raises only the dashboard to a new minor. Every other component
+keeps its patch line, so `installer` at `v0.3.4-pre.10` becomes `v0.3.4`.
+Before the release, go through the components and decide which ones get the
+next minor as well. Compare each one between `origin/main` and
+`origin/prerelease`: a component with new features or changed behaviour gets
+`X.(Y+1).0`, one with only fixes or small changes stays on its patch.
+
+When at least one component gets a minor, run the script without `--push`
+and finish the commit by hand:
+
+1. Write the new versions into the `VERSION` files or the `version` field of
+   the `manifest.json` files, then run `git commit -a --amend --no-edit`.
+2. Regenerate the changelogs of those components with
+   `scripts/generate_changelog.sh <target>`. The targets are listed in
+   `CHANGELOG_TARGETS` in `scripts/version/components.sh`. Check that no
+   `## vX.Y.Z-pre.` heading is left, then `git add -A` and
+   `git commit --amend --no-edit`.
+3. Push `prerelease` and open the PR into `main` with
+   `PR_BASE=main scripts/dev/create-pr.sh prerelease "chore(release): prepare vX.Y.0"`.
+
 Merge that PR with a merge commit, not a squash:
 
 ```sh
