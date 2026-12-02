@@ -88,7 +88,7 @@
     if (!def) return false;
     const rec = await def.run({ waitFor, show });
     if (!rec) return false;
-    run.records.push({ entry, el: rec.el, scope: rec.scope, revert: rec.revert });
+    run.records.push({ entry, el: rec.el, scope: rec.scope, revert: rec.revert, always: Boolean(rec.always) });
     await show(rec.el);
     run.scope = rec.scope;
     return true;
@@ -129,6 +129,8 @@
   // Hat der Nutzer eingegriffen, wird nichts zurueckgenommen und nichts behalten.
   const next = async (prev, entries) => {
     if (prev?.pending) await prev.pending;
+    // Ein Dialog bleibt nicht stehen, auch wenn der Nutzer in der Tour etwas angeklickt hat.
+    if (prev?.takenOver) prev.records.forEach((record) => { if (record.always) record.revert?.(); });
     if (!prev || prev.takenOver) return { entries, records: [], scope: null, takenOver: false, pending: null };
     const keep = Math.min(sharedPrefix(prev.entries, entries), prev.records.length);
     for (let i = prev.records.length - 1; i >= keep; i -= 1) prev.records[i].revert?.();
@@ -326,7 +328,26 @@
       // Deshalb steht er fuer die Tour ohne Modalitaet da, der Zustand im Store bleibt.
       dialog.close();
       dialog.show();
-      return { el: dialog, scope: dialog, revert };
+      return { el: dialog, scope: dialog, always: true, revert };
+    },
+  });
+
+  // Stellt im Monitoring den Filter Erfolgskontrolle ein. Ein Klick auf den Knopf
+  // setzt nur, schaltet nicht um, deshalb nimmt Zuruecknehmen den alten Filter
+  // (meist Alle) selbst wieder ein.
+  action('effect-filter', {
+    run: async ({ waitFor }) => {
+      const panel = document.getElementById('monitoring-panel');
+      const page = panel && window.Alpine ? window.Alpine.$data(panel) : null;
+      if (!page || typeof page.setFilter !== 'function') return null;
+      const old = page.filter;
+      page.setFilter('effect');
+      const chip = await waitFor(() => find('monitoring-effect', panel), 1500);
+      if (!chip) {
+        page.setFilter(old);
+        return null;
+      }
+      return { el: chip, scope: null, revert: () => { if (page.filter === 'effect') page.setFilter(old); } };
     },
   });
 
@@ -339,7 +360,7 @@
       await page.openAssistant();
       const dialog = await waitFor(() => document.querySelector('dialog.auto-assist[open]'), 3000);
       if (!dialog) return null;
-      return { el: dialog, scope: dialog, revert: () => { if (dialog.open) page.closeAssistant(); } };
+      return { el: dialog, scope: dialog, always: true, revert: () => { if (dialog.open) page.closeAssistant(); } };
     },
   });
 

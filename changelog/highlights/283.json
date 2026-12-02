@@ -77,7 +77,7 @@
           "device": "any",
           "need": "view_monitoring",
           "open": [
-            "monitoring-effect"
+            "@effect-filter"
           ],
           "panel": "monitoring-panel",
           "target": "monitoring-list",

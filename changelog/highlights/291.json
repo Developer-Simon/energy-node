@@ -62,8 +62,8 @@
           "panel": "monitoring-panel",
           "target": "monitoring-page",
           "text": {
-            "de": "Die Ansicht Lernwerte zeigt alles, was die Node gelernt hat, als üblichen Tag auf einer Zeitachse, mit Nachtruhe und den üblichen Zeiten deiner Geräte. Was einem Wert noch fehlt, wird jeweils angemerkt. Tippe auf eine Zeile, um den Verlauf übers Jahr zu sehen.",
-            "en": "The Learned values view shows everything the node has learned as a usual day on a timeline, with the night rest and the usual times of your devices. What a value still lacks is noted for each one. Tap a row to see its course over the year."
+            "de": "Die Ansicht Lernwerte zeigt alles, was die Node gelernt hat, als üblichen Tag auf einer Zeitachse, mit Nachtruhe und den üblichen Zeiten deiner Geräte. Was einem Wert noch fehlt, wird jeweils angemerkt. Tippe auf eine Zeile, um Details zur aktuellen Datenerhebung zu sehen.",
+            "en": "The Learned values view shows everything the node has learned as a usual day on a timeline, with the night rest and the usual times of your devices. What a value still lacks is noted for each one. Tap a row to see details on the current data collection."
           },
           "title": {
             "de": "Alle Lernwerte",
