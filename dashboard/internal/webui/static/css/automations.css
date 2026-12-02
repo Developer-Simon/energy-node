@@ -404,6 +404,10 @@ html:has(#automations-panel.active) { scrollbar-gutter: stable; }
 .auto-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .6rem .9rem; align-items: start; }
 .auto-field { display: grid; gap: .3rem; align-content: start; min-width: 0; }
 .auto-field-wide { grid-column: 1 / -1; }
+/* Zahl-Stepper und Einheiten-Select nebeneinander, damit das Feld nicht hoeher wird als die Nachbarn. */
+.auto-field-pair { display: flex; gap: .4rem; align-items: stretch; min-width: 0; }
+.auto-field .auto-field-pair > .auto-stepper { flex: 1 1 auto; min-width: 0; }
+.auto-field .auto-field-pair > select { flex: 0 0 auto; width: auto; height: 40px; }
 .auto-field-head { display: flex; align-items: center; gap: .3rem; min-height: 1.35rem; }
 .auto-field > .auto-field-label { display: flex; align-items: center; min-height: 1.35rem; }
 .auto-field-label { font-size: .8rem; color: var(--text-muted); }

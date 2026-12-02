@@ -435,11 +435,13 @@
                 <span class="field-help-text" role="tooltip" x-text="fieldHelp('max_duration_s')"></span>
               </span>
             </span>
+            <div class="auto-field-pair">
             {{template "auto-stepper"}}
             <select class="auto-input" x-bind:aria-label="stepLabel" x-bind:value="maxDurationUnit(scenario)" x-on:change="setMaxDurationUnit(scenario, $event.target.value); $event.target.value = maxDurationUnit(scenario)">
               <option value="s">{{t "automations.condition.unit_seconds"}}</option>
               <option value="min">{{t "automations.scenario.edit.max_duration.unit_min"}}</option>
             </select>
+            </div>
           </div>
           <div class="auto-field" x-data="{ get stepTarget() { return { get v() { return minRunMinutes(scenario) }, set v(x) { setMinRunMinutes(scenario, x) } } }, stepKey: 'v', stepOpts: { min: 0, max: 1440, step: 1, fallback: 0 }, stepUnit: 'min', stepLabel: $t('automations.scenario.edit.min_run.label') }">
             <span class="auto-field-head">
