@@ -21,14 +21,14 @@
           "need": "edit_setup",
           "page": "general",
           "panel": "settings-panel",
-          "target": "settings-learning",
+          "target": "learning-page",
           "text": {
-            "de": "Die Seite Lernfunktionen ersetzt Allgemein. Hier schaltest du die Lernfunktionen ein und aus, auch die der Messketten. Für Sonnenzeiten und Heizgeräte wählst du hier Standort und Außentemperatur-Sensor. Neu aktive Funktionen markiert ein Punkt am Reiter, mit Alle behalten quittierst du sie.",
-            "en": "The Learning page replaces General. Here you switch the learning functions on and off, including those of the measurement chains. For sun times and heaters you pick the location and an outdoor temperature sensor here. A dot on the tab marks newly active functions, Keep all acknowledges them."
+            "de": "Mit den Einstellungen zu den neuen aktiven Lernfunktionen kann die Intelligenz der Node wahlweise limitiert oder ausgeschaltet werden. Außerdem können hier für die saisonale Erkennung Standort und Temperatur-Sensor eingestellt werden. Alle neu aktiven Funktionen werden markiert, damit sie direkt ausgeschaltet werden können, wenn die Schreiblast auf dem Systemlaufwerk eingespart werden soll oder auf dem System allgemein keine Datenerhebung genutzt werden soll.",
+            "en": "With the settings for the newly active learning features, the intelligence of the node can be limited or switched off. Here you can also set the location and the temperature sensor for the seasonal detection. All newly active features are marked so they can be switched off right away if the write load on the system drive is to be saved or no data collection should be used on the system at all."
           },
           "title": {
-            "de": "Lernfunktionen an einem Ort",
-            "en": "Learning features in one place"
+            "de": "Lernfunktionen einstellen",
+            "en": "Setting up the learning features"
           }
         },
         {
@@ -38,8 +38,8 @@
           "panel": "settings-panel",
           "target": "learning-auto",
           "text": {
-            "de": "Die Node merkt sich, wann Geräte schalten und ob eine Regel, du von Hand oder etwas von außen schaltet. Regeln ändern sich dadurch nie von selbst. Einzelne Geräte kannst du in der Feineinstellung ausnehmen.",
-            "en": "The node remembers when devices switch and whether a rule, you by hand or something outside did it. Rules never change on their own because of it. In the fine settings you can exclude single devices."
+            "de": "Neben den Lernfunktionen für die Messketten können für die Automationen Muster gelernt werden, aus denen das System dir zum Beispiel Automatisierungsvorschläge erstellt. Dafür merkt sich die Node, wann zum Beispiel Geräte geschaltet werden oder Optimierungspotenzial für die Energie verfügbar ist. Alle Erkenntnisse werden nie automatisch angewendet, sondern müssen vom Benutzer übernommen werden. Außerdem können einzelne Geräte über die Feineinstellungen vom Lernen ausgeschlossen werden.",
+            "en": "Besides the learning features for the measurement chains, patterns can be learned for the automations, from which the system creates, for example, automation suggestions. For this the node remembers when devices are switched or when potential for energy optimization is available. Findings are never applied automatically, they have to be adopted by the user. Single devices can also be excluded from learning in the fine settings."
           },
           "title": {
             "de": "Muster aus deinen Geräten",
@@ -53,12 +53,12 @@
           "panel": "settings-panel",
           "target": "learning-record",
           "text": {
-            "de": "Die Profile werden standardmäßig 56 Tage aufbewahrt. Hier stellst du die Dauer ein, siehst den Speicherverbrauch und kannst das Gelernte löschen.",
-            "en": "Profiles are kept for 56 days by default. Here you set the duration, see the storage used and can delete what was learned."
+            "de": "Die Profile werden standardmäßig 56 Tage aufbewahrt. Zur Optimierung der Laufwerksnutzung kann hier der Speicherort variiert, die Dauer der Aufbewahrung geändert und das bereits Gelernte zurückgesetzt oder gelöscht werden.",
+            "en": "Profiles are kept for 56 days by default. To optimize the use of the drive, you can change the storage location here, change the retention period and reset or delete what has already been learned."
           },
           "title": {
-            "de": "Aufzeichnung und Speicher",
-            "en": "Recording and storage"
+            "de": "Aufzeichnung der Lernfunktionen",
+            "en": "Recording of the learning features"
           }
         },
         {
@@ -68,12 +68,12 @@
           "panel": "settings-panel",
           "target": "performance-learning",
           "text": {
-            "de": "Wähle hier die Lernstufe. Die Wahl ist ein Entwurf, bis du Übernehmen drückst, und die Gesamtlast oben zeigt schon ihre Wirkung. Ein Punkt markiert die nächste Stufe, wenn die Last eine Woche niedrig blieb.",
-            "en": "Pick a learning level here. The choice is a draft until you press Apply, and the total load at the top already shows its effect. A dot marks the next level when the load stayed low for a week."
+            "de": "Auf der Leistungsseite kannst du die Intensität der Lernfunktionen drosseln, falls dein System am Leistungslimit läuft. Falls das System mehr Potenzial erkennt, wirst du über einen Punkt darauf aufmerksam gemacht.",
+            "en": "On the Performance page you can throttle the intensity of the learning features if your system runs at its performance limit. If the system sees more potential, a dot draws your attention to it."
           },
           "title": {
-            "de": "Die Lernstufe auf der Leistungsseite",
-            "en": "The learning level on the performance page"
+            "de": "Einstellung der Lernstufe",
+            "en": "Setting the learning level"
           }
         }
       ]

@@ -145,6 +145,17 @@
   // sie unveraendert ist. Mit edit: false oeffnet die Aktion die Regel nur in
   // der Ansicht, ohne den Bearbeiten-Modus. match ersetzt die Typpruefung.
   const rulesPage = () => window.Alpine.$data(document.getElementById('automations-panel'));
+  // Wartet, bis die Seite ihr Dokument geladen hat. Der Lauf kann beginnen, bevor
+  // die Automationen fertig geladen sind. waitFor taugt dafuer nicht, es erwartet ein Element.
+  const rulesPageReady = async (timeout = 5000) => {
+    const started = performance.now();
+    for (;;) {
+      const page = rulesPage();
+      if (page?.document?.rules) return page;
+      if (performance.now() - started > timeout) return null;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
   const itemOf = (id) => [...document.querySelectorAll('li[data-rule-id]')]
     .find((li) => li.getAttribute('data-rule-id') === id) || null;
   const ruleAction = (type, makeCondition, { edit = true, match = null } = {}) => {
@@ -152,7 +163,7 @@
     const test = match || hasType;
     return {
       run: async ({ waitFor }) => {
-        const page = rulesPage();
+        const page = await rulesPageReady();
         if (!page) return null;
         const existing = page.document.rules.find(test);
         const created = !existing;
@@ -227,7 +238,7 @@
   };
   action('duplicate-rule', {
     run: async ({ waitFor }) => {
-      const page = rulesPage();
+      const page = await rulesPageReady();
       if (!page) return null;
       const rules = page.document.rules;
       const source = rules.find((r) => r.enabled && hasConditionAndAction(r)) || rules.find(hasConditionAndAction) || null;
@@ -285,13 +296,47 @@
     },
   });
 
+  // Oeffnet die Loeschabfrage einer Regel, den globalen Dialog der App. Die Regel
+  // geht dafuer in den Bearbeiten-Modus, dort steht der Loeschen-Knopf. Die Tour
+  // zeigt den Dialog nur, geloescht wird nichts. Zuruecknehmen schliesst ihn und
+  // nimmt den Bearbeiten-Modus zurueck.
+  const openRule = ruleAction('time_window', () => ({ type: 'time_window', start: '08:00', end: '18:00', weekdays: [] }), { match: () => true });
+  action('delete-dialog', {
+    run: async (context) => {
+      const rec = await openRule.run(context);
+      if (!rec) return null;
+      const button = await context.waitFor(() => find('rule-delete', rec.scope), 1500);
+      if (!button) {
+        rec.revert();
+        return null;
+      }
+      await context.show(button);
+      button.click();
+      const dialog = await context.waitFor(() => document.querySelector('dialog[data-tour="app-dialog"][open]'), 3000);
+      const modal = () => window.Alpine.store('modal');
+      const revert = () => {
+        if (modal().open) modal().resolve(false);
+        rec.revert();
+      };
+      if (!dialog) {
+        revert();
+        return null;
+      }
+      // Ein modaler Dialog macht alles ausserhalb unbedienbar, auch die Leiste der Tour.
+      // Deshalb steht er fuer die Tour ohne Modalitaet da, der Zustand im Store bleibt.
+      dialog.close();
+      dialog.show();
+      return { el: dialog, scope: dialog, revert };
+    },
+  });
+
   // Regel fuer die Verlaufs-Tour: am liebsten eine mit Eintraegen, sonst eine
   // mit eingeschaltetem Verlauf, sonst die Beispielregel. Die Eintraege werden
   // vorab aufgebaut, damit der Klick auf den Knopf den Verlauf sofort oeffnet
   // und die Tour ihn wieder schliessen kann.
   action('history-rule', {
     run: async (context) => {
-      const page = rulesPage();
+      const page = await rulesPageReady();
       if (!page) return null;
       const recorded = page.document.rules.filter((rule) => rule.history_enabled);
       const chosen = recorded.find((rule) => (page.liveHistory?.[rule.id] || []).length) || recorded[0] || null;

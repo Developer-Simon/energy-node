@@ -125,7 +125,7 @@
   </template>
   <div class="settings-content">
   <div class="settings-panel-body" x-data="settingsPanel()" x-init="$nextTick(() => initChoices()); followUpdateCheckSetting(); followLearningExcluded(); load()">
-  <section id="settings-general" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'general'" x-data="learningPage()" x-init="load()">
+  <section id="settings-general" role="tabpanel" class="settings-cards" data-tour="learning-page" x-show="activeSettingsPage === 'general'" x-data="learningPage()" x-init="load()">
     <div class="setting-card setting-card--wide learn-new-card" x-show="newHintVisible" role="status">
       <div class="learn-new-strip">
         <svg class="automation-icon learn-new-icon" aria-hidden="true"><use href="#ico-info"></use></svg>

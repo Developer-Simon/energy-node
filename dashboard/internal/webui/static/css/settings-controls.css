@@ -425,6 +425,9 @@
   padding-top: .8rem;
   border-top: 1px solid var(--border-soft);
 }
+/* Eine Zeile, auf die die Tour zeigt, ist rundum gleich gepolstert, sonst liegt
+   der Rahmen oben weiter vom Text weg als unten. */
+.switch-row[data-tour] { padding-bottom: .8rem; }
 
 /* --- ruhiger Textknopf ("Speicherstand aktualisieren" usw.) ------------- */
 .setting-quiet-btn {

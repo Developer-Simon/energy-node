@@ -18,7 +18,7 @@
 {{define "settings-sub-storage"}}{{template "settings-storage" .}}{{end}}
 {{define "settings-sub-performance"}}
 <div class="pf-page" x-data="pfPage()" x-init="init()">
-  <section id="settings-performance" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'performance'">
+  <section id="settings-performance" role="tabpanel" class="settings-cards" data-tour="performance-page" x-show="activeSettingsPage === 'performance'">
 
     <!-- Budget: Stand, Balken und Grenze -->
     <section class="setting-card setting-card--wide pf-budget" aria-labelledby="pf-budget-title" data-tour="performance-budget">
@@ -213,9 +213,9 @@
           </header>
           <ul class="pf-mlist">
             <template x-for="r in g.rows" x-bind:key="r.name">
-              <li class="pf-mrow">
+              <li class="pf-mrow" x-bind:data-tour="breakdownOf(r.id)?.kind === 'dashboard' ? 'performance-dashboard' : null">
                 <template x-if="breakdownOf(r.id)">
-                  <button type="button" class="pb-toggle" x-bind:aria-expanded="isOpen(r.id) ? 'true' : 'false'" x-bind:aria-controls="panelId(r.id)" x-bind:aria-label="toggleLabel(r)" x-on:click="toggleBreakdown(r.id)">
+                  <button type="button" class="pb-toggle" x-bind:data-tour="breakdownOf(r.id).kind === 'dashboard' ? 'performance-dashboard-toggle' : null" x-bind:aria-expanded="isOpen(r.id) ? 'true' : 'false'" x-bind:aria-controls="panelId(r.id)" x-bind:aria-label="toggleLabel(r)" x-on:click="toggleBreakdown(r.id)">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-chevron"></use></svg>
                   </button>
                 </template>
@@ -695,7 +695,7 @@
           </div>
         </div>
 
-        <div class="bs-drive" x-show="scenario() === 'active'" x-cloak>
+        <div class="bs-drive" data-tour="storage-additional" x-show="scenario() === 'active'" x-cloak>
           <div class="bs-drive-head"><strong x-text="driveName()"></strong><span x-text="sizeText(space.size)"></span><span class="bs-status bs-status-ok">{{t "storage.status.active"}}</span></div>
           <div class="bs-meter" role="img" x-bind:aria-label="driveMeterLabel()">
             <template x-for="row in driveRows()" x-bind:key="row.key"><span class="bs-meter-part" x-bind:class="row.cls" x-bind:style="meterStyle(row.pct)"></span></template>
@@ -721,18 +721,18 @@
           </div>
         </div>
 
-        <div class="bs-drive bs-drive-missing" x-show="scenario() === 'missing'" x-cloak role="status">
+        <div class="bs-drive bs-drive-missing" data-tour="storage-additional" x-show="scenario() === 'missing'" x-cloak role="status">
           <div class="bs-drive-head"><strong x-text="driveName()"></strong><span class="bs-status bs-status-warn">{{t "storage.status.missing"}}</span></div>
           <p class="setting-note" x-text="missingNote()"></p>
           <button type="button" class="icon-button labeled" x-on:click="retry()" x-bind:disabled="checking"><span>{{t "storage.retry"}}</span></button>
         </div>
 
-        <div class="bs-drive" x-show="scenario() === 'pending'" x-cloak role="status">
+        <div class="bs-drive" data-tour="storage-additional" x-show="scenario() === 'pending'" x-cloak role="status">
           <div class="bs-drive-head"><strong x-text="driveName()"></strong><span class="bs-status" x-text="statusLabel()"></span></div>
           <p class="setting-note" x-text="pendingNote()"></p>
         </div>
 
-        <div class="bs-drive-empty" x-show="scenario() === 'none'" x-cloak>
+        <div class="bs-drive-empty" data-tour="storage-additional" x-show="scenario() === 'none'" x-cloak>
           <p class="setting-note">{{t "storage.none.note"}}</p>
           <button type="button" class="icon-button labeled bs-primary" data-tour="storage-setup" x-on:click="openSetup()"><svg class="automation-icon" aria-hidden="true"><use href="#ico-plus"></use></svg><span>{{t "storage.setup.button"}}</span></button>
         </div>

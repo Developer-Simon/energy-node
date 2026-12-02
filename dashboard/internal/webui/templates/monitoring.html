@@ -1,5 +1,5 @@
 {{define "monitoring"}}
-<section id="monitoring-panel" class="panel monitoring-page" role="tabpanel" aria-labelledby="tab-monitoring" x-bind:class="{ active: activePanel === 'monitoring-panel' }" x-show="activePanel === 'monitoring-panel'" x-data="monitoringPanel()" x-init="init()" x-on:click="onClick($event)" x-cloak>
+<section id="monitoring-panel" class="panel monitoring-page" data-tour="monitoring-page" role="tabpanel" aria-labelledby="tab-monitoring" x-bind:class="{ active: activePanel === 'monitoring-panel' }" x-show="activePanel === 'monitoring-panel'" x-data="monitoringPanel()" x-init="init()" x-on:click="onClick($event)" x-cloak>
 
   <!-- Leiste wie auf der Seite Automationen: Umschaltung links, Filter rechts -->
   <div class="monitoring-bar">
@@ -189,7 +189,7 @@
       <p class="mi-error" role="alert" x-show="failed">{{t "monitoring.forecast.load_failed"}}</p>
 
       <template x-if="status">
-        <section class="mi-status" x-bind:data-tone="status.tone" aria-live="polite">
+        <section class="mi-status" data-tour="monitoring-forecast-status" x-bind:data-tone="status.tone" aria-live="polite">
           <span class="mi-status-badge"><svg aria-hidden="true"><use x-bind:href="'#' + status.icon"></use></svg></span>
           <h3 class="mi-status-title" x-text="status.title"></h3>
           <p class="mi-status-text" x-text="status.text"></p>
@@ -217,7 +217,7 @@
         </section>
       </template>
 
-      <section class="mi-card" aria-labelledby="mi-days-title">
+      <section class="mi-card" data-tour="monitoring-forecast-days" aria-labelledby="mi-days-title">
         <div class="mi-head">
           <div>
             <h3 class="mi-title" id="mi-days-title" x-text="window.I18n.t('monitoring.forecast.days.title', { n: needed })"></h3>
@@ -240,7 +240,7 @@
       </section>
 
       <!-- Jahresvergleich aus dem Saisongedaechtnis -->
-      <section class="mi-card" x-data="monitoringYear(() => data && data.season)" aria-labelledby="mi-year-title">
+      <section class="mi-card" data-tour="monitoring-forecast-year" x-data="monitoringYear(() => data && data.season)" aria-labelledby="mi-year-title">
         <div class="mi-head">
           <div>
             <h3 class="mi-title" id="mi-year-title">{{t "monitoring.season.title"}}</h3>

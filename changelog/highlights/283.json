@@ -22,8 +22,8 @@
           "panel": "automations-panel",
           "target": "auto-learn-band",
           "text": {
-            "de": "Über den Regeln steht jetzt ein neues Band. Es lernt, wie du deine Geräte benutzt, und schlägt Regeln vor, etwa eine Ausschaltzeit für eine Lampe, die du jeden Abend zur selben Zeit ausmachst.",
-            "en": "Above the rules there is a new band. It learns from how you use your devices and suggests rules, for example a switch-off time for a lamp that you turn off at the same hour every evening."
+            "de": "Über den Regeln entstehen zukünftig die Vorschläge, die das System aus den Lernwerten ermittelt hat. Dabei achtet das System darauf, wie du deine Geräte benutzt, und schlägt dazu passende Regeln vor. Das könnte zum Beispiel die Ausschaltzeit für eine Lampe sein, die du jeden Abend zur selben Zeit ausmachst.",
+            "en": "Above the rules the suggestions appear that the system derived from the learned values. The system watches how you use your devices and suggests fitting rules. That could be, for example, the switch-off time for a lamp that you turn off at the same hour every evening."
           },
           "title": {
             "de": "Vorschläge aus deinen Geräten",
@@ -40,8 +40,8 @@
           "panel": "automations-panel",
           "target": "auto-learn-tile",
           "text": {
-            "de": "Jede Kachel nennt das Gerät, was sich ändern würde und wie oft es vorkam. Bis zu drei sind sichtbar, der Rest steckt hinter der Plus-Kachel.",
-            "en": "Each tile names the device, what would change and how often it was seen. Up to three show at once, the rest waits behind the plus tile."
+            "de": "Jede Kachel nennt das Gerät, was sich ändern würde und wie oft es vorkam. Bis zu drei sind immer sichtbar, der Rest kann über die Plus-Kachel mit eingeblendet werden.",
+            "en": "Each tile names the device, what would change and how often it was seen. Up to three are always visible, the rest can be shown with the plus tile."
           },
           "title": {
             "de": "Die besten Ideen kommen zuerst",
@@ -61,12 +61,12 @@
           "panel": "automations-panel",
           "target": "auto-learn-card",
           "text": {
-            "de": "Eine Karte zeigt als Balken, was beobachtet wurde und was der Vorschlag ändern würde, dazu ein kurzer Text mit den Daten dahinter. Eine Gewohnheit, die der Sonne folgt, wird mit Bezug auf Sonnenuntergang oder Sonnenaufgang angeboten. Im Assistenten öffnest du die Regel schon ausgefüllt, oder du schiebst den Vorschlag auf oder blendest ihn aus. Gespeichert wird erst, wenn du speicherst.",
-            "en": "A card shows as bars what was observed and what the suggestion would change, with a short text about the data behind it. A habit that follows the sun is offered relative to sunset or sunrise. You open the rule in the assistant already filled in, or you postpone the suggestion or hide it. Nothing is saved until you save."
+            "de": "Eine Karte zeigt dir an, was das System beobachtet hat und wie sich der Vorschlag daran orientiert. Wenn du die Regel im Assistenten öffnest, ist bereits alles vorausgefüllt, du kannst aber alle Details noch anpassen. Jeder Vorschlag kann auch aufgeschoben oder dauerhaft ausgeblendet werden.",
+            "en": "A card shows what the system has observed and how the suggestion follows from it. When you open the rule in the assistant, everything is already filled in, but you can still adjust every detail. Each suggestion can also be postponed or hidden for good."
           },
           "title": {
-            "de": "Den Beleg ansehen",
-            "en": "See the evidence"
+            "de": "Das erkannte Muster nachvollziehen",
+            "en": "Understand the detected pattern"
           },
           "unavailable": {
             "de": "Erscheint, sobald die Node einen Vorschlag gelernt hat.",
@@ -82,8 +82,8 @@
           "panel": "monitoring-panel",
           "target": "monitoring-effect",
           "text": {
-            "de": "Nach dem Übernehmen eines Vorschlags zeigt das Monitoring unter Erfolgskontrolle den Wert vorher und seitdem. Das beginnt nach der ersten vollen Woche.",
-            "en": "After you adopt a suggestion, Monitoring shows the value before and since under Results check. It appears after the first full week."
+            "de": "Nach dem Übernehmen eines Vorschlags zeigt das Monitoring unter Erfolgskontrolle den Wert vorher und seitdem. Damit kannst du nach bereits einer Woche prüfen, wie der umgesetzte Vorschlag jetzt tatsächlich funktioniert und ob er vielleicht noch von anderen Einflüssen gestört wird.",
+            "en": "After you adopt a suggestion, Monitoring shows the value before and since under Results check. That way you can check after just one week how the adopted suggestion really works now and whether other influences still disturb it."
           },
           "title": {
             "de": "Erfolgskontrolle",
@@ -99,12 +99,12 @@
           "panel": "automations-panel",
           "target": "rule-effect",
           "text": {
-            "de": "Die Regel trägt dasselbe Ergebnis. Wandern ihre Zeiten oder Werte mit der Jahreszeit, warnt die Marke und bietet eine Anpassung an.",
-            "en": "The rule carries the same result. When its times or values move with the season, the mark warns and offers an adjustment."
+            "de": "Die Erfolgskontrolle wird dir aber auch an der Regel direkt angezeigt. Wandern ihre Zeiten oder Werte mit der Jahreszeit, warnt die Marke und bietet eine Anpassung an.",
+            "en": "The results check is also shown right on the rule. When its times or values move with the season, the mark warns and offers an adjustment."
           },
           "title": {
-            "de": "Die Marke an der Regel",
-            "en": "The mark on the rule"
+            "de": "Hinweise an einer Regel",
+            "en": "Notes on a rule"
           },
           "unavailable": {
             "de": "Erscheint an einer Regel aus einem übernommenen Vorschlag nach der ersten vollen Woche.",
