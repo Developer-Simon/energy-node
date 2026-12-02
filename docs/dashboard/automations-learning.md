@@ -1,5 +1,5 @@
 ---
-title: "Automations: Learning"
+title: "Automations: Suggestions"
 anchor_moves:
   what-the-node-learns: automations-what-is-learned.html
   what-is-learned: automations-what-is-learned.html#what-is-learned
@@ -19,7 +19,7 @@ anchor_moves:
   deleting-the-learned-data: automations-learning-results.html#deleting-the-learned-data
 ---
 
-# Automations: Learning
+# Automations: Suggestions
 
 ![The Automations page with an open suggestion](../images/dashboard-automation-learning.png)
 

@@ -6,6 +6,8 @@ title: "Automations: Results and learning data"
 
 ![A results check on the Monitoring tab](../images/dashboard-learning-results.png)
 
+*The picture shows how the Monitoring tab presents a result. The check itself runs in the background and does not need that tab.*
+
 Once you adopt a suggestion, the node measures what it changed.
 
 ## Results check

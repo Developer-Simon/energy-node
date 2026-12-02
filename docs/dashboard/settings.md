@@ -47,7 +47,7 @@ licences is at the bottom of every settings page.
 | [Tailscale & TinyTuya](settings-wizards.md) | Tailscale, TinyTuya | the setup wizards for the tailnet and for Tuya devices |
 | [Users](settings-users.md) | Me, Accounts, Sessions | sign-in and password, accounts and permissions, presets, guest access, Home Assistant users, signed-in sessions |
 | [Backup](settings-backup.md) | Backup | backup archives of the settings, devices, users, statistics and history, automatic backups before updates and on a schedule, restore |
-| [Storage](../operating/storage.md) | Storage | the system drive, an additional drive, the storage health check and how often running values are saved |
+| [Storage](settings-storage.md) | Storage | the system drive, an additional drive, the storage health check and how often running values are saved |
 | [Performance](settings-performance.md) | Performance | the CPU budget, the polling rates of the services and the learning level |
 | [Versions & updates](settings-versions.md) | Versions | installed versions, changelogs, update check and the update from the dashboard |
 | [Checklist](settings-checklist.md) | Checklist | the steps of the first-time setup and the tours of new features |

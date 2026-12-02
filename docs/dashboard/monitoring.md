@@ -18,7 +18,7 @@ Diagnostics stays a separate tab. It covers devices, services and the broker.
 Monitoring covers the energy side and what the system has learned.
 
 The learning itself, the suggestions and the effects of adopted suggestions are
-described on one page, [Automations: Learning](automations-learning.md).
+described on one page, [Automations: Suggestions](automations-learning.md).
 
 ## Notices
 

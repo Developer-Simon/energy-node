@@ -51,7 +51,7 @@
             - { label: "Single rules", url: "dashboard/automations-rules.md" }
             - { label: "Learned values", url: "dashboard/automations-learned-values.md" }
             - { label: "Rule check", url: "dashboard/automations-rule-check.md" }
-            - { label: "Learning", url: "dashboard/automations-learning.md" }
+            - { label: "Suggestions", url: "dashboard/automations-learning.md" }
             - { label: "What the node learns", url: "dashboard/automations-what-is-learned.md" }
             - { label: "Results and learning data", url: "dashboard/automations-learning-results.md" }
         - label: "Settings"
@@ -65,6 +65,7 @@
             - { label: "Tailscale & TinyTuya", url: "dashboard/settings-wizards.md" }
             - { label: "Users", url: "dashboard/settings-users.md" }
             - { label: "Backup", url: "dashboard/settings-backup.md" }
+            - { label: "Storage", url: "dashboard/settings-storage.md" }
             - { label: "Performance", url: "dashboard/settings-performance.md" }
             - { label: "Versions & updates", url: "dashboard/settings-versions.md" }
             - { label: "Checklist", url: "dashboard/settings-checklist.md" }

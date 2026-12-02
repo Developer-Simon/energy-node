@@ -649,19 +649,6 @@ async function overviewShot(page, name) {
 
 // Uebersichtsbilder, die die Fixture von --docs brauchen.
 async function overviewShowcase() {
-  if (want('dashboard-templates')) {
-    // Hoch genug, damit der Vorlagen-Dialog moeglichst viele Kacheln zeigt.
-    const s = await session(1280, 2400);
-    await tab(s.page, 'automations');
-    await s.page.locator('.auto-assist-open', { hasText: 'Assistant' }).click();
-    await s.page.waitForTimeout(1500);
-    // Die Hoehenbegrenzung des Dialogs aufheben, damit alle Kacheln im Bild stehen.
-    await s.page.addStyleTag({ content: 'dialog.auto-assist, dialog.auto-assist .auto-assist-sheet, dialog.auto-assist .auto-assist-body { max-height: none !important; height: auto !important; overflow: visible !important; }' });
-    await s.page.waitForTimeout(600);
-    await s.page.mouse.move(1, 1);
-    await element(s.page.locator('dialog.auto-assist .auto-assist-sheet'), 'dashboard-templates');
-    await s.ctx.close();
-  }
   if (want('dashboard-automation-scenarios')) {
     const s = await session(1280, 900);
     await tab(s.page, 'automations');
@@ -1221,13 +1208,15 @@ async function learning() {
     await overviewShot(page, name);
   });
 
-  for (const [name, id] of [['dashboard-settings', 'settings-storage'],
+  for (const [name, id] of [['dashboard-settings', 'settings-display'], ['dashboard-settings-storage-page', 'settings-storage'],
     ['dashboard-settings-learning-page', 'settings-general'], ['dashboard-settings-network-page', 'settings-network']]) {
     await learningShot(name, 1280, 1000, async (page) => {
       await settingsPage(page, id);
-      // Die Demo laeuft nicht auf einer SD-Karte, die Karte zeigte nur "nicht verfuegbar".
-      await page.locator('#settings-storage .setting-card', { has: page.getByRole('heading', { name: 'Storage health' }) })
-        .evaluateAll((cards) => cards.forEach((c) => { c.style.display = 'none'; }));
+      if (id === 'settings-storage') {
+        // Die Demo laeuft nicht auf einer SD-Karte, die Karte zeigte nur "nicht verfuegbar".
+        await page.locator('#settings-storage .setting-card', { has: page.getByRole('heading', { name: 'Storage health' }) })
+          .evaluateAll((cards) => cards.forEach((c) => { c.style.display = 'none'; }));
+      }
       await overviewShot(page, name);
     });
   }
@@ -1238,15 +1227,26 @@ async function learning() {
     await overviewShot(page, name);
   });
 
-  await learningShot('dashboard-automation-rule-check', 1280, 900, async (page, name) => {
+  await learningShot('dashboard-automation-rule-check', 1280, 1100, async (page, name) => {
     await insertLearningRules(page);
     await scrollToTabs(page);
-    const mark = page.locator('[data-tour="rule-item"] .auto-learn-mark:visible').first();
+    const item = page.locator('[data-tour="rule-item"]', { has: page.locator('.auto-learn-mark:visible') }).first();
+    const mark = item.locator('.auto-learn-mark:visible').first();
     await need(mark, name, '.auto-learn-mark');
     await mark.click();
     await page.waitForTimeout(1200);
     await page.mouse.move(1, 1);
-    await shot(page, name);
+    // Die Regelzeile mit der Marke und das ganze Popover, mit etwas Rand.
+    const pop = page.locator('[data-tour="rule-finding-pop"]:visible').first();
+    await need(pop, name, '[data-tour="rule-finding-pop"]');
+    const row = await item.locator('.automation-rule-head').first().boundingBox();
+    const box = await pop.boundingBox();
+    const x = Math.min(row.x, box.x) - 16;
+    const y = row.y - 16;
+    const width = Math.max(row.x + row.width, box.x + box.width) + 16 - x;
+    const height = box.y + box.height + 16 - y;
+    await page.screenshot({ path: path.join(args.out, `${name}.png`), clip: { x, y, width, height } });
+    console.log('geschrieben:', name);
   });
 
   await learningShot('dashboard-automation-learning', 1280, 1000, async (page, name) => {

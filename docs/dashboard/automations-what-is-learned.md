@@ -6,6 +6,8 @@ title: "Automations: What the node learns"
 
 ![The learned values with one row opened](../images/dashboard-what-is-learned.png)
 
+*The picture shows how the Monitoring tab presents the learned values. Rules and the learning itself do not depend on that tab.*
+
 What the node learns from your devices and your house, and where the values come from. How rules use them is on [Learned values](automations-learned-values.md).
 
 ## What is learned
