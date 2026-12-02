@@ -4,6 +4,8 @@ title: "Monitoring"
 
 # Monitoring
 
+![The Monitoring tab with the notices and an open notice card](../images/dashboard-monitoring.png)
+
 The **Monitoring** tab collects what the node wants you to look at. It shows
 notices about the energy balance, the measurement chains, the learning functions
 and the results of adopted suggestions. It also shows the forecast the node uses
@@ -16,7 +18,7 @@ Diagnostics stays a separate tab. It covers devices, services and the broker.
 Monitoring covers the energy side and what the system has learned.
 
 The learning itself, the suggestions and the effects of adopted suggestions are
-described on one page, [Automations: Learning](automations-learning.md).
+described on one page, [Automations: Suggestions](automations-learning.md).
 
 ## Notices
 
@@ -36,8 +38,8 @@ Notices come from five sources:
 | Energy balance | The house load is set to measured, but no meter has the role house meter. A battery level exists without a capacity in kWh. Power values have no role. Values were left without a role by a measurement chain. |
 | Measurement chains | A finding of a [measurement chain](energy.md#measurement-chains), such as a unit error, a frozen value, a contradiction or a sign error. The card shows the time since the finding started. |
 | Learning | A finding that belongs to no rule and to no suggestion, for example a fixed shade that reduces the PV power, a battery that is full early or empty before morning, or a rising base load without a switchable device. For a plant with a PV role, a missing location is reported here too while **Learn patterns** is on. The card shows the direction and height of the shade, the calendar weeks, the loss per year and a daily curve. |
-| Suggestions | Every suggestion of the [suggestion band](automations-rules.md#suggestions). **Open suggestion** opens it on the Automations page. The chip **Suggestions** lists only these, **All** includes them. |
-| Results check | The measured [result](automations-learning.md#results-check) of an adopted suggestion, with the value before and since and its confidence, for eight weeks after the change. **Open the rule** shows the rule or scenario on the Automations page. |
+| Suggestions | Every suggestion of the [suggestion band](automations-learning.md#the-suggestions-band). **Open suggestion** opens it on the Automations page. The chip **Suggestions** lists only these, **All** includes them. |
+| Results check | The measured [result](automations-learning-results.md#results-check) of an adopted suggestion, with the value before and since and its confidence, for eight weeks after the change. **Open the rule** shows the rule or scenario on the Automations page. |
 
 Findings that belong to a rule stay on the rule card in
 [Automations](automations-rules.md). Findings with a suggestion to apply stay in
@@ -82,6 +84,8 @@ open notices about energy. The line is hidden without the permission
 `view_monitoring`.
 
 ## Forecast
+
+![The Forecast view with the status card, the last 14 days and the year comparison](../images/dashboard-monitoring-forecast.png)
 
 The **Forecast** view shows how well the node estimates the surplus. At 10:00
 each day the node estimates the remaining surplus of the day, the value
@@ -129,6 +133,8 @@ a previous year exists, because the season memory fills up week by week.
 
 ## Learned values
 
+![A usual day, one run and the system values in the Learned values view](../images/dashboard-monitoring-learned.png)
+
 The **Learned values** view shows what the system has learned. It opens with **A
 usual day**, a picture of one day on a 24 hour axis. A label at the top says
 whether the house is usually active or quiet.
@@ -155,23 +161,23 @@ Two more cards follow the picture:
 The PV reserve is marked as an estimate until it comes from the minute values.
 The table lists all learned values. The keys are the names under which the values
 are published on MQTT, see
-[Learned values in conditions](automations-learning.md#learned-values-in-conditions).
+[Learned values in conditions](automations-learned-values.md).
 
-| Key | Meaning | Unit | Origin (detector) |
-|---|---|---|---|
-| `site/day_start` | Start of the day, per day type | Clock time | `learn_day_bounds` |
-| `site/night_rest` | Night rest, per day type | Clock time | `learn_day_bounds` |
-| `site/house_state` | House state, for example quiet | State | `learn_house_state` |
-| `site/pv_reserve_w` | PV reserve | W | `learn_pv_reserve` |
-| `site/surplus_left_wh` | Remaining surplus today | Wh | `learn_surplus` |
-| `site/base_w` | Base load of the house at night | W | `baseload` |
-| `site/battery_full_at` | Time the battery is usually full | Clock time | `battery` |
-| `site/night_wh` | Energy the house takes from the battery at night | Wh | `battery` |
-| `device/<id>/usual_on` | Usual switch-on time | Clock time | `learn_switch_time` |
-| `device/<id>/usual_off` | Usual switch-off time | Clock time | `learn_switch_time` |
-| `device/<id>/usual_runtime_s` | Usual runtime of one run | s | `learn_runtime` |
-| `device/<id>/op_power_w` | Typical operating power | W | `learn_cycles` |
-| `device/<id>/cycle_wh` | Typical energy of one cycle | Wh | `learn_cycles` |
+| Key | Meaning | Unit |
+|---|---|---|
+| `site/day_start` | Start of the day, per day type | Clock time |
+| `site/night_rest` | Night rest, per day type | Clock time |
+| `site/house_state` | House state, for example quiet | State |
+| `site/pv_reserve_w` | PV reserve | W |
+| `site/surplus_left_wh` | Remaining surplus today | Wh |
+| `site/base_w` | Base load of the house at night | W |
+| `site/battery_full_at` | Time the battery is usually full | Clock time |
+| `site/night_wh` | Energy the house takes from the battery at night | Wh |
+| `device/<id>/usual_on` | Usual switch-on time | Clock time |
+| `device/<id>/usual_off` | Usual switch-off time | Clock time |
+| `device/<id>/usual_runtime_s` | Usual runtime of one run | s |
+| `device/<id>/op_power_w` | Typical operating power | W |
+| `device/<id>/cycle_wh` | Typical energy of one cycle | Wh |
 
 `<id>` is the ID of the device. The five device values appear once per device
 that has enough data.
@@ -184,8 +190,7 @@ learning features**, which opens *Settings, Learning*.
 | Right | What it allows |
 |---|---|
 | `view_monitoring` | Shows the Monitoring tab, its notices, the learned values, the forecast, the year comparison and the energy line |
-| `edit_setup` | Acknowledges a notice and takes the acknowledgement back. Without it the card says that only users with the setup right can acknowledge |
-| The right to reset the learning features | Needed for **Delete learned data** in the learning settings |
+| `edit_setup` | Acknowledges a notice and takes the acknowledgement back. Also needed for **Delete learned data** in the learning settings. Without it the card says that only users with the setup right can acknowledge |
 
 A step that leads to a place you may not see is hidden, see
 [Recommended steps](#recommended-steps). The permissions are set on the users

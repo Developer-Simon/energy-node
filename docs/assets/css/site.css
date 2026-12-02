@@ -153,6 +153,14 @@ img { max-width: 100%; height: auto; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .entry-card__icon img { filter: invert(1); }
 }
+/* Hand-drawn SVG sketches (`{: .sketch}` in the Markdown) are drawn in black.
+   An <img> does not inherit the page colour, so dark mode inverts them and the
+   hue rotation keeps the accent green. */
+.doc-body img.sketch { display: block; max-width: 100%; height: auto; }
+:root[data-theme="dark"] .doc-body img.sketch { filter: invert(1) hue-rotate(180deg); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .doc-body img.sketch { filter: invert(1) hue-rotate(180deg); }
+}
 
 /* Pagefind UI inside the header. */
 .site-header__search .pagefind-ui {

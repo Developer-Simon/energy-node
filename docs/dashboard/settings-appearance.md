@@ -4,12 +4,12 @@ title: "Settings: Appearance"
 
 # Settings: Appearance
 
+![Appearance settings](../images/dashboard-settings-display.png)
+
 The tab **Appearance** under *Settings*. The other tabs are listed on
 [Settings](settings.md).
 
 ## Appearance
-
-![Appearance settings](../images/dashboard-settings-display.png)
 
 Here you set the default device view, the colour scheme and which extra
 information the UI shows: discovery JSON tooltips, the global status bar, and

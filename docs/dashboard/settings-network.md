@@ -4,6 +4,8 @@ title: "Settings: Network"
 
 # Settings: Network
 
+![The Network page](../images/dashboard-settings-network-page.png)
+
 The tab **Network** under *Settings*. It shows how the node is connected to the
 network, through the LAN cable and through Wi-Fi. You can scan for Wi-Fi
 networks, connect to one, and forget a saved one. The tab is only shown when
@@ -16,6 +18,8 @@ only over HTTPS. The permission is set under
 | Set up network | `network` | See the connection, scan for Wi-Fi networks, connect, and forget saved networks |
 
 ## Connection
+
+![The connection card with LAN and Wi-Fi](../images/dashboard-settings-network.png)
 
 The top card shows the two ways the node can reach the network. Each one has
 its own state:
@@ -39,6 +43,12 @@ note says so, and all changes are locked.
 
 A device without a Wi-Fi module shows a note in place of the network list. A
 USB Wi-Fi stick that Linux supports appears there once it is plugged in.
+
+The connection card also shows **Address for bookmarks**, for example
+`https://energy-node.local/`. The address stays the same whether the node is on
+cable or Wi-Fi, so bookmark it instead of an IP address. The row only appears
+when the node announces its name on the network (mDNS), and the copy button
+copies the address.
 
 ## Wi-Fi networks
 
@@ -114,12 +124,6 @@ Wi-Fi network, pull the cable first or choose *Always ready*.
 Without a saved Wi-Fi network the card says so, because the node then has
 nothing to fall back to. A device without a Wi-Fi module shows the card as not available.
 
-The connection card also shows **Address for bookmarks**, for example
-`https://energy-node.local/`. The address stays the same whether the node is on
-cable or Wi-Fi, so bookmark it instead of an IP address. The row only appears
-when the node announces its name on the network (mDNS), and the copy button
-copies the address.
-
 ## Emergency hotspot
 
 If the node has neither LAN nor Wi-Fi for 5 minutes, it opens a Wi-Fi network of
@@ -130,7 +134,7 @@ no network is reachable** turns this on or off. It is on by default.
 
 - The network is called `EnergyNode-` followed by four characters, for example
   `EnergyNode-4F2A`. The password has three short words and two digits, for
-  example `sonne-wolke-42`. Both are created once per node, unless you set your
+  example `sonne-wolke-tal-42`. Both are created once per node, unless you set your
   own password in the installer, see [Configuration](../installer.md#3-configuration).
 - The installer shows name and password on its [result screen](../installer.md#6-result).
   Write them down. The page shows them in plain text to everyone who may use

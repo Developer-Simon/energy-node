@@ -5,6 +5,8 @@
   "details": {
     "*": {
       "de": "Auf der neuen Seite Lernfunktionen, die Allgemein ersetzt, schaltest du das Lernen ein und aus. Die Node merkt sich, wann Geräte schalten und wer sie schaltet, kennt Gerätezyklen, die PV-Reserve und den Rest-Überschuss des Tages und berücksichtigt Jahreszeit, Sonnenstand und Außentemperatur. Minutenwerte zeichnet sie selbst auf oder übernimmt sie aus Home Assistant. Regeln ändern sich dadurch nie von selbst.",
+      "image": "dashboard-settings-learning.png",
+      "doc": "dashboard/automations-learning.html",
       "en": "On the new Learning page, which replaces General, you switch learning on and off. The node remembers when devices switch and who switches them, knows device cycles, the PV reserve and the remaining surplus of the day, and takes the season, the sun and the outdoor temperature into account. It records minute values itself or takes them from Home Assistant. Rules never change by themselves."
     }
   },

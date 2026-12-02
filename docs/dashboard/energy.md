@@ -4,6 +4,8 @@ title: "Energy"
 
 # Energy
 
+![The Energy tab](../images/dashboard-energy.png)
+
 The Energy tab turns your sensors into an energy balance. It sets the energy
 roles of every power and charge entity, the groups and the custom categories,
 and it shows how the house consumption is derived. To see where that energy
@@ -130,6 +132,8 @@ measurement, as before, and a sub-device changes nothing else.
 
 ## Measurement chains
 
+![A measurement chain from the inverter to the wallbox, with one counting point and three reference points](../images/measurement-chain.svg){: .sketch}
+
 A measurement chain is a row of power meters that measure the same path, for
 example the meter at the inverter, the meter at the sub-distribution and the
 meter at the wallbox. The points run in flow direction, from the source to the
@@ -145,6 +149,8 @@ The first point counts at first. You can pick another point as the counting
 point at any time, and the role moves with it.
 
 ### Substitute values
+
+![The measurement chains on the Energy tab with a suggestion and two chains](../images/dashboard-energy-chains.png)
 
 A counting point that cannot deliver a current value is replaced by a reference
 point. The balance then uses the value of the nearest reference point that is
@@ -183,11 +189,16 @@ storage roles, which keep their sign.
 
 ### Findings
 
-When the learned model finds a problem in a chain, the top of the tab shows a
-notice for each finding, with its text and the suggested fix if there is one.
-**Apply suggestion** fills the change into the draft of the entity. Nothing is
-saved until you save. **Open efficiency** leads to the [Efficiency](efficiency.md#diagnosis)
-tab, and the same findings show as a warning on the [device map](device-map.md).
+The Energy tab does not list the findings of the chains itself. Its top shows a
+summary line with a bell instead. It says how many notices about energy are
+open and how many of them are new, and **Open in monitoring** opens the
+[Monitoring](monitoring.md#energy-line) tab with the filter *Energy*. There each
+chain finding has its text and its recommended steps. The step **Measurement
+chain** opens the dialog of the chain on this tab.
+
+The same findings show on the [Efficiency](efficiency.md#diagnosis) tab, where
+**Apply suggestion** fills a fix into the draft of the entity, and as a warning
+on the [device map](device-map.md). Nothing is saved until you save.
 
 ### Loss per segment
 

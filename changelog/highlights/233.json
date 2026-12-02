@@ -5,6 +5,8 @@
   "details": {
     "*": {
       "de": "Unter Einstellungen, Speicher richtest du ein zweites Laufwerk ein, etwa einen USB-Stick oder eine SSD. Es nimmt laufende Daten und Backups auf und schont so die SD-Karte. Sticks mit mehreren Partitionen erscheinen als Gruppe, alte Reste eines Dateisystems werden vor dem Formatieren gelöscht, und ein fehlendes Laufwerk lässt sich ersetzen. Die Leiste des Systemlaufwerks teilt die Belegung in Betriebssystem, Installation, laufende Daten und Backups.",
+      "image": "dashboard-settings-storage.png",
+      "doc": "operating/storage.html",
       "en": "Under Settings, Storage you set up a second drive, such as a USB stick or an SSD. It takes the running data and the backups and so spares the SD card. Sticks with several partitions show as a group, old file system leftovers are wiped before formatting, and a missing drive can be replaced. The bar of the system drive splits its usage into operating system, installation, running data and backups."
     }
   },

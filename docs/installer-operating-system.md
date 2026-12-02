@@ -1,6 +1,9 @@
 ---
 title: "Operating system"
 component: installer
+anchor_moves:
+  raspberry-pi-with-the-raspberry-pi-imager: installer-operating-system.html#by-hand-raspberry-pi-with-the-raspberry-pi-imager
+  x86-with-debian: installer-operating-system.html#by-hand-x86-with-debian
 ---
 
 # Operating system
@@ -36,10 +39,19 @@ dependencies from the internet instead. You confirm that once, the node then
 needs internet access, and those files are not covered by the package
 signature. Everything else in the package stays verified.
 
-## Raspberry Pi with the Raspberry Pi Imager
+## The quick way: the Media tab
+
+The installer's **Media** tab writes the card for a Raspberry Pi, or builds a
+USB stick that installs Debian on an x86 or ARM computer by itself. It sets the
+device name, the user `node` with key login, the time zone and Wi-Fi for you.
+See [Preparing a storage medium](installer.md#preparing-a-storage-medium). The
+sections below describe the same steps by hand, for when you do not use the
+installer for it.
+
+## By hand: Raspberry Pi with the Raspberry Pi Imager
 
 - Pick the image from the table above. The installer's **Media** tab can also
-  write the card for you on Linux and Windows, see
+  write the card for you on Linux, Windows and macOS, see
   [Preparing a storage medium](installer.md#preparing-a-storage-medium).
 - Set hostname, user, SSH, WiFi and timezone in the Imager before it writes
   the card. On a headless remote site you do not want to find out afterwards
@@ -49,7 +61,7 @@ signature. Everything else in the package stays verified.
   energy-node installer at `<hostname>.local`. The installer updates the
   system packages itself, which takes a long time on a Pi 1.
 
-## x86 with Debian
+## By hand: x86 with Debian
 
 Before you start:
 

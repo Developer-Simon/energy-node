@@ -5,6 +5,14 @@
   "details": {
     "*": {
       "de": "Mehrere Geräte, die in Reihe denselben Energiefluss messen, bilden eine Messkette. Fällt ein Gerät aus, springt ein Ersatzwert ein. Der neue Reiter Effizienz zeigt je Kette Wirkungsgrad, Round-Trip über 30 Tage, Standby-Leistung, Verlust je Tag und die gelernte Wirkungsgradkurve. Eine Diagnose meldet Drift, eingefrorene Werte, Widersprüche sowie falsche Vorzeichen oder Einheiten. Das Dashboard schlägt passende Ketten selbst vor, Automationen reagieren auf Ketten, und auf Wunsch gehen Wirkungsgrad und Verluste als Sensoren an Home Assistant.",
+      "image": "dashboard-efficiency.png",
+      "crop": [
+        0.03,
+        0.06,
+        0.94,
+        0.64
+      ],
+      "doc": "dashboard/energy.html#measurement-chains",
       "en": "Several devices that measure the same energy flow in series form a measurement chain. When one device fails, a substitute value steps in. The new Efficiency tab shows the efficiency, the 30 day round trip, the standby power, the loss per day and the learned efficiency curve of each chain. A diagnosis reports drift, frozen values, contradictions and wrong signs or units. The dashboard suggests fitting chains itself, automations react to chains, and on request the efficiency and the losses go to Home Assistant as sensors."
     }
   },

@@ -13,7 +13,7 @@ anchor_moves:
   diagnostics: diagnostics.html
   automations: automations.html
   settings: settings.html
-  general: settings.html#general
+  general: settings-learning.html
   appearance: settings-appearance.html#appearance
   history-1: settings-history.html#history
   mqtt: settings-mqtt.html#mqtt
@@ -26,6 +26,8 @@ anchor_moves:
 ---
 
 # The dashboard, page by page
+
+![The dashboard on a wide screen](../images/dashboard.png)
 
 The Energy Node dashboard is a single statically linked Go binary. Templates,
 CSS and JavaScript are compiled into it with `go:embed`. There is no build
@@ -44,8 +46,6 @@ preset: the real dashboard against a fixture broker, without a Raspberry Pi or
 any device.
 
 ## The window frame
-
-![The dashboard on a wide screen](../images/dashboard.png)
 
 Every tab has the same frame.
 

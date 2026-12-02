@@ -74,7 +74,7 @@ The script settles versions and changelogs itself and prints the rest. Resolve
 every `CONFLICT` path and `git add` it. `--continue` sets the `?v=` marks of the
 shared assets and the history rows again, so a hand-set mark is only needed
 for an `ASSET` path. The details are in
-[lazy-assets-cache-busting.md](../_internal/lazy-assets-cache-busting.md). Then
+`docs/_internal/lazy-assets-cache-busting.md` in the repository. Then
 finish the merge:
 
 ```sh

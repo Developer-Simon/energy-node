@@ -4,6 +4,8 @@ title: "Efficiency"
 
 # Efficiency
 
+![The Efficiency tab of a battery chain with the figures, the efficiency curve, the loss per day and the diagnosis](../images/dashboard-efficiency.png)
+
 The **Efficiency** tab shows how much energy each measurement chain loses. Pick
 the chain in the selector at the top. The tab then shows four figures, the loss
 per day for the last seven days, the efficiency curve of the chain and a

@@ -109,6 +109,8 @@ The same tab also builds a USB stick that installs Debian on other hardware, see
 
 ### Raspberry Pi
 
+![The Settings step of the Media tab for a Raspberry Pi](images/installer-media-pi.png)
+
 1. **Device.** Pick the Pi model. The box below the list shows the image, the
    installation package and the download size. Models that have not been tested
    yet carry an experimental label.
@@ -157,6 +159,8 @@ The installer creates the Pi's SSH host key itself and remembers it, so
 question.
 
 ### Other hardware (Debian)
+
+![The Settings step of the Media tab for a Debian USB stick](images/installer-media-debian.png)
 
 For x86 64-bit computers, such as the AMD GX-424CC or Intel N100 thin clients,
 and for 64-bit ARM computers with UEFI, the installer builds a USB stick that

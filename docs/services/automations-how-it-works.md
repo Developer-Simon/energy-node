@@ -396,5 +396,5 @@ or **Do not suggest again**, leave the list before the cap. The band shows at
 most 20 suggestions. In the first three places at most two suggestions of the
 same detector appear.
 
-The page [Automations: Learning](../dashboard/automations-learning.md) lists the
+The page [Automations: Suggestions](../dashboard/automations-learning.md) lists the
 minimum data of each kind.
