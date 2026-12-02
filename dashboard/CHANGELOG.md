@@ -40,6 +40,7 @@
 - **automations:** Monitoring checks the results of adopted suggestions and rules report a season drift (#300) (d9e023b)
 - **onboarding:** show a missing tour target as a status line with its reason (#307) (640faee)
 - **dashboard:** finalize the v0.12.0 tours and show the dialog look in a tour (29af7ea)
+- **dashboard:** refine the v0.12.0 tour texts and keep tour steps usable (270a931)
 - **dashboard:** All dialogs get the same glass look (#311)
 - **onboarding:** pass the unavailable reason of tour steps to the web UI (cf6a666)
 - **onboarding:** keep tour step hints out of the step text (03bc065)
