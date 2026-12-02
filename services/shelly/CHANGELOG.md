@@ -1,10 +1,14 @@
 # Changelog
 
-## v0.4.6-pre.1 (2026-11-19)
+## v0.4.6 (2026-12-02)
 
 ### Features
 
 - **onboarding:** start empty and offer an example to try out (#274) (35490ab)
+
+### Chores
+
+- **release:** prepare v0.12.0 (304be24)
 
 ## v0.4.5 (2026-11-15)
 

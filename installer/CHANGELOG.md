@@ -1,17 +1,17 @@
 # Changelog
 
-## v0.3.4-pre.10 (2026-11-15)
+## v0.4.0 (2026-11-30)
 
 ### Features
 
-- **installer:** The installer prepares the SD card for a Raspberry Pi itself, with Wi-Fi and SSH access set up (#236) (6d169d7)
-- **network:** choose the Wi-Fi fallback and manage the emergency hotspot (#239) (83a275f)
-- **installer:** stream the diagnose and show skeleton rows while it loads (#244) (faa61a6)
-- **installer:** write a Debian install stick from the media mode (#255) (cb9e1aa)
 - **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
 - **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
 - **installer:** prepare storage media on Windows (#298) (96ffa09)
 - **installer:** prepare storage media on macOS (#301) (d68584e)
+- **installer:** The installer prepares the SD card for a Raspberry Pi itself, with Wi-Fi and SSH access set up (#236) (6d169d7)
+- **network:** choose the Wi-Fi fallback and manage the emergency hotspot (#239) (83a275f)
+- **installer:** stream the diagnose and show skeleton rows while it loads (#244) (faa61a6)
+- **installer:** write a Debian install stick from the media mode (#255) (cb9e1aa)
 - **installer:** find the Raspberry Pi Imager on macOS (539c6c9)
 - **installer:** write media on macOS with the imager's own authorization (2dde909)
 - **installer:** list macOS drives for the media mode (c76d1ae)
@@ -62,8 +62,8 @@
 
 ### Fixes
 
-- **installer:** ask for the pinned host key type when probing and signing in (#241) (a5e2b38)
 - A typed IP address in medium step 5 no longer reports a foreign device (#303) (29450b8)
+- **installer:** ask for the pinned host key type when probing and signing in (#241) (a5e2b38)
 - **installer:** accept a typed IP address in media step 5 (dd8e8bc)
 - **installer:** watch for cancel while the UAC prompt is open (ec65d4c)
 - **installer:** hand the console pipe to the copy goroutine (527d98f)

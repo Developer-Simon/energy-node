@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.7.3-pre.8 (2026-11-29)
+## v0.8.0 (2026-12-02)
 
 ### Features
 
@@ -29,6 +29,10 @@
 ### Tests
 
 - **automation:** add replay vectors for rules and scenarios (7f83702)
+
+### Chores
+
+- **release:** prepare v0.12.0 (7a20c16)
 
 ## v0.7.2 (2026-10-27)
 

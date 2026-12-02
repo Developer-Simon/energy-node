@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.9-pre.2 (2026-11-19)
+## v0.5.0 (2026-12-02)
 
 ### Features
 
@@ -17,6 +17,10 @@
 ### Refactors
 
 - **common:** keep battery paths out of the common library (0e615bc)
+
+### Chores
+
+- **release:** prepare v0.12.0 (7a20c16)
 
 ## v0.4.8 (2026-10-21)
 

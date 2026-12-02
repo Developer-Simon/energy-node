@@ -1,17 +1,17 @@
 # Changelog
 
-## v0.3.4-pre.8 (2026-11-16)
+## v0.4.0 (2026-11-20)
 
 ### Features
 
+- **onboarding:** start empty and offer an example to try out (#274) (35490ab)
+- **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
+- **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
 - **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
 - **network:** choose the Wi-Fi fallback and manage the emergency hotspot (#239) (83a275f)
 - **installer:** stream the diagnose and show skeleton rows while it loads (#244) (faa61a6)
 - **network:** open the dashboard when a phone joins the emergency hotspot (#264) (5620a3d)
 - **network:** Keep one address when the node falls back to Wi-Fi and show an address for bookmarks (#267) (e1e256b)
-- **onboarding:** start empty and offer an example to try out (#274) (35490ab)
-- **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
-- **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
 - **bootstrap:** stop a deselected service and keep diagnose quiet about it (b724d76)
 - **installer:** allow a step to require several steps (47b7493)
 - **bootstrap:** add the example data and its apply helper (e96afa4)

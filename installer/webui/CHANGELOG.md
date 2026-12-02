@@ -1,20 +1,20 @@
 # Changelog
 
-## v0.3.4-pre.12 (2026-11-06)
+## v0.4.0 (2026-12-02)
 
 ### Features
 
-- **energy:** add measurement chains with substitute values (#215) (0457bcc)
-- **installer:** The installer prepares the SD card for a Raspberry Pi itself, with Wi-Fi and SSH access set up (#236) (6d169d7)
-- **network:** choose the Wi-Fi fallback and manage the emergency hotspot (#239) (83a275f)
-- **installer:** stream the diagnose and show skeleton rows while it loads (#244) (faa61a6)
-- **installer:** write a Debian install stick from the media mode (#255) (cb9e1aa)
 - **onboarding:** start empty and offer an example to try out (#274) (35490ab)
 - **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
 - **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
 - **installer:** highlight that the Debian stick needs a network cable (#286) (01a23f2)
 - **installer:** prepare storage media on Windows (#298) (96ffa09)
 - **installer:** prepare storage media on macOS (#301) (d68584e)
+- **installer:** The installer prepares the SD card for a Raspberry Pi itself, with Wi-Fi and SSH access set up (#236) (6d169d7)
+- **network:** choose the Wi-Fi fallback and manage the emergency hotspot (#239) (83a275f)
+- **installer:** stream the diagnose and show skeleton rows while it loads (#244) (faa61a6)
+- **installer:** write a Debian install stick from the media mode (#255) (cb9e1aa)
+- **energy:** add measurement chains with substitute values (#215) (0457bcc)
 - **installer:** add the macOS texts of the media mode (6f270aa)
 - **installer:** show the macOS install paths for the imager (1141119)
 - **installer:** show the Windows install paths for the imager (4b4a5c1)
