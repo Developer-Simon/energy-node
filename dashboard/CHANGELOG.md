@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.11.23-pre.44 (2026-11-06)
+## v0.11.23-pre.45 (2026-11-06)
 
 ### Features
 
@@ -375,6 +375,8 @@
 - **automations:** correct the learning feature after the full review (#296) (88f3c75)
 - Monitoring names values without a role and links to the learning settings (#303) (29450b8)
 - **automations:** correct the learning methods after the spec check (#306) (0296218)
+- **dashboard:** keep the "Run at most" field of the scenario editor in one row (e500ced)
+- **dashboard:** keep the Run at most field of the scenario editor in one row (#310)
 - **history:** keep proxies from compressing the event streams (#304) (0298760)
 - **backup:** A restore stays in place even when the battery state cannot be written (#288) (e5c5437)
 - **onboarding:** draw the status line icon as an outline (77f5e56)
@@ -563,7 +565,7 @@
 
 ### Documentation
 
-- update the user documentation and screenshots for v0.12.0 (#309)
+- update the user documentation and screenshots for v0.12.0 (#309) (b17fc3d)
 - **automations:** describe replay based energy suggestions (fa34bb8)
 - **monitoring:** document the monitoring page and add the smoke check (9802fe9)
 - **storage:** describe the system disk breakdown (b2222d8)

@@ -90,8 +90,8 @@
 
 ### Documentation
 
+- update the user documentation and screenshots for v0.12.0 (#309) (b17fc3d)
 - add media screenshots to the installer script and two explanatory sketches (847d02e)
-- update the user documentation and screenshots for v0.12.0 (#309)
 - **installer:** name the winget link kind (fe178db)
 - **installer:** draw the configure modules in the reference draft (ffb05a9)
 - **installer:** draw the update preview modules in the reference draft (505550a)
