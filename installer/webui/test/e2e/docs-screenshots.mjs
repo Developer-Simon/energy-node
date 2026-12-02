@@ -143,6 +143,12 @@ async function connectForm({ trusted }) {
   await page.goto(host.url);
   await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
   await page.locator('.mode-i', { hasText: en['entry.install'] }).click();
+  // Der Hinweis zu den Medien blendet erst ein und gehoert nicht ins Bild.
+  const tip = page.locator('.mode-tip-t');
+  if (await tip.first().isVisible().catch(() => false)) {
+    await page.locator('.mode-tip-x').first().click();
+    await tip.first().waitFor({ state: 'hidden' });
+  }
   await page.locator('input[aria-labelledby="connect-address"]').fill('energy-node.local');
   await page.locator('input[aria-labelledby="connect-user"]').fill('pi');
   await page.locator('input[aria-labelledby="connect-password"]').fill(SECRETS.login);

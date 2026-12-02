@@ -1147,7 +1147,18 @@ async function learning() {
       panel.unsaved = false;
     });
     await page.mouse.move(1, 1);
-    await frameMap(page, 1, 64);
+    // Ausschnitt auf die Knoten, an denen Verluste stehen. Oben bleibt Platz fuer die Werkzeugleiste.
+    const framed = await page.evaluate(() => {
+      const cy = document.querySelector('#devicemap-panel [x-ref="canvas"]')._cyreg.cy;
+      const nodes = cy.elements('.devicemap-loss').connectedNodes();
+      if (nodes.length === 0) return 0;
+      cy.fit(nodes, 110);
+      cy.zoom({ level: Math.min(cy.zoom(), 1.6), renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+      cy.panBy({ x: 0, y: 40 });
+      return nodes.length;
+    });
+    if (framed === 0) throw new Error(`${name}: keine Verlustkanten (.devicemap-loss)`);
+    await page.waitForTimeout(800);
     await element(page.locator('#devicemap-panel .devicemap-stage'), name);
   });
 
