@@ -4,6 +4,8 @@ title: "Automations: Rule check"
 
 # Automations: Rule check
 
+![A rule check finding on the Automations page](../images/dashboard-automation-rule-check.png)
+
 The rule check reads all rules and reports findings where a rule cannot work as
 you probably intend. It runs on the dashboard and never changes a rule by
 itself. Only you change a rule, in the editor, and it takes effect when you

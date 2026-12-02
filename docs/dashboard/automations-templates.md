@@ -5,6 +5,8 @@ gallery: true
 
 # Automations: Templates
 
+![The templates in the assistant](../images/dashboard-templates.png)
+
 The assistant offers these templates. Each one asks a few questions and creates a scenario or a rule.
 How the assistant works is described on [Assistant](automations-assistant.md).
 

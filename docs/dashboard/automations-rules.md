@@ -32,6 +32,8 @@ anchor_moves:
 
 # Automations: Single rules
 
+![The single rules on the Automations page](../images/dashboard-automation-rules.png)
+
 ## Single rules
 
 The **Single rules** tab lists the rules. A collapsed row shows the rule's icon

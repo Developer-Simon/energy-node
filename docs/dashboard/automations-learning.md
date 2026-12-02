@@ -21,6 +21,8 @@ anchor_moves:
 
 # Automations: Learning
 
+![The Automations page with an open suggestion](../images/dashboard-automation-learning.png)
+
 The node watches how you use your devices and how your rules behave. From that
 it makes suggestions for rules, measures what an adopted suggestion changed,
 and keeps learned values that rules can use. This page gives the overview. The

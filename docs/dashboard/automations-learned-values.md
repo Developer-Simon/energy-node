@@ -4,6 +4,8 @@ title: "Automations: Learned values"
 
 # Automations: Learned values
 
+![A rule with a learned time window](../images/dashboard-automation-learned-values.png)
+
 Some fields of a rule can take a learned value instead of a fixed number or
 time. The node learns the value from your devices and your house, and the rule
 uses it as soon as it is known. A rule still never changes by itself. The rule

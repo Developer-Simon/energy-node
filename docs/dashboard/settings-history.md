@@ -4,13 +4,13 @@ title: "Settings: History"
 
 # Settings: History
 
+![History settings](../images/dashboard-settings-history.png)
+
 The tab **History** under *Settings*. The history charts themselves are
 described on [History](history.md), the statistics on
 [Statistics](statistics.md).
 
 ## History
-
-![History settings](../images/dashboard-settings-history.png)
 
 This tab controls recording and retention of the browser side history: the
 sample rate, how long raw data is kept before compaction and how long minute

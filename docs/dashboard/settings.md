@@ -19,6 +19,8 @@ anchor_moves:
 
 # Settings
 
+![The settings with the list of pages next to the content](../images/dashboard-settings.png)
+
 Settings has fourteen pages: Appearance, History, Learning features, Network,
 MQTT, Tailscale, TinyTuya, Users, Backup, Storage, Performance, Versions,
 Checklist and System. Tailscale and TinyTuya only appear when the matching

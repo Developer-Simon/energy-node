@@ -4,6 +4,8 @@ title: "Settings: Network"
 
 # Settings: Network
 
+![The Network page](../images/dashboard-settings-network-page.png)
+
 The tab **Network** under *Settings*. It shows how the node is connected to the
 network, through the LAN cable and through Wi-Fi. You can scan for Wi-Fi
 networks, connect to one, and forget a saved one. The tab is only shown when

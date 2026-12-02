@@ -70,7 +70,9 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const OPT_IN = ['dashboard-history', 'dashboard-settings-versions', 'dashboard-statistics', 'dashboard-statistics-mobile', 'dashboard-service-logs'];
+// dashboard-config nur auf Zuruf: die Docs-Fixture hat keinen Eintrag in der Batterie-Konfiguration,
+// das Bild zeigt dann ein leeres Formular. Das heutige Bild stammt aus der Zeit davor.
+const OPT_IN = ['dashboard-config', 'dashboard-history', 'dashboard-settings-versions', 'dashboard-statistics', 'dashboard-statistics-mobile', 'dashboard-service-logs'];
 const want = (name) => (args.names.length ? args.names.includes(name) : !OPT_IN.includes(name));
 
 await mkdir(args.out, { recursive: true });
@@ -118,7 +120,17 @@ async function session(width, height, { tour = false } = {}) {
 
 async function tab(page, name) {
   if (name === 'overview') await page.locator('button.tab.is-page').first().click();
-  else await page.locator('#tab-' + name).first().click();
+  else {
+    const button = page.locator('#tab-' + name).first();
+    if (await button.isVisible()) await button.click();
+    // Passt der Reiter nicht in die Leiste, liegt er im Menue "Mehr".
+    else {
+      // Nur der erste Textknoten, dahinter folgt Text fuer Vorleseprogramme.
+      const label = await button.evaluate((el) => el.firstChild.textContent.trim());
+      await page.locator('.nav-more-toggle').click();
+      await page.locator('#dashboard-more-list [role="menuitem"]', { hasText: label }).click();
+    }
+  }
   await page.waitForTimeout(3000);
 }
 
@@ -321,6 +333,7 @@ async function all() {
   await deviceMapShowcase();
   await deviceModalShowcase();
   await layoutEditorShowcase();
+  await overviewShowcase();
 
   if (want('dashboard-statistics')) {
     // Needs the fake companion (--fake-companion): it feeds the hourly values.
@@ -623,6 +636,89 @@ async function all() {
     await s.page.goto(`${args.url}/`, { waitUntil: 'networkidle' });
     await s.page.waitForTimeout(2500);
     await shot(s.page, name);
+    await s.ctx.close();
+  }
+}
+
+// Ganze Seite ab der Tab-Leiste, fuer die Uebersichtsbilder am Anfang einer Doku-Seite.
+async function overviewShot(page, name) {
+  await page.mouse.move(1, 1);
+  await scrollToTabs(page);
+  await shot(page, name);
+}
+
+// Uebersichtsbilder, die die Fixture von --docs brauchen.
+async function overviewShowcase() {
+  if (want('dashboard-templates')) {
+    // Hoch genug, damit der Vorlagen-Dialog moeglichst viele Kacheln zeigt.
+    const s = await session(1280, 2400);
+    await tab(s.page, 'automations');
+    await s.page.locator('.auto-assist-open', { hasText: 'Assistant' }).click();
+    await s.page.waitForTimeout(1500);
+    // Die Hoehenbegrenzung des Dialogs aufheben, damit alle Kacheln im Bild stehen.
+    await s.page.addStyleTag({ content: 'dialog.auto-assist, dialog.auto-assist .auto-assist-sheet, dialog.auto-assist .auto-assist-body { max-height: none !important; height: auto !important; overflow: visible !important; }' });
+    await s.page.waitForTimeout(600);
+    await s.page.mouse.move(1, 1);
+    await element(s.page.locator('dialog.auto-assist .auto-assist-sheet'), 'dashboard-templates');
+    await s.ctx.close();
+  }
+  if (want('dashboard-automation-scenarios')) {
+    const s = await session(1280, 900);
+    await tab(s.page, 'automations');
+    await s.page.locator('#automations-tab-scenarios').click();
+    await s.page.waitForTimeout(1500);
+    if (await s.page.locator('li.auto-scenario').count() === 0) {
+      await createZeroFeedInScenario(s.page);
+      await s.page.reload({ waitUntil: 'networkidle' });
+      await s.page.waitForTimeout(2500);
+      await tab(s.page, 'automations');
+      await s.page.locator('#automations-tab-scenarios').click();
+      await s.page.waitForTimeout(1500);
+    }
+    const row = s.page.locator('li.auto-scenario').first().locator('.auto-scenario-row');
+    if (await row.count() > 0) await row.click();
+    await s.page.waitForTimeout(1500);
+    await overviewShot(s.page, 'dashboard-automation-scenarios');
+    await s.ctx.close();
+  }
+  if (want('dashboard-energy')) {
+    const s = await session(1110, 1000);
+    await tab(s.page, 'energy');
+    await overviewShot(s.page, 'dashboard-energy');
+    await s.ctx.close();
+  }
+  if (want('dashboard-cards')) await cardsOverview();
+}
+
+// Eine eigene Layout-Seite mit verschiedenen Karten, danach wird das Layout wiederhergestellt.
+async function cardsOverview() {
+  const s = await session(1280, 1150);
+  const api = `${args.url}/api/v1/layout`;
+  const original = await (await s.ctx.request.get(api)).json();
+  const csrf = (await (await s.ctx.request.get(`${args.url}/api/v1/auth/session`)).json()).csrf_token;
+  const put = (doc) => s.ctx.request.put(api, { data: { version: doc.version, pages: doc.pages }, headers: { 'X-CSRF-Token': csrf } });
+  const entries = [
+    ['energy_ring', {}], ['battery_status', { display: 'column' }], ['diagnostics', {}],
+    ['entity_value', { ref: 'bank_a_voltage' }],
+    ['entity_group', { title: 'Battery banks', entity_refs: ['bank_a_voltage', 'bank_b_voltage', 'bank_soc'] }],
+    ['device', { ref: 'wallbox', display: 'detail' }],
+    ['energy_band', {}],
+  ];
+  const items = entries.map(([type, extra]) => ({
+    id: `overview-${type}`, type, span: String(original.card_types[type].min_span), visible: true, ...extra,
+  }));
+  const page = { id: 'docs-overview', name: 'Cards', order: original.pages.length, groups: [{ id: 'docs-overview-all', name: 'Cards', items }] };
+  const res = await put({ version: original.version, pages: [...original.pages, page] });
+  if (!res.ok()) throw new Error(`Layout abgelehnt: ${res.status()} ${await res.text()}`);
+  try {
+    await s.page.goto(`${args.url}/`, { waitUntil: 'networkidle' });
+    await s.page.waitForTimeout(2500);
+    await s.page.locator('button.tab.is-page', { hasText: 'Cards' }).first().click();
+    await s.page.waitForTimeout(5000);
+    await overviewShot(s.page, 'dashboard-cards');
+  } finally {
+    const current = await (await s.ctx.request.get(api)).json();
+    await put({ version: current.version, pages: original.pages });
     await s.ctx.close();
   }
 }
@@ -1095,6 +1191,97 @@ async function learning() {
     await scrollToTabs(page);
     await shot(page, name);
   });
+
+  await learningShot('dashboard-monitoring', 1280, 1000, async (page, name) => {
+    await tab(page, 'monitoring');
+    const items = page.locator('[data-tour="monitoring-list"] .monitoring-li');
+    await need(items, name, 'erste Meldung (.monitoring-li)');
+    await items.first().click();
+    await page.waitForTimeout(1500);
+    await overviewShot(page, name);
+  });
+
+  await learningShot('dashboard-learning-results', 1280, 900, async (page, name) => {
+    await tab(page, 'monitoring');
+    await page.locator('#monitoring-panel').getByRole('button', { name: /^\s*Results check/ }).first().click();
+    await page.waitForTimeout(1000);
+    const items = page.locator('[data-tour="monitoring-list"] .monitoring-li:visible');
+    await need(items, name, 'Meldung der Ergebnispruefung');
+    await items.first().click();
+    await page.waitForTimeout(1500);
+    await overviewShot(page, name);
+  });
+
+  await learningShot('dashboard-what-is-learned', 1280, 1000, async (page, name) => {
+    await tab(page, 'monitoring');
+    await monitoringView(page, name, 'monitoring-learned');
+    // Eine Zeile oeffnet den Jahresverlauf.
+    await monitoringContent(page).getByText('Plug Balcony', { exact: true }).first().click();
+    await page.waitForTimeout(1500);
+    await overviewShot(page, name);
+  });
+
+  for (const [name, id] of [['dashboard-settings', 'settings-storage'],
+    ['dashboard-settings-learning-page', 'settings-general'], ['dashboard-settings-network-page', 'settings-network']]) {
+    await learningShot(name, 1280, 1000, async (page) => {
+      await settingsPage(page, id);
+      // Die Demo laeuft nicht auf einer SD-Karte, die Karte zeigte nur "nicht verfuegbar".
+      await page.locator('#settings-storage .setting-card', { has: page.getByRole('heading', { name: 'Storage health' }) })
+        .evaluateAll((cards) => cards.forEach((c) => { c.style.display = 'none'; }));
+      await overviewShot(page, name);
+    });
+  }
+
+  // Nach den Bildern ohne Zusatzregeln: das Einfuegen aendert die Demo.
+  await learningShot('dashboard-automation-rules', 1280, 1000, async (page, name) => {
+    await insertLearningRules(page);
+    await overviewShot(page, name);
+  });
+
+  await learningShot('dashboard-automation-rule-check', 1280, 900, async (page, name) => {
+    await insertLearningRules(page);
+    await scrollToTabs(page);
+    const mark = page.locator('[data-tour="rule-item"] .auto-learn-mark:visible').first();
+    await need(mark, name, '.auto-learn-mark');
+    await mark.click();
+    await page.waitForTimeout(1200);
+    await page.mouse.move(1, 1);
+    await shot(page, name);
+  });
+
+  await learningShot('dashboard-automation-learning', 1280, 1000, async (page, name) => {
+    await tab(page, 'automations');
+    const tiles = page.locator('[data-tour="auto-learn-band"] .auto-learn-tile');
+    await need(tiles, name, 'erste Karte (.auto-learn-tile)');
+    await tiles.first().click();
+    await page.waitForTimeout(1500);
+    await overviewShot(page, name);
+  });
+
+  await learningShot('dashboard-automation-learned-values', 1280, 1000, async (page, name) => {
+    await insertLearningRules(page);
+    const item = page.locator('[data-tour="rule-item"]', { hasText: 'Balkonsteckdose zur üblichen Zeit aus' }).first();
+    await need(item, name, 'Regel Balkonsteckdose zur üblichen Zeit aus');
+    await item.locator('.automation-rule-head').first().click();
+    await page.waitForTimeout(1500);
+    await page.mouse.move(1, 1);
+    await page.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 12), await item.elementHandle());
+    await page.waitForTimeout(600);
+    await shot(page, name);
+  });
+}
+
+// Fuegt die Lernregeln ueber die Konsole ein und oeffnet die Einzelregeln.
+async function insertLearningRules(page) {
+  const inserted = await fetch(`${args.consoleUrl}/api/autolearn/insert_all`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+  });
+  if (!inserted.ok) throw new Error(`Lernregeln einfuegen: HTTP ${inserted.status}`);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(2500);
+  await tab(page, 'automations');
+  await page.locator('#automations-tab-rules').click();
+  await page.waitForTimeout(1500);
 }
 
 // Eine Karte je Typ in ihrer Mindestbreite (min_span Spalten) auf einer

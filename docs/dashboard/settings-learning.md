@@ -4,6 +4,8 @@ title: "Settings: Learning features"
 
 # Settings: Learning features
 
+![The Learning features page](../images/dashboard-settings-learning-page.png)
+
 The page **Learning features** under *Settings*.
 
 The learning features turn the behaviour of your devices into suggestions for

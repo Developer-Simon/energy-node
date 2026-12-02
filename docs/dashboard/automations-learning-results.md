@@ -4,6 +4,8 @@ title: "Automations: Results and learning data"
 
 # Automations: Results and learning data
 
+![A results check on the Monitoring tab](../images/dashboard-learning-results.png)
+
 Once you adopt a suggestion, the node measures what it changed.
 
 ## Results check

@@ -4,6 +4,8 @@ title: "Energy"
 
 # Energy
 
+![The Energy tab](../images/dashboard-energy.png)
+
 The Energy tab turns your sensors into an energy balance. It sets the energy
 roles of every power and charge entity, the groups and the custom categories,
 and it shows how the house consumption is derived. To see where that energy

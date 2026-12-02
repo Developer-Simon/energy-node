@@ -4,6 +4,8 @@ title: "Automations: Scenarios"
 
 # Automations: Scenarios
 
+![The scenarios on the Automations page](../images/dashboard-automation-scenarios.png)
+
 ## Scenarios
 
 ![A scenario card with its phases](../images/dashboard-automation-scenario.png)

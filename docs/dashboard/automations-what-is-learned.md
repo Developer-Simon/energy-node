@@ -4,6 +4,8 @@ title: "Automations: What the node learns"
 
 # Automations: What the node learns
 
+![The learned values with one row opened](../images/dashboard-what-is-learned.png)
+
 What the node learns from your devices and your house, and where the values come from. How rules use them is on [Learned values](automations-learned-values.md).
 
 ## What is learned

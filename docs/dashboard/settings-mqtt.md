@@ -4,12 +4,12 @@ title: "Settings: MQTT"
 
 # Settings: MQTT
 
+![MQTT settings](../images/dashboard-settings-mqtt.png)
+
 The tab **MQTT** under *Settings*. Which topics the dashboard reads and writes
 is described in [Data flows](../developing/data-flow.md).
 
 ## MQTT
-
-![MQTT settings](../images/dashboard-settings-mqtt.png)
 
 The broker connection comes with a live status table: connected or not,
 address, where the configuration came from, connected since, last reconnect

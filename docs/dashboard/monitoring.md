@@ -4,6 +4,8 @@ title: "Monitoring"
 
 # Monitoring
 
+![The Monitoring tab with the notices and an open notice card](../images/dashboard-monitoring.png)
+
 The **Monitoring** tab collects what the node wants you to look at. It shows
 notices about the energy balance, the measurement chains, the learning functions
 and the results of adopted suggestions. It also shows the forecast the node uses
@@ -19,8 +21,6 @@ The learning itself, the suggestions and the effects of adopted suggestions are
 described on one page, [Automations: Learning](automations-learning.md).
 
 ## Notices
-
-![The Monitoring tab with the notices and an open notice card](../images/dashboard-monitoring-notices.png)
 
 The top left of the tab switches between **Notices**, **Learned values** and
 **Forecast**. The filter on the right limits the notices to **All**, **Energy**,
