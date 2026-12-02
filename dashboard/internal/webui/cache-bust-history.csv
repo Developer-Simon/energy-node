@@ -1,4 +1,6 @@
 version,date,asset,v,note
+v0.12.0,2026-12-02,css/storage.css,2,"settings panel, system drive usage broken down into its parts (#252)"
+v0.12.0,2026-12-02,js/storage.page.js,2,"settings panel, system drive usage broken down into its parts (#252)"
 v0.11.23-pre.46,2026-12-02,css/settings-controls.css,22,
 v0.11.23-pre.46,2026-12-02,js/automations.page.js,35,
 v0.11.23-pre.46,2026-12-02,js/onboarding-actions.js,6,
