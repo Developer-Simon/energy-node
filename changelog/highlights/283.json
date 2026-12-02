@@ -80,7 +80,7 @@
             "monitoring-effect"
           ],
           "panel": "monitoring-panel",
-          "target": "monitoring-effect",
+          "target": "monitoring-list",
           "text": {
             "de": "Nach dem Übernehmen eines Vorschlags zeigt das Monitoring unter Erfolgskontrolle den Wert vorher und seitdem. Damit kannst du nach bereits einer Woche prüfen, wie der umgesetzte Vorschlag jetzt tatsächlich funktioniert und ob er vielleicht noch von anderen Einflüssen gestört wird.",
             "en": "After you adopt a suggestion, Monitoring shows the value before and since under Results check. That way you can check after just one week how the adopted suggestion really works now and whether other influences still disturb it."
@@ -88,6 +88,10 @@
           "title": {
             "de": "Erfolgskontrolle",
             "en": "Results check"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald ein übernommener Vorschlag eine Erfolgskontrolle hat.",
+            "en": "Appears once an adopted suggestion has a results check."
           }
         },
         {

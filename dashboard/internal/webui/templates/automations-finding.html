@@ -13,7 +13,7 @@
                   <template x-for="finding in [findingFor({{.key}}.id)].filter((entry) => entry && entry.id === findingOpen)" x-bind:key="finding.id">
                     <div class="auto-learn-pop" role="dialog" aria-modal="false" x-transition:leave="auto-learn-pop-leave" x-transition:leave-end="auto-learn-pop-out" x-ref="findingPop"{{if eq .tour "rule"}}data-tour="rule-finding-pop"{{end}}
                          x-bind:aria-label="findingText(finding).title" x-bind:style="findingStyle"
-                         x-on:click.outside="closeFinding()" x-on:keydown.escape.window="closeFinding()">
+                         x-on:click.outside="if (!$event.target.closest('.ob-dock')) closeFinding()" x-on:keydown.escape.window="closeFinding()">
                       <div class="auto-learn-pop-head">
                         <svg class="automation-icon" aria-hidden="true" x-bind:class="'is-' + finding.severity"><use x-bind:href="finding.severity === 'info' ? '#ico-info' : '#ico-warning'"></use></svg>
                         <h4 x-text="findingText(finding).title"></h4>

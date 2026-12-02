@@ -5088,7 +5088,7 @@ func TestScenarioCardsShareTheFindingMark(t *testing.T) {
 		`findingFor({{.key}}.id)`,
 		`{{if eq .tour "rule"}}x-bind:data-tour="findingFor({{.key}}.id)?.kind === 'effect' ? 'rule-effect' : 'rule-finding-mark'"{{end}}`,
 		`{{if eq .tour "rule"}}data-tour="rule-finding-pop"{{end}}`,
-		`x-on:click.outside="closeFinding()"`,
+		`x-on:click.outside="if (!$event.target.closest('.ob-dock')) closeFinding()"`,
 	} {
 		if !strings.Contains(string(partial), want) {
 			t.Fatalf("Befundmarke: %q fehlt in automations-finding.html", want)

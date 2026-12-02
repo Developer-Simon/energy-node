@@ -53,7 +53,7 @@
           "panel": "settings-panel",
           "target": "learning-record",
           "text": {
-            "de": "Die Profile werden standardmäßig 56 Tage aufbewahrt. Zur Optimierung der Laufwerksnutzung kann hier der Speicherort variiert, die Dauer der Aufbewahrung geändert und das bereits Gelernte zurückgesetzt oder gelöscht werden.",
+            "de": "Die Profile werden standardmäßig 56 Tage aufbewahrt. Zur Optimierung der Laufwerksnutzung kann hier der Speicherort variiert, die Dauer der Aufbewahrung geändert und das bereits Gelernte zurückgesetzt bzw. gelöscht werden.",
             "en": "Profiles are kept for 56 days by default. To optimize the use of the drive, you can change the storage location here, change the retention period and reset or delete what has already been learned."
           },
           "title": {

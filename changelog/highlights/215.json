@@ -31,8 +31,8 @@
           "panel": "energy-panel",
           "target": "energy-chains",
           "text": {
-            "de": "Mehrere Geräte, die in Reihe dieselbe Leistung messen, können jetzt als Messkette definiert werden. Die Verkettung dient als Redundanz und zur Messung von Verlusten. Hier im Energie-Abschnitt legst du eine Kette an. Erkennt das Dashboard Geräte mit derselben Leistung, schlägt es hier eine Kette vor, ein Punkt am Energie-Tab zeigt offene Vorschläge.",
-            "en": "Several devices that measure the same power in series can now be defined as a measurement chain. The chain serves as redundancy and to measure losses. You create a chain here in the Energy section. When the dashboard finds devices with the same power, it suggests a chain here, and a dot on the Energy tab shows open suggestions."
+            "de": "Mehrere Geräte, die in Reihe dieselbe Leistung messen, können jetzt als Messkette definiert werden. Die Verkettung dient als Redundanz und zur Messung von Verlusten. Hier im Energie-Abschnitt legst du eine Kette an. Erkennt das Dashboard Geräte mit derselben Leistung, schlägt es hier eine Kette vor. Ein Punkt am Energie-Tab zeigt offene Vorschläge.",
+            "en": "Several devices that measure the same power in series can now be defined as a measurement chain. The chain serves as redundancy and to measure losses. You create a chain here in the Energy section. When the dashboard finds devices with the same power, it suggests a chain here. A dot on the Energy tab shows open suggestions."
           },
           "title": {
             "de": "Messketten",
@@ -121,6 +121,7 @@
           "device": "any",
           "need": "automations",
           "open": [
+            "automations-rules",
             "@time-rule",
             "auto-add-condition"
           ],
@@ -143,7 +144,7 @@
           "device": "any",
           "need": "automations",
           "open": [
-            "automations"
+            "@assistant"
           ],
           "panel": "automations-panel",
           "target": "auto-chain-template",
@@ -167,8 +168,8 @@
           "panel": "settings-panel",
           "target": "mqtt-chain-sensors",
           "text": {
-            "de": "Dieser Schalter sendet Wirkungsgrad, Verlust und Verlustenergie jeder Messkette an Home Assistant.",
-            "en": "This switch sends efficiency, loss and loss energy of every measurement chain to Home Assistant."
+            "de": "Dieser Schalter aktiviert, dass Wirkungsgrad, Verlust und Verlustenergie jeder Messkette an Home Assistant gesendet werden.",
+            "en": "This switch turns on sending the efficiency, the loss and the loss energy of every measurement chain to Home Assistant."
           },
           "title": {
             "de": "Messketten-Sensoren für Home Assistant",

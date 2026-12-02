@@ -22,8 +22,8 @@
           "panel": "automations-panel",
           "target": "automations-page",
           "text": {
-            "de": "Die Automationen lernen jetzt mit. Sie prüfen deine Regeln auf Probleme und bieten eine Lösung an, erkennen Muster aus deinen Geräten und schlagen daraus neue Regeln vor. Die nächsten Schritte zeigen zuerst die Regelprüfung.",
-            "en": "Automations now learn along. They check your rules for problems and offer a fix, detect patterns from your devices and suggest new rules from them. The next steps show the rule check first."
+            "de": "Die Automationen sind ein wenig intelligenter geworden. Regeln werden ab sofort auf Probleme geprüft, es können Nutzungsmuster erkannt werden und auch energetische Optimierungen vorgeschlagen werden.",
+            "en": "Automations have become a little smarter. Rules are now checked for problems, usage patterns can be detected and energy optimizations can be suggested."
           },
           "title": {
             "de": "Lernfunktionen in den Automationen",
@@ -40,8 +40,8 @@
           "panel": "automations-panel",
           "target": "rule-finding-pop",
           "text": {
-            "de": "Die Automationen prüfen sich selbst. Hier macht eine Regel dasselbe wie eine andere. Die Marke nennt schon vor dem Speichern die Ursache und zeigt in einer Grafik, was nicht zusammenpasst. Einen Befund kannst du auch ignorieren und mit „Rückgängig“ wieder anzeigen.",
-            "en": "Automations check themselves. Here one rule does the same as another. Even before you save, the mark names the cause and shows in a graphic what does not fit together. You can also ignore a finding and show it again with “Undo”."
+            "de": "Automationsregeln prüfen sich ab jetzt selbst. Hier macht eine Regel dasselbe wie eine andere. Die Marke nennt schon vor dem Speichern die Ursache und zeigt in einer Grafik, was nicht zusammenpasst. Einen Befund kannst du auch ignorieren und mit „Rückgängig“ wieder anzeigen.",
+            "en": "Automation rules now check themselves. Here one rule does the same as another. Even before you save, the mark names the cause and shows in a graphic what does not fit together. You can also ignore a finding and show it again with “Undo”."
           },
           "title": {
             "de": "Regeln werden geprüft",

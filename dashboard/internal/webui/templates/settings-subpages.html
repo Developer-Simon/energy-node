@@ -66,7 +66,7 @@
       </div>
 
       <div class="pf-actions" x-show="(data.rows || []).some((row) => canEdit(row))">
-        <button type="button" class="icon-button labeled" x-on:click="even()" x-bind:disabled="measuring()">{{t "performance.ui.actions.even"}}</button>
+        <button type="button" class="icon-button labeled" data-tour="performance-distribute" x-on:click="even()" x-bind:disabled="measuring()">{{t "performance.ui.actions.even"}}</button>
         <button type="button" class="icon-button labeled" x-on:click="reset()" x-bind:disabled="!changed()">{{t "performance.ui.actions.reset"}}</button>
         <button type="button" class="icon-button labeled pf-primary" x-on:click="requestApply()" x-bind:disabled="!changed() || applying">{{t "performance.ui.actions.apply"}}</button>
       </div>

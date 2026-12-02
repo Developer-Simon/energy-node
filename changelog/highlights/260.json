@@ -29,7 +29,7 @@
           "panel": "settings-panel",
           "target": "performance-page",
           "text": {
-            "de": "Die Node läuft auf Geräten mit sehr unterschiedlich viel Rechenleistung. Auf der Seite Leistung siehst du, wie stark die Node und ihre Dienste das Gerät auslasten, und stellst ein, wie oft Werte abgefragt und berechnet werden. Häufigere Abfragen liefern aktuellere Werte, kosten aber Rechenleistung.",
+            "de": "Die Node läuft auf Geräten mit sehr unterschiedlicher Rechenleistung. Auf der Seite Leistung siehst du, wie stark die Node und ihre Dienste das Gerät auslasten, und stellst ein, wie oft Werte abgefragt und berechnet werden. Häufigere Abfragen liefern aktuellere Werte, kosten aber Rechenleistung.",
             "en": "The node runs on devices with very different processing power. On the Performance page you see how much load the node and its services put on the device, and you set how often values are polled and calculated. More frequent polling gives fresher values but costs processing power."
           },
           "title": {
@@ -44,8 +44,8 @@
           "panel": "settings-panel",
           "target": "performance-budget",
           "text": {
-            "de": "Nach einer Lernphase siehst du erstmal die aktuelle Ausnutzung des Systems. Der Balken zeigt die Grundlast und die Abfragen der Dienste, die Marke die Grenze. Bis die Lernphase abgeschlossen ist, sind die Werte geschätzt.",
-            "en": "After a learning phase you first see how much of the system is in use at the moment. The bar splits the base load from the polling of the services, the mark shows the limit. Until the learning phase is over, the values are estimated."
+            "de": "Nach einer Lernphase siehst du erstmal die aktuelle Ausnutzung des Systems. Der Balken zeigt die Grundlast und die Abfragen der Dienste mit einer Marke für eine Reserve-Grenze. Bis die Lernphase abgeschlossen ist, sind die Werte geschätzt.",
+            "en": "After a learning phase you first see how much of the system is in use at the moment. The bar shows the base load and the polling of the services, with a mark for a reserve limit. Until the learning phase is over, the values are estimated."
           },
           "title": {
             "de": "Auslastung und Budget",
@@ -59,12 +59,12 @@
           "panel": "settings-panel",
           "target": "performance-measure",
           "text": {
-            "de": "Unten auf der Seite siehst du, wie viel Rechenleistung und Arbeitsspeicher jeder Dienst braucht, wie lange eine Abfragerunde (ein Durchlauf, in dem ein Dienst alle seine Werte abfragt) dauert und wie viele Nachrichten er auslöst. Die Werte ergeben sich aus den letzten 6 Stunden der Betriebszeit.",
-            "en": "At the bottom of the page you see how much processing power and memory each service needs, how long a polling round (one pass in which a service polls all its values) takes and how many messages it causes. The values come from the last 6 hours of uptime."
+            "de": "Unten auf der Seite siehst du, wie viel Rechenleistung und Arbeitsspeicher jeder einzelne Dienst braucht, wie lange eine Abfragerunde (ein Durchlauf, in dem ein Dienst alle seine Werte abfragt) dauert und wie viele Nachrichten er auslöst. Die Werte ergeben sich aus den letzten 6 Stunden der Betriebszeit.",
+            "en": "At the bottom of the page you see how much processing power and memory each single service needs, how long a polling round (one pass in which a service polls all its values) takes and how many messages it causes. The values come from the last 6 hours of uptime."
           },
           "title": {
-            "de": "Messwerte",
-            "en": "Measurements"
+            "de": "Leistungsmesswerte",
+            "en": "Performance measurements"
           }
         },
         {
@@ -96,12 +96,27 @@
           "panel": "settings-panel",
           "target": "performance-rates",
           "text": {
-            "de": "Pro Zeile bzw. Dienst kann eingestellt werden, wie häufig eine Abfrage oder Werte-Berechnung stattfindet. Mindestens kann immer die für ein Gerät schnellste Rate ausgewählt werden. Während des Optimierungsvorgangs kann an der Leiste der Auslastung die potenzielle Änderung überprüft werden. Mit der Auswahl von „Gleichmäßig verteilen“ schlägt das System eine automatische Balance für das eingestellte Limit vor.",
-            "en": "For each row or service you can set how often a query or a value calculation takes place. The fastest rate of a device can always be chosen. While you optimize, the load bar shows the potential change. With “Distribute evenly” the system proposes an automatic balance for the set limit."
+            "de": "Pro Zeile bzw. Dienst kann eingestellt werden, wie häufig eine Abfrage oder Werte-Berechnung stattfindet. Mindestens kann immer die für ein Gerät schnellste Rate ausgewählt werden. Während des Optimierungsvorgangs kann an der Leiste der Auslastung die potenzielle Änderung überprüft werden.",
+            "en": "For each row or service you can set how often a query or a value calculation takes place. The fastest rate of a device can always be chosen. While you optimize, the load bar shows the potential change."
           },
           "title": {
             "de": "Abfrageraten optimieren",
             "en": "Optimize polling rates"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_diagnostics",
+          "page": "performance",
+          "panel": "settings-panel",
+          "target": "performance-distribute",
+          "text": {
+            "de": "Mit der Auswahl von „Gleichmäßig verteilen“ schlägt das System eine automatische Balance für das eingestellte Limit vor.",
+            "en": "With “Distribute evenly” the system proposes an automatic balance for the set limit."
+          },
+          "title": {
+            "de": "Gleichmäßig verteilen",
+            "en": "Distribute evenly"
           }
         },
         {

@@ -330,6 +330,19 @@
     },
   });
 
+  // Oeffnet den Vorlagen-Assistenten. Zuruecknehmen schliesst ihn, auch wenn er
+  // nach einem Klick auf den Knopf nicht wieder zu schliessen waere.
+  action('assistant', {
+    run: async ({ waitFor }) => {
+      const page = await rulesPageReady();
+      if (!page) return null;
+      await page.openAssistant();
+      const dialog = await waitFor(() => document.querySelector('dialog.auto-assist[open]'), 3000);
+      if (!dialog) return null;
+      return { el: dialog, scope: dialog, revert: () => { if (dialog.open) page.closeAssistant(); } };
+    },
+  });
+
   // Regel fuer die Verlaufs-Tour: am liebsten eine mit Eintraegen, sonst eine
   // mit eingeschaltetem Verlauf, sonst die Beispielregel. Die Eintraege werden
   // vorab aufgebaut, damit der Klick auf den Knopf den Verlauf sofort oeffnet

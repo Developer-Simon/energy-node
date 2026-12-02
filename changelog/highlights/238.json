@@ -22,8 +22,8 @@
           "panel": "settings-panel",
           "target": "network-overview",
           "text": {
-            "de": "Hier siehst du die Verbindung der Node über LAN und WLAN. Die Schnittstelle mit dem Hinweis Trägt den Verkehr ist die aktive.",
-            "en": "The connection of the node is shown here for LAN and Wi-Fi. The link marked Carries the traffic is the one in use."
+            "de": "Hier siehst du die Verbindung der Node über LAN und WLAN. Die Schnittstelle mit dem Hinweis „Wird primär genutzt“ ist die aktive.",
+            "en": "The connection of the node is shown here for LAN and Wi-Fi. The link marked “Used primarily” is the one in use."
           },
           "title": {
             "de": "Netzwerk",
@@ -36,8 +36,8 @@
           "panel": "settings-panel",
           "target": "network-fallback",
           "text": {
-            "de": "Hier legst du fest, wie das WLAN neben dem Kabel arbeitet. Immer bereit hält es verbunden, nur bei Ausfall schaltet es sich erst zu, wenn das Kabel kein Netz mehr hat. Dabei behält die Node ihre Adresse. Darunter steht die Adresse für Lesezeichen, ein Tipp kopiert sie.",
-            "en": "Here you choose how the Wi-Fi works next to the cable. Always ready keeps it connected, only on failure joins only when the cable has no network. The node keeps its address. Below is the address for bookmarks, a tap copies it."
+            "de": "Hier legst du fest, wie das WLAN bei gleichzeitiger LAN-Verbindung eingesetzt wird. „Immer bereit“ hält eine dauerhafte Verbindung und übernimmt direkt bei Ausfall der Kabel-Verbindung. Bei „Nur bei Ausfall“ trennt die Node die Verbindung und stellt sie erst im Falle eines Ausfalls her. Dabei behält die Node ihre Adresse. Darunter steht die Adresse für Lesezeichen, ein Tipp kopiert sie.",
+            "en": "Here you choose how the Wi-Fi is used while the LAN is connected. “Always ready” keeps a permanent connection and takes over right away when the cable connection fails. With “Only on failure” the node disconnects the Wi-Fi and joins it only when the cable has failed. The node keeps its address. Below is the address for bookmarks, a tap copies it."
           },
           "title": {
             "de": "WLAN als Ersatz",
@@ -50,8 +50,8 @@
           "panel": "settings-panel",
           "target": "network-hotspot",
           "text": {
-            "de": "Fallen Kabel und WLAN aus, öffnet die Node ein eigenes WLAN. Netzname und Passwort stehen hier. Ein Handy landet nach dem Verbinden von selbst auf einer Seite zum Dashboard, dort richtest du ein neues Netz ein.",
-            "en": "When cable and Wi-Fi fail, the node opens its own Wi-Fi. The network name and password are here. A phone lands on a page to the dashboard by itself after joining, where you set up a new network."
+            "de": "Bei Ausfall von LAN und WLAN gibt es noch die Möglichkeit, dass die Node ein eigenes WLAN erzeugt. Darüber kann ein Handy verbunden und zum Beispiel ein neues WLAN-Netzwerk eingerichtet werden. Beim Verbinden mit dem Hotspot wird automatisch auf das Dashboard der Node weitergeleitet. Netzname und Passwort stehen hier.",
+            "en": "When LAN and Wi-Fi fail, the node can still create a Wi-Fi of its own. A phone can connect to it and, for example, set up a new Wi-Fi network. When you join the hotspot, you are forwarded to the dashboard of the node automatically. The network name and password are here."
           },
           "title": {
             "de": "Notfall-Hotspot",

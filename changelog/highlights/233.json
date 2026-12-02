@@ -23,8 +23,8 @@
           "panel": "settings-panel",
           "target": "storage-overview",
           "text": {
-            "de": "Hier verwaltest du die Laufwerke der Node, das Systemlaufwerk und ein zusätzliches Laufwerk.",
-            "en": "Here you manage the drives of the node, the system drive and an additional drive."
+            "de": "Hier verwaltest du die Laufwerke deiner Node: Das Systemlaufwerk und optional ein zusätzliches Laufwerk.",
+            "en": "Here you manage the drives of your node: the system drive and optionally an additional drive."
           },
           "title": {
             "de": "Laufwerksverwaltung",
@@ -56,8 +56,8 @@
           "panel": "settings-panel",
           "target": "storage-system",
           "text": {
-            "de": "Über die Leiste und die Details lassen sich die Bestandteile des Systems aufschlüsseln. Unter Details stehen Größe und Anteil jedes Teils, dazu eine kurze Erklärung, was zum Betriebssystem und was zur Installation gehört.",
-            "en": "The bar and the details break the parts of the system down. Details lists the size and share of every part, with a short note for what belongs to the operating system and to the installation."
+            "de": "Unter Details lassen sich die Bestandteile der Leiste genau aufschlüsseln. Dort stehen Größe und Anteil jedes Teils, dazu eine kurze Erklärung, was zum Betriebssystem und was zur Installation gehört.",
+            "en": "Under Details the parts of the bar can be broken down in detail. It lists the size and share of every part, with a short note for what belongs to the operating system and to the installation."
           },
           "title": {
             "de": "Details",
