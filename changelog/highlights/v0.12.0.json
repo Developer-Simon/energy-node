@@ -1,0 +1,1400 @@
+{
+  "215": {
+    "de": {
+      "*": "Messketten verbinden Messpunkte, zeigen Verluste und Wirkungsgrad und melden Fehler"
+    },
+    "details": {
+      "*": {
+        "de": "Mehrere Geräte, die in Reihe dieselbe Leistung messen, bilden eine Messkette. Die Kette dient als Redundanz und zur Messung von Verlusten. Fällt ein Gerät aus, springt ein Ersatzwert ein. Der neue Reiter Effizienz zeigt je Kette Wirkungsgrad, Round-Trip über 30 Tage (wie viel der geladenen Energie nach dem Entladen wieder zurückkommt), Standby-Leistung, Verlust pro Tag und die gelernte Wirkungsgradkurve. Eine Diagnose meldet Drift, eingefrorene Werte, Widersprüche und falsche Vorzeichen oder Einheiten. Das Dashboard schlägt passende Ketten selbst vor, Automationen reagieren auf Ketten, und auf Wunsch gehen Wirkungsgrad und Verluste als Sensoren an Home Assistant.",
+        "image": "dashboard-efficiency.png",
+        "crop": [
+          0.03,
+          0.06,
+          0.94,
+          0.64
+        ],
+        "doc": "dashboard/energy.html#measurement-chains",
+        "en": "Several devices that measure the same power in series form a measurement chain. The chain serves as redundancy and to measure losses. When one device fails, a substitute value steps in. The new Efficiency tab shows the efficiency, the 30 day round trip (how much of the charged energy comes back after discharging), the standby power, the loss per day and the learned efficiency curve of each chain. A diagnosis reports drift, frozen values, contradictions and wrong signs or units. The dashboard suggests fitting chains itself, automations react to chains, and on request the efficiency and the losses go to Home Assistant as sensors."
+      }
+    },
+    "en": {
+      "*": "Measurement chains link measuring points, show losses and efficiency and report faults"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "view_energy",
+            "open": [
+              "energy-chains-toggle"
+            ],
+            "panel": "energy-panel",
+            "target": "energy-chains",
+            "text": {
+              "de": "Mehrere Geräte, die in Reihe dieselbe Leistung messen, können jetzt als Messkette definiert werden. Die Verkettung dient als Redundanz und zur Messung von Verlusten. Hier im Energie-Abschnitt legst du eine Kette an. Erkennt das Dashboard Geräte mit derselben Leistung, schlägt es hier eine Kette vor. Ein Punkt am Energie-Tab zeigt offene Vorschläge.",
+              "en": "Several devices that measure the same power in series can now be defined as a measurement chain. The chain serves as redundancy and to measure losses. You create a chain here in the Energy section. When the dashboard finds devices with the same power, it suggests a chain here. A dot on the Energy tab shows open suggestions."
+            },
+            "title": {
+              "de": "Messketten",
+              "en": "Measurement chains"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_device_map",
+            "panel": "devicemap-panel",
+            "target": "devicemap",
+            "text": {
+              "de": "Messketten können auch direkt in der Device-Map konfiguriert werden, pro Verbindung. Ein Vorschlag erscheint dort als gestrichelte Linie, die Ebene Verluste zeigt den Verlust jedes Abschnitts.",
+              "en": "Measurement chains can also be set up directly in the device map, per connection. A suggestion shows there as a dashed line, and the Losses layer shows the loss of each section."
+            },
+            "title": {
+              "de": "Messketten in der Device-Map",
+              "en": "Chains on the device map"
+            }
+          },
+          {
+            "need": "view_efficiency",
+            "panel": "efficiency-panel",
+            "target": "efficiency-page",
+            "text": {
+              "de": "Der neue Reiter Effizienz zeigt jede Messkette mit ihren Live-Werten, dem Wirkungsgrad jetzt, dem Round-Trip über 30 Tage (wie viel der geladenen Energie nach dem Entladen wieder zurückkommt), der Standby-Leistung und dem Verlust pro Tag.",
+              "en": "The new Efficiency tab shows each measurement chain with its live values, the efficiency now, the 30 day round trip (how much of the charged energy comes back after discharging), the standby power and the loss per day."
+            },
+            "title": {
+              "de": "Effizienz",
+              "en": "Efficiency"
+            }
+          },
+          {
+            "need": "view_efficiency",
+            "panel": "efficiency-panel",
+            "target": "efficiency-curve",
+            "text": {
+              "de": "Die Kurve zeigt den Wirkungsgrad einer Kette nach Leistung. Der grüne Bereich markiert, wo die Effizienz aller gemessenen Teilnehmer im Zusammenspiel am höchsten ist.",
+              "en": "The curve shows the efficiency of a chain by power. The green band marks where the efficiency of all measured participants together is highest."
+            },
+            "title": {
+              "de": "Wirkungsgradkurve",
+              "en": "Efficiency curve"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald es eine Messkette gibt.",
+              "en": "Appears once a measurement chain exists."
+            }
+          },
+          {
+            "need": "view_efficiency",
+            "panel": "efficiency-panel",
+            "target": "efficiency-diagnosis",
+            "text": {
+              "de": "Die Diagnose meldet Verlust außerhalb des Normalbereichs, eingefrorene Werte, Widersprüche und falsche Vorzeichen oder Einheiten. Den Normalbereich je Abschnitt kannst du anpassen oder neu lernen lassen.",
+              "en": "The diagnosis reports loss outside the normal range, frozen values, contradictions and wrong signs or units. You can adjust the normal range of each segment or let it relearn."
+            },
+            "title": {
+              "de": "Diagnose",
+              "en": "Diagnosis"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald es eine Messkette gibt.",
+              "en": "Appears once a measurement chain exists."
+            }
+          },
+          {
+            "need": "view_stats",
+            "panel": "stats-panel",
+            "target": "stats-losses-toggle",
+            "text": {
+              "de": "Mit Verluste einblenden siehst du die Summe der Verluste und den Wirkungsgrad aller Ketten im Diagramm, in den Kennzahlen und in der Tabelle.",
+              "en": "Switch on Show losses to see the summed losses and the efficiency of all chains in the chart, the key figures and the table."
+            },
+            "title": {
+              "de": "Verluste in der Statistik",
+              "en": "Losses in the statistics"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald es eine Messkette gibt.",
+              "en": "Appears once a measurement chain exists."
+            }
+          },
+          {
+            "device": "any",
+            "need": "automations",
+            "open": [
+              "automations-rules",
+              "@time-rule",
+              "auto-add-condition"
+            ],
+            "panel": "automations-panel",
+            "target": "auto-chain-tile",
+            "text": {
+              "de": "Eine Regel oder ein Szenario kann auf eine Messkette reagieren, auf ihre Meldungen, den Verlust, den Wirkungsgrad oder den Standby.",
+              "en": "A rule or a scenario can react to a measurement chain, to its findings, the loss, the efficiency or the standby."
+            },
+            "title": {
+              "de": "Bedingung Messkette",
+              "en": "Measurement chain condition"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald es eine Messkette gibt.",
+              "en": "Appears once a measurement chain exists."
+            }
+          },
+          {
+            "device": "any",
+            "need": "automations",
+            "open": [
+              "@assistant"
+            ],
+            "panel": "automations-panel",
+            "target": "auto-chain-template",
+            "text": {
+              "de": "Die Vorlagen Watchdog und Standby richten eine Automation für eine Messkette in wenigen Schritten ein.",
+              "en": "The watchdog and standby templates set up an automation for a measurement chain in a few steps."
+            },
+            "title": {
+              "de": "Vorlagen für Messketten",
+              "en": "Chain templates"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald es eine Messkette gibt.",
+              "en": "Appears once a measurement chain exists."
+            }
+          },
+          {
+            "device": "any",
+            "need": "mqtt_config",
+            "page": "mqtt",
+            "panel": "settings-panel",
+            "target": "mqtt-chain-sensors",
+            "text": {
+              "de": "Dieser Schalter aktiviert, dass Wirkungsgrad, Verlust und Verlustenergie jeder Messkette an Home Assistant gesendet werden.",
+              "en": "This switch turns on sending the efficiency, the loss and the loss energy of every measurement chain to Home Assistant."
+            },
+            "title": {
+              "de": "Messketten-Sensoren für Home Assistant",
+              "en": "Chain sensors for Home Assistant"
+            },
+            "unavailable": {
+              "de": "Erscheint, wenn „Energiewerte als Home-Assistant-Gerät anbieten“ eingeschaltet ist.",
+              "en": "Appears when “Offer energy values as a Home Assistant device” is on."
+            }
+          }
+        ]
+      }
+    }
+  },
+  "217": {
+    "de": {
+      "*": "Messketten zeigen ihre Verluste und den Wirkungsgrad"
+    },
+    "en": {
+      "*": "Show chain losses and efficiency"
+    },
+    "folded_into": 215
+  },
+  "223": {
+    "de": {
+      "*": "Messketten lernen ihren normalen Verlust und melden Fehler"
+    },
+    "en": {
+      "*": "Learn the normal loss of chains and report faults"
+    },
+    "folded_into": 215
+  },
+  "226": {
+    "de": {
+      "*": "Automationen reagieren auf Messketten"
+    },
+    "en": {
+      "*": "React to measurement chains in automations"
+    },
+    "folded_into": 215
+  },
+  "229": {
+    "de": {
+      "*": "Messketten-Vorschläge und Messketten-Sensoren für Home Assistant"
+    },
+    "en": {
+      "*": "Suggest measurement chains and offer chain sensors to Home Assistant"
+    },
+    "folded_into": 215
+  },
+  "233": {
+    "de": {
+      "*": "Ein zusätzliches Laufwerk nimmt laufende Daten und Backups von der SD-Karte"
+    },
+    "details": {
+      "*": {
+        "de": "Unter Einstellungen, Speicher verwaltest du die Laufwerke der Node. Die Leiste des Systemlaufwerks teilt die Belegung in Betriebssystem, Installation, laufende Daten und Backups, die Details nennen Größe und Anteil jedes Teils. Ein zweites Laufwerk, etwa ein USB-Stick oder eine SSD, nimmt schreibintensive Aufgaben wie laufende Daten und Backups auf und schont so die SD-Karte. Sticks mit mehreren Partitionen erscheinen als Gruppe, alte Reste eines Dateisystems werden vor dem Formatieren gelöscht, und ein fehlendes Laufwerk lässt sich ersetzen.",
+        "image": "dashboard-settings-storage.png",
+        "doc": "operating/storage.html",
+        "en": "Under Settings, Storage you manage the drives of the node. The bar of the system drive splits its usage into operating system, installation, running data and backups, and the details list the size and share of every part. A second drive, such as a USB stick or an SSD, takes write-heavy tasks like the running data and the backups and so spares the SD card. Sticks with several partitions show as a group, old file system leftovers are wiped before formatting, and a missing drive can be replaced."
+      }
+    },
+    "en": {
+      "*": "An additional drive takes running data and backups off the SD card"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "storage_manage",
+            "page": "storage",
+            "panel": "settings-panel",
+            "target": "storage-overview",
+            "text": {
+              "de": "Hier verwaltest du die Laufwerke deiner Node: Das Systemlaufwerk und optional ein zusätzliches Laufwerk.",
+              "en": "Here you manage the drives of your node: the system drive and optionally an additional drive."
+            },
+            "title": {
+              "de": "Laufwerksverwaltung",
+              "en": "Drive management"
+            }
+          },
+          {
+            "device": "any",
+            "need": "storage_manage",
+            "page": "storage",
+            "panel": "settings-panel",
+            "target": "storage-system-meter",
+            "text": {
+              "de": "Die Leiste des Systemlaufwerks teilt den belegten Platz in Betriebssystem, energy-node Installation, Laufende Daten und Backups. Die Daten auf dem Zusatzlaufwerk werden getrennt in einer zweiten Leiste dargestellt.",
+              "en": "The bar of the system drive splits the used space into operating system, energy-node installation, running data and backups. The data on the additional drive is shown separately in a second bar."
+            },
+            "title": {
+              "de": "Belegung des Systemlaufwerks",
+              "en": "System drive usage"
+            }
+          },
+          {
+            "device": "any",
+            "need": "storage_manage",
+            "open": [
+              "storage-details-toggle"
+            ],
+            "page": "storage",
+            "panel": "settings-panel",
+            "target": "storage-system",
+            "text": {
+              "de": "Unter Details lassen sich die Bestandteile der Leiste genau aufschlüsseln. Dort stehen Größe und Anteil jedes Teils, dazu eine kurze Erklärung, was zum Betriebssystem und was zur Installation gehört.",
+              "en": "Under Details the parts of the bar can be broken down in detail. It lists the size and share of every part, with a short note for what belongs to the operating system and to the installation."
+            },
+            "title": {
+              "de": "Details",
+              "en": "Details"
+            }
+          },
+          {
+            "device": "any",
+            "need": "storage_manage",
+            "page": "storage",
+            "panel": "settings-panel",
+            "target": "storage-additional",
+            "text": {
+              "de": "Ein zweites Laufwerk bietet die Möglichkeit, schreibintensive Aufgaben auf besser geeignete Hardware auszulagern. Besonders bei SD-Karten oder kleinen System-Partitionen kann das die Haltbarkeit des Systemlaufwerks deutlich steigern.",
+              "en": "A second drive makes it possible to move write-heavy tasks to better suited hardware. Especially with SD cards or small system partitions this can raise the lifetime of the system drive considerably."
+            },
+            "title": {
+              "de": "Zusätzliches Laufwerk",
+              "en": "Additional drive"
+            }
+          },
+          {
+            "device": "any",
+            "need": "storage_manage",
+            "page": "storage",
+            "panel": "settings-panel",
+            "target": "storage-setup",
+            "text": {
+              "de": "Für die Einrichtung eines neuen Laufwerks kann das Gerät direkt verbunden und eingerichtet werden. Ein späterer Umstieg auf ein anderes Laufwerk oder das Ersetzen eines ausgefallenen Laufwerks ist ebenfalls möglich.",
+              "en": "To set up a new drive, the device can be connected and set up right here. A later switch to another drive or replacing a failed drive is possible as well."
+            },
+            "title": {
+              "de": "Laufwerk einrichten",
+              "en": "Set up the drive"
+            },
+            "unavailable": {
+              "de": "Erscheint, solange kein zusätzliches Laufwerk eingerichtet ist.",
+              "en": "Shown while no additional drive is set up."
+            }
+          }
+        ]
+      }
+    }
+  },
+  "236": {
+    "de": {
+      "*": "Der Installer bereitet SD-Karte und Debian-Stick unter Linux, Windows und macOS vor"
+    },
+    "details": {
+      "*": {
+        "de": "Im Modus Medium schreibt der Installer eine SD-Karte für einen Raspberry Pi, mit WLAN und SSH-Zugang, oder einen Debian-Installationsstick für andere Geräte. Für den Stick braucht das Gerät ein Netzwerkkabel. Das klappt unter Linux, Windows und macOS.",
+        "image": "installer-media-pi.png",
+        "doc": "installer.html#preparing-a-storage-medium",
+        "en": "In the medium mode the installer writes an SD card for a Raspberry Pi, with Wi-Fi and SSH access, or a Debian install stick for other devices. The stick needs a network cable on the device. This works on Linux, Windows and macOS."
+      }
+    },
+    "en": {
+      "*": "The installer prepares an SD card or a Debian stick on Linux, Windows and macOS"
+    }
+  },
+  "238": {
+    "de": {
+      "*": "Netzwerk in den Einstellungen mit WLAN, WLAN als Ersatz und Notfall-Hotspot"
+    },
+    "details": {
+      "*": {
+        "de": "Unter Einstellungen, Netzwerk siehst du, ob die Node über LAN oder WLAN verbunden ist, suchst WLAN-Netze und verbindest dich. Schlägt eine Verbindung fehl, kehrt die Node zur bisherigen zurück. Das WLAN kann immer bereit sein oder erst einspringen, wenn das Kabel kein Netz mehr hat, die Node behält dabei ihre Adresse. Fallen Kabel und WLAN aus, öffnet sie einen Notfall-Hotspot, und ein Handy landet nach dem Verbinden von selbst auf einer Seite zum Dashboard.",
+        "image": "dashboard-settings-network.png",
+        "doc": "dashboard/settings-network.html",
+        "en": "Under Settings, Network you see whether the node is connected over LAN or Wi-Fi, search for Wi-Fi networks and connect. When a connection fails, the node goes back to the previous one. The Wi-Fi can stay ready all the time or step in only when the cable has no network, and the node keeps its address. When cable and Wi-Fi fail, it opens an emergency hotspot, and a phone lands on a page to the dashboard by itself after joining."
+      }
+    },
+    "en": {
+      "*": "Network settings with Wi-Fi, Wi-Fi as a fallback and an emergency hotspot"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "need": "network",
+            "page": "network",
+            "panel": "settings-panel",
+            "target": "network-overview",
+            "text": {
+              "de": "Hier siehst du die Verbindung der Node über LAN und WLAN. Die Schnittstelle mit dem Hinweis „Wird primär genutzt“ ist die aktive.",
+              "en": "The connection of the node is shown here for LAN and Wi-Fi. The link marked “Used primarily” is the one in use."
+            },
+            "title": {
+              "de": "Netzwerk",
+              "en": "Network"
+            }
+          },
+          {
+            "need": "network",
+            "page": "network",
+            "panel": "settings-panel",
+            "target": "network-fallback",
+            "text": {
+              "de": "Hier legst du fest, wie das WLAN bei gleichzeitiger LAN-Verbindung eingesetzt wird. „Immer bereit“ hält eine dauerhafte Verbindung und übernimmt direkt bei Ausfall der Kabel-Verbindung. Bei „Nur bei Ausfall“ trennt die Node die Verbindung und stellt sie erst im Falle eines Ausfalls her. Dabei behält die Node ihre Adresse. Darunter steht die Adresse für Lesezeichen, ein Tipp kopiert sie.",
+              "en": "Here you choose how the Wi-Fi is used while the LAN is connected. “Always ready” keeps a permanent connection and takes over right away when the cable connection fails. With “Only on failure” the node disconnects the Wi-Fi and joins it only when the cable has failed. The node keeps its address. Below is the address for bookmarks, a tap copies it."
+            },
+            "title": {
+              "de": "WLAN als Ersatz",
+              "en": "Wi-Fi as backup"
+            }
+          },
+          {
+            "need": "network",
+            "page": "network",
+            "panel": "settings-panel",
+            "target": "network-hotspot",
+            "text": {
+              "de": "Bei Ausfall von LAN und WLAN gibt es noch die Möglichkeit, dass die Node ein eigenes WLAN erzeugt. Darüber kann ein Handy verbunden und zum Beispiel ein neues WLAN-Netzwerk eingerichtet werden. Beim Verbinden mit dem Hotspot wird automatisch auf das Dashboard der Node weitergeleitet. Netzname und Passwort stehen hier.",
+              "en": "When LAN and Wi-Fi fail, the node can still create a Wi-Fi of its own. A phone can connect to it and, for example, set up a new Wi-Fi network. When you join the hotspot, you are forwarded to the dashboard of the node automatically. The network name and password are here."
+            },
+            "title": {
+              "de": "Notfall-Hotspot",
+              "en": "Emergency hotspot"
+            },
+            "unavailable": {
+              "de": "Erscheint nur auf Geräten mit WLAN.",
+              "en": "Only on devices with Wi-Fi."
+            }
+          }
+        ]
+      }
+    }
+  },
+  "239": {
+    "de": {
+      "*": "WLAN als Ersatz wählen und den Notfall-Hotspot verwalten"
+    },
+    "en": {
+      "*": "Choose the Wi-Fi fallback and manage the emergency hotspot"
+    },
+    "folded_into": 238
+  },
+  "241": {
+    "de": {
+      "*": "Installer: Hostschlüssel beim Prüfen und Anmelden passend zum gepinnten Typ anfordern"
+    },
+    "en": {
+      "*": "Ask for the pinned host key type when probing and signing in"
+    }
+  },
+  "242": {
+    "de": {
+      "*": "Beim Laden zeigen die Bereiche Kachel-Platzhalter statt einer Textzeile"
+    },
+    "en": {
+      "*": "Show tile skeletons while panels load"
+    }
+  },
+  "243": {
+    "de": {
+      "*": "Sticks mit mehreren Partitionen als Gruppe anzeigen und einzelne Partitionen formatieren"
+    },
+    "en": {
+      "*": "Offer sticks with several partitions as a group and format single partitions"
+    },
+    "folded_into": 233
+  },
+  "244": {
+    "de": {
+      "*": "Die Diagnose im Installer baut sich Zeile für Zeile auf"
+    },
+    "en": {
+      "*": "Stream the diagnose and show skeleton rows while it loads"
+    }
+  },
+  "245": {
+    "de": {
+      "*": "Sticks mit altem Installations-Image lassen sich als zusätzliches Laufwerk formatieren"
+    },
+    "en": {
+      "*": "Wipe old file system signatures before formatting a stick"
+    },
+    "folded_into": 233
+  },
+  "247": {
+    "de": {
+      "*": "Das zusätzliche Laufwerk lässt sich zuverlässig einrichten, sichern und wieder einstecken"
+    },
+    "en": {
+      "*": "Set up, back up and replug the additional drive reliably"
+    },
+    "folded_into": 233
+  },
+  "250": {
+    "de": {
+      "*": "Einstellungsseiten laden erst beim Öffnen"
+    },
+    "en": {
+      "*": "Load the settings subpages lazily"
+    }
+  },
+  "252": {
+    "de": {
+      "*": "Die Karte des Systemlaufwerks teilt die Belegung in System, Installation, Daten und Backups"
+    },
+    "en": {
+      "*": "The system drive card now splits its usage into system, installation, data and backups"
+    },
+    "folded_into": 233
+  },
+  "255": {
+    "de": {
+      "*": "Der Installer schreibt einen Debian-Installationsstick"
+    },
+    "en": {
+      "*": "Write a Debian install stick from the media mode"
+    },
+    "folded_into": 236
+  },
+  "260": {
+    "de": {
+      "*": "Die Seite Leistung zeigt die Last der Node und lässt Abfrageraten wählen"
+    },
+    "details": {
+      "*": {
+        "de": "Unter Einstellungen, Leistung siehst du, wie stark die Node und ihre Dienste das Gerät auslasten, aufgeschlüsselt bis in Dashboard und Automationen. Pro Dienst wählst du die Abfragerate, der Balken zeigt sofort, was die Auswahl kostet. Nach dem Übernehmen prüft die Seite die Wirkung und bietet bei Überlast die Rücknahme an.",
+        "image": "dashboard-settings-performance.png",
+        "crop": [
+          0.22,
+          0.09,
+          0.76,
+          0.56
+        ],
+        "doc": "dashboard/settings-performance.html",
+        "en": "Under Settings, Performance you see how much load the node and its services put on the device, broken down into the dashboard and the automations. You pick the polling rate per service, and the bar shows right away what the choice costs. After applying, the page checks the effect and offers a rollback on overload."
+      }
+    },
+    "en": {
+      "*": "The Performance page shows the load of the node and lets you pick polling rates"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "view_diagnostics",
+            "page": "performance",
+            "panel": "settings-panel",
+            "target": "performance-page",
+            "text": {
+              "de": "Die Node läuft auf Geräten mit sehr unterschiedlicher Rechenleistung. Auf der Seite Leistung siehst du, wie stark die Node und ihre Dienste das Gerät auslasten, und stellst ein, wie oft Werte abgefragt und berechnet werden. Häufigere Abfragen liefern aktuellere Werte, kosten aber Rechenleistung.",
+              "en": "The node runs on devices with very different processing power. On the Performance page you see how much load the node and its services put on the device, and you set how often values are polled and calculated. More frequent polling gives fresher values but costs processing power."
+            },
+            "title": {
+              "de": "Leistung",
+              "en": "Performance"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_diagnostics",
+            "page": "performance",
+            "panel": "settings-panel",
+            "target": "performance-budget",
+            "text": {
+              "de": "Nach einer Lernphase siehst du erstmal die aktuelle Ausnutzung des Systems. Der Balken zeigt die Grundlast und die Abfragen der Dienste mit einer Marke für eine Reserve-Grenze. Bis die Lernphase abgeschlossen ist, sind die Werte geschätzt.",
+              "en": "After a learning phase you first see how much of the system is in use at the moment. The bar shows the base load and the polling of the services, with a mark for a reserve limit. Until the learning phase is over, the values are estimated."
+            },
+            "title": {
+              "de": "Auslastung und Budget",
+              "en": "Load and budget"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_diagnostics",
+            "page": "performance",
+            "panel": "settings-panel",
+            "target": "performance-measure",
+            "text": {
+              "de": "Unten auf der Seite siehst du, wie viel Rechenleistung und Arbeitsspeicher jeder einzelne Dienst braucht, wie lange eine Abfragerunde (ein Durchlauf, in dem ein Dienst alle seine Werte abfragt) dauert und wie viele Nachrichten er auslöst. Die Werte ergeben sich aus den letzten 6 Stunden der Betriebszeit.",
+              "en": "At the bottom of the page you see how much processing power and memory each single service needs, how long a polling round (one pass in which a service polls all its values) takes and how many messages it causes. The values come from the last 6 hours of uptime."
+            },
+            "title": {
+              "de": "Leistungsmesswerte",
+              "en": "Performance measurements"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_diagnostics",
+            "open": [
+              "performance-dashboard-toggle"
+            ],
+            "page": "performance",
+            "panel": "settings-panel",
+            "target": "performance-dashboard",
+            "text": {
+              "de": "Bei Dashboard und Automationen öffnet ein Klick auf die Zeile die Aufschlüsselung. Beim Dashboard lassen sich einzelne Aufgaben analysieren, etwa Push an Browser (Darstellungskommunikation), MQTT-Last oder Lernfunktionen. Bei den Automationen werden die Aufwände anhand der Regelkomplexität geschätzt.",
+              "en": "Click the Dashboard or Automation row to open its breakdown. For the dashboard single tasks can be analyzed, such as push to browsers (display communication), MQTT load or the learning features. For automations the effort is estimated from the complexity of the rules."
+            },
+            "title": {
+              "de": "Last aufschlüsseln",
+              "en": "Break the load down"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald die Messung Werte für das Dashboard hat.",
+              "en": "Appears once the measurement has values for the dashboard."
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_diagnostics",
+            "page": "performance",
+            "panel": "settings-panel",
+            "target": "performance-rates",
+            "text": {
+              "de": "Pro Zeile bzw. Dienst kann eingestellt werden, wie häufig eine Abfrage oder Werte-Berechnung stattfindet. Mindestens kann immer die für ein Gerät schnellste Rate ausgewählt werden. Während des Optimierungsvorgangs kann an der Leiste der Auslastung die potenzielle Änderung überprüft werden.",
+              "en": "For each row or service you can set how often a query or a value calculation takes place. The fastest rate of a device can always be chosen. While you optimize, the load bar shows the potential change."
+            },
+            "title": {
+              "de": "Abfrageraten optimieren",
+              "en": "Optimize polling rates"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_diagnostics",
+            "page": "performance",
+            "panel": "settings-panel",
+            "target": "performance-distribute",
+            "text": {
+              "de": "Mit der Auswahl von „Gleichmäßig verteilen“ schlägt das System eine automatische Balance für das eingestellte Limit vor.",
+              "en": "With “Distribute evenly” the system proposes an automatic balance for the set limit."
+            },
+            "title": {
+              "de": "Gleichmäßig verteilen",
+              "en": "Distribute evenly"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_diagnostics",
+            "page": "performance",
+            "panel": "settings-panel",
+            "target": "performance-rates",
+            "text": {
+              "de": "Nach einer Optimierung oder Änderung allgemein prüft das System die Erwartung gegen die Realität. Sollte die Last höher ausfallen, wird eine Rücknahme angeboten. Sollte eine Überlastung, also das dauerhafte Überschreiten der eingestellten Grenze, eintreten, erscheint eine entsprechende Diagnose-Meldung.",
+              "en": "After an optimization or any change the system checks the expectation against reality. If the load turns out higher, a rollback is offered. If an overload occurs, meaning the set limit is exceeded for a longer time, a matching diagnostics notice appears."
+            },
+            "title": {
+              "de": "Wirkung prüfen und ggf. zurücknehmen",
+              "en": "Check the effect and roll back if needed"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "262": {
+    "de": {
+      "*": "Abfrageraten auf der Leistungsseite wählen und übernehmen"
+    },
+    "en": {
+      "*": "On the Performance page you pick polling rates and apply them with one click"
+    },
+    "folded_into": 260
+  },
+  "263": {
+    "de": {
+      "*": "Die Leistungsseite prüft die Wirkung übernommener Raten und nimmt sie auf Wunsch zurück"
+    },
+    "en": {
+      "*": "The Performance page checks the effect of applied rates and rolls them back on request"
+    },
+    "folded_into": 260
+  },
+  "264": {
+    "de": {
+      "*": "Der Notfall-Hotspot öffnet auf dem Handy von selbst eine Seite zum Dashboard"
+    },
+    "en": {
+      "*": "Open the dashboard when a phone joins the emergency hotspot"
+    },
+    "folded_into": 238
+  },
+  "265": {
+    "de": {
+      "*": "Die Leistungsseite zeigt, woraus die Last von Dashboard und Automationen besteht"
+    },
+    "en": {
+      "*": "The Performance page shows what the dashboard and automation load is made of"
+    },
+    "folded_into": 260
+  },
+  "267": {
+    "de": {
+      "*": "Der Node behält beim Wechsel auf WLAN seine Adresse und zeigt eine Adresse für Lesezeichen"
+    },
+    "en": {
+      "*": "Keep one address when the node falls back to Wi-Fi and show an address for bookmarks"
+    },
+    "folded_into": 238
+  },
+  "274": {
+    "de": {
+      "*": "Ein frischer Node startet leer, ein Beispiel zum Ausprobieren lässt sich im Installer wählen"
+    },
+    "en": {
+      "*": "Start empty and offer an example to try out"
+    }
+  },
+  "278": {
+    "de": {
+      "*": "Automationen prüfen ihre Regeln und bieten eine Lösung an, wenn eine nicht wirkt"
+    },
+    "details": {
+      "*": {
+        "de": "Die Regelprüfung erkennt doppelte Regeln, Rückkopplung, Konkurrenz um den Überschuss, eine steigende Grundlast und Akkuprobleme. Die Marke an der Regel nennt die Ursache mit einer Grafik und schlägt eine Lösung vor. Gespeichert wird erst, wenn du speicherst.",
+        "image": "dashboard-automation-finding-popover.png",
+        "doc": "dashboard/automations-rule-check.html",
+        "en": "The rule check finds duplicate rules, feedback, competition for the surplus, a rising base load and battery problems. The mark on the rule names the cause with a chart and suggests a fix. Nothing is saved until you save."
+      }
+    },
+    "en": {
+      "*": "Automations check their rules and offer a fix when one does not work"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "view_automations",
+            "panel": "automations-panel",
+            "target": "automations-page",
+            "text": {
+              "de": "Die Automationen sind ein wenig intelligenter geworden. Regeln werden ab sofort auf Probleme geprüft, es können Nutzungsmuster erkannt werden und auch energetische Optimierungen vorgeschlagen werden.",
+              "en": "Automations have become a little smarter. Rules are now checked for problems, usage patterns can be detected and energy optimizations can be suggested."
+            },
+            "title": {
+              "de": "Lernfunktionen in den Automationen",
+              "en": "Learning features in automations"
+            }
+          },
+          {
+            "device": "any",
+            "need": "automations",
+            "open": [
+              "@duplicate-rule",
+              "rule-finding-mark"
+            ],
+            "panel": "automations-panel",
+            "target": "rule-finding-pop",
+            "text": {
+              "de": "Automationsregeln prüfen sich ab jetzt selbst. Hier macht eine Regel dasselbe wie eine andere. Die Marke nennt schon vor dem Speichern die Ursache und zeigt in einer Grafik, was nicht zusammenpasst. Einen Befund kannst du auch ignorieren und mit „Rückgängig“ wieder anzeigen.",
+              "en": "Automation rules now check themselves. Here one rule does the same as another. Even before you save, the mark names the cause and shows in a graphic what does not fit together. You can also ignore a finding and show it again with “Undo”."
+            },
+            "title": {
+              "de": "Regeln werden geprüft",
+              "en": "Rules are checked"
+            }
+          },
+          {
+            "device": "any",
+            "need": "automations",
+            "open": [
+              "@duplicate-rule",
+              "rule-finding-mark"
+            ],
+            "panel": "automations-panel",
+            "target": "rule-finding-fix",
+            "text": {
+              "de": "Eine Prüfung bietet meist auch einen Lösungsvorschlag an. Dieser ändert nur den aktuellen Entwurf und öffnet die Änderung direkt im Bearbeitungsmodus. Es kann dann immer noch entschieden werden, den Vorschlag rückgängig zu machen.",
+              "en": "A check usually offers a suggested fix as well. It only changes the current draft and opens the change right in edit mode. You can still decide to undo the suggestion afterwards."
+            },
+            "title": {
+              "de": "Eine Lösung zum Übernehmen",
+              "en": "A fix to take"
+            },
+            "unavailable": {
+              "de": "Erscheint, wenn die Prüfung eine Lösung vorschlägt.",
+              "en": "Appears when the check suggests a fix."
+            }
+          }
+        ]
+      }
+    }
+  },
+  "279": {
+    "de": {
+      "*": "Die Node lernt aus deinen Geräten, mit Jahreszeit, Sonne und Außentemperatur"
+    },
+    "details": {
+      "*": {
+        "de": "Auf der neuen Seite Lernfunktionen, die Allgemein ersetzt, schaltest du das Lernen ein und aus. Die Node merkt sich, wann Geräte schalten und wer sie schaltet, kennt Gerätezyklen, die PV-Reserve und den Rest-Überschuss des Tages und berücksichtigt Jahreszeit, Sonnenstand und Außentemperatur. Minutenwerte zeichnet sie selbst auf oder übernimmt sie aus Home Assistant. Regeln ändern sich dadurch nie von selbst.",
+        "image": "dashboard-settings-learning.png",
+        "doc": "dashboard/automations-learning.html",
+        "en": "On the new Learning page, which replaces General, you switch learning on and off. The node remembers when devices switch and who switches them, knows device cycles, the PV reserve and the remaining surplus of the day, and takes the season, the sun and the outdoor temperature into account. It records minute values itself or takes them from Home Assistant. Rules never change by themselves."
+      }
+    },
+    "en": {
+      "*": "The node learns from your devices, with the season, the sun and the outdoor temperature"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "edit_setup",
+            "page": "general",
+            "panel": "settings-panel",
+            "target": "learning-page",
+            "text": {
+              "de": "Mit den Einstellungen zu den neuen aktiven Lernfunktionen kann die Intelligenz der Node wahlweise limitiert oder ausgeschaltet werden. Außerdem können hier für die saisonale Erkennung Standort und Temperatur-Sensor eingestellt werden. Alle neu aktiven Funktionen werden markiert, damit sie direkt ausgeschaltet werden können, wenn die Schreiblast auf dem Systemlaufwerk eingespart werden soll oder auf dem System allgemein keine Datenerhebung genutzt werden soll.",
+              "en": "With the settings for the newly active learning features, the intelligence of the node can be limited or switched off. Here you can also set the location and the temperature sensor for the seasonal detection. All newly active features are marked so they can be switched off right away if the write load on the system drive is to be saved or no data collection should be used on the system at all."
+            },
+            "title": {
+              "de": "Lernfunktionen einstellen",
+              "en": "Setting up the learning features"
+            }
+          },
+          {
+            "device": "any",
+            "need": "edit_setup",
+            "page": "general",
+            "panel": "settings-panel",
+            "target": "learning-auto",
+            "text": {
+              "de": "Neben den Lernfunktionen für die Messketten können für die Automationen Muster gelernt werden, aus denen das System dir zum Beispiel Automatisierungsvorschläge erstellt. Dafür merkt sich die Node, wann zum Beispiel Geräte geschaltet werden oder Optimierungspotenzial für die Energie verfügbar ist. Alle Erkenntnisse werden nie automatisch angewendet, sondern müssen vom Benutzer übernommen werden. Außerdem können einzelne Geräte über die Feineinstellungen vom Lernen ausgeschlossen werden.",
+              "en": "Besides the learning features for the measurement chains, patterns can be learned for the automations, from which the system creates, for example, automation suggestions. For this the node remembers when devices are switched or when potential for energy optimization is available. Findings are never applied automatically, they have to be adopted by the user. Single devices can also be excluded from learning in the fine settings."
+            },
+            "title": {
+              "de": "Muster aus deinen Geräten",
+              "en": "Patterns from your devices"
+            }
+          },
+          {
+            "device": "any",
+            "need": "edit_setup",
+            "page": "general",
+            "panel": "settings-panel",
+            "target": "learning-record",
+            "text": {
+              "de": "Die Profile werden standardmäßig 56 Tage aufbewahrt. Zur Optimierung der Laufwerksnutzung kann hier der Speicherort variiert, die Dauer der Aufbewahrung geändert und das bereits Gelernte zurückgesetzt bzw. gelöscht werden.",
+              "en": "Profiles are kept for 56 days by default. To optimize the use of the drive, you can change the storage location here, change the retention period and reset or delete what has already been learned."
+            },
+            "title": {
+              "de": "Aufzeichnung der Lernfunktionen",
+              "en": "Recording of the learning features"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_diagnostics",
+            "page": "performance",
+            "panel": "settings-panel",
+            "target": "performance-learning",
+            "text": {
+              "de": "Auf der Leistungsseite kannst du die Intensität der Lernfunktionen drosseln, falls dein System am Leistungslimit läuft. Falls das System mehr Potenzial erkennt, wirst du über einen Punkt darauf aufmerksam gemacht.",
+              "en": "On the Performance page you can throttle the intensity of the learning features if your system runs at its performance limit. If the system sees more potential, a dot draws your attention to it."
+            },
+            "title": {
+              "de": "Einstellung der Lernstufe",
+              "en": "Setting the learning level"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "280": {
+    "de": {
+      "*": "Der Installer zeigt Dienste als Module und wendet Änderungen ohne vollständiges Update an"
+    },
+    "en": {
+      "*": "The installer shows services as modules and applies changes without a full update"
+    }
+  },
+  "281": {
+    "de": {
+      "*": "Alle Dialoge bekommen eine einheitliche Glasoptik"
+    },
+    "en": {
+      "*": "All dialogs get the same glass look"
+    },
+    "folded_into": 311
+  },
+  "282": {
+    "de": {
+      "*": "Geänderte Dienste und Module lassen sich ohne vollständiges Update anwenden"
+    },
+    "en": {
+      "*": "Apply a changed service selection without a full update"
+    },
+    "folded_into": 280
+  },
+  "283": {
+    "de": {
+      "*": "Automationen schlagen Regeln aus deinen Gewohnheiten vor und prüfen, was sie bringen"
+    },
+    "details": {
+      "*": {
+        "de": "Ein Band über den Regeln schlägt Regeln vor, die zu deinem Verhalten passen, etwa eine Ausschaltzeit oder eine Regel zum Sonnenuntergang. Vorschläge für Überschuss und Lastverschiebung werden vorher an aufgezeichneten Minuten geprüft. Nach dem Übernehmen zeigt das Monitoring unter Erfolgskontrolle den Wert vorher und seitdem, und eine Regel warnt, wenn ihre Zeiten mit der Jahreszeit wandern.",
+        "image": "dashboard-automation-suggestions.png",
+        "doc": "dashboard/automations-learning.html#the-suggestions-band",
+        "en": "A band above the rules suggests rules that fit your habits, such as a switch-off time or a rule at sunset. Suggestions for surplus and load shifts are checked against recorded minutes first. After adopting one, Monitoring shows the value before and since under Results, and a rule warns when its times drift with the season."
+      }
+    },
+    "en": {
+      "*": "Automations suggest rules from your habits and check what they achieve"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "view_automations",
+            "panel": "automations-panel",
+            "target": "auto-learn-band",
+            "text": {
+              "de": "Über den Regeln entstehen zukünftig die Vorschläge, die das System aus den Lernwerten ermittelt hat. Dabei achtet das System darauf, wie du deine Geräte benutzt, und schlägt dazu passende Regeln vor. Das könnte zum Beispiel die Ausschaltzeit für eine Lampe sein, die du jeden Abend zur selben Zeit ausmachst.",
+              "en": "Above the rules the suggestions appear that the system derived from the learned values. The system watches how you use your devices and suggests fitting rules. That could be, for example, the switch-off time for a lamp that you turn off at the same hour every evening."
+            },
+            "title": {
+              "de": "Vorschläge aus deinen Geräten",
+              "en": "Suggestions from your devices"
+            },
+            "unavailable": {
+              "de": "Erscheint, wenn das Lernen aus deinen Geräten eingeschaltet ist.",
+              "en": "Appears when learning from your devices is on."
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_automations",
+            "panel": "automations-panel",
+            "target": "auto-learn-tile",
+            "text": {
+              "de": "Jede Kachel nennt das Gerät, was sich ändern würde und wie oft es vorkam. Bis zu drei sind immer sichtbar, der Rest kann über die Plus-Kachel mit eingeblendet werden.",
+              "en": "Each tile names the device, what would change and how often it was seen. Up to three are always visible, the rest can be shown with the plus tile."
+            },
+            "title": {
+              "de": "Die besten Ideen kommen zuerst",
+              "en": "The best ideas come first"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald die Node einen Vorschlag gelernt hat.",
+              "en": "Appears once the node has learned a suggestion."
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_automations",
+            "open": [
+              "auto-learn-tile"
+            ],
+            "panel": "automations-panel",
+            "target": "auto-learn-card",
+            "text": {
+              "de": "Eine Karte zeigt dir an, was das System beobachtet hat und wie sich der Vorschlag daran orientiert. Wenn du die Regel im Assistenten öffnest, ist bereits alles vorausgefüllt, du kannst aber alle Details noch anpassen. Jeder Vorschlag kann auch aufgeschoben oder dauerhaft ausgeblendet werden.",
+              "en": "A card shows what the system has observed and how the suggestion follows from it. When you open the rule in the assistant, everything is already filled in, but you can still adjust every detail. Each suggestion can also be postponed or hidden for good."
+            },
+            "title": {
+              "de": "Das erkannte Muster nachvollziehen",
+              "en": "Understand the detected pattern"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald die Node einen Vorschlag gelernt hat.",
+              "en": "Appears once the node has learned a suggestion."
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_monitoring",
+            "open": [
+              "@effect-filter"
+            ],
+            "panel": "monitoring-panel",
+            "target": "monitoring-list",
+            "text": {
+              "de": "Nach dem Übernehmen eines Vorschlags zeigt das Monitoring unter Erfolgskontrolle den Wert vorher und seitdem. Damit kannst du nach bereits einer Woche prüfen, wie der umgesetzte Vorschlag jetzt tatsächlich funktioniert und ob er vielleicht noch von anderen Einflüssen gestört wird.",
+              "en": "After you adopt a suggestion, Monitoring shows the value before and since under Results check. That way you can check after just one week how the adopted suggestion really works now and whether other influences still disturb it."
+            },
+            "title": {
+              "de": "Erfolgskontrolle",
+              "en": "Results check"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald ein übernommener Vorschlag eine Erfolgskontrolle hat.",
+              "en": "Appears once an adopted suggestion has a results check."
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_automations",
+            "open": [
+              "automations-rules"
+            ],
+            "panel": "automations-panel",
+            "target": "rule-effect",
+            "text": {
+              "de": "Die Erfolgskontrolle wird dir aber auch an der Regel direkt angezeigt. Wandern ihre Zeiten oder Werte mit der Jahreszeit, warnt die Marke und bietet eine Anpassung an.",
+              "en": "The results check is also shown right on the rule. When its times or values move with the season, the mark warns and offers an adjustment."
+            },
+            "title": {
+              "de": "Hinweise an einer Regel",
+              "en": "Notes on a rule"
+            },
+            "unavailable": {
+              "de": "Erscheint an einer Regel aus einem übernommenen Vorschlag nach der ersten vollen Woche.",
+              "en": "Appears on a rule from an adopted suggestion after its first full week."
+            }
+          }
+        ]
+      }
+    }
+  },
+  "284": {
+    "de": {
+      "*": "Regeln folgen gelernten Werten mit Grenzen und reagieren auf ein ruhiges oder aktives Haus"
+    },
+    "en": {
+      "*": "Rules can follow learned values with bounds and react to a quiet or active house"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "automations",
+            "open": [
+              "@time-rule"
+            ],
+            "panel": "automations-panel",
+            "target": "rule-learned-value",
+            "text": {
+              "de": "Für alle Regeln können jetzt auch gelernte Werte verwendet werden. Uhrzeiten, Schwellen und Haltezeiten können dem folgen, was die Node gelernt hat. Wechsle von „Fester Wert“ zu „Lernwert“, wähle den gelernten Wert und lege eine untere und obere Grenze fest. Der Lernwert wird damit auf ein Fenster eingegrenzt und optimiert den tatsächlichen Wert über die bisherigen Daten. Solange nichts gelernt ist, gilt der Ersatzwert.",
+              "en": "Learned values can now be used for all rules. Times, thresholds and hold times can follow what the node has learned. Switch from “Fixed value” to “Learned value”, pick what was learned and set a lower and upper bound. The learned value is narrowed to this window and tunes the actual value from the data so far. While nothing is learned, the fallback applies."
+            },
+            "title": {
+              "de": "Lernwerte",
+              "en": "Learned values"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald die Node für ein Feld einen Lernwert hat.",
+              "en": "Appears once the node has a learned value for a field."
+            }
+          }
+        ]
+      }
+    }
+  },
+  "285": {
+    "de": {
+      "*": "Das Home-Assistant-Panel meldet HA-Benutzer nach Ablauf der Sitzung wieder selbst an"
+    },
+    "en": {
+      "*": "The Home Assistant panel signs HA users in again after their session expired"
+    }
+  },
+  "286": {
+    "de": {
+      "*": "Der Installer weist beim Debian-Stick deutlich darauf hin, dass ein Netzwerkkabel nötig ist"
+    },
+    "en": {
+      "*": "Highlight that the Debian stick needs a network cable"
+    },
+    "folded_into": 236
+  },
+  "287": {
+    "de": {
+      "*": "Das Lernen kennt Jahreszeiten, Sonnenstand und Außentemperatur"
+    },
+    "en": {
+      "*": "Learning knows the seasons, the sun and the outdoor temperature"
+    },
+    "folded_into": 279
+  },
+  "288": {
+    "de": {
+      "*": "Eine Wiederherstellung bleibt erhalten, auch wenn der Akkustand nicht geschrieben werden kann"
+    },
+    "en": {
+      "*": "Keep a restore alive without battery state and show its result"
+    }
+  },
+  "289": {
+    "de": {
+      "*": "Das Lernen kennt Gerätezyklen, die PV-Reserve und den Rest-Überschuss des Tages"
+    },
+    "en": {
+      "*": "Learning knows device cycles, the PV reserve and the remaining surplus of the day"
+    },
+    "folded_into": 279
+  },
+  "291": {
+    "de": {
+      "*": "Der Reiter Monitoring sammelt Meldungen, die Prognoseprüfung und alle Lernwerte"
+    },
+    "details": {
+      "*": {
+        "de": "Monitoring sammelt die Meldungen zur Energie-Bilanz, zu den Messketten und zum Lernen an einer Stelle, jede mit empfohlenen Schritten und Quittung. Die Ansicht Prognose zeigt, wie gut die Überschussprognose trifft, mit einem Vergleich zu den Vorjahren. Die Lernwerte erscheinen als üblicher Tag auf einer Zeitachse, nach Anlage und Gerät.",
+        "image": "dashboard-monitoring-notices.png",
+        "crop": [
+          0.0,
+          0.0,
+          1.0,
+          0.38
+        ],
+        "doc": "dashboard/monitoring.html",
+        "en": "Monitoring collects the notices about the energy balance, the measurement chains and the learning in one place, each with recommended steps and an acknowledgement. The Forecast view shows how well the surplus forecast hits, with a comparison to earlier years. The learned values appear as a usual day on a timeline, by system and device."
+      }
+    },
+    "en": {
+      "*": "The Monitoring tab collects notices, the forecast check and all learned values"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "view_monitoring",
+            "target": "monitoring-tab",
+            "text": {
+              "de": "Unter dem neuen Monitoring finden sich Analysedaten, die nicht die Geräte, sondern das Gesamtsystem untersuchen. Dazu gehören Erkenntnisse aus der Energie-Bilanz, zu den Messketten und aus den Lernfunktionen. Sobald ein kleiner Punkt am Reiter erscheint, hat das System ein neues Verhalten oder Optimierungspotenzial erkannt.",
+              "en": "The new Monitoring holds analysis data that examines not the devices but the system as a whole. This includes findings from the energy balance, the measurement chains and the learning features. As soon as a small dot appears on the tab, the system has detected a new behavior or room for optimization."
+            },
+            "title": {
+              "de": "Neuer Reiter Monitoring",
+              "en": "New Monitoring tab"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_monitoring",
+            "panel": "monitoring-panel",
+            "target": "monitoring-list",
+            "text": {
+              "de": "Jede Meldung empfiehlt passende Schritte, die direkt auf eine Stelle zur Umsetzung verweisen. Meldungen können aktiv zur Kenntnis genommen werden, wenn sie erstmal nicht direkt lösbar sind.",
+              "en": "Each notice recommends fitting steps that point straight to a place where you can carry them out. Notices can be actively acknowledged if they cannot be solved right away."
+            },
+            "title": {
+              "de": "Meldungen quittieren",
+              "en": "Acknowledge notices"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald es eine Meldung gibt.",
+              "en": "Appears once there is a notice."
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_monitoring",
+            "open": [
+              "monitoring-learned"
+            ],
+            "panel": "monitoring-panel",
+            "target": "monitoring-page",
+            "text": {
+              "de": "Die Ansicht Lernwerte zeigt alles, was die Node gelernt hat, als üblichen Tag auf einer Zeitachse, mit Nachtruhe und den üblichen Zeiten deiner Geräte. Was einem Wert noch fehlt, wird jeweils angemerkt. Tippe auf eine Zeile, um Details zur aktuellen Datenerhebung zu sehen.",
+              "en": "The Learned values view shows everything the node has learned as a usual day on a timeline, with the night rest and the usual times of your devices. What a value still lacks is noted for each one. Tap a row to see details on the current data collection."
+            },
+            "title": {
+              "de": "Alle Lernwerte",
+              "en": "All learned values"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_monitoring",
+            "open": [
+              "monitoring-forecast"
+            ],
+            "panel": "monitoring-panel",
+            "target": "monitoring-forecast-status",
+            "text": {
+              "de": "Die Ansicht Prognose zeigt, inwiefern die Node in ihrer Prognose richtig liegt oder dem Saisonmedian folgt.",
+              "en": "The Forecast view shows how well the node hits its forecast or whether it follows the season median."
+            },
+            "title": {
+              "de": "Prognose und Jahresvergleich",
+              "en": "Forecast and year comparison"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_monitoring",
+            "open": [
+              "monitoring-forecast"
+            ],
+            "panel": "monitoring-panel",
+            "target": "monitoring-forecast-days",
+            "text": {
+              "de": "Daraus ergibt sich ein Vergleich der letzten 14 Tage. Pro Tag stehen Prognose, tatsächlicher Wert und Saisonmedian nebeneinander, mit Zeigen oder Tippen auf einen Tag liest du die Zahlen ab.",
+              "en": "This gives a comparison of the last 14 days. For each day the forecast, the actual value and the season median stand side by side, and you point at or tap a day to read the numbers."
+            },
+            "title": {
+              "de": "Die letzten 14 Tage",
+              "en": "The last 14 days"
+            }
+          },
+          {
+            "device": "any",
+            "need": "view_monitoring",
+            "open": [
+              "monitoring-forecast"
+            ],
+            "panel": "monitoring-panel",
+            "target": "monitoring-forecast-year",
+            "text": {
+              "de": "Darunter vergleichst du Erzeugung, Verbrauch und mehr Woche für Woche mit den Vorjahren.",
+              "en": "Below it you compare production, consumption and more with the previous years, week by week."
+            },
+            "title": {
+              "de": "Jahresvergleich",
+              "en": "Year comparison"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "292": {
+    "de": {
+      "*": "Die Regelprüfung erkennt Rückkopplung, Konkurrenz, steigende Grundlast und Akkuprobleme"
+    },
+    "en": {
+      "*": "The rule check finds feedback, competition for the surplus, a rising base load and battery problems"
+    },
+    "folded_into": 278
+  },
+  "293": {
+    "de": {
+      "*": "Die Node zeichnet Minutenwerte auf und behält jeden Reglerschritt als Grundlage zum Lernen"
+    },
+    "en": {
+      "*": "The node records minute values and keeps every regulator step as a base for learning"
+    },
+    "folded_into": 279
+  },
+  "294": {
+    "de": {
+      "*": "Die Lernfunktionen können Minutenwerte aus Home Assistant übernehmen"
+    },
+    "en": {
+      "*": "Learning functions can take minute values from Home Assistant"
+    },
+    "folded_into": 279
+  },
+  "295": {
+    "de": {
+      "*": "Automationsvorschläge für Überschuss und Lastverschiebung werden an deinen Daten geprüft"
+    },
+    "en": {
+      "*": "Automation suggestions for surplus and load shifts are checked against your data"
+    },
+    "folded_into": 283
+  },
+  "296": {
+    "de": {
+      "*": "Das Lernen der Automationen ist nach einer Gesamtprüfung zuverlässiger, Löschen räumt alles auf"
+    },
+    "en": {
+      "*": "Correct the learning feature after the full review"
+    },
+    "folded_into": 279
+  },
+  "297": {
+    "de": {
+      "dashboard": "Monitoring zeigt die Prognoseprüfung, einen Jahresvergleich und die Lernwerte als üblichen Tag"
+    },
+    "en": {
+      "*": "Monitoring shows the forecast check, a year comparison and the learned values as a usual day"
+    },
+    "folded_into": 291
+  },
+  "298": {
+    "de": {
+      "*": "Der Installer bereitet Speichermedien jetzt auch unter Windows vor"
+    },
+    "en": {
+      "*": "Prepare storage media on Windows"
+    },
+    "folded_into": 236
+  },
+  "299": {
+    "de": {
+      "*": "Die Versionsseite zeigt Betriebssystem, Kernel und Systemprogramme der Node mit ihrer Version"
+    },
+    "en": {
+      "*": "Show system versions on the versions page"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "edit_setup",
+            "page": "versions",
+            "panel": "settings-panel",
+            "target": "versions-system",
+            "text": {
+              "de": "Zur besseren Nachvollziehbarkeit der aktuellen Installation stehen jetzt hier das aktuelle Betriebssystem, der Kernel und die Systemprogramme der Node. Ist ein Programm veraltet, wird es hier entsprechend hervorgehoben.",
+              "en": "To make the current installation easier to trace, this card now lists the current operating system, the kernel and the system programs of the node. A program that is out of date is highlighted here."
+            },
+            "title": {
+              "de": "Systemversionen",
+              "en": "System versions"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald die Node ihre Systemprogramme gemeldet hat.",
+              "en": "Appears once the node has reported its system programs."
+            }
+          }
+        ]
+      }
+    }
+  },
+  "300": {
+    "de": {
+      "*": "Monitoring prüft, was übernommene Vorschläge bringen, Regeln melden einen Saisonwechsel"
+    },
+    "en": {
+      "*": "Monitoring checks the results of adopted suggestions and rules report a season drift"
+    },
+    "folded_into": 283
+  },
+  "301": {
+    "de": {
+      "*": "Der Installer bereitet Speichermedien jetzt auch unter macOS vor"
+    },
+    "en": {
+      "*": "Prepare storage media on macOS"
+    },
+    "folded_into": 236
+  },
+  "303": {
+    "de": {
+      "*": "Fehler im Monitoring und im Medium-Modus behoben",
+      "dashboard": "Monitoring nennt die Werte ohne Rolle und führt zu den Lernfunktionen",
+      "installer": "Eine eingetippte IP-Adresse in Schritt 5 meldet kein fremdes Gerät mehr"
+    },
+    "en": {
+      "*": "Monitoring names values without a role and links to the learning settings",
+      "installer": "A typed IP address in medium step 5 no longer reports a foreign device"
+    },
+    "folded_into": 291
+  },
+  "304": {
+    "de": {
+      "*": "Der Verlaufsaustausch startet auch hinter einem älteren Caddy zuverlässig"
+    },
+    "en": {
+      "*": "Keep proxies from compressing the event streams"
+    }
+  },
+  "306": {
+    "de": {
+      "*": "Das Lernen rechnet genauer und bittet um den Standort, wenn er für PV fehlt"
+    },
+    "en": {
+      "*": "Correct the learning methods after the spec check"
+    },
+    "folded_into": 279
+  },
+  "307": {
+    "de": {
+      "*": "Fehlt das Ziel eines Tourschritts, nennt die Tour den Grund und zeigt es, sobald es erscheint"
+    },
+    "en": {
+      "*": "Show a missing tour target as a status line with its reason"
+    }
+  },
+  "310": {
+    "de": {
+      "*": "Das Feld „Höchstens laufen\" im Szenario-Editor bleibt in einer Zeile"
+    },
+    "en": {
+      "*": "Keep the Run at most field of the scenario editor in one row"
+    }
+  },
+  "311": {
+    "de": {
+      "*": "Alle Dialoge bekommen eine einheitliche Glasoptik"
+    },
+    "en": {
+      "*": "All dialogs get the same glass look"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "automations",
+            "open": [
+              "automations-rules",
+              "@delete-dialog"
+            ],
+            "panel": "automations-panel",
+            "target": "app-dialog",
+            "text": {
+              "de": "Alle Dialoge haben jetzt dieselbe Glasoptik, so auch die Abfrage beim Löschen einer Regel. Hier wird nichts gelöscht, die Tour schließt den Dialog wieder.",
+              "en": "All dialogs now share the same glass look, including the question when you delete a rule. Nothing is deleted here, the tour closes the dialog again."
+            },
+            "title": {
+              "de": "Neue Dialoge",
+              "en": "New dialogs"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "313": {
+    "de": {
+      "*": "Admins erhalten die Berechtigung Netzwerk einrichten automatisch"
+    },
+    "en": {
+      "*": "Give existing admins the network permission"
+    }
+  }
+}

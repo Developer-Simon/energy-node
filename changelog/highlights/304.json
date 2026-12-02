@@ -1,8 +1,0 @@
-{
-  "de": {
-    "*": "Der Verlaufsaustausch startet auch hinter einem älteren Caddy zuverlässig"
-  },
-  "en": {
-    "*": "Keep proxies from compressing the event streams"
-  }
-}

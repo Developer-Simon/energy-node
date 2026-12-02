@@ -1,9 +1,0 @@
-{
-  "de": {
-    "*": "Die Leistungsseite zeigt, woraus die Last von Dashboard und Automationen besteht"
-  },
-  "en": {
-    "*": "The Performance page shows what the dashboard and automation load is made of"
-  },
-  "folded_into": 260
-}
