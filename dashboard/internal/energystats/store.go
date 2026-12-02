@@ -43,6 +43,10 @@ func (s *Store) Revision() uint64 { return s.rev.Load() }
 
 func (s *Store) bump() { s.rev.Add(1) }
 
+// Bump hebt die Revision von aussen, etwa wenn ein anderer Speicher Teil der
+// Statistik geschrieben hat (Messketten).
+func (s *Store) Bump() { s.bump() }
+
 func monthKey(start time.Time) string { return start.Format("2006-01") }
 
 func (s *Store) path(key string) string { return filepath.Join(s.dir, key+".json") }
@@ -101,11 +105,30 @@ func (s *Store) AddOwn(r HourRecord) error {
 	if err != nil {
 		return err
 	}
-	if m.AddOwn(r.Hour, r.KWh, r.Covered) {
+	changed := m.AddOwn(r.Hour, r.KWh, r.Covered)
+	if r.Substituted > 0 && m.AddSubstituted(r.Hour, r.Substituted) {
+		changed = true
+	}
+	if changed {
 		s.dirty[monthKey(m.Start)] = true
 		s.bump()
 	}
 	return s.writeDirtyLocked()
+}
+
+// Reload schreibt offene Aenderungen und leert danach den Cache, damit die
+// naechste Abfrage aus dem Verzeichnis liest. Scheitert das Schreiben, bleibt
+// der Cache stehen: die offenen Monate duerfen nicht verloren gehen.
+func (s *Store) Reload() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.writeDirtyLocked(); err != nil {
+		return err
+	}
+	s.months = map[string]*Month{}
+	s.missing = map[string]bool{}
+	s.bump()
+	return nil
 }
 
 func (s *Store) writeDirtyLocked() error {
@@ -122,17 +145,22 @@ func (s *Store) writeDirtyLocked() error {
 	return firstErr
 }
 
-// writeLocked schreibt ueber Temp-Datei und Rename, damit ein Stromausfall
-// keine halbe Datei hinterlaesst (wie runtimecache).
 func (s *Store) writeLocked(key string, m *Month) error {
-	if err := os.MkdirAll(s.dir, 0o755); err != nil {
-		return err
-	}
 	data, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(s.dir, ".month-*")
+	return WriteFileAtomic(s.dir, s.path(key), data)
+}
+
+// WriteFileAtomic schreibt ueber Temp-Datei und Rename, damit ein Stromausfall
+// keine halbe Datei hinterlaesst (wie runtimecache). Die Temp-Datei heisst
+// .month-*, auch fuer die Messketten.
+func WriteFileAtomic(dir, path string, data []byte) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".month-*")
 	if err != nil {
 		return err
 	}
@@ -145,7 +173,7 @@ func (s *Store) writeLocked(key string, m *Month) error {
 		err = closeErr
 	}
 	if err == nil {
-		err = os.Rename(tmpName, s.path(key))
+		err = os.Rename(tmpName, path)
 	}
 	if err != nil {
 		os.Remove(tmpName)

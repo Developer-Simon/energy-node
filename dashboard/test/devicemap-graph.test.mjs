@@ -15,7 +15,7 @@ export function loadGraph() {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
   installI18n(dom.window);
   const context = dom.getInternalVMContext();
-  for (const name of ['devicemap-model.js', 'devicemap-node-svg.js', 'devicemap-graph.js', 'devicemap-wiring.js', 'devicemap-subdevices.js']) {
+  for (const name of ['devicemap-model.js', 'devicemap-node-svg.js', 'devicemap-graph.js', 'devicemap-wiring.js', 'devicemap-subdevices.js', 'energy-chains.js']) {
     vm.runInContext(fs.readFileSync(path.join(jsDir, name), 'utf8'), context);
   }
   return dom.window;
@@ -143,6 +143,17 @@ test('flowElements skips pairs whose parent is cut', () => {
   assert.deepEqual(plain(flows.map(flow => flow.data.id)), ['flow-grid::P']);
 });
 
+test('lossElements only draws on energy connections', () => {
+  const { DeviceMapGraph } = loadGraph();
+  const losses = [{ a: 'A', b: 'B', lossW: 12 }, { a: 'C', b: 'D', lossW: 4 }];
+  const energyProps = [{ parent_id: 'A', child_id: 'B', type: 'energy', direction: 'auto' }];
+  const elements = DeviceMapGraph.lossElements({ pairs: [{ parent: 'A', child: 'B' }], losses, edgeProps: energyProps, energy: new Map() });
+  assert.deepEqual(plain(elements), [{ group: 'edges', classes: 'devicemap-loss', data: { id: 'loss-A::B', source: 'A', target: 'B', label: '−12 W' } }]);
+  const dataProps = [{ parent_id: 'A', child_id: 'B', type: 'data', direction: 'auto' }];
+  assert.deepEqual(plain(DeviceMapGraph.lossElements({ pairs: [{ parent: 'A', child: 'B' }], losses, edgeProps: dataProps, energy: new Map() })), []);
+  assert.deepEqual(plain(DeviceMapGraph.lossElements({ pairs: [], losses, edgeProps: energyProps, energy: new Map() })), []);
+});
+
 test('style draws dead edges dotted in the rest colour without arrow', () => {
   const { DeviceMapGraph } = loadGraph();
   const theme = { line: '#111', accent: '#222', labelStrong: '#333', panel: '#444', faint: '#555' };
@@ -215,4 +226,48 @@ test('stacked quiet image resolves to both node images in Cytoscape', () => {
   } finally {
     cy.destroy();
   }
+});
+
+test('chainWarnElements only draws on energy connections', () => {
+  const { DeviceMapGraph } = loadGraph();
+  const pairs = [{ parent: 'A', child: 'B' }, { parent: 'B', child: 'C' }, { parent: 'C', child: 'D' }];
+  const edgeProps = [{ parent_id: 'A', child_id: 'B', type: 'energy' }, { parent_id: 'B', child_id: 'C', type: 'data' }, { parent_id: 'C', child_id: 'D', type: 'info' }];
+  const findings = { byDevice: new Map(), pairs: [{ a: 'A', b: 'B' }, { a: 'B', b: 'C' }, { a: 'C', b: 'D' }, { a: 'E', b: 'F' }] };
+  const elements = plain(DeviceMapGraph.chainWarnElements({ pairs, findings, edgeProps }));
+  assert.deepEqual(elements, [{ group: 'edges', classes: 'devicemap-chain-warn', data: { id: 'chain-warn-A::B', source: 'A', target: 'B' } }]);
+});
+
+test('chainWarnElements is empty without findings', () => {
+  const { DeviceMapGraph } = loadGraph();
+  const pairs = [{ parent: 'A', child: 'B' }];
+  const edgeProps = [{ parent_id: 'A', child_id: 'B', type: 'energy' }];
+  assert.deepEqual(plain(DeviceMapGraph.chainWarnElements({ pairs, findings: { byDevice: new Map(), pairs: [] }, edgeProps })), []);
+});
+
+test('chain suggestion edges skip same-device and hidden devices', () => {
+  const { DeviceMapGraph } = loadGraph();
+  const suggestions = [
+    { a: 'e1', b: 'e2', device_a: 'Q', device_b: 'P' },
+    { a: 'e3', b: 'e4', device_a: 'R', device_b: 'R' },
+    { a: 'e5', b: 'e6', device_a: 'S', device_b: 'H' },
+  ];
+  const visible = new Set(['P', 'Q', 'R', 'S']);
+  const elements = DeviceMapGraph.chainSuggestElements({ suggestions, visible });
+  assert.deepEqual(plain(elements), [{ group: 'edges', classes: 'devicemap-chain-suggest', data: { id: 'chain-suggest-P::Q', source: 'P', target: 'Q', suggestion: 0 } }]);
+  assert.deepEqual(plain(DeviceMapGraph.chainSuggestElements({ suggestions: [], visible })), []);
+});
+
+test('chain suggestion edges are dashed and carry no label', () => {
+  const { DeviceMapGraph } = loadGraph();
+  const theme = { line: '#111', accent: '#222', labelStrong: '#333', panel: '#444', faint: '#555', warn: '#666' };
+  const style = DeviceMapGraph.style({ view: { edge_style: 'straight', layers: { wiring: false, energy: true } }, theme, color: () => '#000', reducedMotion: false });
+  const rule = style.find(entry => entry.selector === 'edge.devicemap-chain-suggest');
+  assert.ok(rule, 'chain suggestion rule exists');
+  assert.equal(rule.style['line-style'], 'dashed');
+  assert.equal(rule.style['line-color'], '#111');
+  assert.equal(rule.style['line-opacity'], 0.5);
+  assert.equal(rule.style['target-arrow-shape'], 'none');
+  assert.equal('label' in rule.style, false);
+  const [element] = DeviceMapGraph.chainSuggestElements({ suggestions: [{ device_a: 'P', device_b: 'Q' }], visible: new Set(['P', 'Q']) });
+  assert.equal('label' in element.data, false);
 });

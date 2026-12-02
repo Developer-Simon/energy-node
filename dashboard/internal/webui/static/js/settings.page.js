@@ -10,6 +10,7 @@
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(apiError(body));
+      error.status = response.status;
       error.toolOutput = body.tool_output || '';
       throw error;
     }
@@ -42,6 +43,8 @@
     historyMinuteWindowDays: {min: 1, max: 365, step: 1},
     historyRetentionHours: {min: 1, max: 8760, step: 1},
     historyBudgetMb: {min: 16, max: 8192, step: 16},
+    learningProfileDays: {min: 14, max: 365, step: 7},
+    learningMinutesDays: {min: 1, max: 365, step: 1},
   };
 
   const settingsPanel = () => ({
@@ -78,6 +81,25 @@
     historyMinuteWindowDays: 7,
     historyExtraEntities: [],
     historyExchangeDisabled: false,
+    chainSuggestionsDisabled: false,
+    chainLearningDisabled: false,
+    // Lernfunktionen der Automationen (Seite "Lernfunktionen"). Quittierungen
+    // und Lernstufe gehoeren nicht zu dieser Seite, sie werden nur
+    // durchgereicht, damit das Speichern sie nicht verwirft.
+    automationPatternsDisabled: false,
+    automationHabitsDisabled: false,
+    automationReliabilityDisabled: false,
+    automationEnergyDisabled: false,
+    learningSeasonYearDisabled: false,
+    learningExcludedDevices: [],
+    learningProfileDays: 56,
+    // Aufzeichnung der Minutenwerte: Modus auto/always/pause_with_companion/off, Ort auto/ram/drive/system, Tage 1 bis 365.
+    learningMinutesMode: 'auto',
+    learningMinutesLocation: 'auto',
+    learningMinutesDays: 60,
+    learningHaReconcileDisabled: false,
+    learningAcknowledged: [],
+    learningLevel: '',
     energyStatsRecording: 'always',
     energyStats: null,
     energyStatsError: '',
@@ -127,6 +149,8 @@
       {key: 'diagnostics', label: 'nav.diagnostics'},
       {key: 'settings', label: 'nav.settings'},
       {key: 'automations', label: 'nav.automations'},
+      {key: 'efficiency', label: 'nav.efficiency'},
+      {key: 'monitoring', label: 'nav.monitoring'},
     ],
     statusBarItems: [],
     // Schluessel, wie sie runtimeStatusPanel() in dashboard.js interpretiert.
@@ -202,6 +226,22 @@
         this.historyMinuteWindowDays = value.history_minute_window_days || 7;
         this.historyExtraEntities = Array.isArray(value.history_extra_entities) ? [...value.history_extra_entities] : [];
         this.historyExchangeDisabled = Boolean(value.history_exchange_disabled);
+        this.chainSuggestionsDisabled = Boolean(value.chain_suggestions_disabled);
+        this.chainLearningDisabled = Boolean(value.chain_learning_disabled);
+        this.automationPatternsDisabled = Boolean(value.automation_patterns_disabled);
+        this.automationHabitsDisabled = Boolean(value.automation_habits_disabled);
+        this.automationReliabilityDisabled = Boolean(value.automation_reliability_disabled);
+        this.automationEnergyDisabled = Boolean(value.automation_energy_disabled);
+        this.learningSeasonYearDisabled = Boolean(value.learning_season_year_disabled);
+        this.learningExcludedDevices = Array.isArray(value.learning_excluded_devices) ? [...value.learning_excluded_devices] : [];
+        this.learningProfileDays = Number(value.learning_profile_days) || 56;
+        this.learningMinutesMode = ['auto', 'always', 'pause_with_companion', 'off'].includes(value.learning_minutes_mode) ? value.learning_minutes_mode : 'auto';
+        this.learningMinutesLocation = ['auto', 'ram', 'drive', 'system'].includes(value.learning_minutes_location) ? value.learning_minutes_location : 'auto';
+        this.learningMinutesDays = Number(value.learning_minutes_days) || 60;
+        this.learningHaReconcileDisabled = Boolean(value.learning_ha_reconcile_disabled);
+        this.learningAcknowledged = Array.isArray(value.learning_acknowledged) ? [...value.learning_acknowledged] : [];
+        this.learningLevel = typeof value.learning_level === 'string' ? value.learning_level : '';
+        window.dispatchEvent(new CustomEvent('settings-learning-loaded', {detail: {ids: [...this.learningExcludedDevices]}}));
         this.energyStatsRecording = ['always', 'pause_with_companion', 'off'].includes(value.energy_stats_recording) ? value.energy_stats_recording : 'always';
         this.historyViews = Array.isArray(value.history_views) ? [...value.history_views] : [];
         this.updateCheckDisabled = Boolean(value.update_check_disabled);
@@ -324,6 +364,19 @@
     // The automatic update check and the changelog history are switched on
     // the versions page, which saves them on its own. Follow those values so
     // save() here does not write stale ones back.
+    // Der Picker der Seite Lernfunktionen meldet seine Auswahl hier an, damit
+    // save() die ausgenommenen Geraete mitschickt.
+    followLearningExcluded() {
+      window.addEventListener('learning-excluded-changed', (event) => {
+        this.learningExcludedDevices = Array.isArray(event.detail && event.detail.ids) ? [...event.detail.ids] : [];
+      });
+      // Quittungen der Seite Lernfunktionen (Hinweis "neu aktiv") gehen direkt
+      // an den Server. save() schickt die Liste hier nicht veraltet zurueck.
+      window.addEventListener('learning-acknowledged', (event) => {
+        this.learningAcknowledged = Array.isArray(event.detail && event.detail.ids) ? [...event.detail.ids] : [];
+      });
+    },
+
     followUpdateCheckSetting() {
       document.addEventListener('update-check-setting-changed', (event) => {
         this.updateCheckDisabled = Boolean(event.detail && event.detail.disabled);
@@ -474,6 +527,12 @@
       if (this.exchangeListening) return;
       this.exchangeListening = true;
       window.addEventListener('dashboard-history-exchanged', () => this.refreshExchangeStatus());
+      // Die Leistungsseite setzt die Live-Aktualisierung. Ohne den Wert hier würde
+      // das nächste Speichern der allgemeinen Seite ihn zurücksetzen.
+      window.addEventListener('performance-live-update-changed', (event) => {
+        const value = Number(event.detail);
+        if (Number.isFinite(value) && value > 0) this.liveUpdateIntervalSeconds = value;
+      });
     },
 
     // Wirkt sofort und ohne "Speichern": der Modus gehoert diesem Geraet,
@@ -602,13 +661,13 @@
       return this.healthScoreThreshold >= 10 && this.healthScoreThreshold <= 3600 && this.sweepIntervalSeconds >= 1 &&
         this.liveUpdateIntervalSeconds >= 1 && this.liveUpdateIntervalSeconds <= 60 &&
         this.historySampleIntervalSeconds >= 5 && this.historySampleIntervalSeconds <= 3600 &&
-        this.historyRetentionHours >= 1 && this.historyBudgetMb >= 16;
+        this.historyRetentionHours >= 1 && this.historyBudgetMb >= 16 &&
+        this.learningProfileDays >= 14 && this.learningProfileDays <= 365 &&
+        this.learningMinutesDays >= 1 && this.learningMinutesDays <= 365;
     },
 
     payload() {
       return {
-        health_score_threshold: Number(this.healthScoreThreshold),
-        sweep_interval_seconds: Number(this.sweepIntervalSeconds),
         show_runtime_status: Boolean(this.showRuntimeStatus),
         device_view_mode: this.deviceViewMode,
         theme: this.theme,
@@ -627,6 +686,21 @@
         history_minute_window_days: Number(this.historyMinuteWindowDays),
         history_extra_entities: [...this.historyExtraEntities],
         history_exchange_disabled: Boolean(this.historyExchangeDisabled),
+        chain_suggestions_disabled: Boolean(this.chainSuggestionsDisabled),
+        chain_learning_disabled: Boolean(this.chainLearningDisabled),
+        automation_patterns_disabled: Boolean(this.automationPatternsDisabled),
+        automation_habits_disabled: Boolean(this.automationHabitsDisabled),
+        automation_reliability_disabled: Boolean(this.automationReliabilityDisabled),
+        automation_energy_disabled: Boolean(this.automationEnergyDisabled),
+        learning_season_year_disabled: Boolean(this.learningSeasonYearDisabled),
+        learning_excluded_devices: [...this.learningExcludedDevices],
+        learning_profile_days: Number(this.learningProfileDays),
+        learning_minutes_mode: this.learningMinutesMode,
+        learning_minutes_location: this.learningMinutesLocation,
+        learning_minutes_days: Number(this.learningMinutesDays),
+        learning_ha_reconcile_disabled: Boolean(this.learningHaReconcileDisabled),
+        learning_acknowledged: [...this.learningAcknowledged],
+        learning_level: this.learningLevel,
         history_views: [...this.historyViews],
         energy_stats_recording: this.energyStatsRecording,
         update_check_disabled: Boolean(this.updateCheckDisabled),
@@ -686,11 +760,9 @@
       }
       this.saving = true;
       try {
-        await requestJSON('/api/v1/settings', {
-          method: 'PUT',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(this.payload()),
-        });
+        // Health-Schwelle und Sweep-Intervall speichern Storage und MQTT selbst.
+        // saveSettingsFields liest das Dokument neu und laesst sie unveraendert.
+        await saveSettingsFields(this.payload(), requestJSON);
         document.dispatchEvent(new CustomEvent('runtime-status-setting-changed', {detail: {enabled: this.showRuntimeStatus}}));
         document.dispatchEvent(new CustomEvent('device-view-mode-changed', {detail: {mode: this.deviceViewMode}}));
         document.documentElement.setAttribute('data-theme', this.theme);
@@ -709,6 +781,7 @@
           exchangeDisabled: Boolean(this.historyExchangeDisabled),
         }}));
         document.dispatchEvent(new CustomEvent('language-switch-setting-changed', {detail: {visible: !this.languageSwitchHidden}}));
+        window.dispatchEvent(new CustomEvent('energy-chain-suggestions-changed'));
         this.applyMasthead();
         this.$store.toasts.push(t('settings.saved'));
         this.loadEnergyStatsStatus();
@@ -730,7 +803,7 @@
   });
 
   // Sub pages a deep link (?page=) may open.
-  const SETTINGS_PAGES = ['general', 'display', 'history', 'mqtt', 'tailscale', 'tiny-tuya', 'versions', 'system', 'users', 'checklist', 'backup'];
+  const SETTINGS_PAGES = ['general', 'display', 'history', 'network', 'mqtt', 'tailscale', 'tiny-tuya', 'versions', 'system', 'users', 'checklist', 'backup', 'storage', 'performance'];
   // Mindestlaenge eines Passworts bis die Sitzung sie meldet (session.password_min_length),
   // danach gilt der Wert der Sitzung. Zeichen zaehlen als Codepunkte, wie auf dem Server.
   const ACCOUNT_MIN_PASSWORD = 10;
@@ -743,7 +816,10 @@
   const SHEET_DRAG_PX = 60;
 
   const settingsPage = () => ({
-    activeSettingsPage: 'general',
+    activeSettingsPage: 'display',
+    // Pro nachladbarer Unterseite die Ladezusage, damit ein laufendes oder
+    // fertiges Laden wiederverwendet und ein Fehler erneut versucht wird.
+    _subpageLoads: {},
     // The sub pages as the sidebar lists them: {page, icon, label, desc}. Read
     // once from the server-rendered sidebar, so the picker and the sheet show
     // exactly the same entries (installed services only, translated texts).
@@ -756,10 +832,45 @@
     init() {
       const requested = new URLSearchParams(window.location.search).get('page');
       if (SETTINGS_PAGES.includes(requested)) this.activeSettingsPage = requested;
+      // Ein Sprung von einer anderen Seite, etwa vom Monitoring zu den Lernfunktionen.
+      const pending = window.__settingsPageRequest__;
+      delete window.__settingsPageRequest__;
+      if (SETTINGS_PAGES.includes(pending)) this.activeSettingsPage = pending;
+      window.addEventListener('settings-page-open', (event) => {
+        delete window.__settingsPageRequest__;
+        const page = event.detail && event.detail.page;
+        if (SETTINGS_PAGES.includes(page)) this.choosePage(page);
+      });
+      this.$watch('activeSettingsPage', (page) => this.ensureSubpage(page).catch(() => {}));
+      this.ensureSubpage(this.activeSettingsPage).catch(() => {});
       this.$nextTick(() => {
         window.dashboardSettingsMasonry?.attach(this.$el);
         this.collectPages();
       });
+    },
+
+    // Laedt die Unterseite, deren Platzhalter noch data-subpage-src traegt, in
+    // den Platzhalter. Ohne Platzhalter (Kernseiten, schon geladen) ist nichts
+    // zu tun.
+    ensureSubpage(page) {
+      const wrapper = document.getElementById(`settings-sub-${page}`);
+      if (!wrapper?.dataset.subpageSrc) return Promise.resolve();
+      if (!this._subpageLoads[page]) {
+        this._subpageLoads[page] = window.dashboardFragments.load(wrapper, {
+          src: wrapper.dataset.subpageSrc,
+          css: wrapper.dataset.subpageCss,
+          script: wrapper.dataset.subpageScript,
+          swap: 'inner',
+        }).then(() => {
+          wrapper.removeAttribute('data-subpage-src');
+          window.dashboardSettingsMasonry?.attach(wrapper);
+          window.dispatchEvent(new CustomEvent('settings-subpage-loaded', {detail: {page}}));
+        }).catch((error) => {
+          delete this._subpageLoads[page];
+          throw error;
+        });
+      }
+      return this._subpageLoads[page];
     },
 
     collectPages() {

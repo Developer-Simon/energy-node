@@ -115,6 +115,64 @@
     return flows;
   };
 
+  // Loss labels on the energy connections. The line itself is invisible: the
+  // label sits on the wiring edge of the same pair. No cut: a loss exists
+  // whether or not the flow runs.
+  const lossElements = ({pairs, losses, edgeProps, energy = new Map()}) => {
+    const wiring = window.DeviceMapWiring;
+    const index = wiring.propsIndex(edgeProps);
+    const energyPairs = wiring.energyPairs(pairs, index, energy);
+    const elements = [];
+    for (const {parent, child} of energyPairs) {
+      const loss = (losses || []).find(item => (item.a === parent && item.b === child) || (item.a === child && item.b === parent));
+      if (!loss) continue;
+      elements.push({
+        group: 'edges',
+        classes: 'devicemap-loss',
+        data: {
+          id: `loss-${parent}::${child}`,
+          source: parent,
+          target: child,
+          label: window.EnergyChains.lossPowerOf({available: true, loss_w: loss.lossW}),
+        },
+      });
+    }
+    return elements;
+  };
+
+  // A dashed warning line over each energy connection whose two devices a
+  // chain finding touches. Drawn with the wiring edge of the same pair, no label.
+  const chainWarnElements = ({pairs, findings, edgeProps, energy = new Map()}) => {
+    const wiring = window.DeviceMapWiring;
+    const marked = new Set(((findings && findings.pairs) || []).map(({a, b}) => relationKey(a, b)));
+    return wiring.energyPairs(pairs, wiring.propsIndex(edgeProps), energy)
+      .filter(({parent, child}) => marked.has(relationKey(parent, child)))
+      .map(({parent, child}) => ({
+        group: 'edges',
+        classes: 'devicemap-chain-warn',
+        data: {id: `chain-warn-${parent}::${child}`, source: parent, target: child},
+      }));
+  };
+
+  // Dashed suggestion edge per chain suggestion whose two devices are both
+  // visible and different. Drawn between the devices, no label. Same-device
+  // suggestions (storage AC and DC) get no line.
+  const chainSuggestElements = ({suggestions, visible}) => {
+    const seen = new Set();
+    const elements = [];
+    (suggestions || []).forEach((suggestion, index) => {
+      const a = suggestion.device_a;
+      const b = suggestion.device_b;
+      if (!a || !b || a === b || !visible.has(a) || !visible.has(b)) return;
+      const [source, target] = [a, b].sort();
+      const id = `chain-suggest-${source}::${target}`;
+      if (seen.has(id)) return;
+      seen.add(id);
+      elements.push({group: 'edges', classes: 'devicemap-chain-suggest', data: {id, source, target, suggestion: index}});
+    });
+    return elements;
+  };
+
   // Balance, rule, service and stub nodes. Positions come from the saved map
   // (or the page's placement), unknown ones are left to the layout.
   const virtualElements = ({kinds, positions, colorOf}) => kinds.map(({id, kind, name}) => {
@@ -224,6 +282,23 @@
       'text-background-color': theme.panel, 'text-background-opacity': 1, 'text-background-shape': 'round-rectangle', 'text-background-padding': '3px',
       'text-border-width': 1.2, 'text-border-opacity': 1, 'text-border-color': edge => color(edge.data('color')),
     }},
+    // Losses: invisible line, the label sits in the middle of the pair's wiring edge.
+    {selector: 'edge.devicemap-loss', style: {
+      'line-opacity': 0, events: 'no', label: 'data(label)',
+      'font-size': '10px', 'font-weight': 600, 'font-family': 'system-ui, sans-serif', color: theme.labelStrong,
+      'text-background-color': theme.panel, 'text-background-opacity': 1, 'text-background-shape': 'round-rectangle', 'text-background-padding': '3px',
+      'text-border-width': 1.2, 'text-border-opacity': 1, 'text-border-color': theme.warn,
+    }},
+    // Chain findings: dashed warning line over the energy connection, no label, no pointer events.
+    {selector: 'edge.devicemap-chain-warn', style: {
+      ...(EDGE_STYLES[view.edge_style] || EDGE_STYLES.straight),
+      'line-color': theme.warn, 'target-arrow-shape': 'none', 'line-style': 'dashed', width: 2, 'line-cap': 'round', events: 'no',
+    }},
+    // Chain suggestions: dashed line in the energy colour at half opacity, no arrow, no label.
+    {selector: 'edge.devicemap-chain-suggest', style: {
+      ...(EDGE_STYLES[view.edge_style] || EDGE_STYLES.straight),
+      'line-style': 'dashed', 'line-dash-pattern': [6, 4], 'line-color': theme.line, 'line-opacity': 0.5, width: 2, 'target-arrow-shape': 'none',
+    }},
     {selector: 'edge.devicemap-flow[!reverse]', style: {'target-label': 'data(label)', 'target-text-offset': 32}},
     {selector: 'edge.devicemap-flow[?reverse]', style: {'source-label': 'data(label)', 'source-text-offset': 32}},
     ...(view.edge_style === 'curved' ? [{selector: 'edge.devicemap-flow[?reverse]', style: {'control-point-distances': [-40]}}] : []),
@@ -262,5 +337,5 @@
     return {display: 'none'};
   };
 
-  window.DeviceMapGraph = {EDGE_STYLES, relationKey, wiringElements, pairsOf, flowElements, virtualElements, dataEdgeElements, flowOffset, createFlowAnimator, style, wiringEdgeStyle};
+  window.DeviceMapGraph = {EDGE_STYLES, relationKey, wiringElements, pairsOf, flowElements, lossElements, chainWarnElements, chainSuggestElements, virtualElements, dataEdgeElements, flowOffset, createFlowAnimator, style, wiringEdgeStyle};
 })();

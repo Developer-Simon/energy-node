@@ -20,6 +20,14 @@ var jsonLiteral = regexp.MustCompile(`[A-Za-z0-9_./-]+\.json\b`)
 // (liegt nicht in Data oder Devices), eine eingebettete Ressource, eine
 // Testdaten-Referenz in einem Kommentar oder ein Pfad aus Task 2.
 var notNodeData = map[string]bool{
+	// Altes Zustandsbild des Batteriedienstes ausserhalb von Data und Devices.
+	// Der Speicherauftrag holt es beim Einrichten auf das Laufwerk, das Archiv
+	// erfasst es nicht. Der volle Pfad steht hier, damit kein anderes state.json passt.
+	"/home/energynode/battery_soc/state.json": true,
+	// Demo-Liste der Laufwerke (cmd/dashboard/storage_demo.go). Sie liegt im
+	// Demo-Verzeichnis unter demo/, nie in Data oder Devices, und ersetzt lsblk nur
+	// bei gesetztem ENERGY_NODE_STORAGE_DEMO.
+	"drives.json": true,
 	// Updater- und Installer-Artefakte im Staging- und Statusverzeichnis.
 	"announced.json":          true,
 	"current.json":            true,
@@ -30,10 +38,17 @@ var notNodeData = map[string]bool{
 	"previous-manifest.json":  true,
 	"selection.json":          true,
 	"onboarding-seed.json":    true,
-	"_devices.json":           true,
-	"changelog.json":          true,
-	"components.json":         true,
-	"job.json":                true,
+	// Seed des Beispiels (Schritt 89) und die Vorlage dazu im Repo. Der Seed wird
+	// beim Start einmal uebernommen und zur Notiz example.json.
+	"example-seed.json":                  true,
+	"scripts/bootstrap/lib/example.json": true,
+	"_devices.json":                      true,
+	"changelog.json":                     true,
+	"components.json":                    true,
+	"job.json":                           true,
+	// Installer-Artefakt unter /etc/energy-node (Schritt 67), nicht in Data oder Devices.
+	// Das Backup nimmt es bewusst nicht auf (Idee P2.28).
+	"hotspot.json": true,
 	// Eingebettete Ressourcen und Testdaten, keine Dateien im Datenverzeichnis.
 	"de.json":            true,
 	"en.json":            true,
@@ -54,8 +69,33 @@ func classifiedName(tok, name string) bool {
 		if ok, _ := path.Match(e.Pattern, name); ok {
 			return true
 		}
+		// Ein Eintrag in einem Unterordner nennt die Datei mit Pfad, der Code
+		// oft nur mit ihrem Namen.
+		if base := path.Base(e.Pattern); base == name && !strings.ContainsAny(base, "*?[") {
+			return true
+		}
 	}
 	return false
+}
+
+// TestExampleFilesAreClassified prueft die Dateien des Beispiels: die Notiz
+// example.json im Datenverzeichnis steht im Katalog, Seed und Vorlage sind als
+// Nicht-Knotendaten erfasst.
+func TestExampleFilesAreClassified(t *testing.T) {
+	if !classifiedName("example.json", "example.json") {
+		t.Error("example.json im Datenverzeichnis ist nicht klassifiziert")
+	}
+	e, ok := Lookup(RootData, "example.json")
+	if !ok {
+		t.Fatal("Lookup(RootData, example.json): kein Katalogeintrag")
+	}
+	if e.Class != ClassConfig || e.Area != AreaSettings {
+		t.Errorf("Lookup(RootData, example.json) = Klasse %q, Bereich %q; want %q, %q",
+			e.Class, e.Area, ClassConfig, AreaSettings)
+	}
+	if !notNodeData["scripts/bootstrap/lib/example.json"] {
+		t.Error("scripts/bootstrap/lib/example.json ist nicht in notNodeData")
+	}
 }
 
 func TestLookupClassifies(t *testing.T) {
@@ -67,6 +107,9 @@ func TestLookupClassifies(t *testing.T) {
 	}{
 		{RootData, "settings.json", ClassConfig, AreaSettings},
 		{RootData, "energystats/2026-11.json", ClassRuntime, AreaStats},
+		{RootData, "energystats/chains/learned.json", ClassRuntime, AreaStats},
+		{RootData, "energystats/chains/house.json", ClassRuntime, AreaStats},
+		{RootData, "autolearn/learned.json", ClassRuntime, AreaHistory},
 		{RootData, "sessions.json", ClassDisposable, ""},
 	}
 	for _, tc := range tests {

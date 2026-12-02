@@ -4,13 +4,13 @@ title: "Onboarding"
 
 # Onboarding
 
+![The setup at its first step](../images/dashboard-onboarding-setup-start.png)
+
 The first time an admin signs in, the dashboard starts a guided setup. It goes
 through the settings that matter most in four areas: Access, Display, System
 and Devices. You can finish it in one go or leave any step for later.
 
 ## How the setup works
-
-![The setup at its first step](../images/dashboard-onboarding-setup-start.png)
 
 The setup runs in the dashboard itself. A bar at the bottom of the screen names
 the current step. A spotlight marks the control that the step is about, so you

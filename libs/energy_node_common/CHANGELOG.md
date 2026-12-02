@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.6.0 (2026-11-15)
+
+### Features
+
+- **automation:** react to measurement chains in automations (#226) (0066f15)
+- **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
+- **performance:** show how much load the node puts on the device (#260) (b93bc98)
+- **common:** report the poll round duration in the service status (5a94108)
+- **performance:** add the poll floor and the budget setting (7f324af)
+
+### Refactors
+
+- **common:** keep battery paths out of the common library (0e615bc)
+
 ## v0.5.1 (2026-11-06)
 
 ### Refactors

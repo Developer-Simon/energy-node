@@ -52,11 +52,16 @@ The sync also renumbers the pre versions. When `main` releases `v0.4.6`, a
 `v0.4.6-pre.2` on `prerelease` becomes `v0.4.7-pre.2`.
 
 If the merge conflicts in code, the run ends red. The workflow also opens or
-updates a GitHub issue with the label `prerelease-sync`. The same happens when
-both lines changed the same lazy loaded web asset under
-`dashboard/internal/webui/static/js/` or `static/css/`. Git merges such a file
-cleanly, but the merged file is new on both lines and needs a `?v=` above both
-of them. The issue lists these paths as assets.
+updates a GitHub issue with the label `prerelease-sync`.
+
+Lazy loaded web assets under `dashboard/internal/webui/static/js/` or
+`static/css/` that both lines changed need a fresh `?v=`. The merged file is new
+on both lines, even when git merges it cleanly. The sync sets the marks itself
+with `scripts/dev/cache_bust.py apply --base HEAD`: it puts every mark above
+both lines, writes the history rows and keeps the prerelease side where a
+conflict differs only in `?v=` numbers (templates, `webui.go`, webui tests). Only
+a real conflict stays open. So does a changed asset that no template references,
+which the issue lists as `ASSET`.
 
 To fix it, let the script stop with the merge in progress:
 
@@ -66,13 +71,11 @@ python3 scripts/version/sync_prerelease.py --keep
 ```
 
 The script settles versions and changelogs itself and prints the rest. Resolve
-every `CONFLICT` path. For every `ASSET` path, run
-`scripts/dev/cache_bust.py report --base origin/prerelease` and set the `?v=`
-marks to the expected values it prints. Then run
-`scripts/dev/cache_bust.py history --base origin/prerelease` to write the
-history rows. The details are in
-[lazy-assets-cache-busting.md](../_internal/lazy-assets-cache-busting.md). Stage
-the files with `git add`, then finish the merge:
+every `CONFLICT` path and `git add` it. `--continue` sets the `?v=` marks of the
+shared assets and the history rows again, so a hand-set mark is only needed
+for an `ASSET` path. The details are in
+`docs/_internal/lazy-assets-cache-busting.md` in the repository. Then
+finish the merge:
 
 ```sh
 python3 scripts/version/sync_prerelease.py --continue --push
@@ -94,6 +97,28 @@ PR_AI_MODEL="Sonnet 5.5" scripts/dev/prepare-minor.sh vX.Y.0 --push
 The script strips the `-pre` suffix from every component version and sets
 `dashboard/VERSION` to `X.Y.0`. It regenerates the changelogs and opens a PR
 into `main`. The CI job refuses `-pre.` versions on PRs into `main`.
+
+#### Component minor versions
+
+The script raises only the dashboard to a new minor. Every other component
+keeps its patch line, so `installer` at `v0.3.4-pre.10` becomes `v0.3.4`.
+Before the release, go through the components and decide which ones get the
+next minor as well. Compare each one between `origin/main` and
+`origin/prerelease`: a component with new features or changed behaviour gets
+`X.(Y+1).0`, one with only fixes or small changes stays on its patch.
+
+When at least one component gets a minor, run the script without `--push`
+and finish the commit by hand:
+
+1. Write the new versions into the `VERSION` files or the `version` field of
+   the `manifest.json` files, then run `git commit -a --amend --no-edit`.
+2. Regenerate the changelogs of those components with
+   `scripts/generate_changelog.sh <target>`. The targets are listed in
+   `CHANGELOG_TARGETS` in `scripts/version/components.sh`. Check that no
+   `## vX.Y.Z-pre.` heading is left, then `git add -A` and
+   `git commit --amend --no-edit`.
+3. Push `prerelease` and open the PR into `main` with
+   `PR_BASE=main scripts/dev/create-pr.sh prerelease "chore(release): prepare vX.Y.0"`.
 
 Merge that PR with a merge commit, not a squash:
 
@@ -338,6 +363,31 @@ entry to the open section of every component the PR changes. Editing the title
 or the description runs the workflow again and updates the entry, so a release
 cut right after the merge already lists the PR.
 
+### Folding a follow-up PR into a highlight
+
+On the prerelease line a feature often grows over several PRs. They all ship
+in the same release, so a follow-up highlight such as "chains now show their
+losses" reads as if the first part had shipped before. Fold such a PR into the
+main highlight:
+
+```json
+{
+  "de": {"*": "Messketten zeigen ihre Verluste"},
+  "en": {"*": "Show chain losses"},
+  "folded_into": 215
+}
+```
+
+The PR stays in the changelog with its texts, but it is no highlight any more.
+The dashboard, the installer, the What's new page and the release notes leave it
+out, and `highlight_tours.py check` asks for no tour. The main highlight tells
+the whole feature in its text, details and tour.
+
+`highlight_translations.py validate` checks every fold. The target needs a
+highlight file and must not be folded itself. A folded highlight carries no
+`tour` and no `details`, move them to the target. The key survives the archive
+step like the texts.
+
 ### What's new page
 
 The [What's new](../whats-new.html) page lists the highlights since v0.8.0, one
@@ -560,6 +610,9 @@ The rules:
   quotes inside the expression.
 * `title` and `text` need `en` and every language of
   `highlight_i18n.LANGUAGES`. No text may be empty. Unknown keys are an error.
+* `unavailable` is optional. It needs `en` and every language like `text`. The tour bar
+  shows it under "Not visible right now" while the target is missing, and the tour spots
+  the target once it appears.
 * `*` and target keys work as for the details. A key with a target replaces the
   `*` object as a whole.
 

@@ -9,6 +9,13 @@ redirect_from:
 This page records how much CPU and RAM each service on the node needs, how
 that was measured and which optimisations came out of it.
 
+> **The Performance page replaces the manual measurement.** Settings, Performance
+> measures the device and every service continuously, proposes polling rates
+> from a shared CPU budget, applies them on one click, checks the effect for 15
+> minutes and offers a rollback. The commands in §1 explain where the figures
+> come from. They are background, not the way to measure any more. See
+> [Settings: Performance](../dashboard/settings-performance.md).
+
 The measurement was taken on 2026-08-29 on the live node, a Raspberry Pi 1
 Model B Rev 2 (ARMv6, single core, 512 MB of which 427 MB are usable and the
 rest is reserved for the GPU). The node had been up for 11 days. The raw logs
@@ -221,3 +228,7 @@ dashboard and not in the bridges. The next steps are raising
 `:8080` connections are.
 
 5.5 (merging the bridges) is about RAM and needs a separate decision.
+
+## 7. The Performance page
+
+The page that replaced this measurement is described in [Settings: Performance](../dashboard/settings-performance.md).

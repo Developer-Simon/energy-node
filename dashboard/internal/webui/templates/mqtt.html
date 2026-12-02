@@ -76,6 +76,19 @@
     <div class="toolbar"><button type="button" x-on:click="loadStatus()" x-bind:disabled="statusLoading" x-text="statusLoading ? $t('mqtt.status.loading') : $t('mqtt.status.refresh')"></button></div>
   </section>
 
+  <div class="setting-card" x-data="settingsField('healthScoreThreshold', 10, 3600, 10)">
+    <h3 class="setting-card-title">{{t "settings.stale.title"}}</h3>
+    <p class="setting-note">{{t "settings.stale.note"}}</p>
+    <div class="setting-row">
+      <span class="setting-row-label" id="stale-field-label">{{t "settings.stale.label"}} <span class="setting-row-unit">{{t "settings.unit.seconds"}}</span></span>
+      <span class="stepper" role="group" aria-labelledby="stale-field-label">
+        <button type="button" class="stepper-btn" aria-label="{{t "settings.stale.decrease"}}" x-on:click="step(-1)">&minus;</button>
+        <input class="stepper-input" type="number" min="10" max="3600" step="10" x-model.number="value" aria-labelledby="stale-field-label">
+        <button type="button" class="stepper-btn" aria-label="{{t "settings.stale.increase"}}" x-on:click="step(1)">+</button>
+      </span>
+    </div>
+  </div>
+
   <div class="setting-card" data-tour="mqtt-sensors">
     <h3 class="setting-card-title">{{t "mqtt.ha.title"}}</h3>
     <label class="switch-row" for="mqtt-publish-energy-device">
@@ -86,6 +99,15 @@
         </span>
       </span>
       <span class="settings-toggle"><input id="mqtt-publish-energy-device" type="checkbox" role="switch" x-model="form.publish_energy_device" x-bind:disabled="!canConfigure" x-bind:aria-checked="form.publish_energy_device" x-on:change="saveEnergyDevice()"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></span>
+    </label>
+    <label class="switch-row" for="mqtt-publish-chain-sensors" x-show="form.publish_energy_device" data-tour="mqtt-chain-sensors">
+      <span>{{t "mqtt.chain_sensors.label"}}
+        <span class="field-help">
+          <button class="field-help-trigger" type="button" aria-label="{{t "mqtt.chain_sensors.help"}}"><svg><use href="#ico-help"></use></svg></button>
+          <span class="field-help-text" role="tooltip">{{t "mqtt.chain_sensors.help_text"}}</span>
+        </span>
+      </span>
+      <span class="settings-toggle"><input id="mqtt-publish-chain-sensors" type="checkbox" role="switch" x-model="form.publish_chain_sensors" x-bind:disabled="!canConfigure" x-bind:aria-checked="form.publish_chain_sensors" x-on:change="saveChainSensors()"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></span>
     </label>
     <div class="settings-multiselect-row mqtt-energy-sensors-select" x-show="form.publish_energy_device && energySensorOptions.length">
       <label for="mqtt-energy-sensors-select">

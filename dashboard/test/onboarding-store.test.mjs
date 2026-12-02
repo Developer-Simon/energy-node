@@ -21,7 +21,7 @@ const ITEMS = [
   ['users', 'access', true], ['guest', 'access', true], ['companion', 'access', false],
   ['theme', 'display', true], ['title', 'display', true],
   ['statusbar', 'display', true], ['tabwidth', 'display', true], ['tiles', 'display', false],
-  ['updates', 'system', true], ['metrics', 'system', true], ['config', 'devices', false], ['devices', 'devices', false],
+  ['updates', 'system', true], ['metrics', 'system', true], ['example', 'devices', false], ['config', 'devices', false], ['devices', 'devices', false],
   ['roles', 'devices', false], ['devicemap', 'devices', false],
 ].map(([id, area, installer]) => ({ id, area, installer, state: '' }));
 
@@ -286,7 +286,7 @@ test('exploreVersions groups the server highlights in the model shape', async ()
   assert.equal(guest.steps.length, 1);
   assert.deepEqual({ ...guest.steps[0], open: [...guest.steps[0].open] }, {
     panel: 'settings-panel', page: 'users', target: '[data-tour="guest"]', device: '', need: 'user_management', when: undefined, unmet: false,
-    title: 'Gast', text: 'Hier', open: [], literal: true,
+    title: 'Gast', text: 'Hier', unavailable: '', open: [], literal: true,
   });
 
   // tour null: nur Text, keine Schritte.

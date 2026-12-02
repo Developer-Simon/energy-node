@@ -13,6 +13,7 @@
         "latitude": 52.5,
         "longitude": 13.4,
         "publish_allowed_prefixes": [
+          "werkstatt/lamp/switch",
           "werkstatt/pv1/limit",
           "werkstatt/wb/limit",
           "werkstatt/wb/switch"
@@ -128,6 +129,366 @@
               "severity": "critical",
               "title": "PV-Ertrag fehlt",
               "message": "Der Wechselrichter liefert seit 60 Minuten weniger als 50 W, er hängt vermutlich."
+            }
+          ]
+        },
+        {
+          "id": "chain_standby_2",
+          "name": "Standby abschalten",
+          "enabled": true,
+          "cooldown_seconds": 3600,
+          "history_enabled": true,
+          "conditions": [
+            {
+              "type": "chain_value",
+              "chain_id": "speicher",
+              "field": "standby_w",
+              "comparison": "above",
+              "value": 5,
+              "hold_seconds": 14400
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/wb/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "OFF",
+              "entity_id": "wb_switch"
+            }
+          ]
+        },
+        {
+          "id": "time_point",
+          "name": "Schalter zu einer Uhrzeit",
+          "enabled": true,
+          "cooldown_seconds": 600,
+          "conditions": [
+            {
+              "type": "time_window",
+              "start": "07:00",
+              "end": "07:05",
+              "weekdays": []
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/wb/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "ON",
+              "entity_id": "wb_switch"
+            }
+          ]
+        },
+        {
+          "id": "time_point_2",
+          "name": "Schalter zu einer Uhrzeit",
+          "enabled": true,
+          "cooldown_seconds": 600,
+          "conditions": [
+            {
+              "type": "time_window",
+              "start": "23:58",
+              "end": "00:03",
+              "weekdays": [
+                0,
+                5
+              ]
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/wb/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "OFF",
+              "entity_id": "wb_switch"
+            }
+          ]
+        },
+        {
+          "id": "runtime_off",
+          "name": "Laufzeit begrenzen",
+          "enabled": true,
+          "cooldown_seconds": 60,
+          "conditions": [
+            {
+              "type": "entity_value",
+              "topic": "werkstatt/lamp/state",
+              "entity_id": "lamp_switch",
+              "value_template": "",
+              "comparison": "equals",
+              "text": "ON",
+              "hold_seconds": 3600
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/lamp/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "OFF",
+              "entity_id": "lamp_switch"
+            }
+          ]
+        },
+        {
+          "id": "runtime_off_2",
+          "name": "Laufzeit begrenzen",
+          "enabled": true,
+          "cooldown_seconds": 60,
+          "conditions": [
+            {
+              "type": "entity_value",
+              "topic": "werkstatt/lamp/state",
+              "entity_id": "lamp_switch",
+              "value_template": "",
+              "comparison": "equals",
+              "text": "ON",
+              "hold_seconds": 7200
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/lamp/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "OFF",
+              "entity_id": "lamp_switch"
+            }
+          ]
+        },
+        {
+          "id": "time_point_3",
+          "name": "Schalter zu einer Uhrzeit",
+          "enabled": true,
+          "cooldown_seconds": 600,
+          "conditions": [
+            {
+              "type": "time_window",
+              "start": {
+                "learned": "device/wb/usual_on",
+                "min": "06:00",
+                "max": "08:00",
+                "fallback": "07:00"
+              },
+              "end": {
+                "learned": "device/wb/usual_on",
+                "min": "06:00",
+                "max": "08:00",
+                "fallback": "07:00",
+                "offset": 5
+              },
+              "weekdays": []
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/wb/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "ON",
+              "entity_id": "wb_switch"
+            }
+          ]
+        },
+        {
+          "id": "time_point_4",
+          "name": "Schalter zu einer Uhrzeit",
+          "enabled": true,
+          "cooldown_seconds": 600,
+          "conditions": [
+            {
+              "type": "time_window",
+              "start": {
+                "learned": "device/wb/usual_off",
+                "min": "23:30",
+                "max": "01:30",
+                "fallback": "00:30"
+              },
+              "end": {
+                "learned": "device/wb/usual_off",
+                "min": "23:30",
+                "max": "01:30",
+                "fallback": "00:30",
+                "offset": 5
+              },
+              "weekdays": [
+                0,
+                5
+              ]
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/wb/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "OFF",
+              "entity_id": "wb_switch"
+            }
+          ]
+        },
+        {
+          "id": "runtime_off_3",
+          "name": "Laufzeit begrenzen",
+          "enabled": true,
+          "cooldown_seconds": 60,
+          "conditions": [
+            {
+              "type": "entity_value",
+              "topic": "werkstatt/lamp/state",
+              "entity_id": "lamp_switch",
+              "value_template": "",
+              "comparison": "equals",
+              "text": "ON",
+              "hold_seconds": {
+                "learned": "device/lamp/usual_runtime_s",
+                "min": 1650,
+                "max": 9900,
+                "fallback": 3300,
+                "offset": 300
+              }
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/lamp/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "OFF",
+              "entity_id": "lamp_switch"
+            }
+          ]
+        },
+        {
+          "id": "runtime_off_4",
+          "name": "Laufzeit begrenzen",
+          "enabled": true,
+          "cooldown_seconds": 60,
+          "conditions": [
+            {
+              "type": "entity_value",
+              "topic": "werkstatt/lamp/state",
+              "entity_id": "lamp_switch",
+              "value_template": "",
+              "comparison": "equals",
+              "text": "ON",
+              "hold_seconds": {
+                "learned": "device/lamp/usual_runtime_s",
+                "min": 3900,
+                "max": 23400,
+                "fallback": 7800,
+                "offset": -600
+              }
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/lamp/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "OFF",
+              "entity_id": "lamp_switch"
+            }
+          ]
+        },
+        {
+          "id": "quiet_off",
+          "name": "Aus, wenn das Haus ruhig ist",
+          "enabled": true,
+          "cooldown_seconds": 600,
+          "conditions": [
+            {
+              "type": "learned_state",
+              "learned": "site/house_state",
+              "equals": "quiet",
+              "fallback": "active",
+              "max_age_s": 7200,
+              "hold_seconds": 1800
+            },
+            {
+              "type": "entity_value",
+              "topic": "werkstatt/lamp/state",
+              "entity_id": "lamp_switch",
+              "value_template": "",
+              "comparison": "equals",
+              "text": "ON",
+              "hold_seconds": 30
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/lamp/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "OFF",
+              "entity_id": "lamp_switch"
+            }
+          ]
+        },
+        {
+          "id": "follow_switch",
+          "name": "Schalter folgt einem anderen",
+          "enabled": true,
+          "cooldown_seconds": 60,
+          "conditions": [
+            {
+              "type": "entity_value",
+              "topic": "werkstatt/lamp/state",
+              "entity_id": "lamp_switch",
+              "value_template": "",
+              "comparison": "equals",
+              "text": "ON",
+              "hold_seconds": 30
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/wb/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "ON",
+              "entity_id": "wb_switch"
+            }
+          ]
+        },
+        {
+          "id": "follow_switch_2",
+          "name": "Schalter folgt einem anderen",
+          "enabled": true,
+          "cooldown_seconds": 60,
+          "conditions": [
+            {
+              "type": "entity_value",
+              "topic": "werkstatt/lamp/state",
+              "entity_id": "lamp_switch",
+              "value_template": "",
+              "comparison": "equals",
+              "text": "OFF",
+              "hold_seconds": 30
+            }
+          ],
+          "actions": [
+            {
+              "type": "publish",
+              "topic": "werkstatt/wb/switch",
+              "retain": false,
+              "payload_source": "constant",
+              "payload": "ON",
+              "entity_id": "wb_switch"
             }
           ]
         }
@@ -533,6 +894,65 @@
               }
             ]
           }
+        },
+        {
+          "id": "chain_watchdog",
+          "name": "Gerät neu starten, wenn sein Wert hängt",
+          "enabled": true,
+          "template": "chain_watchdog",
+          "history_enabled": true,
+          "when": {
+            "conditions": [
+              {
+                "type": "chain_finding",
+                "chain_id": "speicher",
+                "kind": "frozen",
+                "points": [
+                  "pv1_power"
+                ],
+                "min_age_s": 900,
+                "once": true
+              },
+              {
+                "type": "entity_value",
+                "topic": "werkstatt/wb/power",
+                "entity_id": "wb_power",
+                "value_template": "",
+                "comparison": "above",
+                "value": 20,
+                "hold_seconds": 0
+              }
+            ]
+          },
+          "on_start": {
+            "actions": [
+              {
+                "type": "publish",
+                "topic": "werkstatt/wb/switch",
+                "retain": false,
+                "payload_source": "constant",
+                "payload": "OFF",
+                "entity_id": "wb_switch"
+              }
+            ]
+          },
+          "on_end": {
+            "actions": [
+              {
+                "type": "publish",
+                "topic": "werkstatt/wb/switch",
+                "retain": false,
+                "payload_source": "constant",
+                "payload": "ON",
+                "entity_id": "wb_switch"
+              }
+            ]
+          },
+          "while": {
+            "mode": "none"
+          },
+          "max_duration_s": 30,
+          "cooldown_s": 21600
         }
       ]
     },
@@ -549,6 +969,7 @@
         "latitude": 52.5,
         "longitude": 13.4,
         "publish_allowed_prefixes": [
+          "werkstatt/lamp/switch",
           "werkstatt/pv1/limit",
           "werkstatt/wb/limit",
           "werkstatt/wb/switch"
@@ -699,6 +1120,183 @@
               }
             }
           }
+        },
+        {
+          "id": "chain_watchdog_2",
+          "name": "Gerät neu starten, wenn sein Wert hängt",
+          "enabled": true,
+          "template": "chain_watchdog",
+          "history_enabled": false,
+          "when": {
+            "conditions": [
+              {
+                "type": "chain_finding",
+                "chain_id": "speicher",
+                "kind": "frozen",
+                "points": [
+                  "pv1_power"
+                ],
+                "min_age_s": 1800,
+                "once": true
+              },
+              {
+                "type": "entity_value",
+                "topic": "werkstatt/wb/power",
+                "entity_id": "wb_power",
+                "value_template": "",
+                "comparison": "above",
+                "value": 50,
+                "hold_seconds": 0
+              }
+            ]
+          },
+          "on_start": {
+            "actions": [
+              {
+                "type": "notification",
+                "severity": "info",
+                "title": "Gerät wird neu gestartet",
+                "message": "Ein Messwert der Kette hängt, der Plug schaltet kurz aus."
+              },
+              {
+                "type": "publish",
+                "topic": "werkstatt/wb/switch",
+                "retain": false,
+                "payload_source": "constant",
+                "payload": "OFF",
+                "entity_id": "wb_switch"
+              }
+            ]
+          },
+          "on_end": {
+            "actions": [
+              {
+                "type": "publish",
+                "topic": "werkstatt/wb/switch",
+                "retain": false,
+                "payload_source": "constant",
+                "payload": "ON",
+                "entity_id": "wb_switch"
+              }
+            ]
+          },
+          "while": {
+            "mode": "none"
+          },
+          "max_duration_s": 60,
+          "cooldown_s": 43200
+        },
+        {
+          "id": "chain_standby",
+          "name": "Standby abschalten",
+          "enabled": true,
+          "template": "chain_standby",
+          "history_enabled": true,
+          "when": {
+            "conditions": [
+              {
+                "type": "chain_value",
+                "chain_id": "speicher",
+                "field": "standby_w",
+                "comparison": "above",
+                "value": 10,
+                "hold_seconds": 7200
+              }
+            ]
+          },
+          "until": {
+            "conditions": [
+              {
+                "type": "time_window",
+                "start": "07:00",
+                "end": "08:00",
+                "weekdays": []
+              }
+            ]
+          },
+          "on_start": {
+            "actions": [
+              {
+                "type": "publish",
+                "topic": "werkstatt/wb/switch",
+                "retain": false,
+                "payload_source": "constant",
+                "payload": "OFF",
+                "entity_id": "wb_switch"
+              }
+            ]
+          },
+          "on_end": {
+            "actions": [
+              {
+                "type": "publish",
+                "topic": "werkstatt/wb/switch",
+                "retain": false,
+                "payload_source": "constant",
+                "payload": "ON",
+                "entity_id": "wb_switch"
+              }
+            ]
+          },
+          "while": {
+            "mode": "none"
+          }
+        },
+        {
+          "id": "chain_standby_3",
+          "name": "Standby abschalten",
+          "enabled": true,
+          "template": "chain_standby",
+          "history_enabled": true,
+          "when": {
+            "conditions": [
+              {
+                "type": "chain_value",
+                "chain_id": "speicher",
+                "field": "standby_w",
+                "comparison": "above",
+                "value": 20,
+                "hold_seconds": 7200
+              }
+            ]
+          },
+          "until": {
+            "conditions": [
+              {
+                "type": "time_window",
+                "start": "23:30",
+                "end": "00:30",
+                "weekdays": []
+              }
+            ]
+          },
+          "on_start": {
+            "actions": [
+              {
+                "type": "publish",
+                "topic": "werkstatt/wb/switch",
+                "retain": false,
+                "payload_source": "constant",
+                "payload": "OFF",
+                "entity_id": "wb_switch"
+              }
+            ]
+          },
+          "on_end": {
+            "actions": [
+              {
+                "type": "publish",
+                "topic": "werkstatt/wb/switch",
+                "retain": false,
+                "payload_source": "constant",
+                "payload": "ON",
+                "entity_id": "wb_switch"
+              }
+            ]
+          },
+          "while": {
+            "mode": "none"
+          }
         }
       ]
     },
@@ -715,6 +1313,7 @@
         "latitude": 52.5,
         "longitude": 13.4,
         "publish_allowed_prefixes": [
+          "werkstatt/lamp/switch",
           "werkstatt/pv1/limit",
           "werkstatt/wb/limit",
           "werkstatt/wb/switch"
@@ -878,6 +1477,7 @@
         "latitude": 52.5,
         "longitude": 13.4,
         "publish_allowed_prefixes": [
+          "werkstatt/lamp/switch",
           "werkstatt/pv1/limit",
           "werkstatt/wb/limit",
           "werkstatt/wb/switch"

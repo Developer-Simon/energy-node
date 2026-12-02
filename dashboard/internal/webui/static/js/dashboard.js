@@ -37,6 +37,9 @@
       topics.add('devices');
     } else if (panelId === 'stats-panel') {
       topics.add('energy_stats');
+    } else if (panelId === 'efficiency-panel') {
+      topics.add('energy');
+      topics.add('energy_stats');
     }
     return [...topics].sort().join(',');
   };
@@ -67,6 +70,17 @@
     try { return window.localStorage.getItem(NAV_MODE_KEY) === 'menu' ? 'menu' : 'more'; } catch (error) { return 'more'; }
   };
 
+  // Der Punkt am Reiter Effizienz zeigt sich, bis der Nutzer ihn einmal
+  // geoeffnet hat. Ohne localStorage (privater Modus) bleibt er bei jedem
+  // Laden stehen, die Seite funktioniert trotzdem.
+  const EFFICIENCY_SEEN_KEY = 'efficiency.tab_seen';
+  const efficiencyTabWasSeen = () => {
+    try { return window.localStorage.getItem(EFFICIENCY_SEEN_KEY) === '1'; } catch (error) { return false; }
+  };
+  const rememberEfficiencyTabSeen = () => {
+    try { window.localStorage.setItem(EFFICIENCY_SEEN_KEY, '1'); } catch (error) { /* private mode: the dot comes back on the next visit */ }
+  };
+
   // Wie viele Tabs (Breiten in px) in der Zeile bleiben: alle, wenn sie passen,
   // sonst so viele, wie neben den Knopf "Weitere" passen. Gleiche Logik steht in
   // settings.page.js fuer die Unter-Tabs.
@@ -83,8 +97,23 @@
     return count;
   };
 
+  // Text eines Reiters ohne versteckte Zusaetze (Punkt, "Neu", "Offene
+  // Vorschlaege"): die stehen fuer Screenreader im Reiter, gehoeren aber
+  // nicht in das Menue "Weitere" oder die Titelzeile.
+  const tabLabel = (tab) => {
+    const copy = tab.cloneNode(true);
+    copy.querySelectorAll('.visually-hidden, [aria-hidden="true"]').forEach((node) => node.remove());
+    return copy.textContent.trim();
+  };
+
+  // Reiter, die einen Hinweispunkt tragen koennen (siehe tabHasDot).
+  const DOT_TABS = ['tab-efficiency', 'tab-monitoring', 'tab-energy', 'tab-automations', 'tab-settings'];
+
   const dashboardShell = () => ({
     activePanel: document.body.dataset.initialPanel || 'overview-panel',
+    // Der Reiter Effizienz zeigt sich nur, solange es Messketten gibt. Der
+    // Wert kommt vom Server und folgt danach den Rollenaenderungen.
+    hasChains: document.body.dataset.hasChains === 'true',
     activePage: '',
     // Nur die Mobilansicht liest diesen Zustand: oberhalb 700px greift
     // keine CSS-Regel darauf zu, die Tab-Leiste rendert wie eh und je.
@@ -94,6 +123,21 @@
     // "menu" (Aufklappmenue unter 700px). Gilt pro Browser (localStorage, Schluessel
     // dashboard.navMode), geschaltet wird auf Einstellungen > Darstellung.
     navMode: readNavMode(),
+    // Punkt am Reiter Effizienz, solange er nie geoeffnet wurde (siehe oben).
+    efficiencyTabNew: !efficiencyTabWasSeen(),
+    // Punkt am Reiter Energie, solange Messketten-Vorschlaege offen sind.
+    energySuggestionsOpen: false,
+    // Punkt am Reiter Automationen, solange Regel-Befunde oder offene Vorschlaege da sind.
+    // automationFindingsOpen ergibt sich aus den beiden Teilen (siehe updateAutomationDot).
+    automationFindingsOpen: false,
+    automationFindingsHas: false,
+    automationSuggestionsHas: false,
+    // Punkt am Reiter Monitoring, solange neue Meldungen ohne Quittung da sind.
+    monitoringNew: false,
+    // Punkt am Reiter Einstellungen, solange neu aktive Lernfunktionen auf eine
+    // Quittung warten. learningCanEdit kommt aus der Sitzung (null = noch nicht gefragt).
+    learningNewOpen: false,
+    learningCanEdit: null,
     // Tabs, die nicht in die Zeile passen, fuer die Liste "Weitere":
     // {key, label, el, active}.
     overflowNav: [],
@@ -148,14 +192,34 @@
       rest.forEach((tab) => tab.classList.add('is-overflow'));
       this.overflowNav = rest.map((tab, index) => ({
         key: tab.id || tab.dataset.pageId || `tab-${index}`,
-        label: tab.textContent.trim(),
+        label: tabLabel(tab),
         el: tab,
         active: tab.classList.contains('active'),
-        // Der Einstellungs-Tab traegt den Marker fuer ungesehene Neuerungen.
-        settings: tab.id === 'tab-settings',
       }));
       more.hidden = rest.length === 0;
       if (rest.length === 0) this.navMoreOpen = false;
+    },
+
+    // Hat der Reiter einen Hinweis? Eine Quelle fuer den Punkt am Reiter, in der
+    // Liste "Weitere" und an den beiden Menueknoepfen.
+    tabHasDot(id) {
+      switch (id) {
+        case 'tab-efficiency': return this.hasChains && this.efficiencyTabNew;
+        case 'tab-monitoring': return this.monitoringNew;
+        case 'tab-energy': return this.energySuggestionsOpen;
+        case 'tab-automations': return this.automationFindingsOpen;
+        // Ein Punkt fuer beides: ungesehene Neuerungen und neue Lernfunktionen.
+        case 'tab-settings': return this.learningNewOpen || Boolean(this.$store?.onboarding?.unseenCount);
+        default: return false;
+      }
+    },
+
+    get anyTabDot() {
+      return DOT_TABS.some((id) => this.tabHasDot(id) && Boolean(document.getElementById(id)));
+    },
+
+    get overflowHasDot() {
+      return this.overflowNav.some((item) => this.tabHasDot(item.key));
     },
 
     // Welcher Eintrag aktiv ist, steht in den Klassen der Tabs (Alpine setzt sie
@@ -168,14 +232,12 @@
     // muesste bei jeder Tab-Umbenennung in base.html nachgezogen werden.
     get activeTabLabel() {
       const tab = document.querySelector(`[role="tab"][aria-controls="${this.activePanel}"]`);
-      return tab ? tab.textContent.trim() : '';
+      return tab ? tabLabel(tab) : '';
     },
     expandedEntities: {},
     panelRequests: {},
     editorAssetsPromise: null,
     panelErrors: {},
-    loadedScripts: new Set(),
-    loadedStyles: new Set(),
     liveSource: null,
     liveFallback: null,
     // Die Themen, mit denen liveSource geoeffnet ist. null heisst: noch nie
@@ -214,6 +276,96 @@
       return Boolean(document.querySelector(`[role="tab"][aria-controls="${panel}"]`));
     },
 
+    // Der Effizienz-Reiter gilt als gesehen, sobald der Nutzer ihn betritt.
+    seeEfficiencyTab() {
+      if (!this.efficiencyTabNew) return;
+      this.efficiencyTabNew = false;
+      rememberEfficiencyTabSeen();
+    },
+
+    // Punkt am Energie-Reiter, solange Messketten-Vorschlaege offen sind.
+    // Fehler lassen den Punkt, wie er ist.
+    async refreshEnergySuggestions() {
+      if (!this.hasTab('energy-panel')) return;
+      let body;
+      try {
+        body = await requestJSON('/api/v1/energy/chain-suggestions');
+      } catch (error) {
+        return;
+      }
+      this.energySuggestionsOpen = !(body && body.disabled) && Array.isArray(body && body.suggestions) && body.suggestions.length > 0;
+    },
+
+    // Punkt am Automationen-Reiter, solange Regel-Befunde offen sind.
+    // Fehler lassen den Punkt, wie er ist.
+    async refreshAutomationFindings() {
+      if (!this.hasTab('automations-panel')) return;
+      let body;
+      try {
+        body = await requestJSON('/api/v1/automations/findings');
+      } catch (error) {
+        return;
+      }
+      // Nur Befunde mit einer Regel zaehlen fuer den Punkt; die Verschattung hat keine Regel.
+      this.automationFindingsHas = Array.isArray(body && body.findings) && body.findings.some((f) => (f.rule_ids || []).length > 0);
+      this.updateAutomationDot();
+    },
+
+    // Punkt am Monitoring-Reiter, solange neue Meldungen ohne Quittung offen sind.
+    // Fehler lassen den Punkt, wie er ist.
+    async refreshMonitoring() {
+      if (!this.hasTab('monitoring-panel')) return;
+      let body;
+      try {
+        body = await requestJSON('/api/v1/monitoring');
+      } catch (error) {
+        return;
+      }
+      this.monitoringNew = Boolean(body) && Number(body.new_count) > 0;
+    },
+
+    // Offene Vorschlaege zaehlen fuer den Punkt am Automationen-Reiter, aber nur,
+    // solange "Muster lernen" an ist. Fehler lassen den Punkt, wie er ist.
+    async refreshAutomationSuggestions() {
+      if (!this.hasTab('automations-panel')) return;
+      let body;
+      try {
+        body = await requestJSON('/api/v1/automations/suggestions');
+      } catch (error) {
+        return;
+      }
+      this.automationSuggestionsHas = !!(body && body.enabled) && Array.isArray(body.suggestions) && body.suggestions.length > 0;
+      this.updateAutomationDot();
+    },
+
+    updateAutomationDot() {
+      this.automationFindingsOpen = this.automationFindingsHas || this.automationSuggestionsHas;
+    },
+
+    // Punkt am Reiter Einstellungen, solange neu aktive Lernfunktionen offen sind.
+    // Nur mit edit_setup und fertiger Einrichtung. Fehlt view_automations, lehnt
+    // der Status ab: das ist kein Fehler des Punkts, er bleibt, wie er ist.
+    async refreshLearningNew() {
+      if (!this.hasTab('settings-panel')) return;
+      try {
+        if (this.learningCanEdit === null) {
+          // Ohne Konten oder ohne Rollenliste gilt wie auf der Einstellungsseite: erlaubt.
+          const session = await requestJSON('/api/v1/auth/session').catch(() => null);
+          this.learningCanEdit = !session || !Array.isArray(session.roles) || session.roles.includes('edit_setup');
+        }
+        if (!this.learningCanEdit) {
+          this.learningNewOpen = false;
+          return;
+        }
+        const status = await requestJSON('/api/v1/learning/status');
+        const features = status.features || {};
+        const fresh = Array.isArray(status.new) ? status.new : [];
+        this.learningNewOpen = Boolean(status.setup_done) && fresh.some(key => Boolean(features[key] && features[key].on));
+      } catch (error) {
+        return;
+      }
+    },
+
     async setActivePanel(panel) {
       if (!this.hasTab(panel)) return;
       // Verlaesst der Nutzer die Uebersicht mit offenem Bearbeitungsmodus und
@@ -224,6 +376,7 @@
           && editor.unsaved && !(await editor.confirmLeave('tab'))) return;
       this.navOpen = false;
       this.activePanel = panel;
+      if (panel === 'efficiency-panel') this.seeEfficiencyTab();
       this.applyPageWidth();
       this.loadPanel(panel);
       this.syncLiveTopics();
@@ -275,67 +428,35 @@
       this.panelRequests[panel] = request;
       delete this.panelErrors[panel];
       try {
-        // No dashboardPath() here: source comes from data-panel-src, which the
-        // template already emitted with the base prefix. Rule of thumb -
-        // template URLs arrive prefixed, JS literals prefix themselves.
-        const response = await fetch(source, {headers: {'X-Requested-With': 'XMLHttpRequest'}, signal: request.signal});
-        if (!response.ok) throw new Error(t('panel.load_failed', {code: response.status}));
-        const html = await response.text();
-        if (this.activePanel !== panel) return;
-        await this.loadAsset(container.dataset.panelCss, 'style');
-        await this.loadAsset(container.dataset.panelScript, 'script');
-        container.outerHTML = html;
-        const loaded = document.getElementById(panel);
+        // data-panel-src is already prefixed by the template, so the loader
+        // gets it verbatim (no dashboardPath() here).
+        const loaded = await window.dashboardFragments.load(container, {
+          src: source,
+          css: container.dataset.panelCss,
+          script: container.dataset.panelScript,
+          swap: 'outer',
+          signal: request.signal,
+          isCurrent: () => this.activePanel === panel,
+        });
         if (loaded) {
           loaded.dataset.panelLoaded = 'true';
           this.syncLiveTopics();
         }
       } catch (error) {
-        if (error.name !== 'AbortError') {
-          this.panelErrors[panel] = error.message;
-          const message = container.querySelector('[data-panel-loading]');
-          if (message) message.textContent = error.message;
-        }
+        if (error.name !== 'AbortError') this.panelErrors[panel] = error.message;
       } finally {
         delete this.panelRequests[panel];
       }
     },
 
-    // Accepts a comma-separated list so dependent scripts (e.g. flatpickr
-    // before its German locale, which registers itself on window.flatpickr)
-    // load one after another instead of racing.
+    // Thin forwarders: the loader state lives at module level (see
+    // dashboardFragments below), tests and the editor still call these here.
     loadAsset(source, type) {
-      const sources = (source || '').split(',').map(part => part.trim()).filter(Boolean);
-      return sources.reduce((chain, url) => chain.then(() => this.loadSingleAsset(url, type)), Promise.resolve());
+      return loadAssetList(source, type);
     },
 
-    // No withBase() here either: source is a data-panel-script/-css entry and
-    // therefore already prefixed by the template.
     loadSingleAsset(source, type) {
-      if ((type === 'style' ? this.loadedStyles : this.loadedScripts).has(source)) return Promise.resolve();
-      // Kartenskripte (EnergyCardScripts) stehen als feste <script src> in
-      // base.html und kennt loadedScripts nicht. Gleiche URL heisst gleiche
-      // Datei - ein zweites Ausfuehren von ApexCharts waere nur teuer.
-      if (type === 'script' && [...document.scripts].some(script => script.getAttribute('src') === source)) {
-        this.loadedScripts.add(source);
-        return Promise.resolve();
-      }
-      return new Promise((resolve, reject) => {
-        const asset = document.createElement(type === 'style' ? 'link' : 'script');
-        if (type === 'style') {
-          asset.rel = 'stylesheet';
-          asset.href = source;
-        } else {
-          asset.src = source;
-          asset.defer = true;
-        }
-        asset.onload = () => {
-          (type === 'style' ? this.loadedStyles : this.loadedScripts).add(source);
-          resolve();
-        };
-        asset.onerror = () => reject(new Error(t('panel.asset_load_failed', {url: source})));
-        document.head.append(asset);
-      });
+      return loadOneAsset(source, type);
     },
 
     // Die Editor-Abhaengigkeiten kommen erst beim ersten Druck auf Editieren.
@@ -403,7 +524,11 @@
         if (detail.automationFocus) window.__automationFocusRequest__ = detail.automationFocus;
         if (detail.statsFocus) window.__statsFocusRequest__ = detail.statsFocus;
         if (detail.deviceFocus) window.__deviceFocusRequest__ = detail.deviceFocus;
+        if (detail.chainFocus) window.__energyChainRequest__ = detail.chainFocus;
+        if (detail.energyDraft) window.__energyDraftRequest__ = detail.energyDraft;
         await this.setActivePanel(detail.panel);
+        if (detail.chainFocus) window.dispatchEvent(new CustomEvent('energy-focus-chain', {detail: {id: detail.chainFocus}}));
+        if (detail.energyDraft) window.dispatchEvent(new CustomEvent('energy-apply-draft', {detail: detail.energyDraft}));
         if (detail.energyFocus) window.dispatchEvent(new CustomEvent('energy-focus-rows', {detail: {ids: detail.energyFocus}}));
         if (detail.configFocus) window.dispatchEvent(new CustomEvent('config-focus-item', {detail: detail.configFocus}));
         if (detail.automationFocus) window.dispatchEvent(new CustomEvent('automation-focus-rule', {detail: {id: detail.automationFocus}}));
@@ -421,9 +546,72 @@
       // Fallback-Return.
       window.__dashboardShell__ = this;
 
+      // Messketten angelegt oder geloescht: der Reiter folgt. Ohne Reiter
+      // (kein Recht, kein Manager) gibt es keine Anfrage.
+      window.addEventListener('energy-roles-changed', async () => {
+        if (!this.hasTab('efficiency-panel')) return;
+        let roles;
+        try {
+          roles = await requestJSON('/api/v1/energy/roles');
+        } catch (error) {
+          return;
+        }
+        this.hasChains = Object.keys((roles && roles.chains) || {}).length > 0;
+        this.$nextTick(() => this.fitNav());
+        if (!this.hasChains && this.activePanel === 'efficiency-panel') this.setActivePanel('energy-panel');
+      });
+
+      // Der Punkt am Energie-Reiter folgt den vorgeschlagenen Ketten: beim Start,
+      // alle fuenf Minuten, nach Rollenaenderungen (eine Kette kann Vorschlaege
+      // verdraengen) und nach Uebernehmen oder Verwerfen.
+      if (this.hasTab('energy-panel')) {
+        this.refreshEnergySuggestions();
+        window.setInterval(() => this.refreshEnergySuggestions(), 5 * 60 * 1000);
+      }
+      window.addEventListener('energy-roles-changed', () => this.refreshEnergySuggestions());
+      window.addEventListener('energy-chain-suggestions-changed', () => this.refreshEnergySuggestions());
+
+      // Der Punkt am Automationen-Reiter folgt den Befunden: beim Start, alle
+      // fuenf Minuten und nach jeder Aenderung an den Befunden.
+      if (this.hasTab('automations-panel')) {
+        this.refreshAutomationFindings();
+        this.refreshAutomationSuggestions();
+        window.setInterval(() => {
+          this.refreshAutomationFindings();
+          this.refreshAutomationSuggestions();
+        }, 5 * 60 * 1000);
+      }
+      window.addEventListener('automation-findings-changed', () => {
+        this.refreshAutomationFindings();
+        this.refreshAutomationSuggestions();
+      });
+
+      // Der Punkt am Monitoring-Reiter folgt den Meldungen: beim Start, alle
+      // fuenf Minuten und nach jeder Quittung.
+      if (this.hasTab('monitoring-panel')) {
+        this.refreshMonitoring();
+        window.setInterval(() => this.refreshMonitoring(), 5 * 60 * 1000);
+      }
+      window.addEventListener('monitoring-changed', () => this.refreshMonitoring());
+
+      // Ein Aufruf mit Filter oeffnet den Monitoring-Reiter. Das Panel liest die
+      // Anfrage beim Start von window, ist es schon geladen, nimmt es das Ereignis.
+      window.addEventListener('monitoring-open', async (event) => {
+        const detail = event.detail || {};
+        window.__monitoringOpenRequest__ = {filter: detail.filter || 'all'};
+        await this.setActivePanel('monitoring-panel');
+      });
+
+      // Der Punkt am Einstellungen-Reiter folgt den Lernfunktionen: beim Start und
+      // nachdem die Seite Lernfunktionen neue Funktionen quittiert hat.
+      this.refreshLearningNew();
+      window.addEventListener('learning-acknowledged', () => this.refreshLearningNew());
+
       const requestedPanel = new URLSearchParams(window.location.search).get('panel');
-      const panelMap = {devices: 'devices-panel', history: 'history-panel', diagnostics: 'diagnostics-panel', config: 'config-panel', energy: 'energy-panel', devicemap: 'devicemap-panel', settings: 'settings-panel', automations: 'automations-panel'};
+      const panelMap = {devices: 'devices-panel', history: 'history-panel', diagnostics: 'diagnostics-panel', config: 'config-panel', energy: 'energy-panel', devicemap: 'devicemap-panel', settings: 'settings-panel', automations: 'automations-panel', efficiency: 'efficiency-panel'};
       if (panelMap[requestedPanel] && this.hasTab(panelMap[requestedPanel])) this.activePanel = panelMap[requestedPanel];
+      // Startet die Seite schon im Effizienz-Reiter, zaehlt das ebenso als Betreten.
+      if (this.activePanel === 'efficiency-panel') this.seeEfficiencyTab();
       this.loadPanel(this.activePanel);
       if (!window.EventSource) {
         this.liveFallback = window.setInterval(() => this.publishRegistryUpdate({source: 'fallback'}), 30000);
@@ -1341,6 +1529,7 @@
           title: this.ruleTitle(group.sample),
           message: this.warningText(group.sample, 'message'),
           hint: this.warningText(group.sample, 'hint'),
+          settingsPage: (group.sample.details && group.sample.details.settings_page) || '',
           devices: [...group.devices.entries()]
             .map(([deviceID, entities]) => ({deviceID, entities: [...new Set(entities)].sort(window.I18n.compare)}))
             .sort((left, right) => window.I18n.compare(left.deviceID, right.deviceID)),
@@ -1393,18 +1582,45 @@
     // Kurzer Name der Ursache fuer Gruppenkopf und Listenzeile. Ohne
     // Katalogtext bleibt die rohe rule_id stehen, damit neue Regeln aus dem
     // Backend sichtbar sind, bevor ihr Text nachgezogen ist.
-    // i18n-keys: diagnostics.rule.duplicate_unique_id.title, diagnostics.rule.discovery_invalid_json.title, diagnostics.rule.discovery_mismatch.title, diagnostics.rule.discovery_not_retained.title, diagnostics.rule.missing_topic.title, diagnostics.rule.missing_availability.title, diagnostics.rule.missing_unit.title, diagnostics.rule.unit_unclassified.title, diagnostics.rule.no_state_update.title, diagnostics.rule.offline.title, diagnostics.rule.empty_state_payload.title, diagnostics.rule.invalid_discovery_payload.title, diagnostics.rule.ignored_device_discovery_stale.title, diagnostics.rule.configured_device_missing.title
+    // i18n-keys: diagnostics.rule.duplicate_unique_id.title, diagnostics.rule.discovery_invalid_json.title, diagnostics.rule.discovery_mismatch.title, diagnostics.rule.discovery_not_retained.title, diagnostics.rule.missing_topic.title, diagnostics.rule.missing_availability.title, diagnostics.rule.missing_unit.title, diagnostics.rule.unit_unclassified.title, diagnostics.rule.no_state_update.title, diagnostics.rule.offline.title, diagnostics.rule.empty_state_payload.title, diagnostics.rule.invalid_discovery_payload.title, diagnostics.rule.ignored_device_discovery_stale.title, diagnostics.rule.configured_device_missing.title, diagnostics.rule.chain_drift.title, diagnostics.rule.chain_frozen.title, diagnostics.rule.chain_contradiction.title, diagnostics.rule.chain_sign.title, diagnostics.rule.chain_unit.title, diagnostics.rule.storage_drive_missing.title, diagnostics.rule.performance_over_budget.title
     ruleTitle(item) {
       const key = item && item.key ? `diagnostics.rule.${item.key}.title` : '';
       if (key && window.I18n && window.I18n.has(key)) return t(key);
       return (item && item.rule_id) || '';
     },
 
-    // i18n-keys: diagnostics.rule.duplicate_unique_id.message, diagnostics.rule.duplicate_unique_id.hint, diagnostics.rule.discovery_invalid_json.message, diagnostics.rule.discovery_invalid_json.hint, diagnostics.rule.discovery_mismatch.message, diagnostics.rule.discovery_mismatch.hint, diagnostics.rule.discovery_not_retained.message, diagnostics.rule.discovery_not_retained.hint, diagnostics.rule.missing_topic.message, diagnostics.rule.missing_topic.hint, diagnostics.rule.missing_availability.message, diagnostics.rule.missing_availability.hint, diagnostics.rule.missing_unit.message, diagnostics.rule.missing_unit.hint, diagnostics.rule.unit_unclassified.message, diagnostics.rule.unit_unclassified.hint, diagnostics.rule.no_state_update.message, diagnostics.rule.no_state_update.hint, diagnostics.rule.offline.message, diagnostics.rule.offline.hint, diagnostics.rule.empty_state_payload.message, diagnostics.rule.empty_state_payload.hint, diagnostics.rule.invalid_discovery_payload.message, diagnostics.rule.invalid_discovery_payload.hint, diagnostics.rule.ignored_device_discovery_stale.message, diagnostics.rule.ignored_device_discovery_stale.hint, diagnostics.rule.configured_device_missing.message, diagnostics.rule.configured_device_missing.hint
+    // i18n-keys: diagnostics.rule.duplicate_unique_id.message, diagnostics.rule.duplicate_unique_id.hint, diagnostics.rule.discovery_invalid_json.message, diagnostics.rule.discovery_invalid_json.hint, diagnostics.rule.discovery_mismatch.message, diagnostics.rule.discovery_mismatch.hint, diagnostics.rule.discovery_not_retained.message, diagnostics.rule.discovery_not_retained.hint, diagnostics.rule.missing_topic.message, diagnostics.rule.missing_topic.hint, diagnostics.rule.missing_availability.message, diagnostics.rule.missing_availability.hint, diagnostics.rule.missing_unit.message, diagnostics.rule.missing_unit.hint, diagnostics.rule.unit_unclassified.message, diagnostics.rule.unit_unclassified.hint, diagnostics.rule.no_state_update.message, diagnostics.rule.no_state_update.hint, diagnostics.rule.offline.message, diagnostics.rule.offline.hint, diagnostics.rule.empty_state_payload.message, diagnostics.rule.empty_state_payload.hint, diagnostics.rule.invalid_discovery_payload.message, diagnostics.rule.invalid_discovery_payload.hint, diagnostics.rule.ignored_device_discovery_stale.message, diagnostics.rule.ignored_device_discovery_stale.hint, diagnostics.rule.configured_device_missing.message, diagnostics.rule.configured_device_missing.hint, diagnostics.rule.chain_drift.message, diagnostics.rule.chain_drift.hint, diagnostics.rule.chain_frozen.message, diagnostics.rule.chain_frozen.hint, diagnostics.rule.chain_contradiction.message, diagnostics.rule.chain_contradiction.hint, diagnostics.rule.chain_sign.message, diagnostics.rule.chain_sign.hint, diagnostics.rule.chain_unit.message, diagnostics.rule.chain_unit.hint, diagnostics.rule.performance_over_budget.message, diagnostics.rule.performance_over_budget.hint
+    // Die Details kommen als Rohwerte vom Server. Zahlen bekommen das Format
+    // der Oberflaeche, reason ist ein Katalogschluessel und wird uebersetzt
+    // (ohne Text leer), damit kein Schluessel roh im Satz steht.
+    warningParams(item) {
+      const details = item && item.details;
+      if (!details) return undefined;
+      const params = {};
+      for (const [name, value] of Object.entries(details)) {
+        if (typeof value === 'number') {
+          params[name] = window.I18n.formatNumber(value, Number.isInteger(value) ? 0 : 1);
+        } else {
+          params[name] = value;
+        }
+      }
+      if (typeof details.reason === 'string') {
+        params.reason = details.reason && window.I18n && window.I18n.has(details.reason) ? t(details.reason) : '';
+      }
+      return params;
+    },
+
     warningText(item, part) {
       const key = item && item.key ? `diagnostics.rule.${item.key}.${part}` : '';
-      if (key && window.I18n && window.I18n.has(key)) return t(key);
+      if (key && window.I18n && window.I18n.has(key)) return t(key, this.warningParams(item));
       return (item && item[part]) || '';
+    },
+
+    // Der Knopf zur Unterseite steht nur, wenn der Befund eine nennt
+    // (details.settings_page). Sonst ist der Link leer.
+    settingsHref(group) {
+      if (!group || !group.settingsPage) return '';
+      return `${window.__DASHBOARD_BASE_PATH__ || ''}/?panel=settings&page=${encodeURIComponent(group.settingsPage)}`;
     },
   });
 
@@ -1421,6 +1637,9 @@
   // ("Ja", "-") werden sofort gesetzt. Den Rohwert liest die Direktive aus
   // data-roll-value, weil der sichtbare Text schon im Zahlenformat steht
   // (Tausenderpunkt und Dezimalkomma sind nicht eindeutig rueckwaerts lesbar).
+  // data-roll-format nennt optional einen Eintrag aus window.RollFormats, der
+  // jeden Zwischenwert schreibt, fuer Werte mit eigener Einheit oder eigenem
+  // Vorzeichen. Das Ziel bleibt in jedem Fall der von x-text gesetzte Text.
   const registerRollDirective = Alpine => {
     Alpine.directive('roll', (el, meta, { cleanup }) => {
       const observeOptions = {childList: true, characterData: true, subtree: true};
@@ -1459,7 +1678,8 @@
           if (progress < 1) {
             const value = from + (target - from) * eased;
             displayed = value;
-            write(window.I18n.formatValue(value.toFixed(decimals), unit));
+            const format = (window.RollFormats || {})[el.dataset.rollFormat];
+            write(format ? format(value) : window.I18n.formatValue(value.toFixed(decimals), unit));
             frame = requestAnimationFrame(step);
           } else {
             write(text);
@@ -1504,6 +1724,94 @@
       observer.observe(el, {childList: true, characterData: true, subtree: true});
       cleanup(() => observer.disconnect());
     });
+  };
+
+  // Gemeinsamer Lader fuer nachgeladene Fragmente (Panels, Settings-Unterseiten).
+  // Auf Modulebene, damit settings.page.js und onboarding.js ihn schon
+  // vorfinden, bevor Alpine startet. Jede Skript- und Style-URL laeuft pro
+  // Seite nur einmal.
+  const loadedScripts = new Set();
+  const loadedStyles = new Set();
+  const ARRIVAL_MS = 400;
+
+  // No withBase() here: source is a data-panel-script/-css entry and therefore
+  // already prefixed by the template.
+  function loadOneAsset(source, type) {
+    if ((type === 'style' ? loadedStyles : loadedScripts).has(source)) return Promise.resolve();
+    // Kartenskripte (EnergyCardScripts) stehen als feste <script src> in
+    // base.html und kennt loadedScripts nicht. Gleiche URL heisst gleiche
+    // Datei - ein zweites Ausfuehren von ApexCharts waere nur teuer.
+    if (type === 'script' && [...document.scripts].some(script => script.getAttribute('src') === source)) {
+      loadedScripts.add(source);
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      const asset = document.createElement(type === 'style' ? 'link' : 'script');
+      if (type === 'style') {
+        asset.rel = 'stylesheet';
+        asset.href = source;
+      } else {
+        asset.src = source;
+        asset.defer = true;
+      }
+      asset.onload = () => {
+        (type === 'style' ? loadedStyles : loadedScripts).add(source);
+        resolve();
+      };
+      asset.onerror = () => reject(new Error(t('panel.asset_load_failed', {url: source})));
+      document.head.append(asset);
+    });
+  }
+
+  // Accepts a comma-separated list so dependent scripts (e.g. flatpickr
+  // before its German locale, which registers itself on window.flatpickr)
+  // load one after another instead of racing.
+  function loadAssetList(source, type) {
+    const sources = (source || '').split(',').map(part => part.trim()).filter(Boolean);
+    return sources.reduce((chain, url) => chain.then(() => loadOneAsset(url, type)), Promise.resolve());
+  }
+
+  window.dashboardFragments = {
+    // swap 'outer' ersetzt das Element durch das Fragment und liefert das neue
+    // Element mit derselben id; 'inner' tauscht nur den Inhalt und liefert den
+    // Container. isCurrent() false nach dem Fetch: nichts einhaengen, null.
+    // Fehler werfen und in [data-panel-loading] anzeigen, ausser AbortError.
+    async load(container, {src, css = '', script = '', swap = 'outer', signal, isCurrent = () => true} = {}) {
+      const id = container.id;
+      try {
+        const response = await fetch(src, {headers: {'X-Requested-With': 'XMLHttpRequest'}, signal});
+        if (!response.ok) throw new Error(t('panel.load_failed', {code: response.status}));
+        const html = await response.text();
+        if (!isCurrent()) return null;
+        await loadAssetList(css, 'style');
+        await loadAssetList(script, 'script');
+        let result = container;
+        if (swap === 'inner') {
+          container.innerHTML = html;
+        } else {
+          container.outerHTML = html;
+          result = id ? document.getElementById(id) : null;
+        }
+        if (!result) return null;
+        result.removeAttribute('aria-busy');
+        // Timer statt animationend: bei reduzierter Bewegung laeuft kein
+        // Transform, und dann kaeme kein Ereignis.
+        result.classList.add('is-arriving');
+        setTimeout(() => result.classList.remove('is-arriving'), ARRIVAL_MS);
+        return result;
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          const message = container.querySelector('[data-panel-loading]');
+          if (message) message.textContent = error.message;
+          container.querySelector('.sk-layer')?.remove();
+        }
+        throw error;
+      }
+    },
+
+    loadAsset(source, type) {
+      return loadAssetList(source, type);
+    },
   };
 
   document.addEventListener('alpine:init', () => {

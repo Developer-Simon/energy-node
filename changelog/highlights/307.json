@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Fehlt das Ziel eines Tourschritts, nennt die Tour den Grund und zeigt es, sobald es erscheint"
+  },
+  "en": {
+    "*": "Show a missing tour target as a status line with its reason"
+  }
+}

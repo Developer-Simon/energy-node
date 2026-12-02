@@ -65,6 +65,7 @@ When feed-in stays above the chosen power. Running: the charging power follows t
 
 - Start power: 1400, 2000 or 3000 W for 3 minutes
 - Plugged-in vehicle: required, if the option is on
+- Source: feed-in or PV reserve. PV reserve also uses the power the inverter curtails, and its rule compares the learned PV reserve
 
 ## Switch a device on surplus
 
@@ -85,6 +86,7 @@ When feed-in is high enough. Running: the device stays on while the condition ho
 ### Options
 
 - Feed-in: 1000, 1500 or 2500 W for 2 minutes
+- Source: feed-in or PV reserve. PV reserve also uses the power the inverter curtails, and its rule compares the learned PV reserve
 - Repeat: the switch command each minute, optional
 - Weekdays: chosen weekdays, optional
 
@@ -353,3 +355,227 @@ Needs a wallbox with a writable power. The price and the fixed window work as in
 
 - Run: a fixed window, or the price is below a threshold of 10, 15 or 20 ct/kWh
 - Plugged-in vehicle: required, if the option is on
+
+## Switch at a set time
+
+Switches a device on or off at a set clock time, on chosen days if you like. It is the template that the suggestion for a regular switching time opens.
+
+### Category
+
+Time
+
+### Creates
+
+Rule
+
+### Phases
+
+When the set time arrives, on the chosen days. Then: the device switches on or off. The rule has no end, so it runs again on the next matching day.
+
+### Options
+
+- Time: a clock time. The rule acts during the five minutes after it. Default 07:00.
+- Days: chosen weekdays, optional
+- Action: switch on or switch off
+
+## Limit the runtime
+
+Switches a device off again once it has been on for a chosen time. It is the template that the suggestion for a usual run time opens.
+
+### Category
+
+Switching
+
+### Creates
+
+Rule
+
+### Phases
+
+When the device has been on for the chosen time. Then: the device switches off.
+
+### Requirements
+
+Needs a switch that reports its state. Only such switches can be chosen.
+
+### Options
+
+- Runtime: 10 to 600 minutes in steps of 5, default 60
+
+## Switch follows another switch
+
+Switches a device along as soon as another switch changes to the chosen state. It is the template that the suggestion for devices that are switched together opens.
+
+### Category
+
+Switching
+
+### Creates
+
+Rule
+
+### Phases
+
+When the source switch stays in the chosen state for a moment. Then: the target switch goes on or off.
+
+### Requirements
+
+Needs a source switch that reports its state, and a target switch that you can command.
+
+### Options
+
+- Source state: switches on, or switches off
+- Target action: switch on, or switch off
+
+## Restart a device when its reading hangs
+
+When a reading of the chain stops while the plug shows load, the plug switches off briefly and on again. Once per finding.
+
+### Category
+
+Switching
+
+### Creates
+
+Scenario
+
+### Phases
+
+When a frozen finding on a point of the chain has lasted for the chosen time and the plug draws at least the chosen load. Running: the plug is off. Ends: after the pause, and the plug switches on again.
+
+### Requirements
+
+Needs a [measurement chain](energy.md#measurement-chains) whose first point is a plug with a switch. The switch of the first point is preselected. The technical details are in [Chain templates](../services/automations.md#chain-templates).
+
+### Options
+
+- How long may the reading hang: 15 to 120 minutes, default 15
+- From which load: 5 to 500 W, default 20 W
+- How long off: 10 to 300 seconds, default 30
+- How often again: 1 to 24 hours, default 6
+- Show a notice first: optional, off by default
+
+## Switch off standby
+
+When the chain only draws standby for a long time, the plug switches off and on again at a set time if you like.
+
+### Category
+
+Switching
+
+### Creates
+
+Scenario with **At a set time**, rule with **By hand**
+
+### Phases
+
+When the standby of the chain stays above the chosen value for the chosen time. Then the plug switches off. With **At a set time** it switches on again when the time window opens, by default 07:00 to 08:00 on every day. With **By hand** it stays off until you switch it on yourself.
+
+### Requirements
+
+Needs a [measurement chain](energy.md#measurement-chains) whose first point is a plug with a switch. The technical details are in [Chain templates](../services/automations.md#chain-templates).
+
+### Options
+
+- From which standby: 5, 10 or 20 W, default 10 W
+- How long standby: 1 to 24 hours, default 2
+- When to switch on again: at a set time or by hand
+
+## Off when the house is quiet
+
+Switches a device off when nothing has been going on in the house for a while.
+
+### Category
+
+Switching
+
+### Creates
+
+Rule
+
+### Phases
+
+When the learned house state is **House is quiet** and the device is on. Then the device switches off. Without a fresh house state the rule counts the house as active and does nothing.
+
+### Requirements
+
+Needs a switch that reports its state, and **Learn patterns** in the [learning features](settings-learning.md). The house state counts for 2 hours, see [The house is quiet](automations-learned-values.md#the-house-is-quiet).
+
+### Options
+
+- Switch: the device to switch off
+
+## Off at night
+
+Switches a device off at night, from the night rest to the day start. The times follow what was learned.
+
+### Category
+
+Time
+
+### Creates
+
+Rule
+
+### Phases
+
+During the time window from the learned night rest to the learned start of the day. Then the device switches off. Without learned values the window is 23:00 to 06:00.
+
+### Requirements
+
+Needs a switch. The base load and battery findings of the [rule check](automations-rule-check.md#energy-findings) offer this template.
+
+### Options
+
+- Switch: the device to switch off at night
+
+## Move load into the surplus
+
+Starts a device in the surplus of the day, once the surplus left today covers the cycle energy of the device. A second rule starts it at the latest start time if that did not happen.
+
+### Category
+
+Time
+
+### Creates
+
+Rule (two rules)
+
+### Phases
+
+When the surplus left today covers the cycle energy of the device, feed-in is there, and the time is before the latest start time. Then: the device switches on. The second rule switches the device on at the latest start time, once a day. The device switches itself off after its cycle.
+
+The cycle energy comes from the learned value of the device. Until it has been learned, 1000 Wh applies. The second rule does not know whether the device already ran today. A cooldown of 24 hours only prevents a repeat.
+
+### Requirements
+
+Needs a switchable device.
+
+### Options
+
+- Feed-in: 1000, 1500 or 2500 W for 2 minutes
+- Latest start: a clock time, default 18:00
+
+## Device after full battery
+
+Switches a device on as soon as the battery is full and feed-in is there. It switches off when grid import is high.
+
+### Category
+
+Switching
+
+### Creates
+
+Scenario
+
+### Phases
+
+When the battery is above 96 % and feed-in is above 100 W for 2 minutes. Running: the device stays on. Ends: when grid import stays above 100 W for 2 minutes. On start the switch turns on, on end it turns off.
+
+### Requirements
+
+Needs a switchable device and a battery with a state of charge.
+
+### Options
+
+- Minimum runtime: none, short (180 s), standard (300 s) or long (600 s)

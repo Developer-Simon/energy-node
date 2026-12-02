@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -2169,6 +2170,57 @@ func TestDeviceMapLayersRoundTrip(t *testing.T) {
 	}
 }
 
+func TestDeviceMapLossesLayerStaysOutOfOldFiles(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"version":1,"nodes":[],"view":{"grid_size":40,"edge_style":"straight","layers":{"wiring":true,"energy":true,"balance":false,"data":false}}}`
+	if err := os.WriteFile(filepath.Join(dir, "device-map.json"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := NewStore(dir)
+	got, err := store.LoadDeviceMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.View.Layers.Losses {
+		t.Fatal("losses must default to false for a file with four layers")
+	}
+	if err := store.SaveDeviceMap(got); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(filepath.Join(dir, "device-map.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "losses") {
+		t.Fatalf("saved file must not contain losses while it is false: %s", saved)
+	}
+}
+
+func TestDeviceMapLossesLayerSchemaAndRoundTrip(t *testing.T) {
+	withLosses := []byte(`{"version":1,"nodes":[],"view":{"grid_size":40,"edge_style":"straight","layers":{"wiring":true,"energy":true,"balance":false,"data":false,"losses":true}}}`)
+	if err := config.ValidateDocument(withLosses, deviceMapSchema); err != nil {
+		t.Fatalf("schema must accept layers.losses: %v", err)
+	}
+	old := []byte(`{"version":1,"nodes":[],"view":{"grid_size":40,"edge_style":"straight","layers":{"wiring":true,"energy":true,"balance":false,"data":false}}}`)
+	if err := config.ValidateDocument(old, deviceMapSchema); err != nil {
+		t.Fatalf("schema must accept a file without layers.losses: %v", err)
+	}
+
+	store := NewStore(t.TempDir())
+	value := NewDeviceMap()
+	value.View.Layers.Losses = true
+	if err := store.SaveDeviceMap(value); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.LoadDeviceMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.View.Layers.Losses {
+		t.Fatal("losses = false after round trip, want true")
+	}
+}
+
 func TestDeviceMapHideAutomationLinksRoundTrip(t *testing.T) {
 	store := NewStore(t.TempDir())
 	value := NewDeviceMap()
@@ -2924,5 +2976,378 @@ func TestSchemaBegrenztDieKopfzeilenTexte(t *testing.T) {
 	value.DashboardSubtitle = strings.Repeat("x", 161)
 	if err := validateSettings(value); err == nil {
 		t.Fatal("ein Untertitel ueber 160 Zeichen muss abgelehnt werden")
+	}
+}
+
+func TestEnergyChainValidation(t *testing.T) {
+	base := func() EnergyConfig {
+		return EnergyConfig{Assignments: map[string]energy.Assignment{}, Chains: map[string]energy.Chain{
+			"speicher": {Label: "Speicher", Points: []string{"plug", "ac"}, Counting: "plug"},
+		}}
+	}
+	cases := map[string]struct {
+		mutate func(*EnergyConfig)
+		key    string
+	}{
+		"valid": {func(*EnergyConfig) {}, ""},
+		"id": {func(c *EnergyConfig) {
+			c.Chains["A-B"] = energy.Chain{Label: "x", Points: []string{"p", "q"}, Counting: "p"}
+		}, "error.energy_roles_rejected.id_invalid"},
+		"no label": {func(c *EnergyConfig) { x := c.Chains["speicher"]; x.Label = " "; c.Chains["speicher"] = x }, "error.energy_roles_rejected.chain_label_missing"},
+		"one point": {func(c *EnergyConfig) {
+			x := c.Chains["speicher"]
+			x.Points = []string{"plug"}
+			c.Chains["speicher"] = x
+		}, "error.energy_roles_rejected.chain_too_few_points"},
+		"dup point": {func(c *EnergyConfig) {
+			x := c.Chains["speicher"]
+			x.Points = []string{"plug", "plug"}
+			c.Chains["speicher"] = x
+		}, "error.energy_roles_rejected.chain_point_taken"},
+		"two chains": {func(c *EnergyConfig) {
+			c.Chains["b"] = energy.Chain{Label: "b", Points: []string{"ac", "dc"}, Counting: "ac"}
+		}, "error.energy_roles_rejected.chain_point_taken"},
+		"bad counting": {func(c *EnergyConfig) { x := c.Chains["speicher"]; x.Counting = "dc"; c.Chains["speicher"] = x }, "error.energy_roles_rejected.chain_counting_invalid"},
+		"bad dir":      {func(c *EnergyConfig) { x := c.Chains["speicher"]; x.Direction = "up"; c.Chains["speicher"] = x }, "error.energy_roles_rejected.chain_direction_invalid"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			value := base()
+			tc.mutate(&value)
+			err := validateEnergy(value)
+			if tc.key == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want nil", err)
+				}
+				return
+			}
+			typed, ok := uierror.From(err)
+			if !ok || typed.Key != tc.key {
+				t.Fatalf("err = %v, want key %s", err, tc.key)
+			}
+		})
+	}
+}
+
+func TestEnergyNormalizeClearsReferenceRolesKeepsScale(t *testing.T) {
+	value := normalizeEnergy(EnergyConfig{
+		Assignments: map[string]energy.Assignment{
+			"plug": {Role: energy.RoleBattery},
+			"ac":   {Role: energy.RoleBattery, Scale: 2, Invert: true},
+		},
+		Chains: map[string]energy.Chain{
+			"speicher": {Label: "Speicher", Points: []string{"plug", "ac"}, Counting: "plug"},
+		},
+	})
+	if value.Assignments["plug"].Role != energy.RoleBattery {
+		t.Fatalf("counting point role = %q, want battery", value.Assignments["plug"].Role)
+	}
+	ac := value.Assignments["ac"]
+	if ac.Role != "" || ac.Scale != 2 || !ac.Invert {
+		t.Fatalf("reference point = %#v, want no role, scale 2, invert", ac)
+	}
+}
+
+func TestEnergyNormalizeAddsOverrideForReferenceWithoutAssignment(t *testing.T) {
+	value := normalizeEnergy(EnergyConfig{
+		Assignments: map[string]energy.Assignment{},
+		Chains: map[string]energy.Chain{
+			"speicher": {Label: "Speicher", Points: []string{"plug", "ac"}, Counting: "plug"},
+		},
+	})
+	assignment, ok := value.Assignments["ac"]
+	if !ok || assignment.Role != "" {
+		t.Fatalf("reference point without assignment: ok=%v assignment=%#v, want an entry without role", ok, assignment)
+	}
+}
+
+func TestEnergyNormalizeRoleNeeded(t *testing.T) {
+	value := normalizeEnergy(EnergyConfig{
+		Assignments: map[string]energy.Assignment{"hat_rolle": {Role: energy.RoleBattery}},
+		Hidden:      []string{"versteckt"},
+		Chains: map[string]energy.Chain{
+			"speicher": {Label: "Speicher", Points: []string{"plug", "in_kette"}, Counting: "plug"},
+		},
+		RoleNeeded: []string{"z", "a", "a", "hat_rolle", "versteckt", "in_kette"},
+	})
+	if !slices.Equal(value.RoleNeeded, []string{"a", "z"}) {
+		t.Fatalf("role_needed = %v, want [a z]", value.RoleNeeded)
+	}
+}
+
+func TestEnergyWithoutChainsStaysByteIdentical(t *testing.T) {
+	data, err := json.Marshal(normalizeEnergy(EnergyConfig{Assignments: map[string]energy.Assignment{}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "chains") || strings.Contains(string(data), "role_needed") {
+		t.Fatalf("energy without chains must not write the new keys: %s", data)
+	}
+}
+
+func TestValidateChainTolerances(t *testing.T) {
+	w := func(v float64) *float64 { return &v }
+	base := func(points []string, tolerances ...energy.ChainTolerance) EnergyConfig {
+		return EnergyConfig{Assignments: map[string]energy.Assignment{}, Chains: map[string]energy.Chain{
+			"speicher": {Label: "Speicher", Points: points, Counting: "plug", Tolerances: tolerances},
+		}}
+	}
+	cases := map[string]struct {
+		value EnergyConfig
+		key   string
+	}{
+		"adjacent with W":             {base([]string{"plug", "ac"}, energy.ChainTolerance{A: "plug", B: "ac", W: w(10)}), ""},
+		"adjacent with Pct, reversed": {base([]string{"plug", "ac"}, energy.ChainTolerance{A: "ac", B: "plug", Pct: w(5)}), ""},
+		"not adjacent":                {base([]string{"plug", "ac", "dc"}, energy.ChainTolerance{A: "plug", B: "dc", W: w(10)}), "error.energy_roles_rejected.chain_tolerance_invalid"},
+		"unknown point":               {base([]string{"plug", "ac"}, energy.ChainTolerance{A: "plug", B: "x", W: w(10)}), "error.energy_roles_rejected.chain_tolerance_invalid"},
+		"negative W":                  {base([]string{"plug", "ac"}, energy.ChainTolerance{A: "plug", B: "ac", W: w(-1)}), "error.energy_roles_rejected.chain_tolerance_invalid"},
+		"negative Pct":                {base([]string{"plug", "ac"}, energy.ChainTolerance{A: "plug", B: "ac", Pct: w(-1)}), "error.energy_roles_rejected.chain_tolerance_invalid"},
+		"neither W nor Pct":           {base([]string{"plug", "ac"}, energy.ChainTolerance{A: "plug", B: "ac"}), "error.energy_roles_rejected.chain_tolerance_invalid"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := validateEnergy(tc.value)
+			if tc.key == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want nil", err)
+				}
+				return
+			}
+			typed, ok := uierror.From(err)
+			if !ok || typed.Key != tc.key {
+				t.Fatalf("err = %v, want key %s", err, tc.key)
+			}
+		})
+	}
+}
+
+func TestEnergyFileWithoutTolerancesStaysByteEqual(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	value := EnergyConfig{Assignments: map[string]energy.Assignment{}, Chains: map[string]energy.Chain{
+		"speicher": {Label: "Speicher", Points: []string{"plug", "ac"}, Counting: "plug"},
+	}}
+	if err := store.SaveEnergy(value); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.ReadFile(filepath.Join(dir, "energy.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(first), "tolerances") {
+		t.Fatalf("energy.json without tolerances mentions the key: %s", first)
+	}
+	loaded, err := store.LoadEnergy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveEnergy(loaded); err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.ReadFile(filepath.Join(dir, "energy.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatalf("energy.json changed on a round trip:\n%s\n---\n%s", first, second)
+	}
+}
+
+func TestChainSwitchesDefaultOn(t *testing.T) {
+	if Default().ChainSuggestionsDisabled || Default().ChainLearningDisabled {
+		t.Fatal("die Messketten-Funktionen muessen in der Vorgabe an sein")
+	}
+	// Ein nicht gesetzter Nullwert muss "an" bedeuten, sonst liesse sich
+	// der Schalter nicht abschalten, weil normalizeSettings ihn zurueckdreht.
+	normalized := normalizeSettings(Settings{})
+	if normalized.ChainSuggestionsDisabled || normalized.ChainLearningDisabled {
+		t.Fatal("nicht gesetzt muss 'an' bedeuten")
+	}
+}
+
+func TestChainSwitchesPersistAndStayOff(t *testing.T) {
+	store := NewStore(t.TempDir())
+	value := Default()
+	value.ChainSuggestionsDisabled, value.ChainLearningDisabled = true, true
+	if err := store.SaveSettings(value); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.ChainSuggestionsDisabled || !got.ChainLearningDisabled {
+		t.Fatalf("switches after save and load = %+v, want both true", got)
+	}
+	if normalized := normalizeSettings(Settings{ChainLearningDisabled: true}); !normalized.ChainLearningDisabled {
+		t.Fatal("ein bewusstes Abschalten darf nicht zurueckgedreht werden")
+	}
+}
+
+func TestSchemaKenntDieChainSchalter(t *testing.T) {
+	var schema struct {
+		Properties map[string]struct {
+			Type    string `json:"type"`
+			Default any    `json:"default"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(settingsSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"chain_suggestions_disabled", "chain_learning_disabled"} {
+		property, ok := schema.Properties[key]
+		if !ok {
+			t.Fatalf("%s fehlt im Schema", key)
+		}
+		if property.Type != "boolean" || property.Default != false {
+			t.Fatalf("%s = %+v, want boolean/false", key, property)
+		}
+	}
+}
+
+func TestLearningProfileDaysZeroNormalizesToDefault(t *testing.T) {
+	if got := normalizeSettings(Settings{}).LearningProfileDays; got != 56 {
+		t.Fatalf("learning_profile_days after normalize = %d, want 56", got)
+	}
+}
+
+func TestLearningProfileDaysOutOfRangeIsRejected(t *testing.T) {
+	for _, days := range []int{13, 366} {
+		value := Default()
+		value.LearningProfileDays = days
+		if err := validateSettings(value); err == nil {
+			t.Fatalf("learning_profile_days %d accepted, want rejection", days)
+		}
+	}
+}
+
+func TestLearningLevelInvalidIsRejected(t *testing.T) {
+	value := Default()
+	value.LearningLevel = "turbo"
+	if err := validateSettings(value); err == nil {
+		t.Fatal("learning_level turbo accepted, want rejection")
+	}
+}
+
+func TestLearningMinutesDefaultsWhenMissing(t *testing.T) {
+	got := normalizeSettings(Settings{})
+	if got.LearningMinutesMode != "auto" || got.LearningMinutesLocation != "auto" || got.LearningMinutesDays != 60 {
+		t.Fatalf("learning minutes = %q, %q, %d, want auto, auto, 60", got.LearningMinutesMode, got.LearningMinutesLocation, got.LearningMinutesDays)
+	}
+}
+
+func TestLearningMinutesOutOfRangeIsRejected(t *testing.T) {
+	value := Default()
+	value.LearningMinutesDays = 366
+	if err := validateSettings(value); err == nil {
+		t.Fatal("learning_minutes_days 366 accepted, want rejection")
+	}
+	// normalizeSettings maps 0 to the default, so the schema only sees 0 when
+	// the raw document is validated.
+	raw, err := json.Marshal(Settings{LearningMinutesMode: "auto", LearningMinutesLocation: "auto", LearningMinutesDays: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.ValidateDocument(raw, settingsSchema); err == nil {
+		t.Fatal("learning_minutes_days 0 accepted by the schema, want rejection")
+	}
+}
+
+func TestLearningMinutesInvalidEnumIsRejected(t *testing.T) {
+	for _, mutate := range []func(*Settings){
+		func(v *Settings) { v.LearningMinutesMode = "sometimes" },
+		func(v *Settings) { v.LearningMinutesLocation = "cloud" },
+	} {
+		value := Default()
+		mutate(&value)
+		if err := validateSettings(value); err == nil {
+			t.Fatalf("invalid learning minutes value accepted: %+v", value)
+		}
+	}
+}
+
+func TestLearningAcknowledgedDropsDuplicatesAndKeepsUnknown(t *testing.T) {
+	got := normalizeSettings(Settings{LearningAcknowledged: []string{"auto_patterns", "future_x", "auto_patterns"}}).LearningAcknowledged
+	if !reflect.DeepEqual(got, []string{"auto_patterns", "future_x"}) {
+		t.Fatalf("learning_acknowledged = %v", got)
+	}
+}
+
+func TestLearningFeaturesListsKnownKeysInOrder(t *testing.T) {
+	want := []string{"chain_suggestions", "chain_learning", "auto_patterns"}
+	if got := LearningFeatures(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("LearningFeatures() = %v, want %v", got, want)
+	}
+}
+
+func TestAutomationGroupSwitchesDefaultOn(t *testing.T) {
+	if Default().AutomationHabitsDisabled || Default().AutomationReliabilityDisabled {
+		t.Fatal("Gewohnheiten und Zuverlaessigkeit muessen in der Vorgabe an sein")
+	}
+	// Nicht gesetzt bedeutet an, sonst liesse sich der Schalter nicht abschalten.
+	normalized := normalizeSettings(Settings{})
+	if normalized.AutomationHabitsDisabled || normalized.AutomationReliabilityDisabled {
+		t.Fatal("nicht gesetzt muss 'an' bedeuten")
+	}
+}
+
+func TestAutomationGroupSwitchesPersistAndStayOff(t *testing.T) {
+	store := NewStore(t.TempDir())
+	value := Default()
+	value.AutomationHabitsDisabled = true
+	if err := store.SaveSettings(value); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.AutomationHabitsDisabled || got.AutomationReliabilityDisabled {
+		t.Fatalf("switches after save and load = %+v, want habits true, reliability false", got)
+	}
+	if normalized := normalizeSettings(Settings{AutomationReliabilityDisabled: true}); !normalized.AutomationReliabilityDisabled {
+		t.Fatal("ein bewusstes Abschalten darf nicht zurueckgedreht werden")
+	}
+}
+
+func TestSchemaKenntDieAutomationGruppenSchalter(t *testing.T) {
+	var schema struct {
+		Required   []string `json:"required"`
+		Properties map[string]struct {
+			Type    string `json:"type"`
+			Default any    `json:"default"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(settingsSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"automation_habits_disabled", "automation_reliability_disabled", "automation_energy_disabled", "learning_season_year_disabled", "learning_ha_reconcile_disabled"} {
+		property, ok := schema.Properties[key]
+		if !ok {
+			t.Fatalf("%s fehlt im Schema", key)
+		}
+		if property.Type != "boolean" || property.Default != false {
+			t.Fatalf("%s = %+v, want boolean/false", key, property)
+		}
+		found := false
+		for _, name := range schema.Required {
+			if name == key {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s fehlt in required", key)
+		}
+	}
+}
+
+func TestLearningMinutesPauseModeIsAccepted(t *testing.T) {
+	value := Default()
+	value.LearningMinutesMode = LearningMinutesPauseWithCompanion
+	if err := validateSettings(value); err != nil {
+		t.Fatalf("learning_minutes_mode pause_with_companion rejected: %v", err)
+	}
+	if got := normalizeSettings(Settings{}).LearningHAReconcileDisabled; got {
+		t.Fatal("learning_ha_reconcile_disabled defaults to true, want false")
 	}
 }

@@ -331,3 +331,30 @@ def test_validate_texts_reports_broken_texts():
         "#7 en installer: no semicolon",
         "#8 doc_title: replaced by en, move the text there",
     ]
+
+
+def test_folded_into_names_the_main_highlight():
+    translations = {215: {"de": {"*": "Messketten"}}, 217: {"folded_into": 215}}
+    assert hi.folded_into(translations, 217) == 215
+    assert hi.folded_into(translations, 215) is None
+    assert hi.folded_into(translations, 999) is None
+
+
+def test_validate_folds_accepts_a_fold_into_an_existing_highlight():
+    translations = {215: {"de": {"*": "Messketten"}}, 217: {"de": {"*": "Verluste"}, "folded_into": 215}}
+    assert hi.validate_folds(translations) == []
+
+
+@pytest.mark.parametrize("entry, problem", [
+    ({"folded_into": "215"}, "#217 folded_into: must be a PR number"),
+    ({"folded_into": True}, "#217 folded_into: must be a PR number"),
+    ({"folded_into": 217}, "#217 folded_into: cannot point at itself"),
+    ({"folded_into": 300}, "#217 folded_into: #300 has no highlight file"),
+    ({"folded_into": 216}, "#217 folded_into: #216 is folded itself, point at #215"),
+    ({"folded_into": 215, "tour": {"*": {"exempt": "x"}}}, "#217 tour: a folded highlight has no tour, move it to #215"),
+    ({"folded_into": 215, "details": {"*": {"en": "x", "de": "x"}}},
+     "#217 details: a folded highlight has no details, move them to #215"),
+])
+def test_validate_folds_reports_broken_folds(entry, problem):
+    translations = {215: {"de": {"*": "Messketten"}}, 216: {"folded_into": 215}, 217: entry}
+    assert problem in hi.validate_folds(translations)

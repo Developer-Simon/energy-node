@@ -20,17 +20,25 @@ const fingerprint = "SHA256:xK9v+Lm2Qd8pR4tN1wZa7YcB3fH6jE0sU5gV2nP8kQo"
 
 type options struct {
 	dashboard bool
-	trusted   bool
-	holdStep  string
-	failStep  string
-	failCode  string
-	stepDelay time.Duration
+	// mediaPlatform: die Plattform des Mediums, "windows", "darwin" oder leer (Linux).
+	mediaPlatform string
+	// mediaImagerMissing: kein Raspberry Pi Imager gefunden.
+	mediaImagerMissing bool
+	trusted            bool
+	holdStep           string
+	failStep           string
+	failCode           string
+	stepDelay          time.Duration
 	// english: die Log-Zeilen der Attrappe auf Englisch (--lang en). Ein
 	// echter Node meldet sie aus den Skripten, deutsch; die Attrappe zeigt sie
 	// fuer die Dokumentation in der Sprache des Fensters.
 	english bool
 	// systemUpdates: Vorschau und Diagnose nennen ausstehende Systempakete.
 	systemUpdates bool
+	// nodePackage: das Paket des Nodes ist das vorbereitete. Die Vorschau
+	// zeigt keinen Versionsdelta, und sobald die gemerkte Auswahl von der des
+	// Nodes abweicht, nennt sie die Schritte fuer "Dienste aendern".
+	nodePackage bool
 	// abiMismatch: das Gerät hat eine andere Python-Version als das Paket.
 	// Das Vorbereiten scheitert mit PYTHON_ABI_MISMATCH, bis der Betreiber die
 	// Online-Installation freigibt.
@@ -38,13 +46,13 @@ type options struct {
 	// deltaVerifyFails: die Teilübertragung besteht die Prüfung auf dem Gerät
 	// nicht. Erst die ganze Übertragung (force_full_transfer) gelingt.
 	deltaVerifyFails bool
-	// journalStep: das Manifest enthält den optionalen Schritt 17 (Journal nur
-	// im Arbeitsspeicher). Die Vorlage kennt ihn nicht, darum nur auf Wunsch.
-	journalStep bool
 	// packageOffline: diese Pakete lassen sich nicht herunterladen und sind auf
 	// dem Gerät nicht installiert. Vorbereiten fragt, bis je Paket "repo" oder
 	// "skip" geantwortet ist.
 	packageOffline []string
+	// diagnoseDelay: Pause zwischen den Abschnitten der Diagnose im Strom.
+	// 0 meldet die ganze Diagnose auf einmal.
+	diagnoseDelay time.Duration
 }
 
 // stagedBackend ist die Attrappe aus hostapitest mit zwei Zusaetzen, die nur
@@ -69,6 +77,42 @@ type stagedBackend struct {
 	// ein Reparaturlauf von Schritt 20 mit einem Passwort ihn freigibt.
 	mqttDenied bool
 	mqttFixed  bool
+	// nodeSteps ist die Auswahl, die der Node beim Start hatte. Die Vorschau
+	// vergleicht die gemerkte Auswahl damit (siehe Plan).
+	nodeSteps map[string]bool
+}
+
+// Plan liefert die Vorschau der Attrappe. Mit nodePackage nennt sie die
+// Schritte fuer "Dienste aendern", sobald die gemerkte Auswahl von der des
+// Nodes abweicht: die geaenderten Schritte plus 65, in Manifest-Reihenfolge
+// (die IDs sind aufsteigend, daher genuegt der Zahlenvergleich).
+func (b *stagedBackend) Plan(ctx context.Context) (*hostapi.PlanView, error) {
+	plan, err := b.FakeBackend.Plan(ctx)
+	if err != nil || plan == nil || !b.opts.nodePackage {
+		return plan, err
+	}
+	selection, err := b.FakeBackend.Selection(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, step := range b.ManifestView.Steps {
+		if selection.Steps[step.ID] != b.nodeSteps[step.ID] {
+			ids = append(ids, step.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return plan, nil
+	}
+	ids = append(ids, "65")
+	sort.Slice(ids, func(i, j int) bool {
+		a, _ := strconv.Atoi(ids[i])
+		c, _ := strconv.Atoi(ids[j])
+		return a < c
+	})
+	withApply := *plan
+	withApply.ApplySteps = ids
+	return &withApply, nil
 }
 
 // wrongSudoPassword lehnt die Attrappe ab; jedes andere nichtleere Passwort
@@ -288,6 +332,33 @@ func (b *stagedBackend) Diagnose(ctx context.Context) (*hostapi.DiagnoseView, er
 	return &out, nil
 }
 
+// DiagnoseStream meldet die Diagnose abschnittsweise. Die vollen Ansichten
+// kommen aus Diagnose, damit Webhook und MQTT mitgezaehlt sind. Ohne Pause
+// gibt es genau einen Stand.
+func (b *stagedBackend) DiagnoseStream(ctx context.Context, emit func(hostapi.DiagnoseProgress)) error {
+	full, err := b.Diagnose(ctx)
+	if err != nil {
+		return err
+	}
+	if b.opts.diagnoseDelay <= 0 {
+		emit(hostapi.DiagnoseProgress{View: full, Pending: []string{}})
+		return nil
+	}
+	for i, section := range hostapi.DiagnoseSections {
+		wait := b.opts.diagnoseDelay
+		if section == "apt" {
+			// apt läuft auf dem Node im Hintergrund und ist der langsame Abschnitt.
+			wait *= 8
+		}
+		if err := pause(ctx, wait); err != nil {
+			return err
+		}
+		pending := append([]string{}, hostapi.DiagnoseSections[i+1:]...)
+		emit(hostapi.DiagnoseProgress{View: hostapi.PartialView(full, pending), Pending: pending})
+	}
+	return nil
+}
+
 func pause(ctx context.Context, d time.Duration) error {
 	if d <= 0 {
 		return ctx.Err()
@@ -304,6 +375,10 @@ func strptr(s string) *string { return &s }
 
 func newScenario(name string, opts options) *stagedBackend {
 	fake := hostapitest.NewFake()
+	fake.MediaPlatform = opts.mediaPlatform
+	if opts.mediaImagerMissing {
+		fake.MediaStatusView.Imager = hostapi.MediaImagerStatus{}
+	}
 	// updater ist vorlage-update so, wie der Updater des Dashboards
 	// (dashboard/internal/updaterhost) den Lauf schreibt: nur gewaehlte
 	// Schritte stehen im Auftrag. Abgewaehlte melden gar nichts, auch der
@@ -312,7 +387,7 @@ func newScenario(name string, opts options) *stagedBackend {
 	update := name == "vorlage-update" || updater
 
 	fake.Description = hostapi.Description{
-		Host: hostapi.HostInstaller, EntryPoints: []string{"install", "redeploy", "diagnose"},
+		Host: hostapi.HostInstaller, EntryPoints: []string{"media", "install", "redeploy", "diagnose"},
 		NeedsConnection: true, BundleVersion: "v1.4.2", BundleArch: "armv6",
 		Package: &hostapi.PackageInfo{
 			Bundled: &hostapi.BundledInfo{Version: "v1.4.2", Arch: "armv6"},
@@ -324,6 +399,12 @@ func newScenario(name string, opts options) *stagedBackend {
 		fake.Description.NeedsConnection = false
 		// Wie dashboard/internal/updaterhost: nur Aktualisieren, keine Diagnose.
 		fake.Description.EntryPoints = []string{"redeploy"}
+	}
+	if opts.nodePackage {
+		fake.Description.Package.Resolved = &hostapi.ResolvedInfo{Kind: "node", Installed: true}
+		// Wer ein Paket auf dem Node hat, hat sich schon einmal verbunden: der
+		// Zugang ist gemerkt, damit der Hinweis auf der Aktualisieren-Seite zu sehen ist.
+		fake.Description.Credentials = &hostapi.SavedCredentials{Host: "energy-node.local", User: "pi", Kind: hostapi.AuthPassword, HasSecret: true}
 	}
 	fake.ConnectResult = hostapi.ConnectResult{Connected: true, Host: "energy-node.local", User: "pi"}
 
@@ -338,9 +419,11 @@ func newScenario(name string, opts options) *stagedBackend {
 	steps := []hostapi.StepView{
 		{ID: "10"},
 		{ID: "15", Optional: true, Default: true},
+		{ID: "17", Optional: true, Default: false},
 		{ID: "20"}, {ID: "30"},
 		{ID: "35", Optional: true, Default: false, Requires: "83"},
 		{ID: "40", Optional: true, Default: true},
+		{ID: "41", Optional: true, Default: true, Requires: "40"},
 		{ID: "50"}, {ID: "60"},
 		{ID: "70", Optional: true, Default: true},
 		{ID: "81", ServiceID: "apsystems", Unit: "apsystems-ez1.service", Optional: true, Default: true, Kind: "device"},
@@ -350,9 +433,11 @@ func newScenario(name string, opts options) *stagedBackend {
 		{ID: "85", ServiceID: "tuya", Unit: "tuya.service", Optional: true, Default: true, Kind: "device"},
 		{ID: "88", ServiceID: "automation", Unit: "automation.service", Optional: true, Default: true, Kind: "service"},
 	}
-	if opts.journalStep {
-		steps = append(steps, hostapi.StepView{ID: "17", Optional: true, Default: false})
-		sort.SliceStable(steps, func(i, j int) bool { return steps[i].ID < steps[j].ID })
+	if !update {
+		// Das Beispiel (Schritt 89): nur bei der Erstinstallation, braucht
+		// APsystems, Shelly und die Automation. Seine Vorgabe "an" gilt nur
+		// dort, ein Update laesst es aus.
+		steps = append(steps, hostapi.StepView{ID: "89", Optional: true, Default: true, FirstInstallOnly: true, Requires: "81,83,88"})
 	}
 	if update {
 		steps = append(steps, hostapi.StepView{ID: "89", ServiceID: "modbus", Unit: "modbus.service", Optional: true, Default: false, Kind: "service"})
@@ -369,7 +454,7 @@ func newScenario(name string, opts options) *stagedBackend {
 		BundleBytes: 41 * 1024 * 1024, WheelCount: 12, UnitCount: 8, TemplateCount: 7,
 	}
 
-	selected := map[string]bool{"15": true, "35": false, "40": true, "70": true, "81": true, "82": false, "83": true, "84": true, "85": true, "88": true}
+	selected := map[string]bool{"15": true, "17": false, "35": false, "40": true, "41": true, "70": true, "81": true, "82": false, "83": true, "84": true, "85": true, "88": true, "89": true}
 	fake.SelectionView = &hostapi.SelectionView{Steps: selected, Source: "manifest-default"}
 
 	if update {
@@ -379,14 +464,17 @@ func newScenario(name string, opts options) *stagedBackend {
 		// Die Auswahl auf dem Node stammt von vor Schritt 15: der Schalter
 		// steht trotzdem an (Manifest-Vorgabe eines Systemschritts).
 		delete(selected, "15")
+		delete(selected, "89")
 		fake.PlanResult = &hostapi.PlanView{
 			BundleVersion: "v1.4.2",
 			Steps: []hostapi.PlanStep{
 				{ID: "10", State: "done"},
 				{ID: "15", State: "pending", Optional: true, Selected: true},
+				{ID: "17", State: "deselected", Optional: true},
 				{ID: "20", State: "done"}, {ID: "30", State: "done"},
 				{ID: "35", State: "deselected", Optional: true},
 				{ID: "40", State: "done", Optional: true, Selected: true},
+				{ID: "41", State: "pending", Optional: true, Selected: true},
 				{ID: "50", State: "pending"}, {ID: "60", State: "pending"},
 				{ID: "70", State: "done", Optional: true, Selected: true},
 				{ID: "81", State: "done", Optional: true, Selected: true, Unit: "apsystems-ez1.service", From: "v1.0.2", To: "v1.0.2"},
@@ -475,6 +563,7 @@ func newScenario(name string, opts options) *stagedBackend {
 		{ID: "60", Log: []string{say(opts.english, "energy-node-dashboard 1.4.2 installiert", "installed energy-node-dashboard 1.4.2"), say(opts.english, "auth.pw geschrieben (0640)", "wrote auth.pw (0640)")}},
 		{ID: "70", Log: []string{"caddy validate: Valid configuration"}},
 		{ID: "81"}, {ID: "82", State: "skip", Detail: "nicht ausgewaehlt"}, {ID: "83"}, {ID: "84"}, {ID: "85"}, {ID: "88"},
+		{ID: "89", State: "skip", Detail: "nicht ausgewaehlt"},
 	}
 	fake.PrepareNotes = []hostapitest.FakeNote{
 		{Key: "package.log.github_search", Args: map[string]string{"arch": "armv6"}},
@@ -493,6 +582,13 @@ func newScenario(name string, opts options) *stagedBackend {
 		}
 	}
 
+	if opts.nodePackage && fake.PlanResult != nil {
+		// Das Paket des Nodes ist das installierte: die Vorschau hat keinen
+		// Versionsdelta.
+		fake.PlanResult.BundleVersion = "v1.4.1"
+		fake.PlanResult.Components = map[string]hostapi.ComponentDelta{}
+	}
+
 	if updater {
 		fake.Steps = jobSteps(fake.Steps)
 	}
@@ -507,7 +603,11 @@ func newScenario(name string, opts options) *stagedBackend {
 		fake.DiagnoseView.SystemUpdates = updates
 	}
 
-	return &stagedBackend{FakeBackend: fake, opts: opts, trusted: opts.trusted, mqttDenied: name == "mqtt-denied"}
+	nodeSteps := map[string]bool{}
+	for id, on := range fake.SelectionView.Steps {
+		nodeSteps[id] = on
+	}
+	return &stagedBackend{FakeBackend: fake, opts: opts, trusted: opts.trusted, mqttDenied: name == "mqtt-denied", nodeSteps: nodeSteps}
 }
 
 // logEntry ist eine Zeile der Neustart-Folge aus dem Mockup (livelog-layout.html).

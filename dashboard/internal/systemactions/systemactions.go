@@ -3,7 +3,10 @@ package systemactions
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
+	"regexp"
+	"strings"
 	"sync"
 	"syscall"
 )
@@ -50,6 +53,13 @@ func (ExecRunner) Run(ctx context.Context, name string, args ...string) error {
 	return exec.CommandContext(ctx, name, args...).Run()
 }
 
+// Output runs the command and returns its stdout, which Storage needs for the
+// UUID that format prints and for the error codes the helper prints.
+func (ExecRunner) Output(ctx context.Context, name string, args ...string) (string, error) {
+	out, err := exec.CommandContext(ctx, name, args...).Output()
+	return string(out), err
+}
+
 type Executor struct {
 	runner Runner
 	helper string
@@ -71,18 +81,10 @@ func (e *Executor) Execute(ctx context.Context, action Action) error {
 	if e.helper == "" {
 		return errors.New("system action helper is not configured")
 	}
-	e.mu.Lock()
-	if e.busy {
-		e.mu.Unlock()
-		return ErrBusy
+	if err := e.acquire(); err != nil {
+		return err
 	}
-	e.busy = true
-	e.mu.Unlock()
-	defer func() {
-		e.mu.Lock()
-		e.busy = false
-		e.mu.Unlock()
-	}()
+	defer e.release()
 	err := e.runner.Run(ctx, "sudo", "-n", e.helper, string(action))
 	if err != nil && stopsTheDashboard(action) && killedBySignal(err) {
 		// The shutdown or restart worked: systemd stopped this very service
@@ -90,6 +92,78 @@ func (e *Executor) Execute(ctx context.Context, action Action) error {
 		return nil
 	}
 	return err
+}
+
+// acquire takes the busy lock shared by every helper call of this Executor.
+func (e *Executor) acquire() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.busy {
+		return ErrBusy
+	}
+	e.busy = true
+	return nil
+}
+
+func (e *Executor) release() {
+	e.mu.Lock()
+	e.busy = false
+	e.mu.Unlock()
+}
+
+// ErrInvalidStorageRequest is returned for a verb or argument the storage
+// verb does not accept. The helper validates the same inputs again.
+var ErrInvalidStorageRequest = errors.New("invalid storage request")
+
+var (
+	storageDiskPattern = regexp.MustCompile(`^[a-z0-9]+$`)
+	storageUUIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+)
+
+// Storage runs the storage verb of the system action helper, which runs the
+// drive helper, with verb format, mount or unmount. Unmount takes no argument,
+// format takes a disk name, mount a filesystem UUID. Inputs are checked here
+// before anything runs. It returns the helper's stdout, trimmed: the UUID for
+// format, the error code for a refusal. It shares the busy lock with Execute.
+func (e *Executor) Storage(ctx context.Context, verb, arg string) (string, error) {
+	switch verb {
+	case "format":
+		if !storageDiskPattern.MatchString(arg) {
+			return "", ErrInvalidStorageRequest
+		}
+	case "mount":
+		if !storageUUIDPattern.MatchString(arg) {
+			return "", ErrInvalidStorageRequest
+		}
+	case "unmount":
+		if arg != "" {
+			return "", ErrInvalidStorageRequest
+		}
+	default:
+		return "", ErrInvalidStorageRequest
+	}
+	if e.helper == "" {
+		return "", errors.New("system action helper is not configured")
+	}
+	runner, ok := e.runner.(OutputRunner)
+	if !ok {
+		return "", errors.New("system action runner cannot return output")
+	}
+	if err := e.acquire(); err != nil {
+		return "", err
+	}
+	defer e.release()
+
+	args := []string{"-n", e.helper, "storage", verb}
+	if arg != "" {
+		args = append(args, arg)
+	}
+	out, err := runner.Output(ctx, "sudo", args...)
+	out = strings.TrimSpace(out)
+	if err != nil {
+		return out, fmt.Errorf("storage %s: %w", verb, err)
+	}
+	return out, nil
 }
 
 // stopsTheDashboard reports whether the action takes the dashboard service down

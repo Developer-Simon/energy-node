@@ -481,11 +481,13 @@ section_covered_by() {
 }
 
 # Text eines Eintrags ($1, ohne das fuehrende "- ") ohne den angehaengten
-# " (hash)" und - falls dann noch am Ende - ohne ein angehaengtes " (#NN)".
-# Gemeinsamer Normalisierer fuer die beiden Dedup-Stufen in
-# merge_section_blocks.
+# " (hash)" und - falls dann noch am Ende - ohne ein angehaengtes " (#NN)",
+# in Kleinbuchstaben: der PR-Titel und der Commit-Betreff desselben Eintrags
+# unterscheiden sich oft nur in der Gross-/Kleinschreibung des ersten
+# Buchstabens. Nur ein Schluessel, nie die Ausgabe. Gemeinsamer Normalisierer
+# fuer die beiden Dedup-Stufen in merge_section_blocks.
 entry_norm_text() {
-  sed -E 's/ \([0-9a-f]{7,40}\)$//; s/ \(#[0-9]+\)$//' <<< "$1"
+  sed -E 's/ \([0-9a-f]{7,40}\)$//; s/ \(#[0-9]+\)$//' <<< "$1" | tr '[:upper:]' '[:lower:]'
 }
 
 # Entfernt Duplikate INNERHALB eines einzelnen Abschnitts ("## ..."-Block).
@@ -712,7 +714,7 @@ generate_one() {
   # ha-integration unten: deren CHANGELOG.md enthielt vor der Umstellung auf
   # automatische Generierung mehrere von Hand geschriebene Abschnitte
   # innerhalb derselben Minor-Version (v0.1.0-v0.1.4).
-  local -a history_prefixes=() version_file_candidates=() exclude_prefixes=()
+  local -a history_prefixes=() version_file_candidates=() exclude_prefixes=() exclude_globs=()
   local min_freeze=""
   case "$comp" in
     dashboard)
@@ -742,6 +744,10 @@ generate_one() {
       local svc_dir="${comp#service:}"
       out_dir_prefix="services/${svc_dir}/"
       history_prefixes=("services/${svc_dir}/")
+      # Die Geraeteliste (<name>_devices.json) ist Nutzerdaten des Nodes, kein
+      # Code des Dienstes. Sie bekommt keinen Changelog-Eintrag (und bumpt die
+      # Version nicht, siehe component_touched in scripts/version/components.sh).
+      exclude_globs=("services/${svc_dir}/*_devices.json")
       version_file_candidates=(
         "services/${svc_dir}/manifest.json"
         "services/VERSION"
@@ -841,6 +847,9 @@ generate_one() {
   local ex
   for ex in "${exclude_prefixes[@]}"; do
     pathspec+=(":(exclude)${ex}")
+  done
+  for ex in "${exclude_globs[@]}"; do
+    pathspec+=(":(exclude,glob)${ex}")
   done
   # Die eigene CHANGELOG.md und die eigene Versionsdatei sind erzeugte bzw.
   # Buchhaltungs-Dateien, keine Arbeit an der Komponente. Sie muessen aus dem
@@ -1163,6 +1172,22 @@ except Exception:
   # unberuehrt.
   local nsec=${#SECTIONS[@]}
   local open_idx=$((nsec - 1))
+  # The open section is the one with the highest version, not the last one the
+  # walk produced. On the prerelease line the walk ends in main's commits of
+  # a tagged release, which come after the prerelease commits in time but have
+  # a lower version than the open -pre section.
+  local _oi _ov
+  for (( _oi = 0; _oi < nsec; _oi++ )); do
+    [[ "${SECTION_UNVER[$_oi]}" == "1" ]] && continue
+    [[ "${SECTION_VER[$_oi]}" =~ $VERSION_RE ]] || continue
+    if [[ "${SECTION_UNVER[$open_idx]}" == "1" ]] || [[ ! "${SECTION_VER[$open_idx]}" =~ $VERSION_RE ]]; then
+      open_idx=$_oi; continue
+    fi
+    _ov=("${BASH_REMATCH[@]:1:3}")
+    [[ "${SECTION_VER[$_oi]}" =~ $VERSION_RE ]]
+    # Equal versions keep the later section.
+    ver_gt "${_ov[0]}" "${_ov[1]}" "${_ov[2]}" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" || open_idx=$_oi
+  done
   local open_major="" open_minor="" open_patch="" open_ok=false
   if (( nsec > 0 )) && [[ "${SECTION_UNVER[$open_idx]}" != "1" && -n "${SECTION_MAJOR[$open_idx]}" ]]; then
     open_major="${SECTION_MAJOR[$open_idx]}"
@@ -1181,6 +1206,15 @@ except Exception:
         break
       fi
     done
+    # A tagged section of the same minor may stand after the open one in the
+    # walk (see open_idx above), it still is a lower bound.
+    for (( k = open_idx + 1; k < nsec; k++ )); do
+      if [[ "${SECTION_MAJOR[$k]}" == "$open_major" && "${SECTION_MINOR[$k]}" == "$open_minor" \
+            && "${SECTION_VER[$k]}" =~ $VERSION_RE ]] && (( 10#${BASH_REMATCH[3]} > lb_patch )) \
+            && (( 10#${BASH_REMATCH[3]} < 10#${open_patch:-0} )); then
+        lb_patch=$((10#${BASH_REMATCH[3]}))
+      fi
+    done
   fi
 
   # Fall 0: gebaute Nachbarabschnitte oberhalb des Caps in den offenen ziehen.
@@ -1188,7 +1222,8 @@ except Exception:
   local -A SECTION_FOLDED=()
   if $open_ok && (( nsec > 1 )); then
     local -a _built_extra=()
-    for (( k = open_idx - 1; k >= 0; k-- )); do
+    for (( k = nsec - 1; k >= 0; k-- )); do
+      (( k == open_idx )) && continue
       [[ "${SECTION_UNVER[$k]}" == "1" ]] && continue
       [[ "${SECTION_VER[$k]}" =~ $VERSION_RE ]] || continue
       if in_open_span "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"; then

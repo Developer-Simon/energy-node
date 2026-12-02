@@ -50,6 +50,8 @@ type FakeBackend struct {
 	PlanErr       error
 	DiagnoseView  *hostapi.DiagnoseView
 	DiagnoseErr   error
+	HotspotView   *hostapi.HotspotView
+	HotspotErr    error
 
 	// SudoErr laesst EnableSudo scheitern, LastSudoPassword haelt fest, was
 	// zuletzt ankam.
@@ -101,6 +103,24 @@ type FakeBackend struct {
 	LastPackage   hostapi.PackageSelection
 	UploadedName  string
 	UploadedBytes int
+
+	// Medien: die Views liefern die Vorgaben, MediaTaken markiert belegte
+	// Rechnernamen, MediaWriteErr laesst den Start scheitern und
+	// LastMediaWrite haelt den letzten Auftrag. Den Verlauf des Auftrags
+	// steuern die unexportierten Felder (siehe fake_media.go).
+	MediaStatusView hostapi.MediaStatus
+	// MediaPlatform waehlt die Plattform des Status: "windows" liefert die
+	// Links von Windows, "darwin" die von macOS (ohne WLAN-Netze), leer oder
+	// "linux" die Vorgabe aus MediaStatusView.
+	MediaPlatform    string
+	MediaCatalogView hostapi.MediaCatalog
+	MediaDriveList   []hostapi.MediaDrive
+	MediaTaken       map[string]bool
+	MediaWriteErr    error
+	LastMediaWrite   hostapi.MediaWriteRequest
+	mediaWriting     bool
+	mediaCancelled   bool
+	mediaPos         int
 }
 
 // NewFake liefert eine Attrappe mit brauchbaren Vorgaben: ein Installer-Wirt
@@ -155,6 +175,10 @@ func NewFake() *FakeBackend {
 			{ID: "10", State: "ok", Log: []string{"apt: nothing to do"}},
 			{ID: "40", State: "skip", Detail: "nicht ausgewaehlt"},
 		},
+		MediaStatusView:  mediaStatusFixture(),
+		MediaCatalogView: mediaCatalogFixture(),
+		MediaDriveList:   mediaDriveFixture(),
+		MediaTaken:       map[string]bool{},
 	}
 }
 
@@ -352,6 +376,10 @@ func (f *FakeBackend) Run(ctx context.Context, req hostapi.RunRequest, sink host
 
 func (f *FakeBackend) Diagnose(ctx context.Context) (*hostapi.DiagnoseView, error) {
 	return f.DiagnoseView, f.DiagnoseErr
+}
+
+func (f *FakeBackend) Hotspot(ctx context.Context) (*hostapi.HotspotView, error) {
+	return f.HotspotView, f.HotspotErr
 }
 
 func (f *FakeBackend) SelectPackage(ctx context.Context, sel hostapi.PackageSelection) error {

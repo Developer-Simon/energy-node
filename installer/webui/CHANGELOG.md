@@ -1,12 +1,123 @@
 # Changelog
 
+## v0.4.0 (2026-12-02)
+
+### Features
+
+- **onboarding:** start empty and offer an example to try out (#274) (35490ab)
+- **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
+- **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
+- **installer:** highlight that the Debian stick needs a network cable (#286) (01a23f2)
+- **installer:** prepare storage media on Windows (#298) (96ffa09)
+- **installer:** prepare storage media on macOS (#301) (d68584e)
+- **installer:** The installer prepares the SD card for a Raspberry Pi itself, with Wi-Fi and SSH access set up (#236) (6d169d7)
+- **network:** choose the Wi-Fi fallback and manage the emergency hotspot (#239) (83a275f)
+- **installer:** stream the diagnose and show skeleton rows while it loads (#244) (faa61a6)
+- **installer:** write a Debian install stick from the media mode (#255) (cb9e1aa)
+- **energy:** add measurement chains with substitute values (#215) (0457bcc)
+- **installer:** add the macOS texts of the media mode (6f270aa)
+- **installer:** show the macOS install paths for the imager (1141119)
+- **installer:** show the Windows install paths for the imager (4b4a5c1)
+- **installer:** add texts for the running and cancelling write (2fb9672)
+- **installer:** add the hint text for small media (b4d7e92)
+- **installer:** prepare from the package stored on the node (f5b1c87)
+- **installer:** accept the apply-selection run mode (5dc8abe)
+- **installer:** offer the package stored on the node as a source (1ac4e7a)
+- **installer:** offer apply selection in the update preview (c1a616d)
+- **installer:** show the run and result of an applied selection (6aaca33)
+- **installer:** point to the node package from the package list (0e761e9)
+- **installer:** group the configure steps into service, tuning and example modules (e1ea6c1)
+- **installer:** add the module icons from the dashboard pool (f651129)
+- **installer:** drive the configure screen from the service modules (5c7624e)
+- **installer:** show the configure services as control center modules (66bdc03)
+- **installer:** animate the configure modules quietly (3c1c6d0)
+- **installer:** show the update preview services as modules (7a2fca3)
+- **installer:** allow a step to require several steps (47b7493)
+- **installer:** offer the example on a first install (68b81a0)
+- **installer:** add the Debian devices to the media device table (7fa1b05)
+- **installer:** pass the Debian write settings and errors through the host (bc13024)
+- **installer:** expose the Debian media settings and steps in the host API (16fbf0a)
+- **installer:** add the Debian model rules to the media mode (f0cfd63)
+- **installer:** add the Debian choices to the media device and settings steps (eec993f)
+- **installer:** add the Debian drive step to the media mode (9ed563a)
+- **installer:** add the Debian write and done steps to the media mode (1922bfa)
+- **network:** add the emergency hotspot bootstrap step (d30f816)
+- **installer:** show the emergency hotspot credentials after install (df40283)
+- **installer:** carry the hotspot password through the run request (cca04e8)
+- **installer:** pass the hotspot password to the host only on install (c04ec74)
+- **installer:** ask for an optional hotspot password on the configure screen (4690793)
+- **webui:** add the media API and its fake (5a7025d)
+- **webui:** add the media entry to the shell (c6b1e3e)
+- **webui:** add the pure helpers of the media mode (d7295e0)
+- **webui:** add the device and settings screens of the media mode (47a79e0)
+- **webui:** add the drive screen of the media mode (cca1afa)
+- **webui:** write the medium and hand over to setup (d2e0f1f)
+- **installer:** prefill the Wi-Fi name from this computer (cf30615)
+- **installer:** check the Wi-Fi password against this computer and pass the band (2128fcf)
+- **webui:** take the Wi-Fi country from the time zone (5d648e5)
+- **webui:** check the Wi-Fi password and warn about 5 GHz (2925948)
+- **installer:** list the Wi-Fi networks in range (8810f50)
+- **webui:** offer the Wi-Fi networks in range (6e4253d)
+- **installer:** scan for Wi-Fi networks on request (c936754)
+- **webui:** load the Wi-Fi networks in range after the screen opens (35f8ec7)
+- **webui:** pick the Wi-Fi from a list and offer the 2.4 GHz twin (6c38fa0)
+- **installer:** check the Wi-Fi password against the twin on the other band (650b726)
+- **webui:** name the twin network and say when the password cannot be checked (97c6d6b)
+- **installer:** count the Pi 3 as tested and put the Pi Zero with the Pi 1 (2c5dc68)
+- **installer:** allow SSH login with the emergency password on request (b07a90a)
+- **webui:** add a switch for SSH login with the emergency password (72eee4a)
+- **webui:** point first-time users to the media mode (d8d59c1)
+- **webui:** pick time zone and keyboard from rows instead of drop-downs (05d9951)
+
+### Fixes
+
+- **installer:** keep the Wi-Fi password hint on macOS (97eb68b)
+- **installer:** keep a cancelled write running until the imager has ended (693afe7)
+- **installer:** keep the write screen moving and show cancelling (cbfa3ce)
+- **installer:** name only known used space and warn about small cards (b502ec8)
+- **installer:** keep the apply selection button while it runs (5281d56)
+- **installer:** translate the skip reasons of step 89 (23d333a)
+- **installer:** show the hotspot credentials after every successful run (bbeac07)
+- **webui:** bust the asset cache on every asset change (90fcdf8)
+- **webui:** keep the language switch on the media screens (040d376)
+- **webui:** center the radio dot and color the spinners of the media mode (dbf5347)
+- **webui:** leave space below the drive list and say SD-Karte (96e292e)
+- **webui:** keep the media hint above the page and the SD card name in one piece (d038b46)
+
+### Refactors
+
+- **installer:** move the media platform choices behind one file per system (e77c96b)
+
+### Documentation
+
+- update the user documentation and screenshots for v0.12.0 (#309) (b17fc3d)
+- add media screenshots to the installer script and two explanatory sketches (847d02e)
+- **installer:** name the winget link kind (fe178db)
+- **installer:** draw the configure modules in the reference draft (ffb05a9)
+- **installer:** draw the update preview modules in the reference draft (505550a)
+- **installer:** tighten the media texts and describe the Wi-Fi list (553f296)
+
+### Tests
+
+- **installer:** pick the update and diagnose modes by label in the docs shots (76056a6)
+- **installer:** show the node package and apply selection in the fakehost (2a14121)
+- **installer:** follow the reworded package text in the connect draft (9a90595)
+- **installer:** show the journal and tailscale log steps in the fakehost (d894248)
+- **installer:** give the fakehost the example step (2426446)
+- **installer:** cover the Debian stick in the media e2e (46daa09)
+- **installer:** wait for the diagnose skeleton rows instead of the old banner (8ea5ba1)
+- **webui:** cover the media mode end to end (69364e7)
+- **webui:** pick the device list, not the language switch, in the media e2e (6087dff)
+
+### Chores
+
+- **installer:** polish the German module texts (f8bd618)
+
 ## v0.3.3 (2026-11-16)
 
 ### Fixes
 
 - **system:** cut SD card writes from tailscaled logs and runtime.json (#271) (05dc304)
-- **installer:** offer the tailscaled log step after Tailscale (d0718ef)
-- **installer:** name the skip reason of the tailscaled log step (4e9fcaa)
 
 ## v0.3.2 (2026-11-07)
 

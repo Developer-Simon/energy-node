@@ -1,8 +1,15 @@
 (() => {
   const t = (key, params) => (window.I18n ? window.I18n.t(key, params) : key);
   const tn = (key, n, params) => (window.I18n ? window.I18n.tn(key, n, params) : key);
+  const cssEscape = value => (window.CSS && window.CSS.escape ? window.CSS.escape(value) : value);
 
   const HIDDEN_IDS_STORAGE_KEY = 'energy-roles-hidden-ids';
+  // Live values of the measurement chains are read at most this often.
+  const CHAIN_LIVE_INTERVAL_MS = 5000;
+  // Chain suggestions are read again this often while the chains section is open.
+  const CHAIN_SUGGEST_INTERVAL_MS = 5 * 60 * 1000;
+  // Room the sticky action bar takes from a chain menu that opens downward.
+  const CHAIN_MENU_BOTTOM_GAP_PX = 80;
 
   // Das Dashboard veröffentlicht seine eigene Bilanz als HA-MQTT-Gerät und
   // liest die Discovery zurück in die Registry (internal/energydiscovery,
@@ -45,7 +52,7 @@
     return body;
   };
 
-  const SECTIONS = ['interpretation', 'roles', 'groups', 'categories', 'subdevices'];
+  const SECTIONS = ['interpretation', 'roles', 'groups', 'categories', 'chains', 'subdevices'];
   const readOpenSection = () => {
     try {
       const stored = localStorage.getItem('energy-open-section');
@@ -97,6 +104,8 @@
     csrfToken: '',
     flash: {},
     flashGroup: '',
+    // Open chain finding tiles by finding key; a live refresh keeps the key.
+    expandedFindings: {},
     _setTimeout: (fn, ms) => setTimeout(fn, ms),
     _flashTimer: null,
     _groupTimer: null,
@@ -122,6 +131,31 @@
     devicesList: [],
     iconCatalogue: [],
     subDeviceEntries: [],
+    // Measurement chains: the saved chains, their live state, the chains
+    // folded on a phone, the entities still needing a role and the chain
+    // card that was just focused.
+    chains: {},
+    chainStates: {},
+    chainOpen: {},
+    roleNeeded: [],
+    // Notices about energy and chains on the monitoring page, counted for the
+    // summary line. Null until read, or when the monitoring tab is not there.
+    monitoringEnergy: null,
+    flashChain: '',
+    // The chain whose direction menu is open, and the side it opens to.
+    chainDirectionMenu: '',
+    chainDirectionSide: 'bottom',
+    _chainTimer: null,
+    _chainLiveAt: 0,
+    _now: () => Date.now(),
+    // Suggested chains from the server, the pair in the confirm dialog and
+    // the timer that reads the suggestions again while the section is open.
+    chainSuggestions: [],
+    chainSuggest: null,
+    chainSuggestSaving: false,
+    _chainSuggestTimer: null,
+    _setInterval: (fn, ms) => setInterval(fn, ms),
+    _clearInterval: id => clearInterval(id),
 
     init() {
       // Die Device Map speichert Rollen per PATCH. Ohne Neuladen haette diese
@@ -134,6 +168,38 @@
       window.addEventListener('device-map-changed', () => this.load());
       window.addEventListener('energy-focus-rows', event => this.focusRows((event.detail && event.detail.ids) || []));
       window.addEventListener('energy-focus-group', event => this.focusGroup((event.detail && event.detail.id) || ''));
+      // The monitoring page sends a notice's target: rows to focus and a chain to open.
+      // While the page loads, load() applies the request instead.
+      window.addEventListener('monitoring-goto', event => {
+        const detail = event.detail || {};
+        if (detail.panel !== 'energy-panel') return;
+        const ids = detail.focus || [];
+        if (this.loading) {
+          if (ids.length) window.__energyFocusRequest__ = ids;
+          if (detail.chain) window.__energyChainRequest__ = detail.chain;
+          return;
+        }
+        // Taken here, so load() does not run the same request a second time.
+        window.__energyFocusRequest__ = null;
+        window.__energyChainRequest__ = null;
+        if (ids.length) this.focusRows(ids);
+        if (detail.chain) this.openChain(detail.chain);
+      });
+      // The monitoring page acknowledges notices: the summary line counts them again.
+      window.addEventListener('monitoring-changed', () => this.loadMonitoringLine());
+      // A draft from the efficiency tab or the device map. While the page loads, load() applies the request instead.
+      window.addEventListener('energy-apply-draft', event => {
+        if (!this.loading) this.applyDraft((event.detail) || {});
+      });
+      window.addEventListener('energy-focus-chain', event => {
+        window.__energyChainRequest__ = null;
+        this.openChain((event.detail && event.detail.id) || '');
+      });
+      window.addEventListener('registry-updated', () => this.refreshChainStatesLive());
+      // The chains heading shows a dot for open suggestions while the section is closed,
+      // so the suggestions load on init. Changes from the dialog or the dismiss reload them.
+      this.loadChainSuggestions();
+      window.addEventListener('energy-chain-suggestions-changed', () => this.loadChainSuggestions());
     },
 
     async loadSession() {
@@ -165,6 +231,7 @@
       const before = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect().top : null;
       this.openSection = name;
       try { localStorage.setItem('energy-open-section', name); } catch (error) { /* private mode: not remembered */ }
+      this.syncChainSuggestions();
       if (before === null) return;
       this.$nextTick(() => {
         const shift = anchor.getBoundingClientRect().top - before;
@@ -180,6 +247,13 @@
       if (name === 'groups') return tn('energy.section.groups_meta', Object.keys(this.groups).length, {n: Object.keys(this.groups).length});
       if (name === 'categories') return tn('energy.section.categories_meta', Object.keys(this.categories).length, {n: Object.keys(this.categories).length});
       if (name === 'subdevices') return tn('energy.section.subdevices_meta', this.subDeviceEntries.length, {n: this.subDeviceEntries.length});
+      if (name === 'chains') {
+        const n = Object.keys(this.chains).length;
+        const meta = tn('energy.section.chains_meta', n, {n});
+        const suggestions = this.chainSuggestions.length;
+        // i18n-keys: energy.chains.meta_suggestions.one, energy.chains.meta_suggestions.other
+        return suggestions ? `${meta} · ${tn('energy.chains.meta_suggestions', suggestions, {n: suggestions})}` : meta;
+      }
       return '';
     },
 
@@ -305,6 +379,7 @@
               else label = shortName ? `${device.name} / ${shortName}` : device.name;
               return {
                 id: entity.unique_id,
+                deviceId: device.id,
                 label,
                 unit: entity.unit_of_measurement,
                 assignment: savedAssignments[entity.unique_id] || resolved[entity.unique_id] || {},
@@ -351,11 +426,26 @@
         this.balanceTotal = (snapshot.balance && snapshot.balance.total) || 0;
         this.liveBalance = snapshot.balance || null;
         this.socWithoutCapacity = snapshot.battery_soc_without_capacity || 0;
+        this.chains = JSON.parse(JSON.stringify(saved.chains || {}));
+        this.roleNeeded = [...(saved.role_needed || [])];
+        this.chainStates = Object.fromEntries((snapshot.chains || []).map(chain => [chain.id, chain]));
+        this.loadMonitoringLine();
         if (window.__energyFocusRequest__) {
           const ids = window.__energyFocusRequest__;
           window.__energyFocusRequest__ = null;
           this.focusRows(ids);
         }
+        if (window.__energyChainRequest__) {
+          const id = window.__energyChainRequest__;
+          window.__energyChainRequest__ = null;
+          this.openChain(id);
+        }
+        if (window.__energyDraftRequest__) {
+          const draft = window.__energyDraftRequest__;
+          window.__energyDraftRequest__ = null;
+          this.applyDraft(draft);
+        }
+        this.syncChainSuggestions();
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
       } finally {
@@ -525,10 +615,6 @@
 
     get showSocCapacityWarning() {
       return this.socWithoutCapacity > 0;
-    },
-
-    get socCapacityWarning() {
-      return tn('energy.page.soc_capacity_warning', this.socWithoutCapacity);
     },
 
     customRoleOptions() {
@@ -805,6 +891,570 @@
         this.balanceTotal = (snapshot.balance && snapshot.balance.total) || 0;
       } catch (error) {
         // Statuszeile ist Zusatzinformation, kein Toast.
+      }
+    },
+
+    // Measurement chains. Every change goes to the chain endpoints, which
+    // answer with the saved energy config. Without edit rights the cards only show.
+    chainBody(chain) {
+      return {label: chain.label, points: chain.points, counting: chain.counting, direction: chain.direction || ''};
+    },
+
+    // Takes chains and role_needed from the answer. The roles come only for
+    // the rows the chain touched (old and new points), unsaved drafts on
+    // other rows stay as they are.
+    applyChainResponse(saved, touched = []) {
+      this.chains = saved.chains || {};
+      this.roleNeeded = [...(saved.role_needed || [])];
+      // An answer without assignments carries no roles: the rows keep theirs.
+      if (saved.assignments) {
+        for (const id of touched) {
+          if (this.assignments[id]) this.assignments[id].role = (saved.assignments[id] && saved.assignments[id].role) || '';
+        }
+      }
+      this.notifyRolesChanged();
+    },
+
+    // One chain request. A refused call shows its message and changes nothing.
+    async sendChain(method, url, body, touched = []) {
+      try {
+        const saved = await requestJSON(url, {
+          method,
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
+          ...(body === undefined ? {} : {body: JSON.stringify(body)}),
+        });
+        this.applyChainResponse(saved, touched);
+        await this.loadChainStates();
+        await this.loadChainSuggestions();
+        return saved;
+      } catch (error) {
+        this.$store.toasts.push(error.message, 'critical');
+        return null;
+      }
+    },
+
+    chainUrl(id) {
+      return `/api/v1/energy/chains/${encodeURIComponent(id)}`;
+    },
+
+    // Suggested chains. Read while the chains section is open: on opening,
+    // after every chain change and every CHAIN_SUGGEST_INTERVAL_MS. A refused
+    // read (no data directory) shows no suggestions.
+    syncChainSuggestions() {
+      this._clearInterval(this._chainSuggestTimer);
+      this._chainSuggestTimer = null;
+      if (!this.isSectionOpen('chains')) return;
+      this.loadChainSuggestions();
+      this._chainSuggestTimer = this._setInterval(() => this.refreshChainSuggestionsTick(), CHAIN_SUGGEST_INTERVAL_MS);
+    },
+
+    // The timer reads only while the chains section and the energy tab are shown.
+    refreshChainSuggestionsTick() {
+      if (this.isSectionOpen('chains') && this.isEnergyTabShown()) this.loadChainSuggestions();
+    },
+
+    // The panel stays in the DOM when another tab is shown, its root then lacks the active class.
+    isEnergyTabShown() {
+      return !this.$el || this.$el.classList.contains('active');
+    },
+
+    // Stops the suggestion timer. The shell does not call destroy() on panels yet,
+    // the panel lives for the page's lifetime, so the tab check above is what stops the polling then.
+    destroy() {
+      this._clearInterval(this._chainSuggestTimer);
+      this._chainSuggestTimer = null;
+    },
+
+    async loadChainSuggestions() {
+      try {
+        const body = await requestJSON('/api/v1/energy/chain-suggestions');
+        this.chainSuggestions = body.suggestions || [];
+      } catch (error) {
+        this.chainSuggestions = [];
+      }
+    },
+
+    // Device name first (the dialog labels the chain with the device of B),
+    // then the entity label. Unknown IDs show as they are.
+    chainSuggestName(id) {
+      const device = this.devicesList.find(item => item.id === id);
+      return device ? device.name : this.chainLabelOf(id);
+    },
+
+    // Icon of the device that owns the chain point, empty without a device
+    // or without an icon name (no catalogue fallback for the modal).
+    chainSuggestIcon(entityId) {
+      const row = this.entities.find(entity => entity.id === entityId);
+      const device = row && this.devicesList.find(item => item.id === row.deviceId);
+      if (!device || !device.icon) return '';
+      return this.iconMarkupOf(device.icon);
+    },
+
+    chainSuggestionText(suggestion) {
+      return window.EnergyChainSuggest.suggestionText(suggestion, id => this.chainSuggestName(id), this.chains);
+    },
+
+    chainSuggestionEvidence(suggestion) {
+      return window.EnergyChainSuggest.evidenceText(suggestion);
+    },
+
+    // Opens the confirm dialog. Nothing is saved before the dialog is confirmed.
+    acceptChainSuggestion(suggestion) {
+      if (!this.canEdit || !suggestion) return;
+      this.chainSuggest = window.EnergyChainSuggest.dialogFor(suggestion, id => this.chainSuggestName(id));
+      if (this.$refs.chainSuggestDialog && this.$refs.chainSuggestDialog.showModal) this.$refs.chainSuggestDialog.showModal();
+    },
+
+    chainSuggestSwap() {
+      if (this.chainSuggest) this.chainSuggest = window.EnergyChainSuggest.swap(this.chainSuggest);
+    },
+
+    chainSuggestCancel() {
+      if (this.$refs.chainSuggestDialog && this.$refs.chainSuggestDialog.open) this.$refs.chainSuggestDialog.close();
+      this.chainSuggest = null;
+    },
+
+    // The dialog order goes through EnergyChains.edgeChange, the same rule as
+    // the map card. A conflict saves nothing. A refused request keeps the
+    // dialog open so the order can be changed.
+    // A second confirm while a save runs is ignored, the button is disabled meanwhile.
+    async chainSuggestSave() {
+      const dialog = this.chainSuggest;
+      if (!this.canEdit || !dialog || this.chainSuggestSaving) return;
+      this.chainSuggestSaving = true;
+      try {
+        await this.saveChainSuggestOnce(dialog);
+      } finally {
+        this.chainSuggestSaving = false;
+      }
+    },
+
+    async saveChainSuggestOnce(dialog) {
+      const label = (dialog.label || '').trim() || t('energy.chains.default_name');
+      const change = window.EnergyChainSuggest.changeFor({...dialog, label}, this.chains);
+      if (change.action === 'conflict') {
+        this.$store.toasts.push(t('energy.chains.map_conflict'), 'critical');
+        this.chainSuggestCancel();
+        return;
+      }
+      let saved = {};
+      if (change.action === 'create') {
+        saved = await this.sendChain('POST', '/api/v1/energy/chains', change.body, change.body.points);
+      } else if (change.action === 'update') {
+        saved = await this.sendChain('PUT', this.chainUrl(change.id), this.chainBody(change.body), change.body.points);
+      } else {
+        // Already neighbours in one chain: nothing to save, only the list is stale.
+        await this.loadChainSuggestions();
+      }
+      if (!saved) return;
+      this.chainSuggestCancel();
+      window.dispatchEvent(new CustomEvent('energy-chain-suggestions-changed'));
+    },
+
+    // Dismissal is stored at once and survives a reload, no chain changes.
+    async dismissChainSuggestion(suggestion) {
+      if (!this.canEdit || !suggestion) return;
+      try {
+        await requestJSON('/api/v1/energy/chain-suggestions/dismiss', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
+          body: JSON.stringify({a: suggestion.a, b: suggestion.b}),
+        });
+        this.chainSuggestions = this.chainSuggestions.filter(item => !(item.a === suggestion.a && item.b === suggestion.b));
+        window.dispatchEvent(new CustomEvent('energy-chain-suggestions-changed'));
+      } catch (error) {
+        this.$store.toasts.push(error.message, 'critical');
+      }
+    },
+
+    // Power rows only: percent and switch rows are never measuring points.
+    chainPickerItems() {
+      const rows = this.entities.map(entity => ({
+        id: entity.id,
+        name: entity.label,
+        section: '',
+        valueText: '',
+        iconMarkup: '',
+        unit_of_measurement: entity.unit,
+      }));
+      return window.EnergyChains.pickerItems(rows, this.chains);
+    },
+
+    async loadChainStates() {
+      try {
+        const snapshot = await requestJSON('/api/v1/energy');
+        this.chainStates = Object.fromEntries((snapshot.chains || []).map(chain => [chain.id, chain]));
+      } catch (error) {
+        // The live values are extra, the saved chain stays on screen.
+      }
+    },
+
+    // Live values load with at least one chain, also while the chains section
+    // is closed, because the notices read the findings from them. At most
+    // every CHAIN_LIVE_INTERVAL_MS.
+    refreshChainStatesLive() {
+      if (!Object.keys(this.chains).length) return;
+      const now = this._now();
+      if (now - this._chainLiveAt < CHAIN_LIVE_INTERVAL_MS) return;
+      this._chainLiveAt = now;
+      this.loadChainStates();
+    },
+
+    // Picker first, then the chain with the picked points in selection order.
+    async addChain() {
+      if (!this.canEdit) return;
+      const label = t('energy.chains.default_name');
+      const ids = await this.openPicker({
+        title: t('energy.chains.picker_title', {chain: label}),
+        items: this.chainPickerItems(),
+      });
+      if (!ids) return;
+      if (ids.length < 2) {
+        this.$store.toasts.push(t('energy.chains.pick_two'), 'info');
+        return;
+      }
+      const before = Object.keys(this.chains);
+      const saved = await this.sendChain('POST', '/api/v1/energy/chains', {label, points: ids, counting: ids[0]}, ids);
+      if (!saved) return;
+      this.setOpenSection('chains');
+      const id = Object.keys(this.chains).find(key => !before.includes(key));
+      if (!id) return;
+      this.$nextTick(() => {
+        const input = document.querySelector(`[data-chain-id="${cssEscape(id)}"] .energy-groups-name`);
+        if (input) input.focus();
+      });
+    },
+
+    // The name is saved on change, an empty or unchanged name does nothing.
+    async renameChain(id, label) {
+      const chain = this.chains[id];
+      const next = String(label || '').trim();
+      if (!this.canEdit || !chain || !next || next === chain.label) return;
+      const saved = await this.sendChain('PUT', this.chainUrl(id), this.chainBody({...chain, label: next}), chain.points);
+      if (saved) return;
+      // Refused: the typed name goes back to the saved label.
+      const input = document.querySelector(`[data-chain-id="${cssEscape(id)}"] .energy-groups-name`);
+      if (input) input.value = chain.label;
+    },
+
+    async removeChain(id) {
+      const chain = this.chains[id];
+      if (!this.canEdit || !chain) return;
+      await this.sendChain('DELETE', this.chainUrl(id), undefined, chain.points);
+    },
+
+    // The picked points go in at index, one after another in selection order.
+    async insertChainPoint(id, index) {
+      if (!this.canEdit || !this.chains[id]) return;
+      const ids = await this.openPicker({
+        title: t('energy.chains.picker_title', {chain: this.chains[id].label}),
+        items: this.chainPickerItems(),
+      });
+      const chain = this.chains[id];
+      if (!ids || !ids.length || !chain) return;
+      let next = chain;
+      ids.forEach((pointId, offset) => { next = window.EnergyChains.insertPoint(next, index + offset, pointId); });
+      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), [...chain.points, ...ids]);
+    },
+
+    // A chain needs two points. Removing one that leaves fewer asks first and
+    // then deletes the chain.
+    async removeChainPoint(id, entityId) {
+      const chain = this.chains[id];
+      if (!this.canEdit || !chain) return;
+      const next = window.EnergyChains.removePoint(chain, entityId);
+      if (next === null) {
+        const confirmed = await this.$store.modal.confirm({
+          title: t('energy.chains.remove'),
+          body: t('energy.chains.remove_last_confirm', {chain: chain.label}),
+          confirmLabel: t('energy.chains.remove'),
+          danger: true,
+        });
+        if (confirmed) await this.removeChain(id);
+        return;
+      }
+      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), chain.points);
+    },
+
+    async setChainCounting(id, entityId) {
+      const chain = this.chains[id];
+      if (!this.canEdit || !chain || chain.counting === entityId) return;
+      const next = window.EnergyChains.setCounting(chain, entityId);
+      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), chain.points);
+    },
+
+    async setChainDirection(id, direction) {
+      const chain = this.chains[id];
+      if (!this.canEdit || !chain || (chain.direction || 'auto') === direction) return;
+      // The menu shows the choice at once, a refused call takes it back.
+      const previous = chain.direction;
+      chain.direction = direction;
+      const saved = await this.sendChain('PUT', this.chainUrl(id), this.chainBody({...chain, direction}), chain.points);
+      if (!saved && this.chains[id]) this.chains[id].direction = previous;
+    },
+
+    chainDirectionOptions() {
+      return [
+        {value: 'auto', title: t('energy.chains.direction.auto'), desc: t('energy.chains.direction.auto_desc')},
+        {value: 'reversed', title: t('energy.chains.direction.reversed'), desc: t('energy.chains.direction.reversed_desc')},
+        {value: 'fixed_down', title: t('energy.chains.direction.fixed_down'), desc: t('energy.chains.direction.fixed_down_desc')},
+        {value: 'fixed_up', title: t('energy.chains.direction.fixed_up'), desc: t('energy.chains.direction.fixed_up_desc')},
+      ];
+    },
+
+    chainDirectionTitle(chain) {
+      const value = chain.direction || 'auto';
+      return (this.chainDirectionOptions().find(option => option.value === value) || {title: value}).title;
+    },
+
+    // Opens below the trigger, or above it when the action bar leaves too
+    // little room. The focus moves to the current choice, so the arrow keys
+    // start there.
+    toggleChainDirectionMenu(id, trigger) {
+      if (this.chainDirectionMenu === id) {
+        this.closeChainDirectionMenu();
+        return;
+      }
+      const root = trigger.closest('.energy-chain-direction');
+      const menu = root.querySelector('[role="listbox"]');
+      const rect = trigger.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom - CHAIN_MENU_BOTTOM_GAP_PX;
+      this.chainDirectionSide = below < menu.offsetHeight && rect.top > below ? 'top' : 'bottom';
+      this.chainDirectionMenu = id;
+      this.$nextTick(() => {
+        const current = menu.querySelector('[aria-selected="true"]') || menu.querySelector('[role="option"]');
+        if (current) current.focus({preventScroll: true});
+      });
+    },
+
+    closeChainDirectionMenu(trigger) {
+      this.chainDirectionMenu = '';
+      if (trigger) trigger.focus({preventScroll: true});
+    },
+
+    async chooseChainDirection(id, direction, option) {
+      const root = option.closest('.energy-chain-direction');
+      this.closeChainDirectionMenu(root.querySelector('button'));
+      await this.setChainDirection(id, direction);
+    },
+
+    // Listbox keys: arrows, Home and End move, Enter and Space choose, Escape
+    // closes and Tab leaves. Arrows on the closed trigger open the menu.
+    onChainDirectionKey(event, id) {
+      const root = event.currentTarget;
+      const trigger = root.querySelector('button');
+      if (this.chainDirectionMenu !== id) {
+        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !trigger.disabled) {
+          event.preventDefault();
+          this.toggleChainDirectionMenu(id, trigger);
+        }
+        return;
+      }
+      const options = [...root.querySelectorAll('[role="option"]')];
+      const at = options.indexOf(document.activeElement);
+      const move = index => {
+        event.preventDefault();
+        options[Math.max(0, Math.min(index, options.length - 1))].focus({preventScroll: true});
+      };
+      if (event.key === 'ArrowDown') move(at + 1);
+      else if (event.key === 'ArrowUp') move(at - 1);
+      else if (event.key === 'Home') move(0);
+      else if (event.key === 'End') move(options.length - 1);
+      else if (event.key === 'Tab') this.closeChainDirectionMenu();
+      else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeChainDirectionMenu(trigger);
+      } else if ((event.key === 'Enter' || event.key === ' ') && at >= 0) {
+        event.preventDefault();
+        this.chooseChainDirection(id, options[at].dataset.value, options[at]);
+      }
+    },
+
+    // Name of a measuring point as the rows show it, for the path and the node titles.
+    chainLabelOf(entityId) {
+      const row = this.entities.find(entity => entity.id === entityId);
+      return row ? row.label : entityId;
+    },
+
+    chainPathOf(chain) {
+      return window.EnergyChains.shortPath(chain, entityId => this.chainLabelOf(entityId));
+    },
+
+    chainPointState(chainId, entityId) {
+      const points = (this.chainStates[chainId] || {}).points || [];
+      const point = points.find(item => item.entity_id === entityId);
+      return point && point.has_value ? point : null;
+    },
+
+    // Live value of one point, or a dash while it has none.
+    chainPointValue(chainId, entityId) {
+      const point = this.chainPointState(chainId, entityId);
+      return point ? window.DeviceMapModel.formatPower(point.value) : '–';
+    },
+
+    // The number behind chainPointValue, for x-roll. Empty sets the text at once.
+    chainPointRaw(chainId, entityId) {
+      const point = this.chainPointState(chainId, entityId);
+      return point ? Number(point.value) : '';
+    },
+
+    // Segment between the points at index and index + 1, matched in either flow direction.
+    chainSegment(chainId, index) {
+      const chain = this.chains[chainId];
+      const state = this.chainStates[chainId];
+      if (!chain || !state) return null;
+      const first = chain.points[index];
+      const second = chain.points[index + 1];
+      return (state.segments || []).find(item => (item.from === first && item.to === second) || (item.from === second && item.to === first)) || null;
+    },
+
+    chainLossText(chainId, index) {
+      return window.EnergyChains.lossText(this.chainSegment(chainId, index));
+    },
+
+    chainLossPowerText(chainId, index) {
+      return window.EnergyChains.lossPowerOf(this.chainSegment(chainId, index));
+    },
+
+    chainLossRaw(chainId, index) {
+      const segment = this.chainSegment(chainId, index);
+      return segment && segment.available ? Number(segment.loss_w) || 0 : '';
+    },
+
+    chainEfficiencyText(chainId, index) {
+      const percent = window.EnergyChains.efficiencyPercent(this.chainSegment(chainId, index));
+      return percent === null ? '' : window.EnergyChains.percentText(percent);
+    },
+
+    chainEfficiencyRaw(chainId, index) {
+      const percent = window.EnergyChains.efficiencyPercent(this.chainSegment(chainId, index));
+      return percent === null ? '' : percent;
+    },
+
+    // The hint on a role row: the chain an entity is a reference of, or null.
+    chainHintOf(entityId) {
+      const hit = window.EnergyChains.chainOf(this.chains, entityId);
+      if (!hit) return null;
+      return {id: hit.id, label: hit.chain.label, counting: hit.chain.counting};
+    },
+
+    isChainReference(entityId) {
+      return window.EnergyChains.isReference(this.chains, entityId);
+    },
+
+    // Counts the notices about energy and chains on the monitoring page. Without the
+    // monitoring tab (no view_monitoring) nothing is asked and the line stays hidden.
+    async loadMonitoringLine() {
+      if (!document.getElementById('tab-monitoring')) {
+        this.monitoringEnergy = null;
+        return;
+      }
+      try {
+        const body = await requestJSON('/api/v1/monitoring');
+        const energy = (body.notices || []).filter(notice => notice.source === 'energy' || notice.source === 'chain');
+        this.monitoringEnergy = {count: energy.length, new: energy.filter(notice => !notice.ack).length};
+      } catch (error) {
+        this.monitoringEnergy = null;
+      }
+    },
+
+    get monitoringLine() {
+      const energy = this.monitoringEnergy;
+      if (!energy) return {visible: false, count: 0, text: '', newText: ''};
+      // i18n-keys: monitoring.energy_line.count.one, monitoring.energy_line.count.other
+      return {
+        visible: true,
+        count: energy.count,
+        text: energy.count ? tn('monitoring.energy_line.count', energy.count, {count: energy.count}) : t('monitoring.energy_line.none'),
+        newText: energy.new ? t('monitoring.energy_line.new', {count: energy.new}) : '',
+      };
+    },
+
+    openMonitoring() {
+      window.dispatchEvent(new CustomEvent('monitoring-open', {detail: {filter: 'energy'}}));
+    },
+
+    // Opens the chains section and lets the card of the chain flash, like focusGroup.
+    openChain(id) {
+      this.flashChain = id;
+      this.setOpenSection('chains');
+      this.$nextTick(() => {
+        const card = document.querySelector(`[data-chain-id="${cssEscape(id)}"]`);
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (card && card.scrollIntoView) card.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'nearest'});
+      });
+      clearTimeout(this._chainTimer);
+      this._chainTimer = this._setTimeout(() => { this.flashChain = ''; }, 1600);
+    },
+
+    // One tile per chain with findings, in the order of the server. Each tile
+    // lists its findings; the suggestion of a finding can be taken over when
+    // the editor may write and the row exists. The open state keys by chain.
+    get findingNotices() {
+      const EC = window.EnergyChains;
+      return EC.groupFindings(EC.allFindings(this.chainStates)).map(group => ({
+        key: group.key,
+        domId: `energy-chain-finding-${group.key.replace(/[^A-Za-z0-9_-]/g, '-')}`,
+        title: EC.groupTitle(group),
+        items: group.findings.map(finding => ({
+          key: `${finding.kind}|${finding.from || ''}|${finding.to || ''}`,
+          text: EC.findingText(group.chain, finding),
+          suggestion: EC.suggestionText(group.chain, finding),
+          canApply: this.canEdit && Boolean(finding.suggestion) && Boolean(this.assignments[finding.suggestion.entity_id]),
+          finding,
+        })),
+      }));
+    },
+
+    isFindingOpen(key) {
+      return Boolean(this.expandedFindings[key]);
+    },
+
+    toggleFinding(key) {
+      this.expandedFindings = {...this.expandedFindings, [key]: !this.expandedFindings[key]};
+    },
+
+    // The efficiency link shows only when the tab is on the page (view_efficiency).
+    get hasEfficiencyTab() {
+      return Boolean(document.querySelector('[role="tab"][aria-controls="efficiency-panel"]'));
+    },
+
+    openEfficiency() {
+      window.dispatchEvent(new CustomEvent('dashboard-open-panel', {detail: {panel: 'efficiency-panel'}}));
+    },
+
+    applyFinding(item) {
+      if (!item || !item.canApply) return;
+      this.applyDraft(item.finding.suggestion);
+    },
+
+    // Fills the draft of a row: invert flips, scale_factor multiplies the scale.
+    // Nothing is saved, the user saves the page as usual. Returns false when
+    // the row does not exist or the editor may not write; then the request stays.
+    applyDraft(draft) {
+      if (!this.canEdit || !draft || !draft.entity_id) return false;
+      const row = this.assignments[draft.entity_id];
+      if (!row) return false;
+      if (draft.invert) row.invert = !row.invert;
+      if (draft.scale_factor) row.scale = Number((Number(row.scale || 1) * draft.scale_factor).toPrecision(12));
+      window.__energyDraftRequest__ = null;
+      this.focusRows([draft.entity_id]);
+      this.$store.toasts.push(t('energy.chains.draft_applied'), 'info');
+      return true;
+    },
+
+    async dismissRoleNeeded(id) {
+      if (!this.canEdit) return;
+      try {
+        await requestJSON('/api/v1/energy/roles', {
+          method: 'PATCH',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
+          body: JSON.stringify({role_needed: {[id]: false}}),
+        });
+        this.roleNeeded = this.roleNeeded.filter(other => other !== id);
+      } catch (error) {
+        this.$store.toasts.push(error.message, 'critical');
       }
     },
   });

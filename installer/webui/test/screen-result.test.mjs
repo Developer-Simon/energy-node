@@ -56,6 +56,45 @@ test('ohne Diagnose steht die kurze Zusammenfassung', async () => {
   assert.equal(screen.summary, '8:12 gebraucht · Paket 1.4.2 (armv6)');
 });
 
+const HOTSPOT = { ssid: 'EnergyNode-4F2A', password: 'sonne-wolke-42' };
+
+test('nach einer Installation steht Name und Passwort des Notfall-Hotspots auf dem Ergebnis', async () => {
+  const { screen } = await mount({ responses: { 'GET /api/hotspot': HOTSPOT } });
+  assert.equal(screen.showHotspot, true);
+  assert.deepEqual(plain(screen.hotspot), HOTSPOT);
+  assert.equal(catalog['result.hotspot.text'], 'Schreib dir das auf. Findet der Node kein Netz, öffnet er nach 5 Minuten diesen Hotspot.');
+});
+
+test('ohne hotspot.json gibt es keinen Block und keinen Fehler', async () => {
+  const { screen } = await mount({ responses: { 'GET /api/hotspot': null } });
+  assert.equal(screen.showHotspot, false);
+  assert.equal(screen.heading, 'Der Node läuft');
+});
+
+test('ein unlesbarer Hotspot laesst das Ergebnis stehen, ohne Block', async () => {
+  const { screen } = await mount({ errors: { 'GET /api/hotspot': { code: 'HOTSPOT_UNREADABLE', status: 500 } } });
+  assert.equal(screen.showHotspot, false);
+  assert.equal(screen.heading, 'Der Node läuft');
+});
+
+test('nach jedem gelungenen Lauf steht der Block, auch nach einem Update und einer Reparatur', async () => {
+  const redeploy = await mount({
+    shell: { entry: 'redeploy' }, outcome: { mode: 'redeploy', finishedAt: T0 + 41000 }, responses: { 'GET /api/hotspot': HOTSPOT },
+  });
+  assert.equal(redeploy.screen.showHotspot, true);
+  assert.deepEqual(plain(redeploy.screen.hotspot), HOTSPOT);
+  const repair = await mount({
+    shell: { entry: 'diagnose' }, outcome: { mode: 'repair', only: '83', finishedAt: T0 + 12000 }, responses: { 'GET /api/hotspot': HOTSPOT },
+  });
+  assert.equal(repair.screen.showHotspot, true);
+});
+
+test('ein Fehlschlag holt den Hotspot nicht', async () => {
+  const failed = await mount({ outcome: { ok: false, code: 'UFW_MISSING', stepId: '30' }, responses: { 'GET /api/hotspot': HOTSPOT } });
+  assert.equal(failed.screen.showHotspot, false);
+  assert.deepEqual(plain(failed.calls), []);
+});
+
 test('ein ausgefallener Dienst zaehlt nicht als aktiv', async () => {
   const units = Object.assign({}, ACTIVE, { 'shelly-rpc.service': 'failed' });
   const { screen } = await mount({ responses: { 'GET /api/diagnose': { units, ports: {}, checks: [] } } });
@@ -86,7 +125,7 @@ test('ein Update nennt von/nach und die neu gestarteten Dienste, ohne Diagnose z
     },
   });
   assert.equal(screen.summary, 'Paket 1.4.1 → 1.4.2 · 3 Dienste neu gestartet · 0:41 gebraucht');
-  assert.deepEqual(plain(calls), []);
+  assert.deepEqual(plain(calls.filter((call) => call.key === 'GET /api/diagnose')), []);
 });
 
 test('eine Reparatur nennt den Dienst und fuehrt zurueck in die Diagnose', async () => {
@@ -217,4 +256,32 @@ test('im Installer oeffnet Dashboard oeffnen die erste Adresse und Diagnose blei
   assert.equal(screen.canDiagnose, true);
   screen.openDashboard();
   assert.deepEqual(plain(opened), ['https://energy-node.local']);
+});
+
+test('eine angewendete Auswahl nennt die Zusammenfassung und die Nacharbeit wie ein Update', async () => {
+  const { screen, calls } = await mount({
+    shell: { entry: 'redeploy' },
+    shared: { plan: { bundle_version: 'v1.4.2', steps: [], components: { bootstrap: { from: 'v1.4.1', to: 'v1.4.2' } } } },
+    outcome: { mode: 'apply-selection', finishedAt: T0 + 41000, steps: { 60: { state: 'ok' }, 81: { state: 'ok' } } },
+  });
+  assert.match(screen.summary, /^Auswahl angewendet · /);
+  assert.equal(screen.summary, 'Auswahl angewendet · 2 Dienste neu gestartet · 0:41 gebraucht');
+  assert.deepEqual(plain(screen.todos.map((item) => item.key)), []);
+  assert.deepEqual(plain(calls.filter((call) => call.key === 'GET /api/diagnose')), []);
+});
+
+test('eine fehlgeschlagene Auswahl zeigt den Hinweis und Erneut starten geht zur Vorschau', async () => {
+  const { screen, shell } = await mount({ outcome: { ok: false, code: 'UFW_MISSING', stepId: '30', mode: 'apply-selection' } });
+  assert.equal(screen.failedHint, catalog['result.apply.failed_hint']);
+  assert.equal(screen.failedHint, 'Die neue Auswahl steht schon auf dem Node. Erneut versuchen fährt einen normalen Lauf mit demselben Paket.');
+  screen.retry();
+  assert.equal(shell.screen, 'preview');
+  assert.equal(shell.dir, 'back');
+});
+
+test('ohne Fehlschlag oder bei anderem Modus gibt es keinen Auswahl-Hinweis', async () => {
+  const ok = await mount({ outcome: { mode: 'apply-selection' } });
+  assert.equal(ok.screen.failedHint, '');
+  const redeploy = await mount({ outcome: { ok: false, code: 'UFW_MISSING', stepId: '30', mode: 'redeploy' } });
+  assert.equal(redeploy.screen.failedHint, '');
 });

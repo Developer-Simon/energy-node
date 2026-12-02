@@ -30,10 +30,16 @@ from energy_node_common.slave import Slave
 import ha_template
 import regulator
 import sun
+from learned import (LEARNABLE, LEARNED_KEY_RE, cond_learned_keys, evaluate_learned_value, field_kind, is_ref,
+                     learned_number, learned_topic, resolve_condition, state_value, validate_ref)
 
 LOG = logging.getLogger("automation_mqtt")
 
 BALANCE_TOPIC = "outstation/energy_node/energy/balance"
+CHAINS_TOPIC = "outstation/energy_node/energy/chains"
+CHAINS_MAX_AGE_S = 60
+CHAIN_FINDING_KINDS = ("any", "drift", "frozen", "contradiction", "sign", "unit")
+CHAIN_VALUE_FIELDS = ("loss_w", "efficiency_pct", "standby_w")
 
 
 BALANCE_FIELDS = frozenset({
@@ -109,15 +115,18 @@ def validate_publish_topic(topic: str) -> Optional[str]:
         "outstation/energy_node/status/online",
         "outstation/energy_node/state",
         "outstation/energy_node/diagnostics",
+        CHAINS_TOPIC,
     ):
-        return "topic must not forge the dashboard's own topics (energy balance / availability / node telemetry)"
+        return "topic must not forge the dashboard's own topics (energy balance / availability / node telemetry / chain signals)"
     return None
 
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
-_CONDITION_TYPES = {"balance_threshold", "topic_value", "time_window", "entity_value", "sun_window"}
+_CONDITION_TYPES = {"balance_threshold", "topic_value", "time_window", "entity_value", "sun_window",
+                    "chain_finding", "chain_value", "learned_state", "learned_value"}
+_CHAIN_ID_RE = re.compile(r"^[a-z0-9_]+$")
 _SUN_EVENTS = ("sunrise", "sunset")
 _SUN_OFFSET_MAX_MIN = 240
 _ACTION_TYPES = {"publish", "notification"}
@@ -151,6 +160,21 @@ class RulesDocument:
     scenarios: list[dict] = field(default_factory=list)
 
 
+def _learned_field(cond: dict, field: str, prefix: str, errors: list[str]) -> bool:
+    """Prueft die Bezugsangabe an einem Feld. True, wenn das Feld eine Bezugsangabe ist,
+    dann ersetzt die Pruefung der Bezugsangabe die Typpruefung des Feldes."""
+    value = cond.get(field)
+    if not is_ref(value):
+        return False
+    if field not in LEARNABLE.get(cond.get("type"), ()):
+        errors.append(f"{prefix}: {field} cannot take a learned value")
+    elif field == "value" and cond.get("comparison") not in ("above", "below"):
+        errors.append(f"{prefix}: value takes a learned value only for above and below")
+    else:
+        validate_ref(value, field_kind(field), f"{prefix}.{field}", errors)
+    return True
+
+
 def _validate_condition(cond: dict, index: int, errors: list[str]) -> dict:
     prefix = f"condition[{index}]"
     ctype = cond.get("type")
@@ -163,7 +187,8 @@ def _validate_condition(cond: dict, index: int, errors: list[str]) -> dict:
             errors.append(f"{prefix}: field must be one of {sorted(BALANCE_FIELDS)} or custom:<id>")
         if result.get("comparison") not in ("above", "below"):
             errors.append(f"{prefix}: comparison must be 'above' or 'below'")
-        if not isinstance(result.get("threshold"), (int, float)):
+        if not _learned_field(result, "threshold", prefix, errors) \
+                and not isinstance(result.get("threshold"), (int, float)):
             errors.append(f"{prefix}: threshold must be a number")
         result.setdefault("hysteresis", 0)
         result.setdefault("hold_seconds", 0)
@@ -172,7 +197,9 @@ def _validate_condition(cond: dict, index: int, errors: list[str]) -> dict:
             errors.append(f"{prefix}: {err}")
         if result.get("comparison") not in ("above", "below", "equals", "not_equals", "stale"):
             errors.append(f"{prefix}: invalid comparison")
-        if result.get("comparison") in ("above", "below") and not isinstance(result.get("value"), (int, float)):
+        learned_value = _learned_field(result, "value", prefix, errors)
+        if result.get("comparison") in ("above", "below") and not learned_value \
+                and not isinstance(result.get("value"), (int, float)):
             errors.append(f"{prefix}: value must be a number for above/below")
         if result.get("comparison") in ("equals", "not_equals") and "text" not in result and "value" not in result:
             errors.append(f"{prefix}: equals/not_equals needs text or value")
@@ -193,7 +220,9 @@ def _validate_condition(cond: dict, index: int, errors: list[str]) -> dict:
             errors.append(f"{prefix}: value_template is not one of the supported forms")
         if result.get("comparison") not in ("above", "below", "equals", "not_equals", "stale"):
             errors.append(f"{prefix}: invalid comparison")
-        if result.get("comparison") in ("above", "below") and not isinstance(result.get("value"), (int, float)):
+        learned_value = _learned_field(result, "value", prefix, errors)
+        if result.get("comparison") in ("above", "below") and not learned_value \
+                and not isinstance(result.get("value"), (int, float)):
             errors.append(f"{prefix}: value must be a number for above/below")
         if result.get("comparison") in ("equals", "not_equals") and "text" not in result and "value" not in result:
             errors.append(f"{prefix}: equals/not_equals needs text or value")
@@ -202,12 +231,37 @@ def _validate_condition(cond: dict, index: int, errors: list[str]) -> dict:
         result.setdefault("value_template", "")
         result.setdefault("hold_seconds", 0)
     elif ctype == "time_window":
-        if not _TIME_RE.match(str(result.get("start", ""))):
-            errors.append(f"{prefix}: start must be HH:MM")
-        if not _TIME_RE.match(str(result.get("end", ""))):
-            errors.append(f"{prefix}: end must be HH:MM")
+        for field in ("start", "end"):
+            if not _learned_field(result, field, prefix, errors) \
+                    and not _TIME_RE.match(str(result.get(field, ""))):
+                errors.append(f"{prefix}: {field} must be HH:MM")
         _validate_weekdays(result, prefix, errors)
         _validate_month_days(result, prefix, errors)
+    elif ctype == "learned_state":
+        for key in ("learned", "equals", "fallback"):
+            if not isinstance(result.get(key), str) or not result[key]:
+                errors.append(f"{prefix}: {key} must be a non-empty text")
+        if isinstance(result.get("learned"), str) and LEARNED_KEY_RE.fullmatch(result["learned"]) is None:
+            errors.append(f"{prefix}: learned must be a key like site/house_state")
+        if "max_age_s" in result and not _is_positive_number(result["max_age_s"]):
+            errors.append(f"{prefix}: max_age_s must be a number above 0")
+        result.setdefault("hold_seconds", 0)
+    elif ctype == "learned_value":
+        if not isinstance(result.get("learned"), str) or LEARNED_KEY_RE.fullmatch(result["learned"]) is None:
+            errors.append(f"{prefix}: learned must be a key like site/pv_reserve_w")
+        if result.get("comparison") not in ("above", "below"):
+            errors.append(f"{prefix}: comparison must be 'above' or 'below'")
+        if not _learned_field(result, "threshold", prefix, errors) \
+                and not _number(result.get("threshold")):
+            errors.append(f"{prefix}: threshold must be a number")
+        if not _number(result.get("fallback")):
+            errors.append(f"{prefix}: fallback must be a number")
+        hysteresis = result.setdefault("hysteresis", 0)
+        if not _number(hysteresis) or hysteresis < 0:
+            errors.append(f"{prefix}: hysteresis must be a number from 0")
+        if "max_age_s" in result and not _is_positive_number(result["max_age_s"]):
+            errors.append(f"{prefix}: max_age_s must be a number above 0")
+        result.setdefault("hold_seconds", 0)
     elif ctype == "sun_window":
         for key in ("from", "to"):
             if result.get(key) not in _SUN_EVENTS:
@@ -220,6 +274,33 @@ def _validate_condition(cond: dict, index: int, errors: list[str]) -> dict:
                               f"-{_SUN_OFFSET_MAX_MIN} and {_SUN_OFFSET_MAX_MIN}")
         _validate_weekdays(result, prefix, errors)
         _validate_month_days(result, prefix, errors)
+    elif ctype == "chain_finding":
+        if not isinstance(result.get("chain_id"), str) or not _CHAIN_ID_RE.match(result["chain_id"]):
+            errors.append(f"{prefix}: chain_id must match ^[a-z0-9_]+$")
+        if result.get("kind") not in CHAIN_FINDING_KINDS:
+            errors.append(f"{prefix}: kind must be one of {list(CHAIN_FINDING_KINDS)}")
+        points = result.setdefault("points", [])
+        if not isinstance(points, list) or not all(isinstance(p, str) for p in points):
+            errors.append(f"{prefix}: points must be a list of strings")
+        min_age = result.setdefault("min_age_s", 0)
+        if not _number(min_age) or not 0 <= min_age <= 86400:
+            errors.append(f"{prefix}: min_age_s must be a number between 0 and 86400")
+        once = result.setdefault("once", False)
+        if not isinstance(once, bool):
+            errors.append(f"{prefix}: once must be a boolean")
+    elif ctype == "chain_value":
+        if not isinstance(result.get("chain_id"), str) or not _CHAIN_ID_RE.match(result["chain_id"]):
+            errors.append(f"{prefix}: chain_id must match ^[a-z0-9_]+$")
+        if result.get("field") not in CHAIN_VALUE_FIELDS:
+            errors.append(f"{prefix}: field must be one of {list(CHAIN_VALUE_FIELDS)}")
+        if result.get("comparison") not in ("above", "below"):
+            errors.append(f"{prefix}: comparison must be 'above' or 'below'")
+        if not _number(result.get("value")):
+            errors.append(f"{prefix}: value must be a number")
+        result.setdefault("hold_seconds", 0)
+    _learned_field(result, "hold_seconds", prefix, errors)
+    if "hold_seconds" in result and not is_ref(result["hold_seconds"]) and not _number(result["hold_seconds"]):
+        errors.append(f"{prefix}: hold_seconds must be a number or a learned value")
     return result
 
 
@@ -319,7 +400,14 @@ def _validate_rule(rule: dict, index: int, errors: list[str], seen_ids: set[str]
         if result["cooldown_seconds"] < min_interval:
             errors.append(f"{prefix}: cooldown_seconds must be >= {min_interval:g} for a rule with a publish action")
         for i, cond in enumerate(result["conditions"]):
-            if "hold_seconds" in cond and cond["hold_seconds"] < min_interval:
+            if is_ref(cond.get("hold_seconds")):
+                # Bezugsangabe: geprueft wird der kleinste Wert, den der Lernwert erreichen kann.
+                floor = cond["hold_seconds"].get("min")
+                too_short = _number(floor) and floor < min_interval
+            else:
+                too_short = "hold_seconds" in cond and _number(cond["hold_seconds"]) \
+                    and cond["hold_seconds"] < min_interval
+            if too_short:
                 errors.append(f"{prefix}.condition[{i}]: hold_seconds must be >= {min_interval:g} for a rule with a publish action")
         if result["repeat_seconds"] > 0 and result["repeat_seconds"] < min_interval:
             errors.append(f"{prefix}: repeat_seconds must be >= {min_interval:g} for a rule with a publish action")
@@ -438,6 +526,14 @@ def _validate_regulator(raw: dict, prefix: str, errors: list[str]) -> dict:
     elif fallback is not None and not has_payload:
         errors.append(f"{prefix}: fallback.payload must be a non-empty string")
     result["fallback"] = fallback if isinstance(fallback, dict) else None
+    if "efficiency" in raw:
+        efficiency = raw["efficiency"]
+        if not isinstance(efficiency, dict):
+            errors.append(f"{prefix}: efficiency must be an object")
+        elif not isinstance(efficiency.get("chain_id"), str) or not _CHAIN_ID_RE.match(efficiency["chain_id"]):
+            errors.append(f"{prefix}.efficiency: chain_id must match ^[a-z0-9_]+$")
+        else:
+            result["efficiency"] = {"chain_id": efficiency["chain_id"]}
     return result
 
 
@@ -506,8 +602,8 @@ def _validate_scenario(scenario: dict, index: int, errors: list[str], seen_ids: 
     result["while"] = _validate_while(result.get("while"), prefix, errors, min_interval)
     if "max_duration_s" in result:
         duration = result["max_duration_s"]
-        if not (_number(duration) and 60 <= duration <= 86400):
-            errors.append(f"{prefix}: max_duration_s must be between 60 and 86400")
+        if not (_number(duration) and 10 <= duration <= 86400):
+            errors.append(f"{prefix}: max_duration_s must be between 10 and 86400")
     for key in ("min_run_s", "cooldown_s"):
         if key in result:
             value = result[key]
@@ -726,6 +822,81 @@ def _topic_age(cond: dict, topic_seen_at: Optional[dict], started_at: Optional[f
     return now_ts - seen
 
 
+_chains_cache: dict = {"raw": None, "parsed": None}
+
+
+def _parse_chains(raw: str) -> Optional[tuple]:
+    """(at, chains) aus dem Payload des Chains-Topics, sonst None."""
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, dict) or not _number(data.get("at")) or not isinstance(data.get("chains"), dict):
+        return None
+    return data["at"], data["chains"]
+
+
+def chains_payload(topic_values: dict, now_ts: float) -> tuple[Optional[dict], str]:
+    """Die chains-Map des Chains-Topics oder (None, Grund). Das Parsen wird
+    auf den letzten Payload-String gecacht, damit jede Bedingung es nicht neu tut."""
+    raw = topic_values.get(CHAINS_TOPIC)
+    if raw is None:
+        return None, "chains_unknown"
+    if _chains_cache["raw"] != raw:
+        _chains_cache["raw"] = raw
+        _chains_cache["parsed"] = _parse_chains(raw)
+    parsed = _chains_cache["parsed"]
+    if parsed is None:
+        return None, "chains_unknown"
+    at, chains = parsed
+    if now_ts - at > CHAINS_MAX_AGE_S:
+        return None, "chains_stale"
+    return chains, ""
+
+
+def regulator_best_range(regulator: dict, topic_values: dict, now_ts: float) -> tuple[Optional[tuple[float, float]], Optional[str]]:
+    """Der beste Wirkungsgradbereich (from, to) der Kette fuer die Regler-Richtung.
+
+    Verbraucher folgen best_down, Erzeuger best_up. Ohne Option ist die Antwort
+    (None, None), sonst (None, Grund) bei fehlender Kette oder fehlendem Bereich.
+    """
+    efficiency = regulator.get("efficiency")
+    if efficiency is None:
+        return None, None
+    chains, reason = chains_payload(topic_values, now_ts)
+    if chains is None:
+        return None, reason
+    chain = chains.get(efficiency["chain_id"])
+    if not isinstance(chain, dict):
+        return None, "chain_missing"
+    key = "best_down" if regulator["direction"] == "consumer" else "best_up"
+    span = chain.get(key)
+    low = _finite_float(span.get("from_w")) if isinstance(span, dict) else None
+    high = _finite_float(span.get("to_w")) if isinstance(span, dict) else None
+    if low is None or high is None or low > high:
+        return None, "no_range"
+    return (low, high), None
+
+
+def matching_findings(cond: dict, chain: dict, now_ts: float) -> list[tuple]:
+    """Schluessel (kind, from, to, since) der Meldungen, die kind, points und
+    min_age_s der Bedingung erfuellen. Fuer points zaehlt From oder To."""
+    kind = cond["kind"]
+    points = set(cond.get("points") or [])
+    min_age = cond.get("min_age_s", 0)
+    matches = []
+    for finding in chain.get("findings") or []:
+        if kind != "any" and finding.get("kind") != kind:
+            continue
+        if points and not ({finding.get("from"), finding.get("to")} & points):
+            continue
+        since = finding.get("since")
+        if not _number(since) or now_ts - since < min_age:
+            continue
+        matches.append((finding.get("kind"), finding.get("from"), finding.get("to"), since))
+    return matches
+
+
 def evaluate_condition_raw(cond: dict, *, balance: Optional[dict], topic_values: dict, now_ts: float,
                            location: Optional[tuple] = None, topic_seen_at: Optional[dict] = None,
                            started_at: Optional[float] = None) -> tuple:
@@ -738,6 +909,13 @@ def evaluate_condition_raw(cond: dict, *, balance: Optional[dict], topic_values:
         if value is None:
             return False, "field_missing"
         return _compare(value, cond["comparison"], cond["threshold"]), ""
+
+    if ctype == "learned_state":
+        value, _ = state_value(cond, topic_values, now_ts)
+        return value == cond["equals"], ""
+
+    if ctype == "learned_value":
+        return evaluate_learned_value(cond, topic_values, now_ts), ""
 
     if ctype in ("topic_value", "entity_value") and cond.get("comparison") == "stale":
         age = _topic_age(cond, topic_seen_at, started_at, now_ts)
@@ -786,6 +964,20 @@ def evaluate_condition_raw(cond: dict, *, balance: Optional[dict], topic_values:
         bounds, reason = _active_window(cond, now_ts, location)
         return bounds is not None, reason
 
+    if ctype in ("chain_finding", "chain_value"):
+        chains, reason = chains_payload(topic_values, now_ts)
+        if chains is None:
+            return False, reason
+        chain = chains.get(cond["chain_id"])
+        if not isinstance(chain, dict):
+            return False, "chain_missing"
+        if ctype == "chain_finding":
+            return bool(matching_findings(cond, chain, now_ts)), ""
+        value = chain.get(cond["field"])
+        if not _number(value):
+            return False, "value_missing"
+        return _compare(value, cond["comparison"], cond["value"]), ""
+
     return False, "unknown_type"
 
 
@@ -806,6 +998,14 @@ def condition_value(cond: dict, *, balance: Optional[dict], topic_values: dict, 
 
     if ctype == "balance_threshold":
         value = None if balance is None else balance_value(balance, cond["field"])
+        return value, cond.get("threshold")
+
+    if ctype == "learned_state":
+        value, _ = state_value(cond, topic_values, now_ts)
+        return value, cond["equals"]
+
+    if ctype == "learned_value":
+        value, _ = learned_number(cond, topic_values, now_ts)
         return value, cond.get("threshold")
 
     if ctype == "topic_value":
@@ -844,6 +1044,17 @@ def condition_value(cond: dict, *, balance: Optional[dict], topic_values: dict, 
             return None, None
         start, end = (time.strftime("%H:%M", time.localtime(ts)) for ts in bounds)
         return f"{start} – {end}", None
+
+    if ctype in ("chain_finding", "chain_value"):
+        chains, _ = chains_payload(topic_values, now_ts)
+        chain = chains.get(cond["chain_id"]) if chains is not None else None
+        target = cond["value"] if ctype == "chain_value" else None
+        if not isinstance(chain, dict):
+            return None, target
+        if ctype == "chain_finding":
+            return len(matching_findings(cond, chain, now_ts)), None
+        value = chain.get(cond["field"])
+        return (float(value) if _number(value) else None), target
 
     return None, None
 
@@ -939,6 +1150,8 @@ class RuleRuntime:
     fired_this_episode: bool = False
     last_fired_at: Optional[float] = None
     fire_count: int = 0
+    trigger_count: int = 0
+    consumed: set = field(default_factory=set)
 
 
 def _apply_hysteresis(cond: dict, cond_rt: ConditionRuntime, balance: Optional[dict]) -> Optional[bool]:
@@ -958,14 +1171,49 @@ def _apply_hysteresis(cond: dict, cond_rt: ConditionRuntime, balance: Optional[d
     return cond_rt.latched
 
 
+def _matching_keys(index: int, cond: dict, topic_values: dict, now_ts: float) -> set:
+    """Schluessel (index, kind, from, to, since) aller Meldungen, die gerade passen."""
+    chains, _ = chains_payload(topic_values, now_ts)
+    chain = chains.get(cond["chain_id"]) if chains is not None else None
+    if not isinstance(chain, dict):
+        return set()
+    return {(index,) + key for key in matching_findings(cond, chain, now_ts)}
+
+
+def _prune_consumed(conditions: list, consumed: set, topic_values: dict, now_ts: float) -> None:
+    """Wirft verbrauchte Schluessel weg, deren Meldung im frischen Payload fehlt.
+    Ohne frisches Payload oder ohne Kette bleibt consumed unveraendert."""
+    chains, _ = chains_payload(topic_values, now_ts)
+    if chains is None:
+        return
+    for index, cond in enumerate(conditions):
+        if cond["type"] != "chain_finding" or not cond.get("once"):
+            continue
+        chain = chains.get(cond["chain_id"])
+        if not isinstance(chain, dict):
+            continue
+        present = {(index, f.get("kind"), f.get("from"), f.get("to"), f.get("since"))
+                   for f in chain.get("findings") or [] if _number(f.get("since"))}
+        consumed.difference_update({k for k in consumed if k[0] == index and k not in present})
+
+
 def _evaluate_one(cond: dict, cond_rt: ConditionRuntime, *, balance, topic_values, now_ts, location,
-                  topic_seen_at=None, started_at=None):
+                  topic_seen_at=None, started_at=None, index: int = 0, consumed: Optional[set] = None,
+                  matched: Optional[set] = None):
     raw_met, reason = evaluate_condition_raw(cond, balance=balance, topic_values=topic_values, now_ts=now_ts,
                                              location=location, topic_seen_at=topic_seen_at,
                                              started_at=started_at)
+    if cond["type"] == "chain_finding" and cond.get("once"):
+        keys = _matching_keys(index, cond, topic_values, now_ts)
+        if matched is not None:
+            matched.update(keys)
+        raw_met = bool(keys - (consumed or set()))
     latched = _apply_hysteresis(cond, cond_rt, balance)
     if latched is not None:
         raw_met = latched
+    if cond["type"] == "learned_value" and cond.get("hysteresis", 0) > 0:
+        raw_met = evaluate_learned_value(cond, topic_values, now_ts, latched=cond_rt.latched)
+        cond_rt.latched = raw_met
 
     if not raw_met:
         cond_rt.since = None
@@ -984,21 +1232,34 @@ class ConditionsResult:
     all_held: bool
     saw_stale: bool
     reports: list
+    matched: set = field(default_factory=set)
 
 
 def evaluate_conditions(conditions: list, runtimes: list, *, balance: Optional[dict], topic_values: dict,
                         now_ts: float, location, topic_seen_at: Optional[dict] = None,
-                        started_at: Optional[float] = None) -> ConditionsResult:
+                        started_at: Optional[float] = None,
+                        consumed: Optional[set] = None) -> ConditionsResult:
     """Evaluates all conditions of one rule or scenario against their runtimes
-    and builds the report list shown in the dashboard."""
+    and builds the report list shown in the dashboard. Meldungen, deren
+    Schluessel in consumed liegt, zaehlen bei once-Bedingungen nicht mehr.
+    consumed wird dabei aufgeraeumt, aber nicht erweitert: matched sammelt die
+    Schluessel der gerade passenden once-Bedingungen."""
+    if consumed is None:
+        consumed = set()
+    _prune_consumed(conditions, consumed, topic_values, now_ts)
+    matched: set = set()
     reports = []
     all_raw = True
     all_held = True
     saw_stale = False
-    for cond, cond_rt in zip(conditions, runtimes):
+    for index, (raw_cond, cond_rt) in enumerate(zip(conditions, runtimes)):
+        # Lernwerte aufloesen: ab hier rechnen Auswertung, Hysterese und Anzeige mit dem Wert.
+        cond, sources = resolve_condition(raw_cond, topic_values, now_ts)
+        if raw_cond["type"] == "learned_state":
+            sources["learned"] = state_value(raw_cond, topic_values, now_ts)[1]
         raw_met, held_met, reason = _evaluate_one(
             cond, cond_rt, balance=balance, topic_values=topic_values, now_ts=now_ts, location=location,
-            topic_seen_at=topic_seen_at, started_at=started_at)
+            topic_seen_at=topic_seen_at, started_at=started_at, index=index, consumed=consumed, matched=matched)
         if reason == "balance_stale":
             saw_stale = True
         all_raw = all_raw and raw_met
@@ -1010,10 +1271,15 @@ def evaluate_conditions(conditions: list, runtimes: list, *, balance: Optional[d
         # met/since/hold_remaining bleiben unveraendert, darauf bauen Spec A und C auf.
         value, target = condition_value(cond, balance=balance, topic_values=topic_values, now_ts=now_ts,
                                         location=location, topic_seen_at=topic_seen_at, started_at=started_at)
-        reports.append({"met": held_met, "raw_met": raw_met, "value": value,
-                        "target": target, "since": cond_rt.since,
-                        "hold_remaining": remaining})
-    return ConditionsResult(all_raw=all_raw, all_held=all_held, saw_stale=saw_stale, reports=reports)
+        report = {"met": held_met, "raw_met": raw_met, "value": value,
+                  "target": target, "since": cond_rt.since,
+                  "hold_remaining": remaining}
+        if sources:
+            # Nur bei Lernwerten, damit das Zustandsdokument klein bleibt.
+            report["learned"] = sources
+        reports.append(report)
+    return ConditionsResult(all_raw=all_raw, all_held=all_held, saw_stale=saw_stale, reports=reports,
+                            matched=matched)
 
 
 class Engine:
@@ -1053,7 +1319,7 @@ class Engine:
             evaluation = evaluate_conditions(rule["conditions"], rt.conditions, balance=effective_balance,
                                              topic_values=topic_values, now_ts=now_ts,
                                              location=doc.settings.location, topic_seen_at=topic_seen_at,
-                                             started_at=self.started_at)
+                                             started_at=self.started_at, consumed=rt.consumed)
             condition_reports = evaluation.reports
             all_raw = evaluation.all_raw
             all_held = evaluation.all_held
@@ -1095,14 +1361,14 @@ class Engine:
             else:
                 outcome_result, fired_actions = self._fire(rule, rt, balance=effective_balance,
                                                            topic_values=topic_values, now_ts=now_ts,
-                                                           record_history=True)
+                                                           record_history=True, matched=evaluation.matched)
                 cooldown_remaining = max(0.0, rule.get("cooldown_seconds", 0) - (now_ts - rt.last_fired_at))
                 results[rule_id] = self._rule_result(rt, rule, outcome_result, None, condition_reports, fired_actions, cooldown_remaining)
 
         return results
 
     def _fire(self, rule: dict, rt: RuleRuntime, *, balance, topic_values, now_ts: float,
-              record_history: bool) -> tuple[str, list]:
+              record_history: bool, matched: frozenset = frozenset()) -> tuple[str, list]:
         rule_id = rule["id"]
         fired_actions = []
         any_blocked = False
@@ -1119,6 +1385,10 @@ class Engine:
         rt.last_fired_at = now_ts
         rt.fired_this_episode = True
         rt.fire_count += 1
+        if record_history:
+            # Jede Meldung feuert die Regel nur einmal; Wiederholungen ueber repeat_seconds zaehlen nicht.
+            rt.consumed.update(matched)
+            rt.trigger_count += 1
         outcome_result = "error" if any_error else ("blocked" if any_blocked else "fired")
         if record_history and self.history_sink is not None:
             history_actions = [{**outcome, "type": action["type"]}
@@ -1133,6 +1403,7 @@ class Engine:
         return {
             "enabled": rule["enabled"], "result": result, "reason": reason,
             "fired_at": rt.last_fired_at, "fire_count": rt.fire_count,
+            "trigger_count": rt.trigger_count,
             "cooldown_remaining": cooldown_remaining,
             "conditions": conditions, "actions": preview,
         }
@@ -1153,11 +1424,17 @@ class ScenarioRuntime:
     error: Optional[float] = None
     base: Optional[float] = None
     reason: Optional[str] = None
+    efficiency: Optional[dict] = None
     rearm: bool = False
     ended_at: Optional[float] = None
+    consumed: set = field(default_factory=set)
 
 
 _SCENARIO_ACTIVE_PHASES = ("active", "fallback")
+
+
+def _one_decimal(value) -> Optional[float]:
+    return None if value is None else round(float(value), 1)
 
 
 def _finite_float(value) -> Optional[float]:
@@ -1193,11 +1470,13 @@ class ScenarioEngine:
     """Zustandsmaschine fuer Szenarien (idle, active, fallback, disabled).
     Der Zustand lebt nur im RAM, wie bei Engine."""
 
-    def __init__(self, executor: ActionExecutor, *, started_at: float, event_sink, history_sink=None):
+    def __init__(self, executor: ActionExecutor, *, started_at: float, event_sink, history_sink=None,
+                 step_sink=None):
         self.executor = executor
         self.started_at = started_at
         self.event_sink = event_sink
         self.history_sink = history_sink
+        self.step_sink = step_sink
         self._runtime: dict[str, ScenarioRuntime] = {}
 
     def tick(self, doc: RulesDocument, *, balance: Optional[dict], balance_age: Optional[float],
@@ -1246,7 +1525,7 @@ class ScenarioEngine:
             rt.when.append(ConditionRuntime())
         when_eval = evaluate_conditions(when_conditions, rt.when, balance=balance, topic_values=topic_values,
                                         now_ts=now_ts, location=location, topic_seen_at=topic_seen_at,
-                                        started_at=self.started_at)
+                                        started_at=self.started_at, consumed=rt.consumed)
         until_eval = None
         if scenario["until"] is None:
             rt.until = []
@@ -1277,7 +1556,7 @@ class ScenarioEngine:
             elif rt.ended_at is not None and now_ts - rt.ended_at < scenario.get("cooldown_s", 0):
                 rt.reason = "cooldown"
             elif when_eval.all_held:
-                self._start(sid, scenario, rt, now_ts=now_ts, **ctx)
+                self._start(sid, scenario, rt, now_ts=now_ts, matched=when_eval.matched, **ctx)
                 self._run_while(scenario, rt, now_ts=now_ts, settings=settings, **ctx)
             return
 
@@ -1298,9 +1577,11 @@ class ScenarioEngine:
         rt.reason = None
         self._run_while(scenario, rt, now_ts=now_ts, settings=settings, **ctx)
 
-    def _start(self, sid: str, scenario: dict, rt: ScenarioRuntime, *, now_ts: float, balance, topic_values) -> None:
+    def _start(self, sid: str, scenario: dict, rt: ScenarioRuntime, *, now_ts: float, balance, topic_values,
+               matched: frozenset = frozenset()) -> None:
         rt.phase = "active"
         rt.since = now_ts
+        rt.consumed.update(matched)
         rt.last_hold_at = None
         rt.definition = copy.deepcopy(scenario)
         outcomes = self._run_actions(scenario["on_start"]["actions"], balance=balance, topic_values=topic_values)
@@ -1315,6 +1596,7 @@ class ScenarioEngine:
         rt.ended_at = now_ts
         rt.definition = None
         rt.last_value = None
+        rt.efficiency = None
         rt.last_step_at = None
         rt.last_hold_at = None
         rt.when = []
@@ -1368,12 +1650,21 @@ class ScenarioEngine:
             self._record(sid, "recovered", [])
 
         net = (balance_value(balance, "grid_import") or 0) - (balance_value(balance, "grid_export") or 0)
-        step = regulator.compute_step(regulator_def, net=net, base=base, last_value=rt.last_value)
+        best = None
+        if regulator_def.get("efficiency") is not None:
+            best, best_reason = regulator_best_range(regulator_def, topic_values, now_ts)
+            chain_id = regulator_def["efficiency"]["chain_id"]
+            rt.efficiency = ({"chain_id": chain_id, "from_w": best[0], "to_w": best[1]} if best is not None
+                             else {"chain_id": chain_id, "reason": best_reason})
+        previous = rt.last_value
+        step = regulator.compute_step(regulator_def, net=net, base=base, last_value=rt.last_value, best=best)
         rt.net = net
         rt.error = step.error
         rt.base = base
         rt.reason = step.reason
         if step.payload is None:
+            to_value = previous if step.reason == "unchanged" else None
+            self._emit_step(sid, now_ts, step, net, previous, to_value=to_value, why=step.reason)
             return
 
         outcomes = self._run_actions([{
@@ -1383,12 +1674,24 @@ class ScenarioEngine:
         outcome = outcomes[0]
         if outcome.get("blocked"):
             rt.reason = outcome.get("reason")
+            self._emit_step(sid, now_ts, step, net, previous, to_value=previous, why="sent")
             return
         rt.last_value = step.value
         rt.last_sent_at = now_ts
+        self._emit_step(sid, now_ts, step, net, previous, to_value=step.value, why=step.reason or "sent")
         deadband = regulator_def["deadband_w"]
         if deadband > 0 and abs(step.error) > 5 * deadband:
             self._record(sid, "jump", outcomes)
+
+    def _emit_step(self, sid: str, now_ts: float, step, net: float, previous: Optional[float], *,
+                   to_value: Optional[float], why: str) -> None:
+        """Meldet jeden berechneten Reglerschritt auf dem Schritt-Topic. Der Zustand
+        und die Historie bleiben davon unberuehrt."""
+        if self.step_sink is None:
+            return
+        self.step_sink(sid, {"at": _one_decimal(now_ts), "err": _one_decimal(step.error),
+                             "net": _one_decimal(net), "from": _one_decimal(previous),
+                             "to": _one_decimal(to_value), "why": why})
 
     def _run_actions(self, actions: list, *, balance, topic_values) -> list[dict]:
         outcomes = []
@@ -1407,7 +1710,7 @@ class ScenarioEngine:
 
     @staticmethod
     def _report(rt: ScenarioRuntime, scenario: dict, when_eval, until_eval) -> dict:
-        return {
+        report = {
             "enabled": scenario["enabled"],
             "phase": rt.phase,
             "since": rt.since,
@@ -1420,6 +1723,9 @@ class ScenarioEngine:
             "when": when_eval.reports,
             "until": until_eval.reports if until_eval is not None else [],
         }
+        if (scenario["while"].get("regulator") or {}).get("efficiency") is not None:
+            report["efficiency"] = rt.efficiency
+        return report
 
 
 class EventRing:
@@ -1591,6 +1897,10 @@ def scenario_state_topic(base_topic: str, scenario_id: str) -> str:
     return f"{base_topic}/scenario/{scenario_id}/state"
 
 
+def scenario_step_topic(base_topic: str, scenario_id: str) -> str:
+    return f"{base_topic}/scenario/{scenario_id}/step"
+
+
 def scenario_discovery(device_id: str, base_topic: str, device_block: dict, scenario: dict) -> list:
     """Phase ist immer da, der Stellwert nur bei Szenarien mit Regler."""
     sid = scenario["id"]
@@ -1615,6 +1925,19 @@ def load_initial_document(config_store: ReloadableConfig) -> tuple:
     return doc, (str(error) if error is not None else None)
 
 
+def _uses_chains(doc: RulesDocument) -> bool:
+    """True when a rule or scenario condition reads the chain signals."""
+    condition_lists = [rule["conditions"] for rule in doc.rules]
+    for scenario in doc.scenarios:
+        condition_lists.append(scenario["when"]["conditions"])
+        if scenario["until"] is not None:
+            condition_lists.append(scenario["until"]["conditions"])
+    if any(cond["type"] in ("chain_finding", "chain_value") for conds in condition_lists for cond in conds):
+        return True
+    return any((scenario["while"].get("regulator") or {}).get("efficiency") is not None
+               for scenario in doc.scenarios)
+
+
 class AutomationService:
     def __init__(self, service_config, mqtt_config, config_store, app_config=None, service_name: str = "automation", history_path: Optional[str] = None, started_at: Optional[float] = None):
         self.service_config = service_config
@@ -1637,7 +1960,7 @@ class AutomationService:
         self.engine = Engine(self.executor, started_at=started_at, event_sink=self._on_event,
                               history_sink=self._on_fired)
         self.scenario_engine = ScenarioEngine(self.executor, started_at=started_at, event_sink=self._on_event,
-                                              history_sink=self._on_fired)
+                                              history_sink=self._on_fired, step_sink=self._on_scenario_step)
         self.scenario_publishers: dict[str, ChangeGatedPublisher] = {}
         self._scenario_discovery: set[tuple[str, str]] = set()
         self._scenario_ids: set[str] = set()
@@ -1655,6 +1978,8 @@ class AutomationService:
 
     def required_topics(self, doc: RulesDocument) -> set:
         topics = {BALANCE_TOPIC, self.test_command_topic}
+        if _uses_chains(doc):
+            topics.add(CHAINS_TOPIC)
         for rule in doc.rules:
             self._add_condition_topics(topics, rule["conditions"])
             self._add_action_topics(topics, rule["actions"])
@@ -1675,6 +2000,7 @@ class AutomationService:
         for cond in conditions:
             if cond["type"] in ("topic_value", "entity_value"):
                 topics.add(cond["topic"])
+            topics.update(learned_topic(key) for key in cond_learned_keys(cond))
 
     @staticmethod
     def _add_action_topics(topics: set, actions: list) -> None:
@@ -1725,6 +2051,10 @@ class AutomationService:
 
     def _publish_raw_json(self, topic: str, payload: str) -> None:
         self.client.publish(topic, payload, qos=0, retain=True)
+
+    def _on_scenario_step(self, sid: str, record: dict) -> None:
+        self.client.publish(scenario_step_topic(self.base_topic, sid),
+                            json.dumps(record, separators=(",", ":")), qos=0, retain=False)
 
     def _on_event(self, message: str) -> None:
         self.events.push(message, at=time.time())

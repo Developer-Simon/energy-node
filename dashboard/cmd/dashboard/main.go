@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -18,38 +19,52 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/autolearn"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/backup"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/basepath"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/bundlefetch"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/chainsuggest"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/chainwatch"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/companion"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/companiontls"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/devicefilter"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/diagnostics"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energydiscovery"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energystats"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/httpapi"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/learnrec"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/monitoring"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/mqttclient"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/netmgr"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/onboarding"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/performance"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/runtimecache"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/servicelogs"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/shellypresets"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/storage"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/storagehealth"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/storageusage"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/systemactions"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/tailscale"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/tinytuya"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/updatecheck"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/updateprogress"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/updaterjob"
 	dashwebui "github.com/Developer-Simon/energy-node-dashboard/internal/webui"
 )
@@ -112,6 +127,47 @@ func batteryStateFiles(devicesDir string) map[string]string {
 	return out
 }
 
+// Fester Einhaengepunkt des Datenlaufwerks, wie es der Speicherhelfer anlegt,
+// und der RAM-Ausweich aus der Unit (RuntimeDirectory=energy-node).
+var (
+	storageMountPoint  = storagePath(os.Getenv(storageDemoEnv), "mount", "/mnt/energy-node-data")
+	storageRAMFallback = storagePath(os.Getenv(storageDemoEnv), "ram", "/run/energy-node/runtime")
+)
+
+// storageDriveWatcher baut den Laufwerkswaechter, wenn storage.json ein
+// Datenlaufwerk waehlt. Fehlt die Auswahl, bleibt alles beim bisherigen Ort,
+// und die Funktion liefert nil.
+func storageDriveWatcher(cfg appconfig.Config, dataDir string, reload func() error) *storage.Watcher {
+	choice, err := storage.LoadConfig(dataDir)
+	if err != nil {
+		log.Printf("energy-node-dashboard: storage config ignored: %v", err)
+		return nil
+	}
+	if !choice.UseData {
+		return nil
+	}
+	if cfg.Paths.RuntimeDir == "" {
+		log.Printf("energy-node-dashboard: data drive selected, but runtime_dir is not set, runtime data stays where it is")
+		return nil
+	}
+	nodeID, err := storage.MachineID()
+	if err != nil {
+		log.Printf("energy-node-dashboard: data drive watcher off: %v", err)
+		return nil
+	}
+	return &storage.Watcher{
+		Config: choice,
+		Paths: storage.Paths{
+			Runtime:        cfg.Paths.RuntimeDir,
+			Mount:          storageMountPoint,
+			SystemFallback: filepath.Join(dataDir, "runtime-fallback"),
+			RAMFallback:    storageRAMFallback,
+		},
+		NodeID: nodeID,
+		Reload: reload,
+	}
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "backup" {
 		os.Exit(runBackupCLI(os.Args[2:], os.Stdout, os.Stderr))
@@ -138,6 +194,33 @@ func main() {
 	devicesDir := cfg.Paths.DevicesDir
 	configManager := config.NewManager(devicesDir)
 	dataDir := cfg.Paths.DataDir
+	// Stand der Lernfunktionen: erster Start und ob schon etwas gelernt wurde.
+	// Die Pruefung kommt vor chainwatch.Load und chainsuggest.Load, denn beide
+	// legen ihre Dateien erst beim Speichern an.
+	hadLearning := false
+	for _, name := range []string{"learned.json", "suggest.json"} {
+		if _, err := os.Stat(filepath.Join(dataDir, "energystats", "chains", name)); err == nil {
+			hadLearning = true
+		}
+	}
+	learnStatePath := filepath.Join(dataDir, "learnrec", "state.json")
+	learnState := learnrec.LoadState(learnStatePath, time.Now(), hadLearning, log.Printf)
+	// Demo: ohne Tagesanteile bekommt der Lernstand die Lernlast der letzten
+	// zwei Wochen, damit der Vorschlag der naechsten Stufe erscheint.
+	if strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1" && len(learnState.DailyShare) == 0 {
+		learnState.DailyShare = autolearn.DemoDailyShare(time.Now())
+		if err := learnrec.SaveState(learnStatePath, learnState); err != nil {
+			log.Printf("autolearn: demo daily share: %v", err)
+		}
+	}
+	// learnState wird bei einer Herabstufung aus der Engine geaendert, daher
+	// nur ueber learnStateNow lesen.
+	var learnStateMu sync.Mutex
+	learnStateNow := func() learnrec.State {
+		learnStateMu.Lock()
+		defer learnStateMu.Unlock()
+		return learnState
+	}
 	systemExecutor := systemactions.NewExecutor(nil, cfg.Dashboard.SystemActionHelper)
 	backupSources := buildSources(cfg, *configPath)
 	runBackupApply(backupSources, systemExecutor.StartServices)
@@ -175,6 +258,10 @@ func main() {
 		if err := onboarding.ApplySeed(seedPath, authManager, settingsStore, onboardingStore, slog.Default()); err != nil {
 			log.Printf("energy-node-dashboard: Vorgaben aus %s nicht vollständig übernommen: %v", onboarding.SeedFileName, err)
 		}
+	}
+	// Der Beispiel-Seed aus dem Bootstrap gilt ebenfalls einmal beim Start.
+	if err := example.ApplySeed(dataDir, settingsStore); err != nil {
+		log.Printf("energy-node-dashboard: Beispiel aus %s nicht vollständig übernommen: %v", example.SeedFileName, err)
 	}
 	// Nur ein echter Reader im Interface, sonst waere ServiceLogs nie nil.
 	var serviceLogs httpapi.ServiceLogReader
@@ -286,10 +373,430 @@ func main() {
 	// the /usr/sbin path of the tarball install.
 	tailscaleBin := tailscale.ResolveBinary(cfg.Tailscale.Bin)
 	tailscaleClient := tailscale.NewClient(tailscaleBin, systemactions.ExecOutputRunner{}, time.Duration(cfg.Tailscale.StatusTimeoutS)*time.Second)
-	runtimeStore := runtimecache.NewStore(dataDir)
-	energyStatsStore := energystats.NewStore(filepath.Join(dataDir, "energystats"))
+	// WLAN and LAN page: nur mit System-Action-Helper, sonst fehlen die Routen.
+	var networkClient *netmgr.Client
+	if cfg.Dashboard.SystemActionHelper != "" {
+		networkClient = netmgr.NewClient(nil, cfg.Dashboard.SystemActionHelper, dataDir)
+	}
+	runtimeStore := runtimecache.NewStore(cfg.RuntimePath(dataDir, ""))
+	energyStatsStore := energystats.NewStore(cfg.RuntimePath(dataDir, "energystats"))
 	historySampler := historyexchange.NewSampler()
 	energyRecorder := energystats.NewRecorder(energyStatsStore, energystats.SystemClockReady("/run/systemd/timesync", 15*time.Minute))
+	// Messketten-Stunden in eigenem Verzeichnis. Ein Schreiben hebt die
+	// Revision, damit energy_stats Statistik und Reiter nachladen laesst.
+	energyChainStore := energystats.NewChainStore(filepath.Join(dataDir, "energystats", "chains"), energyStatsStore.Bump)
+	energyRecorder.SetChainStore(energyChainStore)
+	// Gelernte Verlustwerte der Messketten, gespeichert neben den Stunden.
+	// Die Diagnose laeuft in der Energieschleife unten.
+	chainLearnedPath := filepath.Join(dataDir, "energystats", "chains", "learned.json")
+	chainMonitor := chainwatch.NewMonitor(chainwatch.Load(chainLearnedPath, log.Printf), holdsFromEnv(os.Getenv), time.Now)
+	chainMonitor.SetPersistence(chainLearnedPath)
+	energyResolver.SetChainInsight(chainMonitor)
+	// Verlustenergie je Kette, integriert aus dem Verlust des Kettentopics.
+	lossTotals := energystats.NewLossTotals(filepath.Join(dataDir, "energystats", "chains", "loss_totals.json"), log.Printf)
+	// Messketten-Vorschlaege aus Minutenmitteln. Die Summen und verworfenen
+	// Paare liegen getrennt von energy.json, Verwerfen aendert keine Konfiguration.
+	chainSuggestPath := filepath.Join(dataDir, "energystats", "chains", "suggest.json")
+	chainSuggest := chainsuggest.Load(chainSuggestPath, chainsuggest.ThresholdsFromEnv(os.Getenv), time.Local, log.Printf)
+	chainSuggest.SetPersistence(chainSuggestPath, log.Printf)
+	// Regelpruefung der Automationen. Die Beobachtungen laufen in der
+	// 10-s-Schleife unten, ignorierte Hinweise liegen in autolearn/ignored.json.
+	autolearnDir := filepath.Join(dataDir, "autolearn")
+	automationObserver := autolearn.LoadObserver(filepath.Join(autolearnDir, "checks.json"), time.Local, log.Printf)
+	automationObserver.SetPersistence(filepath.Join(autolearnDir, "checks.json"))
+	automationChecker := autolearn.NewChecker(
+		automationObserver,
+		autolearn.EnergyStatsSeason(energyStatsStore),
+		func() ([]byte, error) { return configManager.Read("automation_rules") },
+		func(entityID string) bool {
+			for _, device := range reg.Snapshot() {
+				for _, entity := range device.Entities {
+					if entity.UniqueID == entityID {
+						return true
+					}
+				}
+			}
+			return false
+		},
+		filepath.Join(autolearnDir, "ignored.json"),
+		log.Printf,
+	)
+	automationChecker.SetThresholds(autolearn.ThresholdsFromEnv(os.Getenv))
+	automationEntityValue := func(entityID string) (float64, bool) {
+		for _, value := range reg.Values([]string{entityID}) {
+			if !value.HasValue {
+				return 0, false
+			}
+			parsed, err := strconv.ParseFloat(value.Value, 64)
+			return parsed, err == nil
+		}
+		return 0, false
+	}
+	// Der State-Payload des Automations-Dienstes, leer ohne Dienst.
+	automationState := func() string {
+		device, ok := reg.Get("automation")
+		if !ok {
+			return ""
+		}
+		for _, entity := range device.Entities {
+			if entity.ObjectID == "state" {
+				payload, _ := reg.StatePayload(entity.StateTopic)
+				return payload
+			}
+		}
+		return ""
+	}
+	// Nur nach einem erfolgreichen Laden von energy.json: sonst wuerden die
+	// gelernten Paare einer unlesbaren Konfiguration verworfen.
+	if value, err := settingsStore.LoadEnergy(); err == nil {
+		chainMonitor.Prune(value.Chains)
+	}
+	// Der Lernhub verteilt jede Beobachtung der Energieschleife an die Lerner
+	// und sichert sie stuendlich sowie beim Beenden. lossTotals laeuft nicht
+	// ueber den Hub, es ist Statistik und kein Lernstand.
+	// Die Lernstufe kommt bei jedem Aufruf aus den Einstellungen. Ohne lesbare
+	// Einstellungen gilt auto, leer heisst ebenfalls auto (ResolveLevel).
+	learnLimits := func() learnrec.Limits {
+		cores := runtime.NumCPU()
+		level := settings.LearningLevelAuto
+		if value, err := settingsStore.LoadSettings(); err == nil {
+			level = value.LearningLevel
+		}
+		return learnrec.LimitsFor(learnrec.ResolveLevel(level, cores, learnStateNow().AutoLevel), cores)
+	}
+	learnHub := learnrec.NewHub(time.Local, learnLimits, log.Printf)
+	// Abgleich mit dem Companion: holt fehlende Minuten- und 5-Minuten-Werte
+	// fuer die Lernfunktionen, nur im RAM.
+	learnHA := learnrec.NewHASync(time.Now, learnLimits, time.Local)
+	learnHub.AddResetter("hasync", learnHA)
+	learnHub.SetOutdoor(func() string {
+		if value, err := settingsStore.LoadSettings(); err == nil {
+			return value.AutomationOutdoorEntity
+		}
+		return ""
+	})
+	learnHub.AddMinute("chainsuggest", chainSuggest)
+	learnHub.AddReplay("chainsuggest", chainSuggest)
+	learnHub.AddTick("chainwatch", learnrec.TickFunc(chainMonitor.Observe))
+	learnHub.AddTick("autolearn", learnrec.TickFunc(func(at time.Time, snap energy.Snapshot) {
+		automationChecker.ObserveTick(at, automationState(), balanceRuleValues(snap.Balance), automationEntityValue)
+	}))
+	learnHub.AddSaver("chainwatch", chainMonitor)
+	learnHub.AddResetter("chainwatch", learnrec.ResetterFunc(chainMonitor.ResetLearned))
+	learnHub.AddSaver("chainsuggest", chainSuggest)
+	learnHub.AddResetter("chainsuggest", learnrec.ResetterFunc(chainSuggest.ResetLearned))
+	learnHub.AddSaver("autolearn", automationObserver)
+	// Herkunft der Schaltvorgaenge: Regel, Hand oder Aussen. Die Reaktionszeiten
+	// liegen in autolearn/reaction.json und werden vom Hub mitgesichert.
+	reactionsPath := filepath.Join(autolearnDir, "reaction.json")
+	reactions := autolearn.LoadReactions(reactionsPath, log.Printf)
+	reactions.SetPersistence(reactionsPath, log.Printf)
+	originTracker := autolearn.NewTracker(reactions)
+	learnHub.AddMinute("origin", originTracker)
+	learnHub.AddSaver("reactions", reactions)
+	learnHub.AddResetter("reactions", reactions)
+	// Demo: mit ENERGY_NODE_AUTOLEARN_FAST=1 bekommt ein leeres Tagesverzeichnis
+	// die Demo-Profile, dazu Himmelsraster und Dachmodell. Der Block steht vor
+	// den Trackern, die die Dateien beim Start laden. Vorhandene Dateien bleiben unberührt.
+	if strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1" {
+		demoDir := filepath.Join(autolearnDir, "days")
+		if empty, err := autolearn.DaysDirEmpty(demoDir); err != nil {
+			log.Printf("autolearn: demo profiles skipped: %v", err)
+		} else if empty {
+			if err := autolearn.SeedDemo(demoDir, time.Now(), time.Local); err != nil {
+				log.Printf("autolearn: demo profiles: %v", err)
+			} else if err := autolearn.SeedDemoPV(filepath.Join(autolearnDir, "pvraster.json"),
+				filepath.Join(autolearnDir, "pvmodel.json"), time.Now()); err != nil {
+				log.Printf("autolearn: demo pv data: %v", err)
+			} else if err := autolearn.SeedDemoToday(demoDir, time.Now(), time.Local); err != nil {
+				log.Printf("autolearn: demo today: %v", err)
+			} else {
+				log.Printf("autolearn: demo profiles written to %s", demoDir)
+			}
+		}
+		// Die Minutenaufzeichnung liegt im Datenordner, dort liest der MinuteStore sie
+		// am Ort System. Die Demo schreibt sie bei jedem Start, vorhandene Dateien bleiben.
+		if err := autolearn.SeedDemoMinutes(dataDir, time.Now(), time.Local); err != nil {
+			log.Printf("autolearn: demo minutes: %v", err)
+		}
+		// Die Wirkung und die Saisonverschiebung der gelernten Demo-Regeln. Der
+		// Speicher wird unten geladen, daher steht die Datei hier schon bereit.
+		if raw, err := configManager.Read("automation_rules"); err != nil {
+			log.Printf("autolearn: demo effects: read rules: %v", err)
+		} else if err := autolearn.SeedDemoEffects(filepath.Join(autolearnDir, "effects.json"), raw, time.Now()); err != nil {
+			log.Printf("autolearn: demo effects: %v", err)
+		}
+	}
+	// PV-Himmelsraster: nur ungedrosselte PV-Minuten zaehlen. Standort und Regler
+	// kommen aus dem Regelwerk, das pvSite.refresh nur beim Speichern liest.
+	pvSite := &pvSiteCache{readDoc: func() ([]byte, error) { return configManager.Read("automation_rules") }, logf: log.Printf}
+	pvSite.refresh()
+	pvPath := filepath.Join(autolearnDir, "pvraster.json")
+	pvTracker := autolearn.NewPVTracker(loadPVRaster(pvPath, learnLimits(), log.Printf),
+		pvSite.location, pvSite.regulator,
+		func() string { return time.Now().In(time.Local).Format("2006-01-02") }, pvPath)
+	// Saisonale Daten: der Himmelsraster bleibt ein Jahr, mit abgeschaltetem
+	// Schalter so lange wie die Tagesprofile.
+	pvTracker.SetKeepDays(func() int {
+		value, err := settingsStore.LoadSettings()
+		if err != nil {
+			return autolearn.PVRasterYearDays
+		}
+		return pvKeepDays(value)
+	})
+	learnHub.AddMinute("pvtracker", pvTracker)
+	learnHub.AddSaver("pvtracker", saverFunc(func() error {
+		pvSite.refresh()
+		return pvTracker.Save()
+	}))
+	learnHub.AddResetter("pvtracker", pvTracker)
+	// Geometriemodell der Dachflaechen: nachts aus dem Himmelsraster neu gefittet,
+	// nur bei Aenderung gespeichert.
+	pvModelStore := autolearn.NewPVModelStore(filepath.Join(autolearnDir, "pvmodel.json"))
+	learnHub.AddSaver("pvmodel", pvModelStore)
+	learnHub.AddResetter("pvmodel", pvModelStore)
+	// Wetterfaktor und PV-Reserve: laeuft nach dem Tracker, damit dieselbe Minute
+	// schon im Raster steht. Die Reserve geht ueber den Minutenrahmen in den
+	// Tagesspeicher (Schluessel k).
+	pvWeatherPath := filepath.Join(autolearnDir, "pvweather.json")
+	pvReserve := autolearn.NewPVReserveRunner(pvTracker, pvModelStore, pvSite.location,
+		autolearn.LoadPVWeather(pvWeatherPath, log.Printf), pvWeatherPath)
+	learnHub.AddMinute("pvreserve", pvReserve)
+	learnHub.AddSaver("pvweather", pvReserve)
+	learnHub.AddResetter("pvweather", pvReserve)
+	// Tagesdateien: je Minute der Rahmen, je Minute die Ereignisse des Trackers.
+	// Die Aufbewahrung kommt aus den Einstellungen, 0 heisst 56 Tage.
+	dayStore := autolearn.OpenDayStore(filepath.Join(autolearnDir, "days"), time.Local, func() int {
+		if value, err := settingsStore.LoadSettings(); err == nil && value.LearningProfileDays > 0 {
+			return value.LearningProfileDays
+		}
+		return settings.LearningProfileDaysDefault
+	}, log.Printf)
+	learnHub.AddMinute("daystore", dayStore)
+	learnHub.AddSaver("daystore", dayStore)
+	learnHub.AddResetter("daystore", dayStore)
+	// Zyklen der Geraete: ohne Herkunftsabfrage enden alle Zyklen als self.
+	cycles := newCycleRunner(filepath.Join(autolearnDir, "cycles.json"), dayStore, nil, log.Printf)
+	learnHub.AddMinute("cycles", cycles)
+	learnHub.AddSaver("cycles", cycles)
+	learnHub.AddResetter("cycles", cycles)
+	// Automationen-Engine: die Erkenner laufen in eigener Goroutine, nie im
+	// MQTT-Pfad. Die Gruppen folgen dem Schalter Muster lernen und den beiden
+	// Gruppenschaltern darunter. Ohne lesbare Einstellungen bleibt alles an.
+	automationEngine := autolearn.NewEngine(dayStore, reactions,
+		func() ([]byte, error) { return configManager.Read("automation_rules") },
+		func() map[string]autolearn.DeviceInfo { return learnDevices(reg.Snapshot(), energyResolver) },
+		learnLimits, time.Local)
+	// Demo: die Nachhol-Runde laeuft beim ersten Minutentakt statt nach fuenf
+	// Minuten, damit Vorschlaege gleich nach dem Start erscheinen.
+	if strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1" {
+		automationEngine.SetCatchUpAfter(0)
+	}
+	// Erkenner: Gewohnheiten (habit) und Zuverlaessigkeit (reliability).
+	for _, det := range []autolearn.Detector{
+		autolearn.SwitchTimeDetector, autolearn.RuntimeDetector, autolearn.CouplingDetector,
+		autolearn.FlappingDetector, autolearn.FeedbackDetector, autolearn.NoEffectDetector, autolearn.OverriddenDetector, autolearn.OfflineDetector,
+		autolearn.AwayStandbyDetector, autolearn.CompetitionDetector,
+	} {
+		automationEngine.Register(det)
+	}
+	registerLearnDetectors(automationEngine)
+	// Prognose-Selbstpruefung des Rest-Ueberschusses, gespeichert mit dem Hub.
+	forecastCheck := autolearn.LoadForecastCheck(filepath.Join(autolearnDir, "forecast.json"), log.Printf)
+	learnHub.AddSaver("forecast", forecastCheck)
+	learnHub.AddResetter("forecast", forecastCheck)
+	// Demo: ohne Prognosetage bekommt die Selbstpruefung die vierzehn Demo-Tage.
+	if strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1" && len(forecastCheck.Days()) == 0 {
+		autolearn.DemoForecast(time.Now(), forecastCheck)
+	}
+	registerEnergyDetectors(automationEngine, pvReserve.Current, pvReserve.DayCount, forecastCheck)
+	automationEngine.Register(autolearn.BaseLoadDetector)
+	automationEngine.Register(autolearn.BatteryDetector)
+	automationEngine.Register(autolearn.NewPVModelDetector(pvTracker.Snapshot, pvModelStore))
+	automationEngine.Register(autolearn.NewShadeDetector(pvTracker.Snapshot, pvModelStore))
+	// Modell und Himmelsraster fuer den Rest-Ueberschuss. Der Raster-Schnappschuss
+	// entsteht nur, wenn ein Modell da ist.
+	pvSource := func() (autolearn.PVModel, *autolearn.Raster, bool) {
+		m, ok := pvModelStore.Model()
+		if !ok {
+			return autolearn.PVModel{}, nil, false
+		}
+		return m, pvTracker.Snapshot(), true
+	}
+	automationEngine.SetPV(pvSource)
+	// Die Aussentemperatur fuer den Heizzeit-Erkenner: die Entitaet aus den
+	// Einstellungen, aufgeloest ueber die Registry wie beim Lernhub.
+	automationEngine.SetOutdoor(func() autolearn.OutdoorSource {
+		value, err := settingsStore.LoadSettings()
+		if err != nil {
+			return autolearn.OutdoorSource{}
+		}
+		return learnOutdoor(reg.Snapshot(), value.AutomationOutdoorEntity)
+	})
+	engineGroups := func() map[string]bool {
+		value, err := settingsStore.LoadSettings()
+		if err != nil {
+			value = settings.Default()
+		}
+		return engineGroupsFor(value)
+	}
+	// Die Regelpruefung zeigt die Zuverlaessigkeitsbefunde der Engine, solange
+	// deren Gruppe an ist.
+	automationChecker.SetEngineSource(automationEngine.Candidates, func() bool {
+		return engineGroups()["reliability"]
+	})
+	// Die Regelpruefung prueft PV-Schwellen gegen dieselbe Bestkurve wie die Engine.
+	automationChecker.SetPV(pvSource)
+	// Die Regelpruefung liest fuer Nachspiel und Minutenrauschen dieselben Daten wie die Engine.
+	automationChecker.SetReplaySource(func() *autolearn.Input {
+		return automationEngine.ReplayInput(time.Now())
+	})
+	// Herabstufung: nur bei automatischer Stufe rueckt die gemerkte Stufe eine
+	// nach unten. Eine feste Stufe der Einstellungen bleibt unberuehrt.
+	engineDowngrade := func() {
+		if value, err := settingsStore.LoadSettings(); err == nil && !learnrec.IsAutoSetting(value.LearningLevel) {
+			return
+		}
+		learnStateMu.Lock()
+		defer learnStateMu.Unlock()
+		st, err := learnrec.LowerAutoLevel(learnStatePath, learnState, runtime.NumCPU())
+		learnState = st
+		log.Printf("autolearn: load too high, automatic learning level is now %s", learnrec.ResolveLevel("auto", runtime.NumCPU(), st.AutoLevel))
+		if err != nil {
+			log.Printf("learnrec: save downgrade: %v", err)
+		}
+	}
+	engineLoop := newEngineRunner(automationEngine, engineGroups, engineDowngrade)
+	learnHub.AddMinute("autolearn-engine", engineLoop)
+	// Die Engine hat keinen Speicher, ihr Reset verwirft nur die letzte Runde.
+	learnHub.AddResetter("autolearn-engine", automationEngine)
+	// Tagesanteil der Lernlast, stuendlich in den Lernstand.
+	learnHub.AddSaver("daily-share", dailyShareSaver(automationEngine, engineGroups, &learnStateMu, &learnState, learnStatePath, time.Now))
+	// Vorschlaege der Gewohnheiten: nach jeder Runde durch die Gates, gespeichert
+	// stuendlich mit dem Hub. Verworfene und zurueckgestellte bleiben in suggestions.json.
+	suggestionState := autolearn.LoadSuggestionState(filepath.Join(autolearnDir, "suggestions.json"), log.Printf)
+	learnHub.AddSaver("suggestions", suggestionState)
+	// Gelernte Werte fuer die Regeln, veroeffentlicht nach jeder Runde. Die
+	// Datei liegt unter autolearn/ und wird mit dem Hub gespeichert.
+	learnedStore := autolearn.LoadLearnedStore(filepath.Join(autolearnDir, "learned.json"), log.Printf)
+	learnHub.AddSaver("learned", learnedStore)
+	// Wirkung der angenommenen Vorschlaege, nach jeder Runde durch den Effektlauf aktualisiert.
+	effectStore := autolearn.LoadEffectStore(filepath.Join(autolearnDir, "effects.json"), log.Printf)
+	learnHub.AddSaver("effects", effectStore)
+	learnHub.AddResetter("effects", effectStore)
+	// Die Wirkung zeigen die Regelpruefung und das Monitoring, solange das Muster-Lernen an ist.
+	effectsOn := func() bool {
+		if value, err := settingsStore.LoadSettings(); err == nil && value.AutomationPatternsDisabled {
+			return false
+		}
+		return true
+	}
+	automationChecker.SetEffectSource(func(now time.Time) []autolearn.Finding {
+		if !effectsOn() {
+			return nil
+		}
+		return effectStore.Findings(now)
+	})
+	// Monitoring: Meldungen aus Energie, Ketten und Regelpruefung, je Minute
+	// gesammelt, beim Abruf frisch und mit dem Hub gespeichert.
+	// Vorschlaege fuer das Monitoring. Die Funktion wird unten gesetzt, sobald das
+	// Vorschlagsbuch steht, und vor dem Start der Lernschleifen.
+	var monitoringSuggestions func() []autolearn.Finding
+	collectMonitoring := func() monitoring.Input {
+		in := monitoring.Input{Snapshot: energy.Aggregate(reg.Snapshot(), energyResolver, time.Now().UTC())}
+		if value, err := settingsStore.LoadEnergy(); err == nil {
+			in.Config = value
+		}
+		in.Findings = automationChecker.Findings(time.Now())
+		if monitoringSuggestions != nil {
+			in.Suggestions = monitoringSuggestions()
+		}
+		var doc autolearn.Doc
+		ok := false
+		if raw, err := configManager.Read("automation_rules"); err == nil {
+			if parsed, err := autolearn.ParseDoc(raw); err == nil {
+				doc, ok = parsed, true
+			}
+		}
+		if effectsOn() {
+			in.Effects, in.RuleNames = monitoringEffects(effectStore.Measured(time.Now()), doc, ok)
+		}
+		in.LocationMissing = locationMissing(effectsOn(), ok, doc, in.Config.Assignments)
+		return in
+	}
+	monitoringStore := monitoring.OpenStore(filepath.Join(autolearnDir, "monitoring.json"), log.Printf)
+	monitoringLoop := newMonitoringRunner(monitoringStore, collectMonitoring)
+	learnHub.AddMinute("monitoring", monitoringLoop)
+	learnHub.AddSaver("monitoring", monitoringLoop)
+	// Die gelernten Werte der Engine, etwa die Betriebsleistung fuer die Rueckkopplung.
+	automationEngine.SetLearned(func() map[string]autolearn.LearnedEntry {
+		entries := learnedStore.Entries()
+		out := make(map[string]autolearn.LearnedEntry, len(entries))
+		for _, e := range entries {
+			out[e.Key] = e
+		}
+		return out
+	})
+	// Wochenwerte fuer den Saisonvergleich. Fehlt season.json, fuellt die
+	// Energiestatistik der letzten drei Jahre sie einmal nach.
+	seasonPath := filepath.Join(autolearnDir, "season.json")
+	_, seasonStatErr := os.Stat(seasonPath)
+	seasonStore := autolearn.LoadSeasonStore(seasonPath, log.Printf)
+	learnHub.AddSaver("season", seasonStore)
+	if os.IsNotExist(seasonStatErr) {
+		if err := backfillSeason(seasonStore, energyStatsStore, time.Now(), time.Local); err != nil {
+			log.Printf("autolearn: season backfill: %v", err)
+		}
+	}
+	automationEngine.SetSeason(seasonStore)
+	// Demo: ohne Wochenwerte bekommt das Saisongedaechtnis das Jahr davor und die Demo-Wochen.
+	// Die Demo-Wochen kommen zuletzt, damit sie die Tageswochen des Jahres davor ueberschreiben.
+	if strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1" && len(seasonStore.Weeks("0000-W00", "9999-W99")) == 0 {
+		for _, w := range autolearn.DemoSeasonHistory(time.Now()) {
+			seasonStore.Put(w)
+		}
+		for _, w := range autolearn.DemoSeason(time.Now()) {
+			seasonStore.Put(w)
+		}
+	}
+	seasonClose := &seasonCloser{store: seasonStore, days: dayStore.Days, learned: learnedClockMinutes(learnedStore),
+		site: ruleSite(func() ([]byte, error) { return configManager.Read("automation_rules") }), loc: time.Local}
+	suggestions := &suggestionBook{state: suggestionState, readDoc: func() ([]byte, error) { return configManager.Read("automation_rules") }}
+	effectLoop := &effectRunner{
+		store:      effectStore,
+		readDoc:    func() ([]byte, error) { return configManager.Read("automation_rules") },
+		days:       dayStore.Days,
+		candidates: automationEngine.Candidates,
+		shown:      suggestionState.Shown,
+		season:     seasonStore,
+		enabled:    effectsOn,
+		round:      automationEngine.DailyRound,
+	}
+	suggestionExists := func(device string) bool {
+		if deviceFilterStore.IsIgnored(device) {
+			return false
+		}
+		_, ok := reg.Get(device)
+		return ok
+	}
+	monitoringSuggestions = func() []autolearn.Finding {
+		// Wie der Vorschlags-Endpunkt: bei abgeschaltetem Muster-Lernen keine Vorschlaege.
+		if value, err := settingsStore.LoadSettings(); err == nil && value.AutomationPatternsDisabled {
+			return nil
+		}
+		// The effects of adopted suggestions belong to the rule check, not to Monitoring.
+		var out []autolearn.Finding
+		for _, f := range suggestions.Visible(time.Now(), suggestionExists) {
+			if f.Group != "feedback" {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+
+	origin := newOriginLearner(originTracker, dayStore, reg, func() ([]byte, error) { return configManager.Read("automation_rules") })
+	origin.rebuild()
+	go origin.run(ctx)
 	energyCategories := func() map[string]energy.Category { return energyResolver.Model().Categories }
 	energySync := energystats.NewSync(energyStatsStore, time.Now)
 	energySync.SetCategories(energyCategories)
@@ -305,8 +812,126 @@ func main() {
 	energyStats := &energystats.Service{
 		Store: energyStatsStore, Recorder: energyRecorder, Sync: energySync,
 		Categories: energyCategories,
+		ChainStore: energyChainStore,
+		Insight:    chainMonitor,
+		Chains: func() []energystats.ChainInfo {
+			value, err := settingsStore.LoadEnergy()
+			if err != nil {
+				return nil
+			}
+			return chainInfos(value)
+		},
 	}
 	energyRecorderDone := make(chan struct{})
+	// Laufzeit-Summen je Teil der Dashboard-Arbeit fuer die Leistungsmessung.
+	perfTiming := performance.NewTiming()
+	// Der Laufwerkswaechter laeuft vor den Recordern und vor dem Laden des
+	// Laufzeitcaches, damit beide den richtigen Ort sehen.
+	storageWatcher := storageDriveWatcher(cfg, dataDir, energyStatsStore.Reload)
+	storageLister := storageDriveLister()
+	storageService := newStorageService(cfg, dataDir, *configPath, systemExecutor, storageLister)
+	if storageWatcher != nil {
+		// A drive that was unplugged and plugged back in is not mounted by
+		// anything else, the mount unit starts only at boot.
+		storageWatcher.Mount = func(ctx context.Context, uuid string) error {
+			out, err := systemExecutor.Storage(ctx, "mount", uuid)
+			if err != nil && out != "" {
+				return fmt.Errorf("%s: %w", strings.Join(strings.Fields(out), " "), err)
+			}
+			return err
+		}
+		storageWatcher.Busy = storageService.Busy
+	}
+	storageStatus := func() storage.Status {
+		if storageWatcher == nil {
+			return storage.Status{Mode: storage.ModeNone}
+		}
+		return storageWatcher.Status()
+	}
+	storageRecheck := func(ctx context.Context) storage.Status {
+		if storageWatcher == nil {
+			return storage.Status{Mode: storage.ModeNone}
+		}
+		return storageWatcher.Tick(ctx)
+	}
+	// Minutenaufzeichnung: MinuteStore und StepLog. Der Zehn-Sekunden-Takt erneuert
+	// den Schnappschuss mit Einstellungen, Laufwerk und Lernstufe.
+	minutes := newMinuteRecording(minuteSources{
+		settings:        settingsStore.LoadSettings,
+		status:          storageStatus,
+		limits:          learnLimits,
+		companionPaired: func() bool { return authManager.CompanionStatus().Paired },
+		ha:              learnHA,
+		dataDir:         dataDir,
+		mount:           storageMountPoint,
+	})
+	learnHub.AddMinute("minutes", minutes.store)
+	learnHub.AddResetter("minutes", minutes)
+	var minuteReader learnrec.Reader = minutes.store
+	// Der schwere Lauf liest eigene Minuten zuerst, dann Home Assistant. Vor dem Lauf
+	// holt der Vorlauf fehlende Tage beim Companion und verwirft sie danach.
+	automationEngine.SetMinutes(func() learnrec.Reader { return learnrec.NewMergedReader(minutes.store, learnHA) })
+	automationEngine.SetPreparer(&haPreparer{
+		own: minutes.store,
+		ha:  learnHA,
+		active: func() bool {
+			return minutes.plan().Reconcile && authManager.CompanionStatus().Paired
+		},
+		loc: time.Local,
+	})
+	// Die Reglerschritte fuer die Regelguete der Nulleinspeisung.
+	automationEngine.SetSteps(minutes.steps.Steps)
+	// Die gezeigten Vorschläge, damit eine Schaltzeit ihre ID behält.
+	automationEngine.SetShown(func() map[string]bool { return shownIDs(suggestionState.Shown()) })
+	go runStorageResume(ctx, storageService)
+	// Die Belegung der Systemplatte: in der Demo feste Werte, sonst eine Messung
+	// im Hintergrund, die alle zehn Minuten erneuert wird.
+	var storageUsage *storageusage.Meter
+	if os.Getenv(storageDemoEnv) != "" {
+		storageUsage = demoStorageUsage(storageStatus, dataDir)
+	} else {
+		exe, _ := os.Executable()
+		storageUsage = storageusage.NewMeter(func() storageusage.Parts {
+			return storageusage.Measure(storageUsageSources(storageService, *configPath, installerStateDir, exe))
+		}, 10*time.Minute)
+	}
+	storageFallback := func() string {
+		if storageWatcher == nil {
+			return ""
+		}
+		switch mode := storageWatcher.Status().Mode; mode {
+		case storage.ModeFallbackSystem, storage.ModeFallbackRAM:
+			return string(mode)
+		}
+		return ""
+	}
+	if storageWatcher != nil {
+		lastReason := ""
+		tickStorage := func() {
+			st := storageWatcher.Tick(ctx)
+			if st.Reason != lastReason {
+				lastReason = st.Reason
+				if st.Reason != "" {
+					log.Printf("energy-node-dashboard: data drive: %s", st.Reason)
+				}
+			}
+		}
+		tickStorage()
+		go func() {
+			ticker := time.NewTicker(30 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					start := time.Now()
+					tickStorage()
+					perfTiming.Since(performance.PartBackground, start)
+				}
+			}
+		}()
+	}
 	credentialStore := tinytuya.NewCredentialStore(dataDir)
 	if err := runtimeStore.Load(); err != nil {
 		log.Printf("energy-node-dashboard: runtime cache ignored: %v", err)
@@ -342,6 +967,7 @@ func main() {
 	client.SetVerboseLogging(strings.EqualFold(cfg.Dashboard.LogLevel, "debug"))
 	client.SetStateObserver(func(changes []registry.StateChange) {
 		runtimeStore.ObserveChanges(changes)
+		origin.observeStates(time.Now(), changes)
 	})
 	client.SetDiscoveryObserver(func(discovery registry.Discovery) {
 		if runtimeStore.Restore(reg, discovery.Device.ID, discovery.Entity.UniqueID) {
@@ -352,6 +978,33 @@ func main() {
 		log.Printf("energy-node-dashboard: mqtt not connected, retrying in the background: see the MQTT tab")
 	}
 	defer client.Close()
+	// Nach jeder Engine-Runde: Vorschlaege durch die Gates, dann die gelernten
+	// Werte veroeffentlichen. Erst hier, weil die Veroeffentlichung den MQTT-Client braucht.
+	learnedExists := func(device string) bool {
+		_, ok := reg.Get(device)
+		return ok
+	}
+	// In der Demo kommt ein ruhiger Hauszustand dazu, die Demo-Tage tragen kein Heute.
+	learnedValues := automationEngine.Values
+	if strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1" {
+		learnedValues = func() []autolearn.Value { return autolearn.WithDemoHouseState(automationEngine.Values()) }
+	}
+	// Demo: the learned values exist only after a daily round, so the demo runs
+	// one more daily round after the first one, once.
+	demoFast := strings.TrimSpace(os.Getenv("ENERGY_NODE_AUTOLEARN_FAST")) == "1"
+	demoRequested := false
+	engineLoop.afterRound = func() {
+		// The effects come before the gate, which drops the adopted suggestion from the shown state.
+		seasonClose.Run(time.Now())
+		effectLoop.Run(time.Now())
+		gateSuggestions(suggestions, automationEngine, func() ([]byte, error) { return configManager.Read("automation_rules") }, engineGroups(), suggestionExists, time.Now())
+		publishLearned(learnedStore, learnedValues, client, engineGroups()["habit"], learnedExists, time.Now())
+		if demoFast && !demoRequested {
+			demoRequested = true
+			automationEngine.RequestDaily()
+		}
+	}
+	go engineLoop.Run(ctx)
 
 	// nodeagent publiziert den Pi-Knoten selbst als HA-Geraet "energy_node"
 	// (Systemdiagnose ueber MQTT). Das Dashboard ist ab hier alleiniger
@@ -375,7 +1028,148 @@ func main() {
 		log.Printf("energy-node-dashboard: manifests unreadable: %v", err)
 	}
 	nodeAgent.SetServiceCatalog(serviceIDs, cfg.Services)
-	client.WatchTopics(nodeAgent.WatchTopicsFor(), nodeAgent.ObserveLiveness)
+	// Ein einziger Aufruf, WatchTopics ersetzt die ganze Liste. Dazu kommen die
+	// Reglerschritte der Automationen fuer die Minutenaufzeichnung.
+	client.WatchTopics(
+		append(nodeAgent.WatchTopicsFor(), stepTopic(automationServiceID)),
+		watchHandler(automationServiceID, minutes.steps, nodeAgent.ObserveLiveness),
+	)
+
+	// Leistungsmessung: Messung alle 15 s, Fenster 6 h, Anlaufphase 5 min.
+	// ENERGY_NODE_PERFORMANCE_FAKE=1 liefert erfundene Werte (Demo, Smoke).
+	perfManifests, err := nodeagent.LoadServiceManifests(manifestsDir)
+	if err != nil {
+		log.Printf("energy-node-dashboard: performance manifests unreadable: %v", err)
+	}
+	perfUnits := map[string]string{}
+	perfFloors := map[string]float64{}
+	for _, m := range perfManifests {
+		if m.Unit != "" {
+			perfUnits[m.ServiceID] = m.Unit
+		}
+		perfFloors[m.ServiceID] = m.PollFloorS
+	}
+	var perfSource performance.Source
+	if os.Getenv("ENERGY_NODE_PERFORMANCE_FAKE") == "1" {
+		perfSource = performance.NewFakeSource(time.Now().UnixNano())
+	} else {
+		perfSource = performance.NewProcSource("/proc", "/sys/fs/cgroup/system.slice")
+	}
+	perfCounter := performance.NewCounter(func(topic string) (string, string) {
+		return performanceOwner(topic, reg, perfUnits, cfg.Dashboard.NodeDeviceID)
+	})
+	perfCounter.SetDeviceName(func(deviceID string) string {
+		if dev, ok := reg.Get(deviceID); ok {
+			return dev.Name
+		}
+		return ""
+	})
+	client.SetMessageObserver(perfCounter.Observe)
+	client.SetIngestObserver(func(d time.Duration) { perfTiming.Add(performance.PartMQTT, d) })
+	eventStreams := &httpapi.EventStreams{Push: func(d time.Duration) { perfTiming.Add(performance.PartPush, d) }}
+	perfMonitor := performance.NewMonitor(perfSource, perfCounter, performance.Options{
+		Interval: 15 * time.Second,
+		Window:   6 * time.Hour,
+		Warmup:   5 * time.Minute,
+		Units:    perfUnits,
+		Busy:     performanceBusy(jobDir),
+		Clients:  eventStreams.Subscribers,
+		Device: func() performance.DeviceSignals {
+			telemetry, ok := nodeAgent.Telemetry()
+			if !ok {
+				return performance.DeviceSignals{}
+			}
+			return performance.DeviceSignals{TempC: telemetry.CPUTempC, Throttled: telemetry.UndervoltageNow}
+		},
+		RoundS:     nodeAgent.ServiceRoundS,
+		Timing:     perfTiming,
+		RuntimeCPU: performance.ReadRuntimeCPU,
+	})
+	// Der Befund performance_over_budget vergleicht die Last mit dem Budget der
+	// Seite Leistung, Ziel minus Abzug.
+	perfMonitor.SetBudget(func(snap performance.Snapshot) performance.Budget {
+		return performance.Budget{
+			Target:    float64(httpapi.PerformanceTarget(settingsStore, snap)),
+			Deduction: performance.DeductionFor(snap),
+		}
+	})
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-ticker.C:
+				perfMonitor.Tick(now)
+			}
+		}
+	}()
+	// Mit ENERGY_NODE_PERFORMANCE_FAKE_FILE liest die Seite den Szenario-Stand
+	// der Demo-Konsole statt des Monitors; der Monitor laeuft unbenutzt weiter.
+	// Die letzte Übernahme liegt in performance/last-change.json und wird hier geladen.
+	if err := perfMonitor.AttachChange(dataDir, time.Now()); err != nil {
+		log.Printf("energy-node-dashboard: Leistungsänderung laden: %v", err)
+	}
+	var perfProvider httpapi.PerformanceProvider = perfMonitor
+	if fakeFile := os.Getenv("ENERGY_NODE_PERFORMANCE_FAKE_FILE"); fakeFile != "" && os.Getenv("ENERGY_NODE_PERFORMANCE_FAKE") == "1" {
+		perfProvider = performance.NewFileProvider(fakeFile)
+	}
+	// Die Automationen für die Aufschlüsselung der Leistungsseite. Ohne lesbare
+	// Datei gibt es keine Einträge.
+	performanceAutomation := func() []performance.AutomationEntry {
+		raw, err := configManager.Read("automation_rules")
+		if err != nil {
+			return nil
+		}
+		entries, err := performance.ParseAutomation(raw)
+		if err != nil {
+			return nil
+		}
+		return entries
+	}
+	performanceRates := func() performance.RateConfig {
+		// Ohne lesbaren Wert gelten die Standardwerte: Live-Aktualisierung 3 s
+		// (Einstellungen), Automation tick_interval_s 10 (Schema), Regler 10,
+		// Dienste 10 s ohne eigenen poll_interval_s.
+		// NodeS folgt dem Agenten, damit eine Übernahme sofort sichtbar wird.
+		rates := performance.RateConfig{
+			LiveUpdateS: 3,
+			TickS:       10,
+			RegulatorS:  10,
+			NodeS:       nodeAgent.PollInterval().Seconds(),
+			Services:    map[string]float64{},
+		}
+		if value, err := settingsStore.LoadSettings(); err == nil && value.LiveUpdateIntervalSeconds > 0 {
+			rates.LiveUpdateS = float64(value.LiveUpdateIntervalSeconds)
+		}
+		// Takt und Regler stehen in automation_rules.settings. Der Regler
+		// fällt auf den Takt zurück, wenn er fehlt.
+		if raw, err := configManager.Read("automation_rules"); err == nil {
+			var doc struct {
+				Settings struct {
+					Tick *float64 `json:"tick_interval_s"`
+					Reg  *float64 `json:"regulator_interval_s"`
+				} `json:"settings"`
+			}
+			if json.Unmarshal(raw, &doc) == nil {
+				if doc.Settings.Tick != nil && *doc.Settings.Tick > 0 {
+					rates.TickS = *doc.Settings.Tick
+				}
+				rates.RegulatorS = rates.TickS
+				if doc.Settings.Reg != nil && *doc.Settings.Reg > 0 {
+					rates.RegulatorS = *doc.Settings.Reg
+				}
+			}
+		}
+		for id := range perfUnits {
+			rates.Services[id] = 10
+			if svc, ok := cfg.Services[id]; ok && svc.PollIntervalS > 0 {
+				rates.Services[id] = svc.PollIntervalS
+			}
+		}
+		return rates
+	}
 
 	// metricEnabled liest bei jedem Aufruf den je-Metrik-Schalter aus
 	// mqtt.json frisch, damit ein "Speichern" im MQTT-Tab sofort greift; ein
@@ -440,7 +1234,7 @@ func main() {
 		if !stored.PublishEnergyDevice {
 			return nil, true
 		}
-		return energydiscovery.Filter(desiredOptionalSensors(snapshot), stored.EnergySensors), true
+		return energydiscovery.Filter(desiredOptionalSensors(snapshot, stored.PublishChainSensors), stored.EnergySensors), true
 	}
 
 	// Bei jedem (Re-)Connect die eigene HA-Discovery retained neu absetzen.
@@ -514,6 +1308,7 @@ func main() {
 	} else if len(bridgeCfg.Connections) > 0 {
 		client.SetBridgeWatch(bridgeCfg.Connections[0].RemoteClientID)
 	}
+	configManager.SetSaveCheck(autolearn.CheckLearnedBoundsOnSave)
 	configManager.SetReloadFunc(func(name string, _ []byte) error {
 		if serviceID, ok := config.ServiceIDForConfig(name); ok {
 			return client.ReloadService(serviceID)
@@ -532,8 +1327,10 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				start := time.Now()
 				value, err := settingsStore.LoadSettings()
 				if err != nil {
+					perfTiming.Since(performance.PartBackground, start)
 					continue
 				}
 				if lastSweep.IsZero() || time.Since(lastSweep) >= time.Duration(value.SweepIntervalSeconds)*time.Second {
@@ -541,6 +1338,7 @@ func main() {
 					}
 					lastSweep = time.Now()
 				}
+				perfTiming.Since(performance.PartBackground, start)
 			}
 		}
 	}()
@@ -555,7 +1353,10 @@ func main() {
 		}
 		return s
 	}
-	backupLocation := &backup.SystemLocation{DataDir: dataDir, Settings: backupSettingsFn}
+	backupLocation := backup.DriveLocation{
+		Drive:  storageBackupDrive(dataDir),
+		System: backup.SystemLocation{DataDir: dataDir, Settings: backupSettingsFn},
+	}
 	sched := &backup.Scheduler{
 		Settings: backupSettingsFn,
 		Location: backupLocation,
@@ -580,7 +1381,9 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				start := time.Now()
 				sched.Tick(ctx)
+				perfTiming.Since(performance.PartBackground, start)
 			}
 		}
 	}()
@@ -657,37 +1460,106 @@ func main() {
 	// root-relative paths, even when a reverse proxy serves the dashboard
 	// under a subpath (see knowhow/dashboard/dashboard-reverse-proxy-unterpfad.md).
 	// Both listeners serve this same handler.
-	handler := basepath.Middleware(httpapi.NewAuthenticatedRouter(reg, configManager, settingsStore, tinytuya.NewClient(
+	// Lernfunktionen fuer den Router und die Ueberwachung, dieselben Werte.
+	learningDeps := &httpapi.LearningDeps{
+		Settings:         settingsStore.LoadSettings,
+		State:            learnStateNow,
+		Usage:            dayStore.Usage,
+		ChainSuggestInfo: chainSuggest.LearnedSpan,
+		ChainLearnInfo:   chainMonitor.LearnedSpan,
+		SetupDone:        func() bool { return onboardingStore.Load().SetupDone },
+		Rules:            func() ([]byte, error) { return configManager.Read("automation_rules") },
+		Minutes:          minutes.store.Usage,
+		DriveConfigured:  minutes.DriveConfigured,
+		CompanionPaired:  func() bool { return authManager.CompanionStatus().Paired },
+		MinutesPaused:    func() bool { return minutes.plan().Paused },
+		HAMinuteDays:     learnHA.Days,
+		Reset: func() error {
+			resetLearned(learnedStore, client)
+			return errors.Join(learnHub.Reset(), suggestions.Reset())
+		},
+	}
+	handler := perfTiming.Middleware(basepath.Middleware(httpapi.NewAuthenticatedRouter(reg, configManager, settingsStore, tinytuya.NewClient(
 		cfg.TinyTuya.ProbePython,
 		cfg.TinyTuya.ProbeScript,
 		probeTimeout,
 	), credentialStore, client, storageProvider, runtimeStore, httpapi.RouterDependencies{
-		MQTT:                client,
-		MQTTReconfigure:     client,
-		MQTTCredentials:     mqttCredentialStore,
-		Reloader:            client,
-		Auth:                authManager,
-		AdminAuthWarningKey: adminAuthWarningKey,
-		SystemActions:       systemExecutor,
-		ServiceLogs:         serviceLogs,
-		StartedAt:           startedAt,
-		DeviceFilter:        deviceFilterStore,
-		DeviceActions:       client,
-		ShellyPresets:       shellyPresetsStore,
-		Version:             buildVersion,
-		BridgeCredentials:   bridgeCredentialStore,
-		MQTTBridgeWatcher:   client,
-		DataDir:             dataDir,
-		Onboarding:          onboardingStore,
-		TourTargets:         dashwebui.TourTargets,
-		Backup:              backupDeps,
-		InstallerStateDir:   installerStateDir,
-		AppConfigPath:       *configPath,
-		BridgeTargetPath:    cfg.Dashboard.MosquittoBridgeTarget,
-		Tailscale:           tailscaleClient,
-		Resolver:            energyResolver,
-		EnergyStats:         energyStats,
-		HistorySampler:      historySampler,
+		PerformanceStatus: diagnostics.PerformanceStatusFunc(func(now time.Time) (diagnostics.OverBudget, bool) {
+			info, ok := perfMonitor.OverBudget(now)
+			return diagnostics.OverBudget{
+				UsedPct:      info.UsedPct,
+				AvailablePct: info.AvailablePct,
+				TargetPct:    info.TargetPct,
+				DeductionPct: info.DeductionPct,
+				Minutes:      info.Minutes,
+				Reason:       info.Reason,
+			}, ok
+		}),
+		NodeDeviceID:         cfg.Dashboard.NodeDeviceID,
+		MQTT:                 client,
+		MQTTReconfigure:      client,
+		MQTTCredentials:      mqttCredentialStore,
+		Reloader:             client,
+		Auth:                 authManager,
+		AdminAuthWarningKey:  adminAuthWarningKey,
+		SystemActions:        systemExecutor,
+		ServiceLogs:          serviceLogs,
+		StartedAt:            startedAt,
+		DeviceFilter:         deviceFilterStore,
+		DeviceActions:        client,
+		ShellyPresets:        shellyPresetsStore,
+		Version:              buildVersion,
+		BridgeCredentials:    bridgeCredentialStore,
+		MQTTBridgeWatcher:    client,
+		DataDir:              dataDir,
+		AutomationHistoryDir: cfg.RuntimePath(devicesDir, ""),
+		Onboarding:           onboardingStore,
+		Learning:             learningDeps,
+		TourTargets:          dashwebui.TourTargets,
+		Backup:               backupDeps,
+		Storage: &httpapi.StorageDeps{
+			DataDir:   dataDir,
+			Service:   storageService,
+			Lister:    storageLister,
+			Status:    storageStatus,
+			Recheck:   storageRecheck,
+			DemoSpace: os.Getenv(storageDemoEnv) != "",
+			Usage:     storageUsage,
+		},
+		InstallerStateDir:     installerStateDir,
+		DpkgStatusPath:        os.Getenv("ENERGY_NODE_DPKG_STATUS"),
+		OSReleasePath:         os.Getenv("ENERGY_NODE_OS_RELEASE"),
+		DebianVersionPath:     os.Getenv("ENERGY_NODE_DEBIAN_VERSION"),
+		KernelReleasePath:     os.Getenv("ENERGY_NODE_KERNEL_RELEASE"),
+		AppConfigPath:         *configPath,
+		BridgeTargetPath:      cfg.Dashboard.MosquittoBridgeTarget,
+		Tailscale:             tailscaleClient,
+		Network:               networkClient,
+		Resolver:              energyResolver,
+		EnergyStats:           energyStats,
+		LearnHA:               learnHA,
+		ChainMonitor:          chainMonitor,
+		ChainSuggest:          chainSuggest,
+		AutomationFindings:    automationChecker,
+		AutomationSuggestions: suggestions,
+		LearnedValues:         learnedStore,
+		LearnedSeason:         seasonStore,
+		Monitoring: &httpapi.MonitoringDeps{
+			Notices: monitoringLoop.Notices,
+			Ack:     monitoringLoop.Ack,
+			Learned: func() httpapi.MonitoringLearned {
+				devices := reg.Snapshot()
+				learned := httpapi.LearnedBody(learningDeps, learnedStore, learnedExists, seasonStore)
+				snap := energy.Aggregate(devices, energyResolver, time.Now().UTC())
+				return monitoringLearned(learned, devices, snap, energyResolver)
+			},
+			Forecast: func(now time.Time) httpapi.MonitoringForecast {
+				return monitoringForecast(forecastCheck, seasonStore, suggestions.currentDoc, now)
+			},
+		},
+		CommandObserver: origin.observeCommand,
+		StorageFallback: storageFallback,
+		HistorySampler:  historySampler,
 		InstalledServices: map[string]bool{
 			"automation": cfg.ServiceInstalled("automation"),
 			"tailscale":  cfg.ServiceInstalled("tailscale"),
@@ -699,7 +1571,11 @@ func main() {
 		// Die API zeigt alle passenden Sensoren, ungefiltert, damit der
 		// MQTT-Tab sie abwaehlen kann.
 		EnergySensorOptions: func() []energydiscovery.OptionalSensor {
-			return desiredOptionalSensors(currentSnapshot())
+			chainSensors := false
+			if stored, err := settingsStore.LoadMQTT(); err == nil {
+				chainSensors = stored.PublishChainSensors
+			}
+			return desiredOptionalSensors(currentSnapshot(), chainSensors)
 		},
 		Redeploy:             redeployHandler,
 		UpdatesChecker:       updatesChecker,
@@ -709,13 +1585,65 @@ func main() {
 		UpdateInstaller:      updateInstaller,
 		Companion:            companionHub,
 		CompanionFingerprint: companionFingerprint,
-	}))
+		EventStreams:         eventStreams,
+		Performance: &httpapi.PerformanceDeps{
+			Provider:   perfProvider,
+			Rates:      performanceRates,
+			Automation: performanceAutomation,
+			Learning:   &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow},
+			Floors:     perfFloors,
+			Changes:    perfMonitor,
+			Auth:       authManager,
+			Settings:   settingsStore,
+			Configs:    configManager,
+			SystemPath: *configPath,
+			DataDir:    dataDir,
+			Executor:   systemExecutor,
+			NodeRates:  nodeAgent,
+		},
+	})))
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(bindAddress, port),
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+
+	// Nachlesen der Minuten nach dem Neustart, einmal und vor der ersten Live-Minute.
+	// Die Vorschlaege bekommen vorher ihren Schalter, sonst zaehlt ein abgeschalteter
+	// Speicher die nachgelesenen Minuten mit.
+	if minuteReader != nil {
+		suggestionsOn := true
+		if value, err := settingsStore.LoadSettings(); err == nil {
+			suggestionsOn = !value.ChainSuggestionsDisabled
+		}
+		chainSuggest.SetEnabled(suggestionsOn)
+		learnHub.Replay(minuteReader, time.Now())
+	}
+
+	// Minuten und Reglerschritte alle fuenf Minuten an den Ort schreiben, beim Beenden
+	// noch einmal.
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				if err := minutes.Flush(time.Now()); err != nil {
+					log.Printf("energy-node-dashboard: learning minutes not flushed on shutdown: %v", err)
+				}
+				return
+			case <-ticker.C:
+				start := time.Now()
+				if err := minutes.Flush(start); err != nil {
+					log.Printf("energy-node-dashboard: learning minutes not flushed: %v", err)
+				}
+				if took := time.Since(start); took > 2*time.Second {
+					log.Printf("energy-node-dashboard: learning minutes flush took %s", took.Round(time.Millisecond))
+				}
+			}
+		}
+	}()
 
 	go func() {
 		// Eigene Monotonuhr: time.Since(monoStart) laeuft auch dann
@@ -729,13 +1657,43 @@ func main() {
 			select {
 			case <-ctx.Done():
 				energyRecorder.Close()
+				learnHub.Close()
+				lossTotals.Close()
 				return
 			case <-ticker.C:
+				start := time.Now()
 				now := time.Now()
+				minutes.Refresh()
 				snapshot := energy.Aggregate(reg.Snapshot(), energyResolver, now.UTC()).WithInterpretation(energyResolver.Interpretation())
 				energyRecorder.Observe(now, time.Since(monoStart), snapshot)
+				// Ohne gestellte Uhr waere FirstSeen falsch. Der Modus off
+				// haelt die Diagnose nicht an.
+				if energyRecorder.Status().ClockReady {
+					// Die Schalter aus den Einstellungen gelten ohne Neustart. Ohne
+					// lesbare Einstellungen bleibt alles an.
+					learningOn, suggestionsOn, patternsOn := true, true, true
+					var excludedDevices []string
+					if value, err := settingsStore.LoadSettings(); err == nil {
+						learningOn = !value.ChainLearningDisabled
+						suggestionsOn = !value.ChainSuggestionsDisabled
+						patternsOn = !value.AutomationPatternsDisabled
+						excludedDevices = value.LearningExcludedDevices
+					}
+					chainMonitor.SetLearning(learningOn)
+					chainSuggest.SetEnabled(suggestionsOn)
+					dayStore.SetEnabled(patternsOn)
+					dayStore.SetExcluded(excludedDevices)
+					learnHub.Observe(now, reg.Snapshot(), snapshot, learnBalanceValues(snapshot.Balance))
+					// Wie das Pruning oben: ohne lesbare energy.json fehlen
+					// Ketten im Snapshot, und Observe wuerde ihre Summen loeschen.
+					if _, err := settingsStore.LoadEnergy(); err == nil {
+						lossTotals.Observe(now, snapshot.Chains)
+					}
+				}
 				historySampler.Observe(now, httpapi.HistorySamplerValues(snapshot, reg, configManager))
 				energySync.Tick()
+				learnHA.Tick()
+				perfTiming.Since(performance.PartBackground, start)
 			}
 		}
 	}()
@@ -743,18 +1701,38 @@ func main() {
 	go func() {
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()
+		var chainGate chainSignalsGate
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				start := time.Now()
 				payload, snapshot, err := buildBalancePayload(reg, energyResolver, time.Now())
 				if err != nil {
 					log.Printf("energy-node-dashboard: energy balance marshal failed: %v", err)
+					perfTiming.Since(performance.PartBackground, start)
 					continue
 				}
 				if err := client.PublishRetained(energydiscovery.StateTopic, string(payload)); err != nil {
 					log.Printf("energy-node-dashboard: energy balance publish skipped: %v", err)
+				}
+
+				// Messketten-Signale fuer die Automationen. Ohne Ketten
+				// wird einmal ein leeres Signal veroeffentlicht, damit das
+				// alte retained Signal verschwindet.
+				if chainGate.Want(len(snapshot.Chains)) {
+					chainSignals := energy.BuildChainSignals(snapshot.Chains, energyResolver.ChainInsight(), time.Now())
+					chainSignals.SetLossTotals(lossTotals.Totals())
+					signals, err := json.Marshal(chainSignals)
+					if err == nil {
+						err = client.PublishRetained(energydiscovery.ChainsTopic, string(signals))
+					}
+					if err != nil {
+						log.Printf("energy-node-dashboard: chain signals publish skipped: %v", err)
+					} else {
+						chainGate.published = len(snapshot.Chains) > 0
+					}
 				}
 
 				// Optionale Sensoren nachziehen, die seit dem letzten Connect
@@ -774,6 +1752,7 @@ func main() {
 						commitOptional()
 					}
 				}
+				perfTiming.Since(performance.PartBackground, start)
 			}
 		}
 	}()
@@ -793,15 +1772,25 @@ func main() {
 				}
 			}
 		}
+		start := time.Now()
 		publish(nodeAgent.StateMessages(ctx, metricEnabled)...) // beim Start einmal voll
+		perfTiming.Since(performance.PartNode, start)
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-fast.C:
+				start := time.Now()
 				publish(nodeAgent.StateMessage(ctx, metricEnabled))
+				perfTiming.Since(performance.PartNode, start)
 			case <-slow.C:
+				start := time.Now()
 				publish(nodeAgent.DiagnosticsMessage(ctx, metricEnabled))
+				perfTiming.Since(performance.PartNode, start)
+			case <-nodeAgent.RatesChanged():
+				// Neues Poll-Intervall aus den Einstellungen: beide Ticker neu takten.
+				fast.Reset(nodeAgent.PollInterval())
+				slow.Reset(nodeAgent.DiagnosticInterval())
 			}
 		}
 	}()
@@ -892,6 +1881,45 @@ func validateNodeDeviceID(id, configPath string) error {
 
 // buildBalancePayload liefert den State-Payload und den Snapshot, aus dem er
 // gebaut ist, damit der Abgleich der optionalen Sensoren denselben Stand sieht.
+// chainSignalsGate decides whether the chains topic gets a payload. It is
+// wanted while chains exist, and once more after the last chain went away,
+// so the retained payload is cleared.
+type chainSignalsGate struct{ published bool }
+
+// Want reports whether a payload is due for chainCount chains.
+func (g *chainSignalsGate) Want(chainCount int) bool {
+	return chainCount > 0 || g.published
+}
+
+// balanceRuleValues names the balance values by the field a balance condition
+// reads. Custom categories are keyed as custom:<id>.
+func balanceRuleValues(balance energy.Balance) map[string]float64 {
+	values := map[string]float64{
+		"pv":                balance.PV,
+		"grid_import":       balance.GridImport,
+		"grid_export":       balance.GridExport,
+		"battery_charge":    balance.BatteryCharge,
+		"battery_discharge": balance.BatteryDischarge,
+		"wallbox":           balance.Wallbox,
+		"heat_pump":         balance.HeatPump,
+		"load_total":        balance.LoadTotal,
+	}
+	for id, value := range balance.Categories {
+		values["custom:"+id] = value
+	}
+	return values
+}
+
+// learnBalanceValues adds the battery level to the balance values for the
+// learning hub. A level of 0 means no battery level is known, so it is left out.
+func learnBalanceValues(balance energy.Balance) map[string]float64 {
+	values := balanceRuleValues(balance)
+	if balance.BatterySoC > 0 {
+		values["battery_soc"] = balance.BatterySoC
+	}
+	return values
+}
+
 func buildBalancePayload(reg *registry.Registry, resolver *energy.Resolver, now time.Time) ([]byte, energy.Snapshot, error) {
 	snapshot := energy.Aggregate(reg.Snapshot(), resolver, now.UTC())
 	cfg := resolver.Interpretation()
@@ -908,7 +1936,7 @@ func buildBalancePayload(reg *registry.Registry, resolver *energy.Resolver, now 
 // desiredOptionalSensors nennt die optionalen Sensoren, die zur Anlage
 // passen: Hauszaehler (beide Hauslasten), Wallbox und Waermepumpe, sobald
 // eine Quelle zugeordnet ist, und jede Kategorie mit zugeordneter Quelle.
-func desiredOptionalSensors(snapshot energy.Snapshot) []energydiscovery.OptionalSensor {
+func desiredOptionalSensors(snapshot energy.Snapshot, chainSensors bool) []energydiscovery.OptionalSensor {
 	var categories []energydiscovery.CategoryInput
 	for id, category := range snapshot.Categories {
 		if len(snapshot.Sources[energy.Role("custom:"+id)]) == 0 {
@@ -920,12 +1948,20 @@ func desiredOptionalSensors(snapshot energy.Snapshot) []energydiscovery.Optional
 			Storage: category.Base == energy.CategoryStorage,
 		})
 	}
-	return energydiscovery.OptionalSensors(
+	sensors := energydiscovery.OptionalSensors(
 		len(snapshot.Sources[energy.RoleLoad]) > 0,
 		len(snapshot.Sources[energy.RoleWallbox]) > 0,
 		len(snapshot.Sources[energy.RoleHeatPump]) > 0,
 		categories,
 	)
+	if chainSensors {
+		var chains []energydiscovery.ChainInput
+		for _, chain := range snapshot.Chains {
+			chains = append(chains, energydiscovery.ChainInput{ID: chain.ID, Label: chain.Label})
+		}
+		sensors = append(sensors, energydiscovery.ChainSensors(chains)...)
+	}
+	return sensors
 }
 
 // nodeSimAdapter turns the MQTT tab's simulation_active switch into a
@@ -946,4 +1982,85 @@ func (a nodeSimAdapter) PublishNodeSimulation(active bool) {
 	if err := a.client.PublishRetained(a.topic, payload); err != nil {
 		log.Printf("energy-node-dashboard: node simulation publish skipped: %v", err)
 	}
+}
+
+// chainInfos lists the measurement chains sorted by ID. A chain is a storage
+// chain when its counting point has a storage role. Counting empty means the
+// first point counts, as the chain form saves it.
+func chainInfos(cfg settings.EnergyConfig) []energystats.ChainInfo {
+	model := cfg.Model()
+	infos := make([]energystats.ChainInfo, 0, len(cfg.Chains))
+	for id, chain := range cfg.Chains {
+		counting := chain.Counting
+		if counting == "" && len(chain.Points) > 0 {
+			counting = chain.Points[0]
+		}
+		role := cfg.Assignments[counting].Role
+		infos = append(infos, energystats.ChainInfo{ID: id, Chain: chain, Storage: model.IsStorageRole(role)})
+	}
+	slices.SortFunc(infos, func(a, b energystats.ChainInfo) int { return strings.Compare(a.ID, b.ID) })
+	return infos
+}
+
+// holdsFromEnv returns the hold times of the chain diagnoses. The variable
+// ENERGY_NODE_CHAIN_HOLD_SECONDS sets all five to that many seconds, for a
+// look at the demo. Unset or not a positive whole number: DefaultHolds.
+func holdsFromEnv(getenv func(string) string) chainwatch.Holds {
+	seconds, err := strconv.Atoi(strings.TrimSpace(getenv("ENERGY_NODE_CHAIN_HOLD_SECONDS")))
+	if err != nil || seconds <= 0 {
+		return chainwatch.DefaultHolds
+	}
+	d := time.Duration(seconds) * time.Second
+	return chainwatch.Holds{Drift: d, Frozen: d, Contradiction: d, Unit: d, Clear: d}
+}
+
+// performanceOwner names the service or the foreign device behind an MQTT
+// topic for the message counter. Service topics are outstation/<service>/...;
+// a device whose via_device names a service counts for that service. Other
+// outstation devices, except the node itself, are foreign devices. Topics
+// outside outstation/ are not attributed.
+func performanceOwner(topic string, reg *registry.Registry, units map[string]string, nodeID string) (string, string) {
+	parts := strings.SplitN(topic, "/", 3)
+	if len(parts) < 2 || parts[0] != "outstation" {
+		return "", ""
+	}
+	id := parts[1]
+	if _, ok := units[id]; ok {
+		return id, ""
+	}
+	if id == nodeID || id == "" {
+		return "", ""
+	}
+	if dev, ok := reg.Get(id); ok {
+		if _, ok := units[dev.ViaDevice]; ok {
+			return dev.ViaDevice, ""
+		}
+	}
+	return "", id
+}
+
+// performanceBusy reports whether an update or install job is pending or running.
+func performanceBusy(jobDir string) func() bool {
+	return func() bool {
+		progress, err := updateprogress.Read(jobDir)
+		if err != nil || progress == nil {
+			return false
+		}
+		return progress.State == "pending" || progress.State == "running"
+	}
+}
+
+// locationMissing reports whether the notice asks for the site location: the
+// pattern learning is on, the rules document could be read, it has no location
+// and a PV plant is assigned.
+func locationMissing(patternsOn, docOK bool, doc autolearn.Doc, assignments map[string]energy.Assignment) bool {
+	if !patternsOn || !docOK || doc.Location != nil {
+		return false
+	}
+	for _, a := range assignments {
+		if a.Role == energy.RolePV {
+			return true
+		}
+	}
+	return false
 }

@@ -4,7 +4,7 @@
 # mit installiertem Zustand und Installation durch ein Konto mit install_updates.
 # Jede Funktion setzt bei einem Fehler FAILED=1 und laeuft ohne Abbruch weiter.
 # Globals wie BASE, WORK, COOKIES, CURL_INSECURE, SECURE_HEADER kommen vom Aufrufer.
-# checks_update_install nutzt create_smoke_user aus checks_users (access.sh).
+# checks_update_install nutzt create_smoke_user aus core.sh.
 
 checks_update_offer() {
   # --simulate-update zeigt den Checker per ENERGY_NODE_UPDATES_API_BASE auf
@@ -132,6 +132,12 @@ checks_installed() {
     "$BASE/api/v1/changelog?component=dashboard"
   check "Versionen: Vorgaenger gemeldet" \
     "data['previous'] is not None" \
+    "$BASE/api/v1/versions"
+  check "Versionen: Systemkarte, nur das alte Caddy gilt als veraltet" \
+    "[e['id'] for e in data['system']] == ['os', 'kernel', 'caddy', 'tailscale', 'mosquitto', 'python3'] and [e['id'] for e in data['system'] if e['outdated']] == ['caddy']" \
+    "$BASE/api/v1/versions"
+  check "Versionen: Punkt-Release und laufender Kernel" \
+    "[e['version'] for e in data['system'][:2]] == ['12.11 (bookworm)', '6.12.47+rpt-rpi-v6']" \
     "$BASE/api/v1/versions"
   check "Neuerungen: Bereich seit dem Vorgaenger" \
     "data['since_previous'] is True and data['from'] != data['to'] and len(data['components']) > 0" \

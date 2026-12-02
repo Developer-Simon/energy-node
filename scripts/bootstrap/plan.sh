@@ -63,8 +63,12 @@ def stamped(entry):
 def chosen(entry):
     if not entry.get("optional"):
         return True
+    # first_install_only: nur bei der Erstinstallation vorgegeben. Gibt es schon
+    # einen installierten Stand, ist der Schritt abgewaehlt, auch mit Auswahl.
+    if entry.get("first_install_only") and installed_doc is not None:
+        return False
     # Nicht genannt = Manifest-Vorgabe: "an" fuer die ueblichen optionalen
-    # Schritte (E7), "aus" fuer Opt-in-Schritte wie 35 (step_opted_in).
+    # Schritte (E7), "aus" fuer Opt-in-Schritte wie 35 (default false).
     return bool(selection.get(str(entry.get("id")), entry.get("default", True)))
 
 by_id = {str(entry.get("id")): entry for entry in manifest.get("steps", [])}
@@ -75,9 +79,12 @@ for entry in manifest.get("steps", []):
     optional = bool(entry.get("optional"))
     selected = chosen(entry)
     # requires: ohne den benoetigten Schritt laeuft dieser nicht (35 -> 83).
-    needed = entry.get("requires")
-    if selected and needed and not chosen(by_id.get(str(needed), {"optional": True, "default": False})):
-        selected = False
+    # Mehrere Schritte kommagetrennt ("81,83"): alle muessen gewaehlt sein.
+    needed = [part.strip() for part in str(entry.get("requires") or "").split(",") if part.strip()]
+    for required in needed:
+        # Ein Schritt, den das Manifest nicht kennt, gilt als nicht erfuellt.
+        if selected and (required not in by_id or not chosen(by_id[required])):
+            selected = False
     if not selected:
         state_name = "deselected"
     elif stamped(entry):

@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.8.0 (2026-12-02)
+
+### Features
+
+- **automation:** react to measurement chains in automations (#226) (0066f15)
+- **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
+- **automations:** flag rules that do not work and offer a fix (#278) (d369133)
+- **automations:** Rules can follow learned values with bounds and react to a quiet or active house (#284) (8aae55b)
+- **autolearn:** The node records minute values and keeps every regulator step as a base for learning (#293) (19e65e7)
+- **autolearn:** Automation suggestions for surplus and load shifts are checked against your data (#295) (6c255ad)
+- **automations:** Monitoring checks the results of adopted suggestions and rules report a season drift (#300) (d9e023b)
+- **automations:** mark rules that came from a learned suggestion (f85130f)
+- **automation:** compare a learned number in a condition (service) (9f690c9)
+- **automation:** publish every regulator step of a scenario (b82ff94)
+- **automation:** resolve learned values with bounds and a fallback (1049a08)
+- **automation:** compare against learned values and the learned house state (e27f41c)
+- **automations:** accept learned values in the rule schema (a8c404d)
+- **automation:** report trigger_count per rule in the state document (c238d9d)
+
+### Fixes
+
+- **automations:** correct the learning feature after the full review (#296) (88f3c75)
+- **automations:** reject learned bounds on save that the service would reject (15cd9c7)
+- **automation:** keep resolving learned values exception free and allow hold_seconds on all conditions (081dfed)
+- **automation:** reject malformed learned references consistently (934c418)
+
+### Tests
+
+- **automation:** add replay vectors for rules and scenarios (7f83702)
+
+### Chores
+
+- **release:** prepare v0.12.0 (7a20c16)
+
 ## v0.7.2 (2026-10-27)
 
 ### Features

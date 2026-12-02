@@ -1,0 +1,186 @@
+{
+  "de": {
+    "*": "Messketten verbinden Messpunkte, zeigen Verluste und Wirkungsgrad und melden Fehler"
+  },
+  "details": {
+    "*": {
+      "de": "Mehrere Geräte, die in Reihe dieselbe Leistung messen, bilden eine Messkette. Die Kette dient als Redundanz und zur Messung von Verlusten. Fällt ein Gerät aus, springt ein Ersatzwert ein. Der neue Reiter Effizienz zeigt je Kette Wirkungsgrad, Round-Trip über 30 Tage (wie viel der geladenen Energie nach dem Entladen wieder zurückkommt), Standby-Leistung, Verlust pro Tag und die gelernte Wirkungsgradkurve. Eine Diagnose meldet Drift, eingefrorene Werte, Widersprüche und falsche Vorzeichen oder Einheiten. Das Dashboard schlägt passende Ketten selbst vor, Automationen reagieren auf Ketten, und auf Wunsch gehen Wirkungsgrad und Verluste als Sensoren an Home Assistant.",
+      "image": "dashboard-efficiency.png",
+      "crop": [
+        0.03,
+        0.06,
+        0.94,
+        0.64
+      ],
+      "doc": "dashboard/energy.html#measurement-chains",
+      "en": "Several devices that measure the same power in series form a measurement chain. The chain serves as redundancy and to measure losses. When one device fails, a substitute value steps in. The new Efficiency tab shows the efficiency, the 30 day round trip (how much of the charged energy comes back after discharging), the standby power, the loss per day and the learned efficiency curve of each chain. A diagnosis reports drift, frozen values, contradictions and wrong signs or units. The dashboard suggests fitting chains itself, automations react to chains, and on request the efficiency and the losses go to Home Assistant as sensors."
+    }
+  },
+  "en": {
+    "*": "Measurement chains link measuring points, show losses and efficiency and report faults"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "view_energy",
+          "open": [
+            "energy-chains-toggle"
+          ],
+          "panel": "energy-panel",
+          "target": "energy-chains",
+          "text": {
+            "de": "Mehrere Geräte, die in Reihe dieselbe Leistung messen, können jetzt als Messkette definiert werden. Die Verkettung dient als Redundanz und zur Messung von Verlusten. Hier im Energie-Abschnitt legst du eine Kette an. Erkennt das Dashboard Geräte mit derselben Leistung, schlägt es hier eine Kette vor. Ein Punkt am Energie-Tab zeigt offene Vorschläge.",
+            "en": "Several devices that measure the same power in series can now be defined as a measurement chain. The chain serves as redundancy and to measure losses. You create a chain here in the Energy section. When the dashboard finds devices with the same power, it suggests a chain here. A dot on the Energy tab shows open suggestions."
+          },
+          "title": {
+            "de": "Messketten",
+            "en": "Measurement chains"
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_device_map",
+          "panel": "devicemap-panel",
+          "target": "devicemap",
+          "text": {
+            "de": "Messketten können auch direkt in der Device-Map konfiguriert werden, pro Verbindung. Ein Vorschlag erscheint dort als gestrichelte Linie, die Ebene Verluste zeigt den Verlust jedes Abschnitts.",
+            "en": "Measurement chains can also be set up directly in the device map, per connection. A suggestion shows there as a dashed line, and the Losses layer shows the loss of each section."
+          },
+          "title": {
+            "de": "Messketten in der Device-Map",
+            "en": "Chains on the device map"
+          }
+        },
+        {
+          "need": "view_efficiency",
+          "panel": "efficiency-panel",
+          "target": "efficiency-page",
+          "text": {
+            "de": "Der neue Reiter Effizienz zeigt jede Messkette mit ihren Live-Werten, dem Wirkungsgrad jetzt, dem Round-Trip über 30 Tage (wie viel der geladenen Energie nach dem Entladen wieder zurückkommt), der Standby-Leistung und dem Verlust pro Tag.",
+            "en": "The new Efficiency tab shows each measurement chain with its live values, the efficiency now, the 30 day round trip (how much of the charged energy comes back after discharging), the standby power and the loss per day."
+          },
+          "title": {
+            "de": "Effizienz",
+            "en": "Efficiency"
+          }
+        },
+        {
+          "need": "view_efficiency",
+          "panel": "efficiency-panel",
+          "target": "efficiency-curve",
+          "text": {
+            "de": "Die Kurve zeigt den Wirkungsgrad einer Kette nach Leistung. Der grüne Bereich markiert, wo die Effizienz aller gemessenen Teilnehmer im Zusammenspiel am höchsten ist.",
+            "en": "The curve shows the efficiency of a chain by power. The green band marks where the efficiency of all measured participants together is highest."
+          },
+          "title": {
+            "de": "Wirkungsgradkurve",
+            "en": "Efficiency curve"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald es eine Messkette gibt.",
+            "en": "Appears once a measurement chain exists."
+          }
+        },
+        {
+          "need": "view_efficiency",
+          "panel": "efficiency-panel",
+          "target": "efficiency-diagnosis",
+          "text": {
+            "de": "Die Diagnose meldet Verlust außerhalb des Normalbereichs, eingefrorene Werte, Widersprüche und falsche Vorzeichen oder Einheiten. Den Normalbereich je Abschnitt kannst du anpassen oder neu lernen lassen.",
+            "en": "The diagnosis reports loss outside the normal range, frozen values, contradictions and wrong signs or units. You can adjust the normal range of each segment or let it relearn."
+          },
+          "title": {
+            "de": "Diagnose",
+            "en": "Diagnosis"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald es eine Messkette gibt.",
+            "en": "Appears once a measurement chain exists."
+          }
+        },
+        {
+          "need": "view_stats",
+          "panel": "stats-panel",
+          "target": "stats-losses-toggle",
+          "text": {
+            "de": "Mit Verluste einblenden siehst du die Summe der Verluste und den Wirkungsgrad aller Ketten im Diagramm, in den Kennzahlen und in der Tabelle.",
+            "en": "Switch on Show losses to see the summed losses and the efficiency of all chains in the chart, the key figures and the table."
+          },
+          "title": {
+            "de": "Verluste in der Statistik",
+            "en": "Losses in the statistics"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald es eine Messkette gibt.",
+            "en": "Appears once a measurement chain exists."
+          }
+        },
+        {
+          "device": "any",
+          "need": "automations",
+          "open": [
+            "automations-rules",
+            "@time-rule",
+            "auto-add-condition"
+          ],
+          "panel": "automations-panel",
+          "target": "auto-chain-tile",
+          "text": {
+            "de": "Eine Regel oder ein Szenario kann auf eine Messkette reagieren, auf ihre Meldungen, den Verlust, den Wirkungsgrad oder den Standby.",
+            "en": "A rule or a scenario can react to a measurement chain, to its findings, the loss, the efficiency or the standby."
+          },
+          "title": {
+            "de": "Bedingung Messkette",
+            "en": "Measurement chain condition"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald es eine Messkette gibt.",
+            "en": "Appears once a measurement chain exists."
+          }
+        },
+        {
+          "device": "any",
+          "need": "automations",
+          "open": [
+            "@assistant"
+          ],
+          "panel": "automations-panel",
+          "target": "auto-chain-template",
+          "text": {
+            "de": "Die Vorlagen Watchdog und Standby richten eine Automation für eine Messkette in wenigen Schritten ein.",
+            "en": "The watchdog and standby templates set up an automation for a measurement chain in a few steps."
+          },
+          "title": {
+            "de": "Vorlagen für Messketten",
+            "en": "Chain templates"
+          },
+          "unavailable": {
+            "de": "Erscheint, sobald es eine Messkette gibt.",
+            "en": "Appears once a measurement chain exists."
+          }
+        },
+        {
+          "device": "any",
+          "need": "mqtt_config",
+          "page": "mqtt",
+          "panel": "settings-panel",
+          "target": "mqtt-chain-sensors",
+          "text": {
+            "de": "Dieser Schalter aktiviert, dass Wirkungsgrad, Verlust und Verlustenergie jeder Messkette an Home Assistant gesendet werden.",
+            "en": "This switch turns on sending the efficiency, the loss and the loss energy of every measurement chain to Home Assistant."
+          },
+          "title": {
+            "de": "Messketten-Sensoren für Home Assistant",
+            "en": "Chain sensors for Home Assistant"
+          },
+          "unavailable": {
+            "de": "Erscheint, wenn „Energiewerte als Home-Assistant-Gerät anbieten“ eingeschaltet ist.",
+            "en": "Appears when “Offer energy values as a Home Assistant device” is on."
+          }
+        }
+      ]
+    }
+  }
+}

@@ -25,7 +25,7 @@ const scriptSource = fs.readFileSync(
   'utf8',
 );
 const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const moduleSources = ['device-picker.js', 'devicemap-model.js', 'devicemap-switch.js', 'devicemap-graph.js', 'devicemap-wiring.js', 'devicemap-subdevices.js', 'devicemap-node-svg.js', 'devicemap-labels.js', 'devicemap-dataflow.js', 'devicemap-view-prefs.js', 'automations-view.js']
+const moduleSources = ['device-picker.js', 'devicemap-model.js', 'devicemap-switch.js', 'devicemap-graph.js', 'devicemap-wiring.js', 'devicemap-subdevices.js', 'energy-chains.js', 'energy-chain-suggest.js', 'devicemap-node-svg.js', 'devicemap-labels.js', 'devicemap-dataflow.js', 'devicemap-view-prefs.js', 'automations-view.js']
   .map(name => fs.readFileSync(path.join(jsDir, name), 'utf8'));
 
 // In-memory stand-in for window.localStorage, where the browser's view
@@ -448,7 +448,7 @@ test('view defaults apply when the loaded device map has no view section (older 
   const { component } = createDevicemapPanel();
   component.deviceMap = { version: 1, nodes: [], edges: [] };
 
-  assert.deepEqual(JSON.parse(JSON.stringify(component.view)), { snap_to_grid: false, show_grid: false, grid_size: 40, edge_style: 'curved', width_by_power: false, layers: { wiring: true, energy: true, balance: false, data: false }, wiring_types: { energy: true, data: true, info: true } });
+  assert.deepEqual(JSON.parse(JSON.stringify(component.view)), { snap_to_grid: false, show_grid: false, grid_size: 40, edge_style: 'curved', width_by_power: false, layers: { wiring: true, energy: true, balance: false, data: false, losses: false }, wiring_types: { energy: true, data: true, info: true } });
 });
 
 test('a device without a saved position is placed below the existing arrangement instead of triggering a full re-layout', () => {
@@ -678,7 +678,7 @@ test('save() includes the current view settings in the PUT body', async () => {
 
   await component.save();
 
-  assert.deepEqual(requestBody.view, { snap_to_grid: true, show_grid: true, grid_size: 20, edge_style: 'curved', width_by_power: false, layers: { wiring: true, energy: true, balance: false, data: false }, wiring_types: { energy: true, data: true, info: true } });
+  assert.deepEqual(requestBody.view, { snap_to_grid: true, show_grid: true, grid_size: 20, edge_style: 'curved', width_by_power: false, layers: { wiring: true, energy: true, balance: false, data: false, losses: false }, wiring_types: { energy: true, data: true, info: true } });
 });
 
 test('discardChanges restores the last loaded/saved snapshot without a network call, and clears unsaved', async () => {
@@ -755,10 +755,10 @@ test('confirmUnsavedUnload only blocks the tab close when there are unsaved posi
   assert.equal(event.returnValue, '');
 });
 
-test('view always carries all four layers, defaulting old maps to wiring and energy', () => {
+test('view always carries all layers, defaulting old maps to wiring and energy', () => {
   const { component } = createDevicemapPanel();
   component.deviceMap = { version: 1, nodes: [], edges: [], view: { snap_to_grid: true } };
-  assert.deepEqual(JSON.parse(JSON.stringify(component.view.layers)), { wiring: true, energy: true, balance: false, data: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(component.view.layers)), { wiring: true, energy: true, balance: false, data: false, losses: false });
   assert.equal(component.view.width_by_power, false);
 });
 
@@ -941,11 +941,12 @@ test('applyFlows replaces a flow whose direction changed instead of duplicating 
   const store = new Map();
   const fakeCy = {
     batch: fn => fn(),
-    edges: selector => ({ forEach: fn => [...store.values()].forEach(fn) }),
+    edges: selector => ({ forEach: fn => [...store.values()].filter(edge => edge.classes.split(' ').includes(selector.slice(1))).forEach(fn) }),
     getElementById: id => store.get(id) || { empty: () => true },
     add: element => {
       const data = { ...element.data };
       store.set(data.id, {
+        classes: element.classes,
         empty: () => false,
         id: () => data.id,
         data: (key, value) => { if (value !== undefined) data[key] = value; return key ? data[key] : data; },
@@ -961,6 +962,83 @@ test('applyFlows replaces a flow whose direction changed instead of duplicating 
   component.applyFlows();
   assert.equal(store.size, 1);
   assert.equal(store.get('flow-netz::bat').data('target'), 'netz');
+});
+
+// Two chains over the same pair of devices: 9 W and 3 W make one "−12 W" label.
+function lossFixture(component, lossW = [9, 3]) {
+  flowFixture(component);
+  const chain = (id, from, to, loss) => ({ id, label: id, points: [
+    { entity_id: `${id}_a`, device_id: from, counting: true, has_value: true, freshness: 'fresh' },
+    { entity_id: `${id}_b`, device_id: to, counting: false, has_value: true, freshness: 'fresh' },
+  ], segments: [{ from: `${id}_a`, to: `${id}_b`, available: true, loss_w: loss }] });
+  component.energy.chains = [chain('balkon', 'netz', 'bat', lossW[0]), chain('speicher', 'netz', 'bat', lossW[1])];
+}
+
+// Fake Cytoscape graph that filters edges by class, so flow and loss layers can share it.
+function lossGraph() {
+  const store = new Map();
+  const edgesOf = selector => [...store.values()].filter(element => element.classes.split(' ').includes(selector.slice(1)));
+  const wrap = element => ({
+    id: () => element.data.id,
+    data: (key, value) => { if (value !== undefined) element.data[key] = value; return key ? element.data[key] : element.data; },
+    remove: () => store.delete(element.data.id),
+  });
+  return {
+    store,
+    batch: fn => fn(),
+    edges: selector => {
+      const list = edgesOf(selector).map(wrap);
+      return { forEach: fn => list.forEach(fn) };
+    },
+    nodes: () => ({ forEach: () => {} }),
+    add: element => store.set(element.data.id, { ...element, data: { ...element.data } }),
+    style: () => {},
+  };
+}
+
+test('the losses layer is off by default, also with chains in the snapshot', () => {
+  const { component } = createDevicemapPanel();
+  lossFixture(component);
+  assert.equal(component.view.layers.losses, false);
+  assert.equal(component.lossElements().length, 0);
+  assert.equal(component.buildElements().filter(element => (element.classes || '').includes('devicemap-loss')).length, 0);
+});
+
+test('toggleLayer losses adds one loss label to the map and removes it again', () => {
+  const { component } = createDevicemapPanel();
+  lossFixture(component);
+  const graph = lossGraph();
+  component._cyForTest = graph;
+  component.toggleLayer('losses');
+  assert.equal(component.view.layers.losses, true);
+  const losses = [...graph.store.values()].filter(element => element.classes === 'devicemap-loss');
+  assert.equal(losses.length, 1);
+  assert.equal(losses[0].data.label, '−12 W');
+  component.toggleLayer('losses');
+  assert.equal(component.view.layers.losses, false);
+  assert.equal([...graph.store.values()].filter(element => element.classes === 'devicemap-loss').length, 0);
+});
+
+test('a new snapshot changes the loss label without adding a second element', () => {
+  const { component } = createDevicemapPanel();
+  lossFixture(component);
+  const graph = lossGraph();
+  component._cyForTest = graph;
+  component.toggleLayer('losses');
+  component.energy.chains[0].segments[0].loss_w = 5;
+  component.applyFlows();
+  const losses = [...graph.store.values()].filter(element => element.classes === 'devicemap-loss');
+  assert.equal(losses.length, 1);
+  assert.equal(losses[0].data.label, '−8 W');
+});
+
+test('the losses layer button is usable without the edit right, like the other layers', () => {
+  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'devicemap.html'), 'utf8');
+  const button = html.match(/<button[^>]*data-layer="losses"[^>]*>/);
+  assert.ok(button, 'losses layer button missing');
+  assert.match(button[0], /x-on:click="toggleLayer\('losses'\)"/);
+  assert.match(button[0], /x-bind:disabled="loading"/);
+  assert.doesNotMatch(button[0], /canEdit/);
 });
 
 test('flowOffset cycles one dash pattern per speed period, moving toward the target', () => {
@@ -3339,4 +3417,550 @@ test('without edit rights reverseSelectedRelation makes no request', async () =>
   await component.reverseSelectedRelation();
 
   assert.equal(calls.length, 0);
+});
+
+// Chain form of the wiring card: two devices with power points and one
+// point that is not a power unit (a battery percentage).
+const CHAIN_DEVICES = () => [
+  { id: 'plug', name: 'Steckdose', relations: [], entities: [{ unique_id: 'plug_p', name: 'Leistung', unit_of_measurement: 'W', value: '300' }] },
+  { id: 'ac', name: 'Speicher AC', relations: [], entities: [
+    { unique_id: 'ac_old', name: 'Alt', unit_of_measurement: 'W', value: '5' },
+    { unique_id: 'ac_p', name: 'Leistung AC', unit_of_measurement: 'W', value: '290' },
+    { unique_id: 'ac_soc', name: 'Ladestand', unit_of_measurement: '%', value: '50' },
+  ] },
+];
+const okJSON = value => async () => ({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(value)) });
+
+function chainPanel({ canEdit = true, chains = {}, fetchImpl, edgeProps } = {}) {
+  const { component, window, stores } = createDevicemapPanel({ fetchImpl: fetchImpl || (async () => { throw new Error('fetch should not be called'); }) });
+  component.devices = CHAIN_DEVICES();
+  // Both devices carry a power role, so an unlisted edge between them is an energy edge.
+  component.energy = { entities: [
+    { entity_id: 'plug_p', device_id: 'plug', value: 300, unit: 'W', role: { role: 'load', source: 'override' } },
+    { entity_id: 'ac_p', device_id: 'ac', value: 290, unit: 'W', role: { role: 'load', source: 'override' } },
+  ] };
+  component.deviceMap = { version: 2, nodes: [], edges: [], ...(edgeProps ? { edge_props: edgeProps } : {}) };
+  component.savedDeviceMap = JSON.parse(JSON.stringify(component.deviceMap));
+  component.chains = chains;
+  component.canEditEnergy = canEdit;
+  component.csrfToken = 'tok';
+  component.selectedEdge = { source: 'plug', target: 'ac' };
+  return { component, window, stores };
+}
+
+test('the chain form lists the power points of both devices and preselects the one in a chain', () => {
+  const { component } = chainPanel({ chains: { balkon: { label: 'Balkonspeicher', points: ['plug_p', 'ac_p'], counting: 'plug_p', direction: '' } } });
+  component.openWiringPopover({ x: 10, y: 10 });
+  const form = component.popover.edge.chainForm;
+  assert.deepEqual(form.source.map(item => item.id), ['plug_p']);
+  assert.deepEqual(form.target.map(item => item.id), ['ac_old', 'ac_p'], 'the percentage point is no measuring point');
+  assert.equal(form.sourceEntity, 'plug_p');
+  assert.equal(form.targetEntity, 'ac_p', 'the point already in the chain is preselected');
+  assert.equal(form.chainLabel, 'Balkonspeicher');
+  assert.equal(component.popover.edge.parentName, 'Steckdose');
+  assert.equal(component.popover.edge.childName, 'Speicher AC');
+});
+
+test('a free edge gets a chain form without a chain name', () => {
+  const { component } = chainPanel();
+  component.openWiringPopover({ x: 10, y: 10 });
+  const form = component.popover.edge.chainForm;
+  assert.equal(form.chainLabel, '');
+  assert.equal(form.targetEntity, 'ac_old', 'without a chain the first point is preselected');
+});
+
+test('the chain form is absent for data, group, sub-device and balance edges', () => {
+  const cases = [
+    ['data edge', { source: 'plug', target: 'ac' }, [{ parent_id: 'plug', child_id: 'ac', type: 'data' }]],
+    ['membership', { source: 'group:uv', target: 'ac', membership: { group: 'uv', member: 'ac' } }, []],
+    ['sub-device', { source: 'plug', target: 'sub:x', subDevice: true }, []],
+    ['group target', { source: 'plug', target: 'group:uv' }, []],
+    ['balance', { source: 'plug', target: 'energy_node' }, []],
+  ];
+  for (const [name, selected, edgeProps] of cases) {
+    const { component } = chainPanel({ edgeProps });
+    component.selectedEdge = selected;
+    component.openWiringPopover({ x: 10, y: 10 });
+    assert.equal(component.popover.edge.chainForm, null, name);
+  }
+});
+
+test('saveEdgeChain creates a chain with POST when both points are free', async () => {
+  const sent = [];
+  const saved = { assignments: {}, role_needed: [], chains: { speicher_ac: { label: 'Speicher AC', points: ['plug_p', 'ac_p'], counting: 'plug_p', direction: '' } } };
+  const { component, window } = chainPanel({ fetchImpl: async (url, options) => {
+    if (options && options.method) sent.push({ url: String(url), method: options.method, headers: options.headers, body: JSON.parse(options.body) });
+    if (options && options.method) return okJSON(saved)();
+    if (String(url).endsWith('/api/v1/energy/roles')) return okJSON({ assignments: {}, groups: {}, categories: {}, chains: saved.chains })();
+    return okJSON({ entities: [] })();
+  } });
+  const changes = [];
+  window.addEventListener('energy-roles-changed', event => changes.push(event.detail.source));
+  component.openWiringPopover({ x: 10, y: 10 });
+  component.popover.edge.chainForm.targetEntity = 'ac_p';
+  await component.saveEdgeChain();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].method, 'POST');
+  assert.ok(sent[0].url.endsWith('/api/v1/energy/chains'));
+  assert.equal(sent[0].headers['X-CSRF-Token'], 'tok');
+  assert.deepEqual(sent[0].body, { label: 'Speicher AC', points: ['plug_p', 'ac_p'], counting: 'plug_p' });
+  assert.deepEqual(changes, ['devicemap']);
+  assert.deepEqual(Object.keys(component.chains), ['speicher_ac']);
+});
+
+test('saveEdgeChain puts the free end next to a point of an existing chain with PUT', async () => {
+  const sent = [];
+  const { component, window } = chainPanel({
+    chains: { balkon: { label: 'Balkonspeicher', points: ['plug_p', 'wr_p'], counting: 'plug_p', direction: '' } },
+    fetchImpl: async (url, options) => {
+      if (options && options.method) { sent.push({ url: String(url), method: options.method, body: JSON.parse(options.body) }); return okJSON({ assignments: {}, role_needed: [], chains: {} })(); }
+      return okJSON({ assignments: {}, groups: {}, categories: {}, chains: {} })();
+    },
+  });
+  const changes = [];
+  window.addEventListener('energy-roles-changed', event => changes.push(event.detail.source));
+  component.openWiringPopover({ x: 10, y: 10 });
+  await component.saveEdgeChain();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].method, 'PUT');
+  assert.ok(sent[0].url.endsWith('/api/v1/energy/chains/balkon'));
+  assert.deepEqual(sent[0].body, { label: 'Balkonspeicher', points: ['plug_p', 'ac_old', 'wr_p'], counting: 'plug_p', direction: '' });
+  assert.deepEqual(changes, ['devicemap']);
+});
+
+test('saveEdgeChain between two chains shows the map conflict toast and sends nothing', async () => {
+  let requests = 0;
+  const { component, stores, window } = chainPanel({
+    chains: {
+      balkon: { label: 'Balkonspeicher', points: ['plug_p', 'wr_p'], counting: 'plug_p', direction: '' },
+      anderer: { label: 'Anderer', points: ['ac_p', 'dd_p'], counting: 'ac_p', direction: '' },
+    },
+    fetchImpl: async () => { requests += 1; return okJSON({})(); },
+  });
+  component.openWiringPopover({ x: 10, y: 10 });
+  component.popover.edge.chainForm.sourceEntity = 'plug_p';
+  component.popover.edge.chainForm.targetEntity = 'ac_p';
+  await component.saveEdgeChain();
+  assert.equal(requests, 0);
+  assert.ok(stores.toasts.items.some(item => item.message === window.I18n.t('energy.chains.map_conflict')));
+});
+
+test('saveEdgeChain without edit rights sends nothing', async () => {
+  let requests = 0;
+  const { component } = chainPanel({ canEdit: false, chains: { balkon: { label: 'Balkonspeicher', points: ['plug_p', 'ac_p'], counting: 'plug_p', direction: '' } },
+    fetchImpl: async () => { requests += 1; return okJSON({})(); } });
+  component.openWiringPopover({ x: 10, y: 10 });
+  assert.equal(component.popover.edge.chainForm.chainLabel, 'Balkonspeicher', 'the name stays readable');
+  await component.saveEdgeChain();
+  assert.equal(requests, 0);
+});
+
+test('a refused chain save toasts the error and announces nothing', async () => {
+  const changes = [];
+  const { component, window, stores } = chainPanel({ fetchImpl: respondWith(400, { code: 'energy_roles_rejected', message: 'nein' }) });
+  window.addEventListener('energy-roles-changed', event => changes.push(event.detail.source));
+  component.openWiringPopover({ x: 10, y: 10 });
+  await component.saveEdgeChain();
+  assert.equal(stores.toasts.criticals.length, 1);
+  assert.deepEqual(changes, []);
+});
+
+test('an edge between neighbouring chain points says so on its card', () => {
+  const { component, window } = chainPanel({ chains: { balkon: { label: 'Balkonspeicher', points: ['plug_p', 'ac_p'], counting: 'plug_p', direction: '' } } });
+  component.openWiringPopover({ x: 10, y: 10 });
+  const { link } = component.popover.edge.chainForm;
+  assert.equal(link.id, 'balkon');
+  assert.equal(link.label, 'Balkonspeicher');
+  assert.ok(link.path.includes(' → '));
+
+  const opened = [];
+  window.addEventListener('dashboard-open-panel', event => opened.push(event.detail));
+  component.openEdgeChain();
+  assert.equal(opened[0].panel, 'energy-panel');
+  assert.equal(opened[0].chainFocus, 'balkon');
+});
+
+test('a free edge has no chain link', () => {
+  const { component } = chainPanel();
+  component.openWiringPopover({ x: 10, y: 10 });
+  assert.equal(component.popover.edge.chainForm.link, null);
+});
+
+test('the first load takes the saved chains, so the map knows them without a reload', async () => {
+  const chains = { balkon: { label: 'Balkonspeicher', points: ['bkw_p', 'plug_p'], counting: 'bkw_p', direction: '' } };
+  const { component } = createDevicemapPanel({ fetchImpl: routes(mapRoutes({
+    '/api/v1/devices': panelDevices(),
+    '/api/v1/energy/roles': { assignments: {}, groups: {}, categories: {}, chains },
+  })) });
+  await component.load();
+  assert.deepEqual(Object.keys(component.chains), ['balkon']);
+});
+
+// A drift finding between netz and bat, found on the balkon chain.
+function findingFixture(component, findings = [{ kind: 'drift', chain_id: 'balkon', chain_label: 'Balkon', since: '2026-11-01T00:00:00Z', from: 'bat_a', to: 'bat_b' }]) {
+  flowFixture(component);
+  component.energy.chains = [{ id: 'balkon', label: 'Balkon', segments: [], findings, points: [
+    { entity_id: 'bat_a', device_id: 'netz', label: 'Netzzähler', counting: true, has_value: true, freshness: 'fresh' },
+    { entity_id: 'bat_b', device_id: 'bat', label: 'Speicher', counting: false, has_value: true, freshness: 'fresh' },
+  ] }];
+}
+
+test('labelItems carries the finding of every device it touches as warning, also with the losses layer off', () => {
+  const { component } = createDevicemapPanel();
+  findingFixture(component);
+  assert.equal(component.view.layers.losses, false);
+  const items = plain(component.labelItems());
+  const warning = id => (items.find(item => item.id === id) || {}).warning;
+  assert.ok(warning('netz'));
+  assert.equal(warning('netz'), warning('bat'));
+  assert.equal(warning('bms'), undefined);
+});
+
+test('a snapshot without the finding drops the warning from the label items', () => {
+  const { component } = createDevicemapPanel();
+  findingFixture(component);
+  component.energy.chains[0].findings = [];
+  const items = plain(component.labelItems());
+  assert.equal(items.find(item => item.id === 'bat').warning, undefined);
+});
+
+test('a finding marks the energy connection between its two devices', () => {
+  const { component } = createDevicemapPanel();
+  findingFixture(component);
+  const warn = component.buildElements().filter(element => (element.classes || '').includes('devicemap-chain-warn'));
+  assert.equal(warn.length, 1);
+  assert.equal(warn[0].data.id, 'chain-warn-netz::bat');
+});
+
+test('the device panel lists the finding text with a link to the efficiency tab when that tab exists', () => {
+  const { component, window } = createDevicemapPanel();
+  findingFixture(component);
+  component.openPanel('bat');
+  assert.equal(component.panelView.findings.length, 1);
+  assert.equal(component.panelView.findings[0].items[0].text, window.EnergyChains.findingText(component.energy.chains[0], component.energy.chains[0].findings[0]));
+  assert.equal(component.panelView.findings[0].link, false);
+  window.document.body.insertAdjacentHTML('beforeend', '<div role="tab" aria-controls="efficiency-panel"></div>');
+  assert.equal(component.panelView.findings[0].link, true);
+});
+
+test('a finding is a tile with its title, a closed fold and the text, the suggestion and the link', () => {
+  const { component, window } = createDevicemapPanel();
+  findingFixture(component);
+  component.energy.chains[0].findings[0].suggestion = { entity_id: 'bat_b', invert: true };
+  window.document.body.insertAdjacentHTML('beforeend', '<div role="tab" aria-controls="efficiency-panel"></div>');
+  component.openPanel('bat');
+  const [item] = component.panelView.findings;
+  const chain = component.energy.chains[0];
+  const finding = chain.findings[0];
+  assert.equal(item.title, window.EnergyChains.findingTitle(chain, finding));
+  assert.equal(item.items[0].text, window.EnergyChains.findingText(chain, finding));
+  assert.equal(item.items[0].suggestion, window.EnergyChains.suggestionText(chain, finding));
+  assert.ok(item.items[0].suggestion);
+  assert.equal(item.link, true);
+  assert.ok(item.domId.startsWith('devicemap-chain-finding-'));
+});
+
+test('a finding tile is closed by default, the toggle opens it and an open tile survives a refresh', () => {
+  const { component } = createDevicemapPanel();
+  findingFixture(component);
+  component.openPanel('bat');
+  const key = component.panelView.findings[0].key;
+  assert.equal(component.isFindingOpen(key), false, 'closed by default');
+  component.toggleFinding(key);
+  assert.equal(component.isFindingOpen(key), true, 'the toggle opens it');
+  component.energy.chains[0].findings = [{ ...component.energy.chains[0].findings[0] }];
+  assert.equal(component.panelView.findings[0].key, key);
+  assert.equal(component.isFindingOpen(key), true, 'a live refresh keeps it open');
+  component.toggleFinding(key);
+  assert.equal(component.isFindingOpen(key), false, 'the toggle closes it again');
+});
+
+test('a finding tile without view_efficiency has no link but keeps its details', () => {
+  const { component } = createDevicemapPanel();
+  findingFixture(component);
+  component.openPanel('bat');
+  const [item] = component.panelView.findings;
+  assert.equal(item.link, false);
+  assert.ok(item.items[0].text);
+});
+
+test('the efficiency link asks the shell for the efficiency panel', async () => {
+  const { component, window } = createDevicemapPanel();
+  findingFixture(component);
+  let detail = null;
+  window.addEventListener('dashboard-open-panel', event => { detail = event.detail; });
+  await component.openEfficiencyTab();
+  assert.deepEqual(plain(detail), { panel: 'efficiency-panel' });
+});
+
+test('the chain warning legend shows only with a finding on the map', () => {
+  const { component } = createDevicemapPanel();
+  findingFixture(component);
+  assert.equal(component.chainWarnVisible(), true);
+  component.energy.chains[0].findings = [];
+  assert.equal(component.chainWarnVisible(), false);
+});
+
+test('two findings of one chain on a device make one tile with a detail per finding', () => {
+  const { component, window } = createDevicemapPanel();
+  const second = { kind: 'sign', chain_id: 'balkon', chain_label: 'Balkon', since: '2026-11-01T00:00:00Z', from: 'bat_a', to: 'bat_b' };
+  findingFixture(component, [
+    { kind: 'drift', chain_id: 'balkon', chain_label: 'Balkon', since: '2026-11-01T00:00:00Z', from: 'bat_a', to: 'bat_b' },
+    second,
+  ]);
+  component.openPanel('bat');
+  assert.equal(component.panelView.findings.length, 1, 'one tile for the chain');
+  const [item] = component.panelView.findings;
+  assert.equal(item.title, window.I18n.t('chains.finding.group_title', { chain: 'Balkon', n: 2 }));
+  assert.equal(item.items.length, 2);
+  assert.equal(item.items[1].text, window.EnergyChains.findingText(component.energy.chains[0], second));
+  component.toggleFinding(item.key);
+  assert.equal(component.isFindingOpen(item.key), true);
+});
+
+test('the device panel template renders one tile per chain with a title toggle and the efficiency link outside it', () => {
+  const html = readWebui('templates', 'devicemap.html');
+  const start = html.indexOf('class="devicemap-chain-findings"');
+  const end = html.indexOf('</article>', start);
+  const tile = html.slice(start, end);
+  assert.ok(tile.includes('<template x-for="item in panelView.findings"'), 'loops over the groups');
+  assert.ok(/<button type="button" class="energy-chain-finding-toggle"[^>]*aria-controls="/.test(tile), 'the toggle carries aria-controls');
+  assert.ok(/aria-expanded="/.test(tile), 'the toggle carries aria-expanded');
+  const toggleStart = tile.indexOf('energy-chain-finding-toggle');
+  const toggle = tile.slice(toggleStart, tile.indexOf('</button>', toggleStart));
+  assert.ok(toggle.includes('x-text="item.title"'), 'the title sits inside the toggle');
+  assert.ok(!toggle.includes('openEfficiencyTab'), 'the efficiency link is not part of the toggle');
+  assert.ok(tile.includes('x-on:click="openEfficiencyTab()"'), 'the link still opens the efficiency tab');
+  assert.ok(tile.includes('<template x-for="detail in item.items"'), 'the details loop over the findings');
+});
+
+test('the device panel tiles sit in the scrolling body, not in the header', () => {
+  const html = readWebui('templates', 'devicemap.html');
+  const panel = html.indexOf('class="devicemap-panel-inner"');
+  const headerStart = html.indexOf('<header>', panel);
+  const headerEnd = html.indexOf('</header>', headerStart);
+  const bodyStart = html.indexOf('class="devicemap-panel-body"', panel);
+  const tiles = html.indexOf('class="devicemap-chain-findings"', panel);
+  assert.ok(tiles > headerEnd, 'the tiles are not inside the header');
+  assert.ok(tiles > bodyStart, 'the tiles are inside the scroll container');
+  assert.ok(tiles < html.indexOf('class="devicemap-panel-empty"', bodyStart), 'the tiles are the first group of the body');
+  const css = readWebui('static', 'css', 'manager.css');
+  assert.ok(/\.devicemap-chain-findings \{[^}]*width: 100%/.test(css), 'the tile list takes the full width');
+});
+
+// Chain suggestions on the map: a dashed edge per suggestion between two
+// devices, a card on tap, accept through the dialog, dismiss, and the energy
+// layer gate. The suggestion names entities, the map shows their devices.
+const SUGGEST = { a: 'plug_p', b: 'ac_p', device_a: 'plug', device_b: 'ac', r: 0.98, days: 5, minutes: 900, mean_a_w: 300, mean_b_w: 290, chain_id: '' };
+
+function suggestFixture(component, suggestions = [SUGGEST]) {
+  component.devices = CHAIN_DEVICES();
+  component.energy = { entities: [], chains: [] };
+  component.deviceMap = { version: 2, nodes: [], edges: [] };
+  component.chainSuggestions = suggestions;
+}
+
+test('the map gives the chain modal the device icon of a point and no live value', () => {
+  const { component } = createDevicemapPanel();
+  suggestFixture(component);
+  component.devices = component.devices.map(device => (device.id === 'ac' ? { ...device, icon_name: 'battery' } : device));
+  component.iconMarkup = { battery: '<path d="battery"/>' };
+  assert.equal(component.chainSuggestIcon('ac_p'), '<path d="battery"/>');
+  assert.equal(component.chainSuggestIcon('plug_p'), '', 'a device without icon');
+  assert.equal(component.chainSuggestIcon('nowhere'), '');
+  assert.equal(component.chainPointValue('k1', 'ac_p'), '');
+});
+
+test('a chain suggestion draws one dashed edge between its two devices, only with the energy layer on', () => {
+  const { component } = createDevicemapPanel();
+  suggestFixture(component);
+  const edges = component.chainSuggestElements();
+  assert.equal(edges.length, 1);
+  assert.equal(edges[0].data.id, 'chain-suggest-ac::plug');
+  assert.equal(edges[0].data.suggestion, 0);
+  assert.ok(component.buildElements().some(element => (element.classes || '').includes('devicemap-chain-suggest')), 'the edge is part of the built graph');
+  component.setView({ layers: { ...component.view.layers, energy: false } });
+  assert.equal(component.chainSuggestElements().length, 0);
+});
+
+test('a tap on a suggestion edge opens its card with the text and the evidence, the buttons only with edit_energy', () => {
+  const { component, window } = createDevicemapPanel();
+  suggestFixture(component);
+  component.canEditEnergy = true;
+  component.onChainSuggestTap({ target: { data: key => ({ suggestion: 0 })[key] }, renderedPosition: { x: 10, y: 10 } });
+  assert.equal(component.popover.title, window.I18n.t('energy.chains.suggest.measures', { upstream: 'Steckdose', downstream: 'Speicher AC' }));
+  assert.equal(component.popover.text, window.EnergyChainSuggest.evidenceText(SUGGEST));
+  assert.equal(component.popover.suggest, SUGGEST);
+  const html = readWebui('templates', 'devicemap.html');
+  assert.ok(html.includes('<template x-if="popover.suggest && canEdit">'), 'the buttons are only rendered with edit_energy');
+  assert.ok(html.includes('x-on:click="acceptChainSuggest()"') && html.includes('x-on:click="dismissChainSuggest()"'));
+});
+
+test('accepting a suggestion opens the dialog with the grid side first, and the confirm creates the chain and drops the edge', async () => {
+  const sent = [];
+  let suggestions = [SUGGEST];
+  const chains = { speicher_ac: { label: 'Speicher AC', points: ['plug_p', 'ac_p'], counting: 'plug_p', direction: '' } };
+  const { component } = createDevicemapPanel({ fetchImpl: async (url, options) => {
+    if (options && options.method) { sent.push({ url: String(url), method: options.method, body: JSON.parse(options.body) }); suggestions = []; return okJSON({ assignments: {}, role_needed: [], chains })(); }
+    if (String(url).endsWith('/api/v1/energy/roles')) return okJSON({ assignments: {}, groups: {}, categories: {}, chains })();
+    if (String(url).endsWith('/api/v1/energy')) return okJSON({ entities: [] })();
+    return okJSON({ suggestions })();
+  } });
+  suggestFixture(component);
+  component.canEditEnergy = true;
+  component.csrfToken = 'tok';
+  component.chainSuggestions = [SUGGEST];
+  const graph = lossGraph();
+  component._cyForTest = graph;
+  component.applyChainSuggests();
+  assert.equal([...graph.store.values()].filter(element => element.classes === 'devicemap-chain-suggest').length, 1);
+  component.onChainSuggestTap({ target: { data: key => ({ suggestion: 0 })[key] }, renderedPosition: { x: 10, y: 10 } });
+  component.acceptChainSuggest();
+  assert.equal(component.popover, null);
+  assert.equal(component.chainSuggest.upstream, 'plug_p');
+  assert.equal(component.chainSuggest.downstream, 'ac_p');
+  assert.equal(component.chainSuggest.label, 'Speicher AC');
+  await component.chainSuggestSave();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].method, 'POST');
+  assert.ok(sent[0].url.endsWith('/api/v1/energy/chains'));
+  assert.deepEqual(sent[0].body, { label: 'Speicher AC', points: ['plug_p', 'ac_p'], counting: 'plug_p' });
+  assert.equal(component.chainSuggest, null, 'the dialog closes after the save');
+  assert.equal([...graph.store.values()].filter(element => element.classes === 'devicemap-chain-suggest').length, 0, 'the edge is gone');
+});
+
+test('a conflicting suggestion shows the map conflict toast and sends nothing', async () => {
+  const sent = [];
+  const { component, stores, window } = createDevicemapPanel({ fetchImpl: async (url, options) => {
+    if (options && options.method) sent.push(String(url));
+    return okJSON({ suggestions: [] })();
+  } });
+  suggestFixture(component);
+  component.canEditEnergy = true;
+  component.chains = {
+    x: { label: 'X', points: ['plug_p', 'other'], counting: 'plug_p', direction: '' },
+    y: { label: 'Y', points: ['ac_p', 'third'], counting: 'ac_p', direction: '' },
+  };
+  component.chainSuggest = window.EnergyChainSuggest.dialogFor(SUGGEST, id => component.chainSuggestName(id));
+  await component.chainSuggestSave();
+  assert.deepEqual(sent, []);
+  assert.ok(stores.toasts.items.some(item => item.message === window.I18n.t('energy.chains.map_conflict')));
+  assert.equal(component.chainSuggest, null);
+});
+
+test('dismissing a suggestion stores the pair, closes the card and removes the edge', async () => {
+  const sent = [];
+  const { component } = createDevicemapPanel({ fetchImpl: async (url, options) => {
+    sent.push({ url: String(url), method: options && options.method, body: options && options.body });
+    return okJSON({})();
+  } });
+  suggestFixture(component);
+  component.canEditEnergy = true;
+  component.csrfToken = 'tok';
+  const graph = lossGraph();
+  component._cyForTest = graph;
+  component.applyChainSuggests();
+  component.onChainSuggestTap({ target: { data: key => ({ suggestion: 0 })[key] }, renderedPosition: { x: 10, y: 10 } });
+  await component.dismissChainSuggest();
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].url.endsWith('/api/v1/energy/chain-suggestions/dismiss'));
+  assert.equal(sent[0].method, 'POST');
+  assert.deepEqual(JSON.parse(sent[0].body), { a: 'plug_p', b: 'ac_p' });
+  assert.equal(component.chainSuggestions.length, 0);
+  assert.equal(component.popover, null);
+  assert.equal([...graph.store.values()].filter(element => element.classes === 'devicemap-chain-suggest').length, 0);
+});
+
+test('a refused suggestion read leaves the map without suggestions and pushes no toast', async () => {
+  const { component, stores } = createDevicemapPanel({ fetchImpl: respondWith(500, { code: 'x', message: 'nein' }) });
+  suggestFixture(component);
+  await component.loadChainSuggestions();
+  assert.equal(component.chainSuggestions.length, 0);
+  assert.equal(stores.toasts.items.length, 0, 'the failed read stays silent');
+});
+
+// Without edit_energy the card has no buttons, and the functions behind them
+// must do nothing either: no request, no dialog, no state change.
+test('without edit_energy accept, dismiss and save send nothing and open no dialog', async () => {
+  const calls = [];
+  const { component } = createDevicemapPanel({ fetchImpl: async url => { calls.push(String(url)); return okJSON({})(); } });
+  suggestFixture(component);
+  let opened = 0;
+  component.$refs.chainSuggestDialog = { showModal: () => { opened += 1; }, close: () => {}, open: false };
+  component.canEditEnergy = false;
+  component.onChainSuggestTap({ target: { data: key => ({ suggestion: 0 })[key] }, renderedPosition: { x: 10, y: 10 } });
+  component.acceptChainSuggest();
+  assert.equal(opened, 0, 'no dialog opened');
+  assert.equal(component.chainSuggest, null);
+  component.chainSuggest = { upstream: 'plug_p', downstream: 'ac_p', label: 'Speicher AC', chainId: '' };
+  await component.chainSuggestSave();
+  assert.deepEqual(calls, [], 'save sends nothing');
+  assert.ok(component.chainSuggest, 'save leaves the dialog state alone');
+  component.popover = { ...component.popover, suggest: SUGGEST };
+  await component.dismissChainSuggest();
+  assert.deepEqual(calls, [], 'dismiss sends nothing');
+  assert.equal(component.chainSuggestions.length, 1, 'dismiss keeps the suggestion');
+});
+
+// The energy-roles-changed event from another page reloads the suggestions.
+test('an energy-roles-changed event from the energy page reloads the suggestions', async () => {
+  const suggestionReads = [];
+  let suggestions = [];
+  const { component, window } = createDevicemapPanel({ fetchImpl: async url => {
+    const path = String(url);
+    if (path.endsWith('/api/v1/energy/chain-suggestions')) { suggestionReads.push(path); return okJSON({ suggestions })(); }
+    if (path.endsWith('/api/v1/devices')) return okJSON([])();
+    if (path.endsWith('/api/v1/device/map')) return okJSON({ version: 2, nodes: [], edges: [] })();
+    if (path.endsWith('/api/v1/energy/roles')) return okJSON({ assignments: {}, groups: {}, categories: {}, chains: {} })();
+    if (path.endsWith('/api/v1/energy')) return okJSON({ entities: [] })();
+    if (path.endsWith('/api/v1/device/icons')) return okJSON([])();
+    if (path.endsWith('/api/v1/devices/switches')) return okJSON([])();
+    return okJSON({})();
+  } });
+  await component.load();
+  assert.equal(suggestionReads.length, 1, 'the map reads the suggestions on open');
+  suggestions = [SUGGEST];
+  window.dispatchEvent(new window.CustomEvent('energy-roles-changed', { detail: { source: 'energy-panel' } }));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(suggestionReads.length, 2, 'the event reads the suggestions again');
+  assert.equal(component.chainSuggestions.length, 1);
+});
+
+test('the wiring layer types gate also hides the suggestion edges', () => {
+  const { component } = createDevicemapPanel();
+  suggestFixture(component);
+  assert.equal(component.chainSuggestElements().length, 1);
+  component.setView({ wiring_types: { ...component.view.wiring_types, energy: false } });
+  assert.equal(component.chainSuggestElements().length, 0);
+});
+
+// The Energie tab dot follows the open suggestions: accept and dismiss announce it.
+test('dismissing a suggestion on the map announces the change to the energy tab dot', async () => {
+  const { component, window } = createDevicemapPanel({ fetchImpl: async () => okJSON({})() });
+  suggestFixture(component);
+  component.canEditEnergy = true;
+  component.csrfToken = 'tok';
+  component.onChainSuggestTap({ target: { data: key => ({ suggestion: 0 })[key] }, renderedPosition: { x: 10, y: 10 } });
+  let announced = 0;
+  window.addEventListener('energy-chain-suggestions-changed', () => { announced += 1; });
+  await component.dismissChainSuggest();
+  assert.equal(announced, 1);
+});
+
+test('confirming an accepted suggestion on the map announces the change to the energy tab dot', async () => {
+  let suggestions = [SUGGEST];
+  const { component, window } = createDevicemapPanel({ fetchImpl: async (url, options) => {
+    if (options && options.method) { suggestions = []; return okJSON({assignments: {}, role_needed: [], chains: {}})(); }
+    if (String(url).endsWith('/api/v1/energy/roles')) return okJSON({ assignments: {}, groups: {}, categories: {}, chains: {} })();
+    if (String(url).endsWith('/api/v1/energy')) return okJSON({ entities: [] })();
+    return okJSON({ suggestions })();
+  } });
+  suggestFixture(component);
+  component.canEditEnergy = true;
+  component.csrfToken = 'tok';
+  component.chainSuggest = window.EnergyChainSuggest.dialogFor(SUGGEST, id => component.chainSuggestName(id));
+  let announced = 0;
+  window.addEventListener('energy-chain-suggestions-changed', () => { announced += 1; });
+  await component.chainSuggestSave();
+  assert.equal(announced, 1);
 });

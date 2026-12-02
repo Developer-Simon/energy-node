@@ -304,16 +304,26 @@ func (m *Manager) loadLocked() (bool, error) {
 	} else {
 		// Version 2 kennt tune_live_updates, Version 3 nicht mehr (migrateV2),
 		// Version 4 ergaenzt die Geraete-Rechte (migrateV3), Version 5 ersetzt
-		// unveraenderte Vorgaben (migrateV4Locked). Jede Umschreibung laeuft
-		// einmal beim Uebergang und nie wieder.
+		// unveraenderte Vorgaben (migrateV4Locked), Version 6 gibt Admins die
+		// Backup-Rechte (migrateV5), Version 7 ergaenzt view_efficiency
+		// (migrateV6). Version 9 ergaenzt view_monitoring (migrateV8). Jede
+		// Umschreibung laeuft einmal beim Uebergang und nie wieder.
 		upgradeV2 := file.Version < 3
 		upgradeV3 := file.Version < 4
+		upgradeV6 := file.Version < 7
+		upgradeV8 := file.Version < 9
 		guestRoles := file.GuestRoles
 		if upgradeV2 {
 			guestRoles = migrateV2(guestRoles, true)
 		}
 		if upgradeV3 {
 			guestRoles = migrateV3(guestRoles)
+		}
+		if upgradeV6 {
+			guestRoles = migrateV6(guestRoles)
+		}
+		if upgradeV8 {
+			guestRoles = migrateV8(guestRoles)
 		}
 		m.guestRoles = Normalize(guestAllowedOnly(guestRoles))
 		m.guestRolesReviewed = file.GuestRolesReviewed
@@ -324,6 +334,12 @@ func (m *Manager) loadLocked() (bool, error) {
 			}
 			if upgradeV3 {
 				roles = migrateV3(roles)
+			}
+			if upgradeV6 {
+				roles = migrateV6(roles)
+			}
+			if upgradeV8 {
+				roles = migrateV8(roles)
 			}
 			user.Roles = Normalize(roles)
 			m.users[name] = user
@@ -338,11 +354,36 @@ func (m *Manager) loadLocked() (bool, error) {
 				m.haRoles.User = migrateV3(m.haRoles.User)
 			}
 		}
+		if upgradeV6 {
+			for id, account := range m.haAccounts {
+				account.Roles = migrateV6(account.Roles)
+				m.haAccounts[id] = account
+			}
+			if m.haRoles != nil {
+				m.haRoles.Admin = migrateV6(m.haRoles.Admin)
+				m.haRoles.User = migrateV6(m.haRoles.User)
+			}
+		}
+		if upgradeV8 {
+			for id, account := range m.haAccounts {
+				account.Roles = migrateV8(account.Roles)
+				m.haAccounts[id] = account
+			}
+			if m.haRoles != nil {
+				m.haRoles.Admin = migrateV8(m.haRoles.Admin)
+				m.haRoles.User = migrateV8(m.haRoles.User)
+			}
+		}
+	}
+	if file.Version < usersFileVersion {
+		// Jede Umschreibung schreibt die Datei auf die neue Version.
+		changed = true
 	}
 	if file.Version < 5 {
-		// Version 5 ersetzt unveraenderte Vorgaben (migrateV4Locked).
+		// Version 5 ersetzt unveraenderte Vorgaben (migrateV4Locked). Nur
+		// Dateien vor Version 5 kommen hierher, eine gespeicherte Gastliste
+		// der Version 5, 6 oder 7 bleibt unberuehrt.
 		replaced := m.migrateV4Locked()
-		changed = true
 		if replaced && m.hasNonGuestLocked() {
 			m.guestRolesReviewed = false
 		}
@@ -350,6 +391,17 @@ func (m *Manager) loadLocked() (bool, error) {
 	if file.Version < 6 {
 		// Version 6 gibt bestehenden Admins die Backup-Rechte (migrateV5).
 		migrateV5(m.users)
+		changed = true
+	}
+	if file.Version < 8 {
+		// Version 8 gibt bestehenden Admins das Recht storage_manage (migrateV7).
+		migrateV7(m.users)
+		changed = true
+	}
+	if file.Version < 10 {
+		// Version 10 gibt Admins mit system_actions und edit_setup das Recht
+		// network (migrateV9).
+		migrateV9(m.users)
 		changed = true
 	}
 	if m.cleanupGuestsLocked() {

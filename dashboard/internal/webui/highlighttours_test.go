@@ -144,13 +144,13 @@ func appendTourRefs(refs []tourRef, file, pr string, entry tourFile) []tourRef {
 
 // Panels mit Reiter und die Seiten der Einstellungen, wie ?panel=&page= sie kennt.
 var tourPanels = map[string]bool{
-	"overview-panel": true, "devices-panel": true, "history-panel": true, "stats-panel": true,
-	"energy-panel": true, "devicemap-panel": true, "config-panel": true, "automations-panel": true,
+	"overview-panel": true, "devices-panel": true, "history-panel": true, "stats-panel": true, "efficiency-panel": true,
+	"energy-panel": true, "devicemap-panel": true, "config-panel": true, "automations-panel": true, "monitoring-panel": true,
 	"diagnostics-panel": true, "settings-panel": true,
 }
 var tourPages = map[string]bool{
 	"general": true, "display": true, "history": true, "mqtt": true, "system": true,
-	"tailscale": true, "tiny-tuya": true, "users": true, "versions": true, "checklist": true, "backup": true,
+	"tailscale": true, "tiny-tuya": true, "network": true, "users": true, "versions": true, "checklist": true, "backup": true, "storage": true, "performance": true,
 }
 
 func TestHighlightToursPointAtKnownTargets(t *testing.T) {

@@ -46,11 +46,17 @@ func main() {
 	failStep := flag.String("fail-step", "", "diesen Schritt fehlschlagen lassen, Format <id>:<CODE>")
 	delay := flag.Duration("step-delay", 150*time.Millisecond, "Pause je Schritt")
 	systemUpdates := flag.Bool("system-updates", false, "Systempakete auf Abfrage und in der Diagnose: drei ausstehende Updates")
+	nodePackage := flag.Bool("node-package", false, "das vorbereitete Paket ist das des Nodes: Vorschau ohne Versionsdelta, und 'Dienste aendern' erscheint, sobald die gemerkte Auswahl abweicht")
 	abiMismatch := flag.Bool("abi-mismatch", false, "das Gerät hat Python 3.13, das Paket 3.11: Vorbereiten scheitert, bis die Online-Installation freigegeben ist")
 	deltaFails := flag.Bool("delta-verify-fails", false, "die Teilübertragung besteht die Prüfung nicht: Vorbereiten scheitert, bis das ganze Paket neu übertragen wird")
-	journalStep := flag.Bool("journal-step", false, "das Manifest enthält den optionalen Schritt 17 (Journal nur im Arbeitsspeicher)")
 	packageOffline := flag.String("package-offline", "", "diese Pakete lassen sich nicht herunterladen, Format caddy[,tailscale]: Vorbereiten fragt, bis je Paket geantwortet ist")
+	diagnoseDelay := flag.Duration("diagnose-delay", 0, "Pause zwischen den Abschnitten der Diagnose im Strom, apt wartet das Achtfache (0: die Diagnose kommt auf einmal)")
+	mediaPlatform := flag.String("media-platform", "", "Plattform des Mediums: windows (Webseite und winget-Befehl), darwin (Webseite und Homebrew-Befehl) oder leer fuer Linux")
+	mediaImagerMissing := flag.Bool("media-imager-missing", false, "kein Raspberry Pi Imager gefunden: die Fehlerkarte erscheint")
 	flag.Parse()
+	if *mediaPlatform != "" && *mediaPlatform != "windows" && *mediaPlatform != "darwin" {
+		log.Fatalf("-media-platform: %q ist unbekannt, erlaubt sind windows, darwin oder leer", *mediaPlatform)
+	}
 	// Den Updater gibt es nur im Dashboard: das Szenario bringt den Wirt mit.
 	if *scenario == "updater" {
 		*dashboard = true
@@ -60,7 +66,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	opts := options{dashboard: *dashboard, trusted: *trusted, holdStep: *hold, stepDelay: *delay, systemUpdates: *systemUpdates, abiMismatch: *abiMismatch, deltaVerifyFails: *deltaFails, journalStep: *journalStep, packageOffline: splitPackageList(*packageOffline), english: *language == "en"}
+	opts := options{mediaPlatform: *mediaPlatform, mediaImagerMissing: *mediaImagerMissing, dashboard: *dashboard, trusted: *trusted, holdStep: *hold, stepDelay: *delay, systemUpdates: *systemUpdates, nodePackage: *nodePackage, abiMismatch: *abiMismatch, deltaVerifyFails: *deltaFails, packageOffline: splitPackageList(*packageOffline), english: *language == "en", diagnoseDelay: *diagnoseDelay}
 	if *failStep != "" {
 		opts.failStep, opts.failCode = splitFailSpec(*failStep)
 	}

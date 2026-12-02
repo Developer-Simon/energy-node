@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.3 (2026-11-06)
+
+### Chores
+
+- **battery-soc-core:** describe what install.sh does (#211) (1524418)
+
 ## v0.2.2 (2026-11-06)
 
 ### Chores

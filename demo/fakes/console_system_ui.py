@@ -52,6 +52,38 @@ __JOURNAL_ROWS__
   <p class="grp-err"></p>
 </div>
 
+<div class="grp" data-group="network">
+  <h3>Netzwerk</h3>
+  <div class="list">
+    <div class="row">Netzwerkkabel
+      <span class="end"><span class="seg" data-network-lan>
+        <button type="button" data-act="network" data-name="lan" data-value="true" aria-pressed="false">Steckt</button>
+        <button type="button" data-act="network" data-name="lan" data-value="false" aria-pressed="false">Gezogen</button>
+      </span></span>
+    </div>
+    <div class="row">WLAN-Modul
+      <span class="end"><span class="seg" data-network-wifi>
+        <button type="button" data-act="network" data-name="wifi" data-value="true" aria-pressed="false">Vorhanden</button>
+        <button type="button" data-act="network" data-name="wifi" data-value="false" aria-pressed="false">Fehlt</button>
+      </span></span>
+    </div>
+    <div class="row">WLAN-Login
+      <span class="end"><span class="seg" data-network-password_ok>
+        <button type="button" data-act="network" data-name="password_ok" data-value="true" aria-pressed="false">Nimmt an</button>
+        <button type="button" data-act="network" data-name="password_ok" data-value="false" aria-pressed="false">Lehnt ab</button>
+      </span></span>
+    </div>
+    <div class="row">FritzBox Werkstatt
+      <span class="end"><span class="seg" data-network-werkstatt>
+        <button type="button" data-act="network" data-name="werkstatt" data-value="true" aria-pressed="false">Erreichbar</button>
+        <button type="button" data-act="network" data-name="werkstatt" data-value="false" aria-pressed="false">Weg</button>
+      </span></span>
+    </div>
+  </div>
+  <p class="note">Das Dashboard folgt den Schaltern. Lehnt das WLAN-Login ab, scheitert jedes Verbinden mit "Passwort abgelehnt". Ist FritzBox Werkstatt weg, verschwindet das Netz aus der Liste, eine bestehende Verbindung reißt ab und Verbinden meldet "Netz nicht gefunden". Ohne Kabel und ohne WLAN-Verbindung öffnet der Node seinen Notfall-Hotspot, sofern er in den Netzwerkeinstellungen an ist.</p>
+  <p class="grp-err"></p>
+</div>
+
 <div class="grp" data-group="actions">
   <h3>Systemaktionen</h3>
   <div class="list">
@@ -115,6 +147,12 @@ __JOURNAL_ROWS__
     });
     setPressed($("[data-helper]"), state.helper);
     setPressed($("[data-actions]"), state.actions);
+    if (state.network) {
+      setPressed($("[data-network-lan]"), String(state.network.lan));
+      setPressed($("[data-network-wifi]"), String(state.network.wifi));
+      setPressed($("[data-network-password_ok]"), String(state.network.password_ok));
+      setPressed($("[data-network-werkstatt]"), String(state.network.werkstatt));
+    }
     renderRecent(state.recent);
   }
 
@@ -128,6 +166,9 @@ __JOURNAL_ROWS__
         break;
       case "helper":
         window.konsole.post("system", "helper", { mode: btn.dataset.value }, btn);
+        break;
+      case "network":
+        window.konsole.post("system", "network", { [btn.dataset.name]: btn.dataset.value === "true" }, btn);
         break;
       case "actions":
         window.konsole.post("system", "actions", { result: btn.dataset.value }, btn);
@@ -162,9 +203,9 @@ def _journal_row(key: str) -> str:
 
 
 def system_html(result_labels: dict) -> str:
-    """Fragment fuer den Reiter: je Dienst eine Zeile, Auswahl fuer Inject, Ergebnisbezeichnungen."""
+    """Fragment fuer den Reiter: je Dienst eine Zeile, Auswahl fuer Inject, Netzschalter, Ergebnisbezeichnungen."""
     services = sorted(KEYS)
     rows = "\n".join(_journal_row(key) for key in services)
     options = "".join(f'<option value="{key}">{key}</option>' for key in services)
-    html = SYSTEM_HTML.replace("__JOURNAL_ROWS__", rows).replace("__KEY_OPTIONS__", options)
+    html = (SYSTEM_HTML.replace("__JOURNAL_ROWS__", rows).replace("__KEY_OPTIONS__", options))
     return html.replace("__RESULT_LABELS__", json.dumps(result_labels, ensure_ascii=False))

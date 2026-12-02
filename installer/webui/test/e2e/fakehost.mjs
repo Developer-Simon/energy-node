@@ -123,9 +123,9 @@ export async function connectWithPackage(page, packageKind, { trusted = false } 
   // Select the desired package kind
   const packageOptions = page.locator('[role="radiogroup"] .opt');
   if (packageKind === 'github') {
-    await packageOptions.filter({ hasText: 'Live von GitHub' }).click();
+    await packageOptions.filter({ hasText: 'Aktuelles Paket von GitHub' }).click();
   } else if (packageKind === 'file') {
-    await packageOptions.filter({ hasText: 'Paketdatei wählen' }).click();
+    await packageOptions.filter({ hasText: 'Paketdatei auswählen' }).click();
   }
 
   // Fill login and connect
@@ -149,7 +149,7 @@ export async function startFromDashboard(page, { next = 'Weiter', start = 'Insta
 export async function startInstall(page) {
   await page.locator('.app[data-screen="precheck"] .chk').first().waitFor();
   await page.getByRole('button', { name: 'Weiter', exact: true }).click();
-  await page.locator('.app[data-screen="configure"] .tog').first().waitFor();
+  await page.locator('.app[data-screen="configure"] .mod').first().waitFor();
   await fillSecrets(page);
   await startFromDashboard(page);
   await page.locator('.app[data-screen="run"]').waitFor();

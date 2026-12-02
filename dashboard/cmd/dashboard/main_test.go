@@ -8,9 +8,13 @@ import (
 	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/autolearn"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/chainwatch"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/sun"
 )
 
 func TestValidateNodeDeviceID(t *testing.T) {
@@ -106,10 +110,108 @@ func TestDesiredOptionalSensorsFollowsSourcesAndCategories(t *testing.T) {
 		},
 	}
 	var keys []string
-	for _, s := range desiredOptionalSensors(snapshot) {
+	for _, s := range desiredOptionalSensors(snapshot, false) {
 		keys = append(keys, s.Key)
 	}
 	if strings.Join(keys, ",") != "wallbox,custom_sauna" {
 		t.Fatalf("keys = %v", keys)
+	}
+}
+
+func TestDesiredOptionalSensorsAddsChainSensorsWhenWanted(t *testing.T) {
+	snapshot := energy.Snapshot{
+		Chains: []energy.ChainState{{ID: "a", Label: "Balkon"}, {ID: "b"}},
+	}
+	var keys []string
+	for _, s := range desiredOptionalSensors(snapshot, false) {
+		keys = append(keys, s.Key)
+	}
+	if len(keys) != 0 {
+		t.Fatalf("keys without chain sensors = %v", keys)
+	}
+	keys = nil
+	for _, s := range desiredOptionalSensors(snapshot, true) {
+		keys = append(keys, s.Key)
+	}
+	if strings.Join(keys, ",") != "chain_a_efficiency,chain_a_loss,chain_a_loss_energy,chain_b_efficiency,chain_b_loss,chain_b_loss_energy" {
+		t.Fatalf("keys = %v", keys)
+	}
+}
+
+func TestChainInfosFollowsTheCountingPointRole(t *testing.T) {
+	cfg := settings.EnergyConfig{
+		Assignments: map[string]energy.Assignment{
+			"plug": {Role: energy.RoleBattery},
+			"ac":   {Role: energy.RoleGrid},
+			"wb":   {Role: energy.RoleWallbox},
+		},
+		Chains: map[string]energy.Chain{
+			"zweig":  {Label: "Zweig", Points: []string{"wb", "ac"}, Counting: "wb"},
+			"akku":   {Label: "Akku", Points: []string{"plug", "ac"}, Counting: "plug"},
+			"ohne":   {Label: "Ohne", Points: []string{"ac", "wb"}},
+			"grid_x": {Label: "Netz", Points: []string{"ac", "wb"}, Counting: "ac"},
+		},
+	}
+	infos := chainInfos(cfg)
+	if len(infos) != 4 {
+		t.Fatalf("got %d chains, want 4", len(infos))
+	}
+	want := []struct {
+		id      string
+		storage bool
+	}{{"akku", true}, {"grid_x", false}, {"ohne", false}, {"zweig", false}}
+	for i, w := range want {
+		if infos[i].ID != w.id || infos[i].Storage != w.storage {
+			t.Errorf("infos[%d] = {%s %v}, want {%s %v}", i, infos[i].ID, infos[i].Storage, w.id, w.storage)
+		}
+	}
+	if infos[2].Chain.Label != "Ohne" {
+		t.Errorf("chain of %s lost its label", infos[2].ID)
+	}
+}
+
+func TestHoldsFromEnv(t *testing.T) {
+	env := func(values map[string]string) func(string) string {
+		return func(key string) string { return values[key] }
+	}
+	if got := holdsFromEnv(env(nil)); got != chainwatch.DefaultHolds {
+		t.Fatalf("unset: got %+v, want DefaultHolds", got)
+	}
+	if got := holdsFromEnv(env(map[string]string{"ENERGY_NODE_CHAIN_HOLD_SECONDS": "kaputt"})); got != chainwatch.DefaultHolds {
+		t.Fatalf("unreadable: got %+v, want DefaultHolds", got)
+	}
+	want := 30 * time.Second
+	got := holdsFromEnv(env(map[string]string{"ENERGY_NODE_CHAIN_HOLD_SECONDS": "30"}))
+	if got != (chainwatch.Holds{Drift: want, Frozen: want, Contradiction: want, Unit: want, Clear: want}) {
+		t.Fatalf("30 s: got %+v, want all five at 30 s", got)
+	}
+}
+
+// The location notice needs learning switched on, a readable rules document,
+// no location in it and a PV plant.
+func TestLocationMissing(t *testing.T) {
+	pv := map[string]energy.Assignment{"pv": {Role: energy.RolePV}}
+	grid := map[string]energy.Assignment{"grid": {Role: energy.RoleGridImport}}
+	withLocation := autolearn.Doc{Location: &sun.Location{Lat: 52.52, Lon: 13.405}}
+	tests := []struct {
+		name        string
+		patternsOn  bool
+		docOK       bool
+		doc         autolearn.Doc
+		assignments map[string]energy.Assignment
+		want        bool
+	}{
+		{"all conditions hold", true, true, autolearn.Doc{}, pv, true},
+		{"learning switched off", false, true, autolearn.Doc{}, pv, false},
+		{"rules unreadable", true, false, autolearn.Doc{}, pv, false},
+		{"location set", true, true, withLocation, pv, false},
+		{"no PV plant", true, true, autolearn.Doc{}, grid, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := locationMissing(tt.patternsOn, tt.docOK, tt.doc, tt.assignments); got != tt.want {
+				t.Errorf("locationMissing = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

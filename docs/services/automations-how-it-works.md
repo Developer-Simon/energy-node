@@ -58,8 +58,10 @@ Repeat (`repeat_seconds`) runs the actions again while all conditions keep
 holding, once `repeat_seconds` have passed since the last firing. A repeat
 does not wait for the cooldown, because the cooldown only applies to starting
 a new episode. Each repeat counts up `fire_count`, but only the first trigger of
-an episode is written to the history. The repeat uses the same actions as the
-first trigger, so a rule with a `toggle` action cannot repeat.
+an episode is written to the history. `trigger_count` in the state document
+`<base>/state` under `rules.<id>` counts the episodes, not the repeats, and
+starts at 0 after a restart. The repeat uses the same actions as the first
+trigger, so a rule with a `toggle` action cannot repeat.
 
 ## 3. Restart and rejected rules
 
@@ -75,6 +77,12 @@ The service keeps no evaluation state across a restart.
 - Scenario phases live in memory as well. After a restart every scenario
   starts `idle`. An `active` scenario from before the restart is not ended,
   so its `on_end` does not run.
+- The findings that a `once` chain condition has used live in memory only. A
+  restart clears them, so a finding that is still active can fire its rule
+  again. See [section 9](#9-measurement-chain-signals).
+- The standby switch off of the dashboard assistant is the case that hurts most.
+  If the service restarts while that scenario is active, its switch on at the
+  end does not run. The plug stays off until you switch it on by hand.
 
 An invalid `automation_rules.json` never stops the process. If the file is
 invalid at start, the service runs with no rules, stays online and reports
@@ -234,6 +242,7 @@ net    = balance.grid_import - balance.grid_export    (W, positive = import)
 error  = net - target_w
 if |error| <= deadband_w: no step
 value  = base + sign * gain * error                   sign = +1 producer, -1 consumer
+value  = shaped into the best efficiency range        (only with efficiency, see the text below)
 value  = last sent value +/- max_change_w            (only when max_change_w is set and a value was sent)
 value  = floor(value / step) * step                  (only when step is set)
 value  = clamp(value, min, max), rounded to decimals
@@ -277,3 +286,115 @@ cleared.
 
 With `history_enabled` on a scenario, the history records `started`, `ended`,
 `fallback`, `recovered` and `jump`, together with the actions that ran.
+
+The shaping step with `efficiency` follows the rules of
+[`automations.md`](automations.md#scenarios): above the best range the value
+becomes its upper end, inside it the value stays, below it the value becomes the
+lower end from half of that, and otherwise `output.min`. Without a usable range
+the value is not shaped at all.
+
+## 9. Measurement chain signals
+
+The dashboard publishes `outstation/energy_node/energy/chains` as a retained
+message. Its `at` is the time of the payload in Unix seconds. Its `chains`
+object is keyed by chain ID, and each chain carries:
+
+- `loss_w`, `efficiency_pct` and `standby_w`, each a number or `null`,
+- `findings`, a list of `kind`, `from`, `to` and `since`, where `from` and `to`
+  are the entity IDs of the two points,
+- `best_down` and `best_up`, each with `from_w` and `to_w` once a range is learned.
+
+The service reads the last payload. A payload whose `at` is more than 60 seconds
+old is stale. Then every chain condition is unmet and every regulator with
+`efficiency` has no range. A chain that is not in the payload is unmet too. A
+`null` value is unmet as well, because nothing can be compared.
+
+Without any payload, or with one that cannot be read, the reason is
+`chains_unknown`. The reasons appear in the condition reports and,
+for the efficiency option, in the scenario state, see section 8.
+
+The used findings of `once` conditions live in RAM only, as section 3 describes.
+
+## 10. Learned values
+
+The service subscribes to `outstation/energy_node/learned/<key>` for every
+learned key that a rule uses. Each topic is retained and carries
+`{"value", "n", "at"}`: the value (a number, a clock time `HH:MM` or a state),
+the number of observations `n`, and `at`, the Unix time in seconds of the
+publish.
+
+Before each evaluation the service resolves every learned reference into an
+ordinary condition. The rule then runs on the resolved values, so the rest of
+this page applies unchanged. For each reference:
+
+- The value counts as missing when there is no payload, when the JSON cannot
+  be read, when the value has the wrong type (not a number, not `HH:MM`, not a
+  state, or `NaN`), when `at` lies more than 300 s in the future, or when the age
+  counted from `at` is above `max_age_s` (default 604800). A missing value
+  resolves to `fallback` plus `offset`.
+- A present value is clamped to `min` to `max`, and `offset` is added after the
+  clamp. The source is `learned`, or `clamped` when the value lay outside the
+  bounds.
+- Times are clamped on the clock circle. `min` to `max` clockwise is the allowed
+  arc, which may cross midnight. A value outside the arc goes to the nearer
+  bound, and on equal distance to `min`.
+
+The condition report of each rule carries `"learned": {field: source}`, with
+the source of every resolved field, for example `{"start": "clamped"}`. For
+`learned_state` the entry is the source of the state.
+
+On the dashboard side, a value is published retained when its rounded value
+changes, at most once every 15 minutes per value. Unchanged values are refreshed
+once an hour with a new `at`, so a stable value does not age out after
+`max_age_s`. The dashboard deletes a value with an empty retained payload when
+its device disappears, and **Delete learned data** in the learning settings
+deletes all learned topics at once. After that, every rule that used them falls
+back to its fallback at once. With **Learn patterns** switched off nothing is
+published any more, and the retained values age as described above.
+
+A `learned_value` condition compares one learned number, for example
+`site/pv_reserve_w`, with a threshold. The service subscribes to its topic like
+any other learned key. When the value is missing or older than `max_age_s`, the
+condition compares `fallback` instead. Hysteresis and hold time apply to the
+result as for balance conditions.
+
+## 11. Learning, how the detectors decide
+
+The learning runs detectors in rounds. Light detectors run every 1, 5 or 15
+minutes, depending on the performance level. The others run once a day from
+03:30 local time. If the node started after that time, or the daily round was
+missed, a catch-up round runs 5 minutes after the start. A round that is over
+its time budget keeps the unfinished work for the next round.
+
+Each detector returns candidates with the evidence count `NEff`, the minimum
+`MinNEff`, the lower confidence bound `Lower` and the limit `Limit`. The gates
+of `gates.go` then decide what the band shows:
+
+- **Minimum data**: a candidate with `NEff` below `MinNEff` is dropped.
+- **Already applied**: a finding that a rule of the document already implements
+  is dropped.
+- **Replay**: a suggestion that adds more grid import than export it uses is
+  dropped. A suggestion that needs a replay verdict is dropped without one.
+- **Benefit**: a suggestion must reach the benefit minimum of its unit,
+  0.5 kWh per week, 3 actions per week or 10 switches per day. Energy values
+  are counted in kWh, actions and switches are converted to kWh.
+- **Confidence**: high when `Lower` reaches `Limit` and both halves of the data
+  agree, estimate when `Lower` reaches `Limit` or the detector marks the finding
+  as an estimate. Anything else is not shown. A high confidence counts fully in
+  the order, an estimate counts half.
+- **Covered**: a suggestion that a rule of the document already covers is
+  dropped.
+- **Calm**: a shown suggestion stays while `Lower` is at least 75 % of its
+  `Limit`. Below that it goes away, which stops the band from flickering.
+
+Rule check findings skip the benefit and the confidence gates, the minimum
+data and the other gates still apply.
+
+The rest of the list is then ordered. Harmful findings come first, then the
+rest by benefit and confidence. Hidden findings, those dismissed with **Later**
+or **Do not suggest again**, leave the list before the cap. The band shows at
+most 20 suggestions. In the first three places at most two suggestions of the
+same detector appear.
+
+The page [Automations: Suggestions](../dashboard/automations-learning.md) lists the
+minimum data of each kind.

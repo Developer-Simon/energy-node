@@ -1,11 +1,121 @@
 # Changelog
 
+## v0.4.0 (2026-11-30)
+
+### Features
+
+- **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
+- **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
+- **installer:** prepare storage media on Windows (#298) (96ffa09)
+- **installer:** prepare storage media on macOS (#301) (d68584e)
+- **installer:** The installer prepares the SD card for a Raspberry Pi itself, with Wi-Fi and SSH access set up (#236) (6d169d7)
+- **network:** choose the Wi-Fi fallback and manage the emergency hotspot (#239) (83a275f)
+- **installer:** stream the diagnose and show skeleton rows while it loads (#244) (faa61a6)
+- **installer:** write a Debian install stick from the media mode (#255) (cb9e1aa)
+- **installer:** find the Raspberry Pi Imager on macOS (539c6c9)
+- **installer:** write media on macOS with the imager's own authorization (2dde909)
+- **installer:** list macOS drives for the media mode (c76d1ae)
+- **installer:** take timezone, keyboard and country from macOS (5864fd9)
+- **installer:** check the target again before writing and read Windows imager output (c0a7cd7)
+- **installer:** add the zone tables for the media defaults (d895abc)
+- **installer:** add the media helper that runs the imager on behalf of the installer (b24ec8d)
+- **installer:** run the imager in a pseudo console on Windows (6d84c06)
+- **installer:** write media on Windows through an elevated helper (ec6df47)
+- **installer:** find the Raspberry Pi Imager on Windows (917581f)
+- **installer:** list Windows drives for the media mode (02a87d6)
+- **installer:** take timezone, keyboard and country from Windows (d89dfb6)
+- **installer:** read Wi-Fi networks and stored keys on Windows (f643b40)
+- **installer:** eject the written medium on Windows (670a16f)
+- **installer:** compute the steps an apply-selection run needs (c855116)
+- **installer:** prepare from the package stored on the node (f5b1c87)
+- **installer:** run only the changed services in apply-selection mode (7af7686)
+- **installer:** add the Debian devices to the media device table (7fa1b05)
+- **installer:** verify the signed Debian SHA512SUMS and pick the netinst ISO (5ae1530)
+- **installer:** find the Debian netinst release and verify its signature (b665f59)
+- **installer:** cache Debian ISOs with the signed SHA-512 (1e41c84)
+- **installer:** patch a Debian netinst ISO in place without xorriso (1a3ce5f)
+- **installer:** generate the Debian stick files from embedded templates (17e060d)
+- **installer:** write the Debian install stick through the media job (100bb9e)
+- **installer:** pass the Debian write settings and errors through the host (bc13024)
+- **installer:** show the emergency hotspot credentials after install (df40283)
+- **installer:** stage the hotspot password for step 67 (adca255)
+- **installer:** pass the hotspot password to the host only on install (c04ec74)
+- **installer:** add the device table for the media mode (656ba7b)
+- **installer:** read the Raspberry Pi OS list (ed78124)
+- **installer:** download and verify images for the media mode (8880f68)
+- **installer:** list drives for the media mode and hide system disks (c9a93e5)
+- **installer:** generate cloud-init and firstrun files with a fixed host key (b33a361)
+- **installer:** find the Raspberry Pi Imager and read its progress (a0b3dcc)
+- **installer:** pin pre-generated host keys and probe new devices (cee0e34)
+- **installer:** validate media write requests (88acb34)
+- **installer:** run media writes through the Raspberry Pi Imager (f0083e2)
+- **installer:** read timezone, keyboard and region from this computer (5244654)
+- **installer:** offer the media mode on Linux (678ae64)
+- **installer:** prefill the Wi-Fi name from this computer (cf30615)
+- **installer:** compare the Wi-Fi password with the one this computer knows (a7168b6)
+- **installer:** check the Wi-Fi password against this computer and pass the band (2128fcf)
+- **installer:** list the Wi-Fi networks in range (8810f50)
+- **installer:** scan for Wi-Fi networks on request (c936754)
+- **installer:** check the Wi-Fi password against the twin on the other band (650b726)
+- **installer:** count the Pi 3 as tested and put the Pi Zero with the Pi 1 (2c5dc68)
+- **installer:** allow SSH login with the emergency password on request (b07a90a)
+
+### Fixes
+
+- A typed IP address in medium step 5 no longer reports a foreign device (#303) (29450b8)
+- **installer:** ask for the pinned host key type when probing and signing in (#241) (a5e2b38)
+- **installer:** accept a typed IP address in media step 5 (dd8e8bc)
+- **installer:** watch for cancel while the UAC prompt is open (ec65d4c)
+- **installer:** hand the console pipe to the copy goroutine (527d98f)
+- **installer:** match Windows volumes when PowerShell wraps the access paths (8e1ab65)
+- **installer:** keep a cancelled write running until the imager has ended (693afe7)
+- **installer:** show the whole imager error with correct characters (e9b2ed8)
+- **installer:** keep recently seen Wi-Fi networks in the list (a2dbda5)
+- **installer:** close the own console window once the app window is open (a56fbd1)
+- **installer:** skip the Debian release lookup for unsupported devices (4b53c16)
+- **installer:** install python3 on the Debian stick target (b007104)
+- **installer:** manage the Debian node network with NetworkManager (8034938)
+- **installer:** read the JSON diagnose of a package without the stream (2d2fda2)
+- **installer:** keep the media cache check cheap (5553171)
+- **installer:** read the Wi-Fi name without a rescan and keep its band (092e503)
+- **installer:** unblock Wi-Fi on Raspberry Pi OS by setting its country (ffb360a)
+
+### Refactors
+
+- **installer:** move the media platform choices behind one file per system (e77c96b)
+- **installer:** share the Wi-Fi merge and add the Windows Wi-Fi parsers (8b1e9d2)
+
+### Documentation
+
+- **installer:** describe what the log sink removes (8f5d163)
+- **installer:** record the QEMU matrix results and the emergency password run (ce5c7ab)
+
+### Tests
+
+- **installer:** add recorded macOS outputs for the media mode (f0fbf39)
+- **installer:** feed the macOS imager lines with their carriage returns (7ac1ea0)
+- **installer:** use a neutral home folder in the macOS imager tests (9e86f2e)
+- **installer:** skip the unsupported answer check on macOS (0035899)
+- **installer:** add recorded Windows outputs for the media mode (55e7a70)
+- **installer:** compare the state dirs with the system path separator (bc24cad)
+- **installer:** cover the ISO layout failures of isopatch (f52f4cc)
+- **installer:** pin the disk selection of the Debian install script (3a98409)
+- **installer:** keep the Debian stick QEMU matrix in the repo (d0433a1)
+- **installer:** let mediastick set the emergency password (052a7b8)
+- **installer:** add dev.sh to try the Debian stick in QEMU (#257) (8bb3a60)
+
+### CI
+
+- parallelize the smoke test and run the macOS media check (#302) (30421b0)
+- run the macOS media check as a job of the CI workflow (765c84e)
+- check the media mode on a macOS runner with a RAM disk (f1eb28c)
+- run the installer media tests on Windows (c7d413f)
+
 ## v0.3.3 (2026-11-16)
 
 ### Fixes
 
 - **system:** cut SD card writes from tailscaled logs and runtime.json (#271) (05dc304)
-- **installer:** offer the tailscaled log step after Tailscale (d0718ef)
 
 ## v0.3.2 (2026-11-07)
 

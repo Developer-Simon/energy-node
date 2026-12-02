@@ -48,7 +48,7 @@ TOUR_KEY = "tour"
 DEFAULT_KEY = "*"
 DEVICES = ("any", "phone", "desktop")
 WHENS = ("companion",)
-STEP_KEYS = {"panel", "page", "target", "device", "need", "when", "open", "title", "text"}
+STEP_KEYS = {"panel", "page", "target", "device", "need", "when", "open", "title", "text", "unavailable"}
 OPTIONAL_KEYS = ("panel", "page", "need", "when")
 OPEN_ENTRY = re.compile(r"^@?[a-z0-9_-]+$")
 REPLACED_BY_PROBLEM = 'replaced_by must be {"pr": <number>, "step": <number from 1>}'
@@ -133,6 +133,8 @@ def _step_problems(prefix, step):
         problems.append(prefix + "open must be a non-empty list of data-tour ids or @actions")
     problems.extend(_texts_problems(prefix, "title", step.get("title")))
     problems.extend(_texts_problems(prefix, "text", step.get("text")))
+    if "unavailable" in step:
+        problems.extend(_texts_problems(prefix, "unavailable", step["unavailable"]))
     return problems
 
 
@@ -235,6 +237,8 @@ def resolve(translations, pr, target):
             out["open"] = step["open"]
         out["title"] = {lang: step["title"][lang] for lang in _text_languages()}
         out["text"] = {lang: step["text"][lang] for lang in _text_languages()}
+        if "unavailable" in step:
+            out["unavailable"] = {lang: step["unavailable"][lang] for lang in _text_languages()}
         steps.append(out)
     result = {"steps": steps}
     if "replaced_by" in entry:
@@ -248,6 +252,8 @@ def missing(repo, table, pr, translations):
     # Spaet importiert: make_changelog_json importiert dieses Modul.
     from make_changelog_json import mark_highlights, parse_changelog
 
+    if hi.folded_into(translations, pr) is not None:
+        return []
     tours = translations.get(pr, {}).get(TOUR_KEY)
     gaps = []
     for row in table["components"]:

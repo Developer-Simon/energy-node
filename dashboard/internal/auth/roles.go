@@ -19,11 +19,13 @@ const (
 	RoleViewDevices     = "view_devices"
 	RoleViewHistory     = "view_history"
 	RoleViewStats       = "view_stats"
+	RoleViewEfficiency  = "view_efficiency"
 	RoleViewEnergy      = "view_energy"
 	RoleViewDeviceMap   = "view_device_map"
 	RoleViewConfig      = "view_config"
 	RoleViewAutomations = "view_automations"
 	RoleViewDiagnostics = "view_diagnostics"
+	RoleViewMonitoring  = "view_monitoring"
 )
 
 // Bedienen, Gestalten, Einrichten, Updates und System.
@@ -38,10 +40,12 @@ const (
 	RoleUpdateSettings     = "update_settings"
 	RoleViewLogs           = "view_logs"
 	RoleTailscale          = "tailscale"
+	RoleNetwork            = "network"
 	RoleUserManagement     = "user_management"
 	RoleBackupExport       = "backup_export"
 	RoleBackupImport       = "backup_import"
 	RoleBackupSecrets      = "backup_secrets"
+	RoleStorageManage      = "storage_manage"
 	RoleHTTPLogin          = "http_login"
 )
 
@@ -68,11 +72,13 @@ var roleCatalog = []RoleInfo{
 	{Key: RoleViewDeviceAnalysis, Category: CategoryView, Requires: RoleViewDevices, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleViewHistory, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleViewStats, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
-	{Key: RoleViewEnergy, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
+	{Key: RoleViewEfficiency, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleViewDeviceMap, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
+	{Key: RoleViewMonitoring, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleViewConfig, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
-	{Key: RoleViewAutomations, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
+	{Key: RoleViewEnergy, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleViewDiagnostics, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
+	{Key: RoleViewAutomations, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleOperateDevices, Category: CategoryOperate, Requires: RoleViewDevices, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleOperateAutomations, Category: CategoryOperate, Requires: RoleViewAutomations, GuestAllowed: true, HAAllowed: true},
 	{Key: "edit_layout", Category: CategoryDesign, Requires: RoleViewOverview, GuestAllowed: true, HAAllowed: true},
@@ -88,6 +94,7 @@ var roleCatalog = []RoleInfo{
 	{Key: RoleEditSetup, Category: CategorySetup, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleSetupTinyTuya, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleTailscale, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true},
+	{Key: RoleNetwork, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: "check_updates", Category: CategoryUpdates, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleInstallUpdates, Category: CategoryUpdates, HAAllowed: true},
 	{Key: RoleUpdateSettings, Category: CategoryUpdates, HTTPSOnly: true, HAAllowed: true, Elevated: true},
@@ -97,6 +104,7 @@ var roleCatalog = []RoleInfo{
 	{Key: RoleBackupExport, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleBackupImport, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleBackupSecrets, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
+	{Key: RoleStorageManage, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleHTTPLogin, Category: CategorySystem},
 }
 

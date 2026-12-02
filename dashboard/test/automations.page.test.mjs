@@ -26,6 +26,8 @@ const pickerSource = fs.readFileSync(path.join(jsDir, 'device-picker.js'), 'utf8
 const rollupSource = fs.readFileSync(path.join(jsDir, 'history-rollup.js'), 'utf8');
 const wizardSource = fs.readFileSync(path.join(jsDir, 'automation-wizard.js'), 'utf8');
 const templatesSource = fs.readFileSync(path.join(jsDir, 'automation-templates.js'), 'utf8');
+const learnedSource = fs.readFileSync(path.join(jsDir, 'automation-learned.js'), 'utf8');
+const suggestionsSource = fs.readFileSync(path.join(jsDir, 'automation-suggestions.js'), 'utf8');
 const scriptSource = fs.readFileSync(
   path.join(here, '..', 'internal', 'webui', 'static', 'js', 'automations.page.js'),
   'utf8',
@@ -47,11 +49,15 @@ function createAutomationsPanel(setup) {
   vm.runInContext(rollupSource, context);
   vm.runInContext(wizardSource, context);
   vm.runInContext(templatesSource, context);
+  vm.runInContext(learnedSource, context);
+  vm.runInContext(suggestionsSource, context);
   vm.runInContext(scriptSource, context);
   const component = factory();
   component.$refs = {};
   // Alpine stellt $nextTick bereit; ohne DOM laeuft der Rueckruf sofort.
   component.$nextTick = (callback) => callback();
+  // Alpine stellt $watch bereit; ohne Alpine genuegt ein stiller Stub.
+  component.$watch = () => {};
   const stores = attachStores(component);
   return { component, window: dom.window, stores };
 }
@@ -1228,12 +1234,12 @@ test('save frischt den Geraetekatalog auf, bevor es die Auto-Praefixe bildet', a
 
 // --- Typ-Kacheln und Hilfetexte -------------------------------------------
 
-test('CONDITION_TYPES liefert genau die vier anbietbaren Bedingungstypen', () => {
+test('CONDITION_TYPES liefert genau die sechs anbietbaren Bedingungstypen', () => {
   const { component } = createAutomationsPanel();
   const types = component.conditionTypes();
   // Spread statt direktem .map()-Vergleich: das Array kommt aus dem vm-Sandbox-
   // Realm der Komponente, deepEqual vergleicht sonst auch das Array-Prototyp.
-  assert.deepEqual([...types.map((entry) => entry.key)], ['balance', 'entity', 'time', 'sun']);
+  assert.deepEqual([...types.map((entry) => entry.key)], ['balance', 'entity', 'time', 'sun', 'learned_state', 'learned_value']);
   assert.equal(types[0].label, 'Energiewert');
   for (const entry of types) {
     assert.ok(entry.icon.startsWith('ico-'), `${entry.key} hat kein Sprite-Icon`);
@@ -1364,6 +1370,27 @@ test('liveBars has one bar per numeric condition', () => {
     { type: 'entity_value', entity_id: '', comparison: 'equals', text: 'ON' },
   ], actions: [] };
   assert.deepEqual(component.liveBars(rule).map((bar) => bar.index), [0, 2]);
+});
+
+test('liveBars adds one beam per learned value from min to max, start and end of one window share it', () => {
+  const { component } = createAutomationsPanel();
+  component.nowTick = 1794000000 * 1000;
+  component.learned = { enabled: true, values: [
+    { key: 'device/plug/usual_off', kind: 'time', value: '22:30', n: 12, at: 1794000000 - 60, changed_at: 1794000000 - 60 },
+  ] };
+  const ref = { learned: 'device/plug/usual_off', min: '21:30', max: '23:30', fallback: '22:00' };
+  const rule = { id: 'r1', conditions: [
+    { type: 'time_window', start: ref, end: { ...ref, offset: 5 }, weekdays: [] },
+    { type: 'learned_state', learned: 'site/house_state', equals: 'quiet', fallback: 'active', max_age_s: 7200, hold_seconds: 1800 },
+  ], actions: [] };
+  const bars = component.liveBars(rule);
+  assert.equal(bars.length, 1);
+  assert.equal(bars[0].learned, true);
+  assert.equal(bars[0].index, '0-start');
+  assert.equal(bars[0].valueText, '22:30');
+  assert.equal(bars[0].rangeText, '21:30 bis 23:30');
+  assert.equal(bars[0].mark, 0.5);
+  assert.equal(bars[0].tone, 'learned');
 });
 
 test('setComparison allows equals only outside balance conditions', () => {
@@ -1749,6 +1776,19 @@ test('focusRule expands the rule and marks it for the flash', () => {
   component.focusRule('r 1');
   assert.equal(component.expanded['r 1'], true);
   assert.equal(component.flashRule, 'r 1');
+});
+
+test('focusRule opens the rules view for a rule and the expanded scenario for a scenario', () => {
+  const { component, window } = createAutomationsPanel();
+  window.CSS = { escape: value => value };
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'A', conditions: [], actions: [] }], scenarios: [{ id: 's1', name: 'B' }] };
+  component.view = 'scenarios';
+  component.focusRule('r1');
+  assert.equal(component.view, 'rules');
+  assert.equal(component.expanded.r1, true);
+  component.focusRule('s1');
+  assert.equal(component.view, 'scenarios');
+  assert.equal(component.scenarioExpanded.s1, true);
 });
 
 test('customBalanceFields lists categories by label and keeps a removed one used in a rule', () => {
@@ -2818,10 +2858,10 @@ const assistantSnapshot = {
   ],
 };
 
-function stubAssistantFetch(window) {
+function stubAssistantFetch(window, devices = assistantDevices) {
   window.fetch = async (url) => {
     let body = null;
-    if (url.endsWith('/api/v1/devices')) body = assistantDevices;
+    if (url.endsWith('/api/v1/devices')) body = devices;
     if (url.endsWith('/api/v1/energy')) body = assistantSnapshot;
     if (body === null) throw new Error(`unexpected fetch ${url}`);
     return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(body)) };
@@ -2829,9 +2869,9 @@ function stubAssistantFetch(window) {
 }
 
 // Panel mit gespeichertem Stand, damit unsavedCount() die Aenderungen zaehlt.
-async function assistantPanel() {
+async function assistantPanel(devices) {
   const harness = createAutomationsPanel();
-  stubAssistantFetch(harness.window);
+  stubAssistantFetch(harness.window, devices);
   harness.component.savedDocument = JSON.parse(JSON.stringify(harness.component.document));
   return harness;
 }
@@ -2880,6 +2920,49 @@ test('creating zero_feed inserts an active unsaved scenario and offers undo', as
   assert.equal(component.undo.id, 'zero_feed');
   assert.equal(component.unsavedCount(), 1);
   assert.equal(component.assistant.open, false);
+});
+
+// Die Vorlagen mit Schalter brauchen ein schaltbares Geraet im Fixture.
+const switchDevices = [
+  ...assistantDevices,
+  {
+    id: 'lamp', name: 'Steckdose Werkstatt',
+    entities: [
+      { unique_id: 'lamp_switch', name: 'Schalter', command_topic: 'werkstatt/lamp/switch', state_topic: 'werkstatt/lamp/state', payload_on: 'ON', payload_off: 'OFF', has_value: true, value: 'OFF' },
+    ],
+  },
+];
+
+test('creating shift_start inserts one scenario and undo removes it', async () => {
+  const { component } = await assistantPanel(switchDevices);
+  await component.openAssistant();
+  component.view = 'rules';
+  component.startTemplate('shift_start');
+  component.assistantGoTo('summary');
+  const before = component.document.scenarios.length;
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before + 1);
+  const added = component.document.scenarios[before];
+  assert.equal(added.id, 'shift_start');
+  assert.equal(component.view, 'scenarios');
+  assert.equal(component.assistant.open, false);
+  assert.deepEqual([...component.undo.ids], ['shift_start']);
+  component.undoInsert();
+  assert.equal(component.document.scenarios.length, before);
+  assert.equal(component.newIds.shift_start, undefined);
+});
+
+test('creating shift_start is blocked when the scenario list is full', async () => {
+  const { component } = await assistantPanel(switchDevices);
+  await component.openAssistant();
+  component.startTemplate('shift_start');
+  component.assistantGoTo('summary');
+  component.document.scenarios = Array.from({ length: 8 }, (_, index) => ({ id: `szenario_${index}`, name: 'Voll', enabled: true }));
+  assert.equal(component.assistantListFull(), true);
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, 8);
+  assert.equal(component.undo, null);
+  assert.equal(component.assistant.open, true, 'the dialog stays open');
 });
 
 test('creating battery_warn switches to the rules tab', async () => {
@@ -3084,4 +3167,1501 @@ test('assistantCustom steps a decimal preset by its step', async () => {
   component.assistant.answers = { price: 28 };
   component.assistantCustom(step);
   assert.equal(component.assistant.answers.price, 29);
+});
+
+// --- Messketten-Bedingungen ------------------------------------------------
+
+const testChains = [{
+  id: 'balkon', label: 'Balkon',
+  points: [
+    { entity_id: 'sensor.dc', label: 'DC-Eingang', device_id: 'wr' },
+    { entity_id: 'sensor.ac', label: 'Wechselrichter', device_id: 'wr' },
+  ],
+}];
+
+test('the chain tile is hidden without chains and shows with one', () => {
+  const { component } = createAutomationsPanel();
+  assert.deepEqual([...component.conditionTypes().map((entry) => entry.key)], ['balance', 'entity', 'time', 'sun', 'learned_state', 'learned_value']);
+  component.chains = [...testChains];
+  const keys = [...component.conditionTypes().map((entry) => entry.key)];
+  assert.deepEqual(keys, ['balance', 'entity', 'time', 'sun', 'chain', 'learned_state', 'learned_value']);
+  const tile = component.conditionTypes().find((entry) => entry.key === 'chain');
+  assert.equal(tile.icon, 'ico-chain');
+  assert.equal(tile.label, 'Messkette');
+});
+
+test('addChainCondition adds a finding on the first chain', () => {
+  const { component } = createAutomationsPanel();
+  component.chains = [...testChains];
+  const rule = { conditions: [] };
+  component.addCondition(rule, 'chain');
+  assert.deepEqual(JSON.parse(JSON.stringify(rule.conditions)), [
+    { type: 'chain_finding', chain_id: 'balkon', kind: 'any', points: [], min_age_s: 0, once: false },
+  ]);
+});
+
+test('addChainCondition does nothing without chains', () => {
+  const { component } = createAutomationsPanel();
+  const rule = { conditions: [] };
+  component.addChainCondition(rule);
+  assert.equal(rule.conditions.length, 0);
+});
+
+test('setChainSignal turns a finding into a value and back, keeping the chain', () => {
+  const { component } = createAutomationsPanel();
+  component.chains = [...testChains];
+  const condition = { type: 'chain_finding', chain_id: 'balkon', kind: 'drift', points: ['sensor.dc'], min_age_s: 900, once: true };
+  component.setChainSignal(condition, 'standby_w');
+  assert.deepEqual(JSON.parse(JSON.stringify(condition)), {
+    type: 'chain_value', chain_id: 'balkon', field: 'standby_w', comparison: 'above', value: 10, hold_seconds: 0,
+  });
+  assert.equal(component.chainSignal(condition), 'standby_w');
+  component.setChainSignal(condition, 'finding');
+  assert.deepEqual(JSON.parse(JSON.stringify(condition)), {
+    type: 'chain_finding', chain_id: 'balkon', kind: 'any', points: [], min_age_s: 0, once: false,
+  });
+  assert.equal(component.chainSignal(condition), 'finding');
+});
+
+test('setChainSignal ignores an unknown signal', () => {
+  const { component } = createAutomationsPanel();
+  const condition = { type: 'chain_finding', chain_id: 'balkon', kind: 'any', points: [], min_age_s: 0, once: false };
+  component.setChainSignal(condition, 'bogus');
+  assert.equal(condition.type, 'chain_finding');
+});
+
+test('chainOptions keeps a saved chain id that is missing from the snapshot', () => {
+  const { component } = createAutomationsPanel();
+  component.chains = [...testChains];
+  const options = component.chainOptions({ type: 'chain_finding', chain_id: 'keller' });
+  assert.deepEqual(JSON.parse(JSON.stringify(options)), [
+    { id: 'balkon', label: 'Balkon' },
+    { id: 'keller', label: 'Messkette fehlt' },
+  ]);
+  assert.equal(component.chainById('keller'), null);
+});
+
+test('describeCondition on the page reads the chain labels and marks a missing chain', () => {
+  const { component } = createAutomationsPanel();
+  component.chains = [...testChains];
+  const found = component.describeCondition({ type: 'chain_finding', chain_id: 'balkon', kind: 'any', points: ['sensor.ac'], min_age_s: 0, once: false });
+  assert.equal(found.title, 'Balkon');
+  assert.equal(found.detail, 'Wechselrichter');
+  const missing = component.describeCondition({ type: 'chain_value', chain_id: 'keller', field: 'loss_w', comparison: 'above', value: 5, hold_seconds: 0 });
+  assert.equal(missing.title, 'Messkette fehlt');
+});
+
+test('chainLiveText shows the live value of a value condition with its unit', () => {
+  const { component } = createAutomationsPanel();
+  component.chains = [...testChains];
+  const value = { type: 'chain_value', chain_id: 'balkon', field: 'efficiency_pct', comparison: 'below', value: 80, hold_seconds: 0 };
+  assert.equal(component.chainLiveText(value, { value: 76.44 }), '76.4 %');
+  assert.equal(component.chainLiveText(value, { value: null }), '');
+  assert.equal(component.chainLiveText(value, null), '');
+  const finding = { type: 'chain_finding', chain_id: 'balkon', kind: 'any', points: [], min_age_s: 0, once: false };
+  assert.equal(component.chainLiveText(finding, { value: 2 }), '');
+});
+
+test('toggleChainPoint adds and removes a point of the chain', () => {
+  const { component } = createAutomationsPanel();
+  component.chains = [...testChains];
+  const condition = { type: 'chain_finding', chain_id: 'balkon', kind: 'any', points: [], min_age_s: 0, once: false };
+  assert.deepEqual(JSON.parse(JSON.stringify(component.chainPointChips(condition))).map((point) => point.label), ['DC-Eingang', 'Wechselrichter']);
+  component.toggleChainPoint(condition, 'sensor.dc');
+  assert.equal(component.hasChainPoint(condition, 'sensor.dc'), true);
+  component.toggleChainPoint(condition, 'sensor.dc');
+  assert.equal(component.hasChainPoint(condition, 'sensor.dc'), false);
+});
+
+// --- Regler-Schalter Wirkungsgradbereich -----------------------------------
+
+const efficiencyPageDevices = [
+  { id: 'wr', name: 'Wechselrichter', entities: [{ unique_id: 'inverter_power', command_topic: 'werkstatt/inv/set', min_value: 0, max_value: 800 }] },
+];
+
+test('the efficiency switch shows only in regulate mode with chains or a set option', () => {
+  const { component } = createAutomationsPanel();
+  const regulate = (efficiency) => ({
+    while: { mode: 'regulate', regulator: { output: { entity_id: 'inverter_power' }, direction: 'producer', ...(efficiency ? { efficiency } : {}) } },
+  });
+  assert.equal(component.efficiencyVisible(regulate(null)), false, 'no chains and no option');
+  component.chains = [...testChains];
+  assert.equal(component.efficiencyVisible(regulate(null)), true, 'chains exist');
+  assert.equal(component.efficiencyVisible({ while: { mode: 'hold', actions: [] } }), false, 'hold mode');
+  component.chains = [];
+  assert.equal(component.efficiencyVisible(regulate({ chain_id: 'keller' })), true, 'option set without chains');
+});
+
+test('toggleEfficiency on the page preselects the chain of the output device', () => {
+  const { component } = createAutomationsPanel();
+  component.devices = [...efficiencyPageDevices];
+  component.chains = [{ id: 'wr_chain', label: 'Wechselrichter', points: [{ entity_id: 'sensor.ac', label: 'AC', device_id: 'wr' }] }];
+  const scenario = { while: { mode: 'regulate', regulator: { output: { entity_id: 'inverter_power' }, direction: 'producer' } } };
+  component.toggleEfficiency(scenario, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(scenario.while.regulator.efficiency)), { chain_id: 'wr_chain' });
+  component.toggleEfficiency(scenario, false);
+  assert.equal('efficiency' in scenario.while.regulator, false);
+});
+
+test('efficiencyStatus on the page reads the report from the scenario state', () => {
+  const { component } = createAutomationsPanel();
+  const scenario = { id: 'wr_scenario', while: { mode: 'regulate', regulator: { output: {}, efficiency: { chain_id: 'balkon' } } } };
+  component.runtimeState = { rules: {}, scenarios: { wr_scenario: { phase: 'active', efficiency: { chain_id: 'balkon', from_w: 250, to_w: 500 } } } };
+  assert.equal(component.efficiencyStatus(scenario).text, 'Bester Bereich 250 bis 500 W');
+});
+
+// --- Laufzeit-Einheit im Seitenzustand --------------------------------------
+
+test('switching the duration unit on the page updates the shown value and keeps the seconds', () => {
+  const { component } = createAutomationsPanel();
+  const scenario = { id: 'wallbox', max_duration_s: 120 };
+  assert.equal(component.maxDurationUnit(scenario), 'min');
+  assert.equal(component.maxDurationValue(scenario), 2);
+  component.setMaxDurationUnit(scenario, 's');
+  assert.equal(component.durationUnits.wallbox, 's');
+  assert.equal(component.maxDurationUnit(scenario), 's');
+  assert.equal(component.maxDurationValue(scenario), 120);
+  assert.equal(scenario.max_duration_s, 120);
+});
+
+test('the page refuses minutes for a value that is not a whole minute', () => {
+  const { component } = createAutomationsPanel();
+  const scenario = { id: 'pumpe', max_duration_s: 30 };
+  component.setMaxDurationUnit(scenario, 'min');
+  assert.equal(component.maxDurationUnit(scenario), 's');
+  assert.equal(component.maxDurationValue(scenario), 30);
+});
+
+test('typing a fraction of a minute keeps the minute unit it was entered in', () => {
+  const { component } = createAutomationsPanel();
+  const scenario = { id: 'wallbox', max_duration_s: 120 };
+  component.setMaxDurationValue(scenario, 1.5);
+  assert.equal(scenario.max_duration_s, 90);
+  assert.equal(component.maxDurationUnit(scenario), 'min');
+  assert.equal(component.maxDurationValue(scenario), 1.5);
+});
+
+// Befunde der Regelpruefung: Marke, Popover, Loesungen, Ignorieren.
+const sampleFinding = {
+  id: 'f-hyst',
+  kind: 'duplicate',
+  group: 'r1',
+  rule_ids: ['r1', 'r2'],
+  severity: 'warn',
+  confidence: 'high',
+  summary: { code: 'check.duplicate', params: { other: 'Heizstab' } },
+  evidence: {},
+  facts: [],
+  apply: [{ code: 'fix.set_hysteresis', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'hysteresis'], value: 15 }] }],
+};
+
+test('findingFor finds the finding that lists the rule id', () => {
+  const { component } = createAutomationsPanel();
+  component.findings = [sampleFinding];
+  assert.equal(component.findingFor('r2').id, 'f-hyst');
+  assert.equal(component.findingFor('r9'), null);
+});
+
+// Ein Regler-Befund nennt die Id seines Szenarios. Die Szenario-Karte zeigt ihn, und
+// der Fix schreibt in den Szenario-Entwurf.
+test('findingFor finds a regulator finding by its scenario id and the fix writes the scenario draft', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [], scenarios: [
+    { id: 'nulleinspeisung_last', name: 'Nulleinspeisung', while: { mode: 'regulate', gain: 0.8 } },
+    { id: 'andere', name: 'Andere', while: { mode: 'regulate', gain: 0.2 } },
+  ] };
+  const regulatorFinding = {
+    id: 'regulator:nulleinspeisung_last',
+    kind: 'regulator',
+    group: 'check',
+    rule_ids: ['nulleinspeisung_last'],
+    severity: 'warn',
+    summary: { code: 'check.regulator', params: {} },
+    evidence: {},
+    apply: [{ code: 'fix.set_gain', rule_id: 'nulleinspeisung_last', ops: [{ path: ['while', 'gain'], value: 0.5 }] }],
+  };
+  component.findings = [regulatorFinding];
+  assert.equal(component.findingFor('nulleinspeisung_last').id, 'regulator:nulleinspeisung_last');
+  assert.equal(component.findingFor('andere'), null);
+  component.findingOpen = regulatorFinding.id;
+  component.applyFix(regulatorFinding.apply[0], regulatorFinding);
+  assert.equal(component.document.scenarios[0].while.gain, 0.5);
+  assert.equal(component.document.scenarios[1].while.gain, 0.2);
+  assert.equal(component.view, 'scenarios');
+  assert.equal(component.scenarioEditing.nulleinspeisung_last, true);
+  assert.equal(component.scenarioExpanded.nulleinspeisung_last, true);
+  assert.equal(component.findingOpen, null);
+});
+
+// Wirkung und Jahreszeit: der Befund ist eine Regelmarke mit Info- oder Warnstufe.
+const effectFinding = {
+  id: 'effect:r1',
+  kind: 'effect',
+  group: 'check',
+  rule_ids: ['r1'],
+  severity: 'info',
+  summary: { code: 'effect.ok', params: { value: 12, unit: 'kwh_week' } },
+  evidence: {},
+  facts: [],
+  apply: [],
+};
+
+test('findingFor returns an effect finding of a rule with severity info', () => {
+  const { component } = createAutomationsPanel();
+  component.findings = [effectFinding];
+  const found = component.findingFor('r1');
+  assert.equal(found.id, 'effect:r1');
+  assert.equal(found.severity, 'info');
+});
+
+test('findingText of an effect marker names the rule', () => {
+  const { component, window } = createAutomationsPanel();
+  window.I18n.t = (key, params) => `${key}|${params ? params.rule : ''}`;
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'Pumpe', conditions: [], actions: [] }], scenarios: [] };
+  const text = component.findingText(effectFinding);
+  assert.ok(text.title.includes('Pumpe'), text.title);
+});
+
+test('applyFix on a season_shift fix with replace opens the assistant and writes nothing into the rule', async () => {
+  const { component } = createAutomationsPanel();
+  const rule = { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100 }], actions: [] };
+  component.document = { version: 1, settings: {}, rules: [rule], scenarios: [] };
+  const seasonFinding = {
+    id: 'season_shift:r1',
+    kind: 'season_shift',
+    group: 'check',
+    rule_ids: ['r1'],
+    severity: 'warn',
+    summary: { code: 'season_shift.switch_time', params: { rule: 'Pumpe', suggestion: 'season_shift:lampe', device: 'lampe' } },
+    evidence: {},
+    facts: [],
+    apply: [],
+  };
+  const fix = { code: 'replace_time', rule_id: 'r1', ops: [], template: 'time_point', prefill: { device: 'lampe', at: '21:00' }, replace: true };
+  const calls = [];
+  component.openAssistantWith = async (...args) => { calls.push(args); };
+  component.findings = [seasonFinding];
+  component.findingOpen = seasonFinding.id;
+  const before = JSON.stringify(component.document);
+  await component.applyFix(fix, seasonFinding, false);
+  assert.equal(calls.length, 1);
+  const [templateId, prefill, origin] = calls[0];
+  assert.equal(templateId, 'time_point');
+  assert.deepEqual(prefill, { device: 'lampe', at: '21:00' });
+  // Das Objekt entsteht im vm-Kontext der Seite, deshalb der Vergleich ueber JSON.
+  assert.equal(JSON.stringify(origin), JSON.stringify({ suggestion: 'season_shift:lampe', kind: 'switch_time', replaceId: 'r1' }));
+  assert.equal(JSON.stringify(component.document), before);
+  assert.equal(component.findingOpen, null);
+});
+
+test('applyFix with replace keeps the popover open until the assistant is open', async () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'Pumpe', conditions: [], actions: [] }], scenarios: [] };
+  const seasonFinding = { id: 'season_shift:r1', kind: 'season_shift', group: 'check', rule_ids: ['r1'], severity: 'warn',
+    summary: { code: 'season_shift.switch_time', params: { suggestion: 'season_shift:lampe' } }, evidence: {}, facts: [], apply: [] };
+  const fix = { code: 'replace_time', rule_id: 'r1', ops: [], template: 'time_point', prefill: {}, replace: true };
+  let finish;
+  component.openAssistantWith = () => new Promise((resolve) => { finish = resolve; });
+  component.findings = [seasonFinding];
+  component.findingOpen = seasonFinding.id;
+  const pending = component.applyFix(fix, seasonFinding, false);
+  assert.equal(component.findingOpen, 'season_shift:r1', 'popover stays open while the assistant opens');
+  finish();
+  await pending;
+  assert.equal(component.findingOpen, null, 'popover closes once the assistant is open');
+});
+
+test('findingText builds the title and text keys from summary.code', () => {
+  const { component, window } = createAutomationsPanel();
+  window.I18n.t = (key, params) => `${key}|${params ? params.other : ''}`;
+  const finding = { ...sampleFinding, kind: 'never_fired',
+    summary: { code: 'check.seasonal_rest', params: { other: 'Heizstab' } } };
+  const text = component.findingText(finding);
+  assert.equal(text.title, 'automations.learn.check.seasonal_rest.title|Heizstab');
+  assert.equal(text.text, 'automations.learn.check.seasonal_rest.text|Heizstab');
+});
+
+test('findingText shows the share of a reliability finding as a percentage', () => {
+  const { component, window } = createAutomationsPanel();
+  window.I18n.t = (key, params) => `${key}|${params ? params.share : ''}`;
+  const finding = { ...sampleFinding, kind: 'no_effect',
+    summary: { code: 'check.no_effect', params: { rule: 'R', device: 'D', failures: 9, share: 0.38 } } };
+  assert.equal(component.findingText(finding).text, 'automations.learn.check.no_effect.text|38');
+});
+
+test('findingText words a sun switch time as after or before with the absolute minutes', () => {
+  const { component, window } = createAutomationsPanel();
+  const calls = [];
+  window.I18n.t = (key, params) => {
+    calls.push({ key, params });
+    return key;
+  };
+  const sunFinding = (offset) => ({ ...sampleFinding, kind: 'switch_time',
+    summary: { code: 'switch_time.sun_on', params: { device: 'Lampe', hits: 9, days: 10, event: 'sunset', offset_min: offset } } });
+  const after = component.findingText(sunFinding(20));
+  assert.equal(after.title, 'automations.learn.switch_time.sun_on.after.title');
+  const afterCall = calls.find((call) => call.key === 'automations.learn.switch_time.sun_on.after.title');
+  assert.equal(afterCall.params.minutes, 20);
+  assert.equal(afterCall.params.event, 'automations.sun_event.sunset');
+  assert.equal('offset_min' in afterCall.params, false);
+
+  calls.length = 0;
+  const before = component.findingText(sunFinding(-20));
+  assert.equal(before.title, 'automations.learn.switch_time.sun_on.before.title');
+  const beforeCall = calls.find((call) => call.key === 'automations.learn.switch_time.sun_on.before.title');
+  assert.equal(beforeCall.params.minutes, 20);
+});
+
+test('applyFix writes only the draft, starts editing and never posts to the rules endpoint', () => {
+  const { component, window } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+    { id: 'r2', name: 'Anderes', conditions: [], actions: [] },
+  ] };
+  component.findings = [sampleFinding];
+  component.findingOpen = 'f-hyst';
+  const started = [];
+  component.startEditing = (rule) => started.push(rule.id);
+  const posted = [];
+  window.fetch = async (url, options) => { if (options && options.method === 'POST') posted.push(url); return { ok: true, json: async () => ({}) }; };
+  component.applyFix(sampleFinding.apply[0]);
+  assert.equal(component.document.rules[0].conditions[0].hysteresis, 15);
+  assert.equal(component.document.rules[0].conditions[0].threshold, 100);
+  assert.equal(component.document.rules[1].conditions.length, 0);
+  assert.deepEqual(started, ['r1']);
+  assert.equal(component.findingOpen, null);
+  assert.equal(component.expanded.r1, true);
+  assert.deepEqual(posted, []);
+});
+
+test('ignoreFinding posts with the CSRF header, removes the finding and arms the undo', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.csrfToken = 'tok';
+  component.findings = [sampleFinding];
+  const sent = [];
+  window.fetch = async (url, options) => { sent.push({ url, options }); return { ok: true, json: async () => ({}) }; };
+  await component.ignoreFinding(sampleFinding);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, '/api/v1/automations/findings/ignore');
+  assert.equal(sent[0].options.method, 'POST');
+  assert.equal(sent[0].options.headers['X-CSRF-Token'], 'tok');
+  assert.deepEqual(JSON.parse(sent[0].options.body), { id: 'f-hyst', undo: false });
+  assert.deepEqual(component.findings, []);
+  assert.equal(component.undo.findingId, 'f-hyst');
+});
+
+test('undo of an ignored finding posts undo true and reloads the findings', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.csrfToken = 'tok';
+  component.findings = [];
+  const sent = [];
+  window.fetch = async (url, options) => {
+    sent.push({ url, options });
+    if (url.endsWith('/api/v1/automations/findings')) return { ok: true, json: async () => ({ findings: [sampleFinding] }) };
+    return { ok: true, json: async () => ({}) };
+  };
+  component.undo = { label: 'x', findingId: 'f-hyst' };
+  await component.undoInsert();
+  assert.equal(component.undo, null);
+  assert.equal(sent[0].url, '/api/v1/automations/findings/ignore');
+  assert.deepEqual(JSON.parse(sent[0].options.body), { id: 'f-hyst', undo: true });
+  assert.equal(sent[1].url, '/api/v1/automations/findings');
+  assert.equal(component.findings.length, 1);
+});
+
+test('loadFindings keeps the old list when the fetch fails', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.findings = [sampleFinding];
+  window.fetch = async () => { throw new Error('offline'); };
+  await component.loadFindings();
+  assert.deepEqual(component.findings, [sampleFinding]);
+});
+
+test('placeFinding keeps the popover inside the viewport and below the mark', () => {
+  const { component, window } = createAutomationsPanel();
+  window.innerHeight = 800;
+  component.findingOpen = 'f-hyst';
+  component.placeFinding({ getBoundingClientRect: () => ({ left: 100, right: 130, top: 200, bottom: 230, width: 30 }) });
+  assert.match(component.findingStyle, /left:16px;/);
+  assert.match(component.findingStyle, /top:238px;/);
+  assert.match(component.findingStyle, /width:360px;/);
+});
+
+test('applying a temperature limit suggestion adds the condition to the draft and saves nothing', () => {
+  const { component, window } = createAutomationsPanel();
+  const condition = { type: 'entity_value', topic: 'outstation/aussen', entity_id: 'aussen', value_template: '{{ value_json.t }}', comparison: 'below', value: 15 };
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'regel_pv', name: 'PV-Überschuss, WP an', conditions: [{ type: 'balance_threshold', field: 'grid_export', threshold: 1000 }], actions: [] },
+  ] };
+  const suggestion = { id: 'temp_limit:regel_pv', kind: 'temp_limit', device: 'Wärmepumpe', apply: [
+    { code: 'add_condition', rule_id: 'regel_pv', ops: [{ path: ['conditions', 1], value: condition }] },
+  ] };
+  const started = [];
+  component.startEditing = (rule) => started.push(rule.id);
+  const posted = [];
+  window.fetch = async (url, options) => { if (options && options.method === 'POST') posted.push(url); return { ok: true, json: async () => ({}) }; };
+  component.applyFix(suggestion.apply[0]);
+  assert.equal(component.document.rules[0].conditions.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(component.document.rules[0].conditions[1])), condition);
+  assert.deepEqual(started, ['regel_pv']);
+  assert.deepEqual(posted, []);
+});
+
+test('applyFix with a finding marks the rule it wrote to with learned_from', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ] };
+  component.startEditing = () => {};
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] }, { id: 'f-hyst', kind: 'hysteresis' });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal(component.document.rules[0].learned_from.suggestion, 'f-hyst');
+  assert.equal(component.document.rules[0].learned_from.kind, 'hysteresis');
+});
+
+test('applyFix on an ops-based replace fix renews learned_from with the suggestion of the finding even without asSuggestion', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [], learned_from: { suggestion: 'threshold:old', kind: 'threshold', at: 1 } },
+  ] };
+  component.startEditing = () => {};
+  const finding = {
+    id: 'season_shift:r1',
+    kind: 'season_shift',
+    summary: { code: 'season_shift.threshold', params: { suggestion: 'threshold:plug.x:1' } },
+  };
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }], replace: true }, finding, false);
+  const lf = component.document.rules[0].learned_from;
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal(lf.suggestion, 'threshold:plug.x:1');
+  assert.equal(lf.kind, 'threshold');
+  assert.ok(typeof lf.at === 'number' && lf.at > 1);
+});
+
+test('applyFix without a finding and applyFix with an unresolvable path write no learned_from', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ] };
+  component.startEditing = () => {};
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal('learned_from' in component.document.rules[0], false);
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [{ path: ['conditions', 4, 'threshold'], value: 90 }] }, { id: 'f-hyst', kind: 'hysteresis' });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal('learned_from' in component.document.rules[0], false);
+});
+
+test('applyFix with rules changes every listed rule in the draft', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+    { id: 'r2', name: 'Heizstab', conditions: [{ type: 'balance_threshold', threshold: 300, hysteresis: 0 }], actions: [] },
+  ] };
+  const started = [];
+  component.startEditing = (rule) => started.push(rule.id);
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [], rules: [
+    { rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] },
+    { rule_id: 'r2', ops: [{ path: ['conditions', 0, 'threshold'], value: 320 }] },
+  ] });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal(component.document.rules[1].conditions[0].threshold, 320);
+  assert.deepEqual(started, ['r1']);
+  assert.equal(component.expanded.r1, true);
+  assert.equal(component.expanded.r2, true);
+});
+
+test('applyFix with rules changes none when a path of the second rule does not resolve', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+    { id: 'r2', name: 'Heizstab', conditions: [{ type: 'balance_threshold', threshold: 300, hysteresis: 0 }], actions: [] },
+  ] };
+  component.startEditing = () => {};
+  component.applyFix({ code: 'shift_thresholds', rule_id: 'r1', ops: [], rules: [
+    { rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] },
+    { rule_id: 'r2', ops: [{ path: ['conditions', 4, 'threshold'], value: 320 }] },
+  ] });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 100);
+  assert.equal(component.document.rules[1].conditions[0].threshold, 300);
+});
+
+test('applyFix writes nothing and still opens the rule when a path element is missing', () => {
+  const { component, window } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ] };
+  const before = JSON.parse(JSON.stringify(component.document.rules));
+  component.findings = [sampleFinding];
+  component.findingOpen = 'f-hyst';
+  const started = [];
+  component.startEditing = (rule) => started.push(rule.id);
+  window.fetch = async () => ({ ok: true, json: async () => ({}) });
+  const missing = { rule_id: 'r1', ops: [{ path: ['conditions', 3, 'hysteresis'], value: 15 }] };
+  assert.doesNotThrow(() => component.applyFix(missing));
+  assert.deepEqual(component.document.rules, before);
+  assert.deepEqual(started, ['r1']);
+  assert.equal(component.expanded.r1, true);
+  assert.equal(component.findingOpen, null);
+});
+
+test('applyFix does not half-apply when only one of two paths resolves', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ] };
+  component.startEditing = () => {};
+  component.applyFix({ rule_id: 'r1', ops: [
+    { path: ['conditions', 0, 'hysteresis'], value: 15 },
+    { path: ['conditions', 5, 'threshold'], value: 90 },
+  ] });
+  assert.equal(component.document.rules[0].conditions[0].hysteresis, 0);
+});
+
+test('applyFix on a regulator finding writes the gain into the scenario draft and opens it', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ], scenarios: [
+    { id: 'reg', name: 'Regler', enabled: true, while: { mode: 'regulate', regulator: { gain: 0.8, deadband_w: 20 } } },
+  ] };
+  const started = [];
+  component.startEditing = (rule) => started.push(rule.id);
+  component.applyFix({ code: 'regulator', rule_id: 'reg', ops: [
+    { path: ['while', 'regulator', 'gain'], value: 0.5 },
+    { path: ['while', 'regulator', 'deadband_w'], value: 40 },
+  ] });
+  assert.equal(component.document.scenarios[0].while.regulator.gain, 0.5);
+  assert.equal(component.document.scenarios[0].while.regulator.deadband_w, 40);
+  assert.deepEqual(started, [], 'a scenario is opened in its own editor, not the rule editor');
+  assert.equal(component.view, 'scenarios');
+  assert.equal(component.scenarioEditing.reg, true);
+  assert.equal(component.scenarioExpanded.reg, true);
+});
+
+test('applyFix with a rule and a scenario group writes both or none', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+  ], scenarios: [
+    { id: 'reg', name: 'Regler', enabled: true, while: { mode: 'regulate', regulator: { gain: 0.8 } } },
+  ] };
+  const started = [];
+  component.startEditing = (rule) => started.push(rule.id);
+  component.applyFix({ code: 'mixed', rule_id: 'r1', ops: [], rules: [
+    { rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] },
+    { rule_id: 'reg', ops: [{ path: ['while', 'regulator', 'gain'], value: 0.5 }] },
+  ] });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 120);
+  assert.equal(component.document.scenarios[0].while.regulator.gain, 0.5);
+  assert.deepEqual(started, ['r1']);
+  assert.equal(component.scenarioExpanded.reg, true);
+
+  component.document.rules[0].conditions[0].threshold = 100;
+  component.document.scenarios[0].while.regulator.gain = 0.8;
+  component.applyFix({ code: 'mixed', rule_id: 'r1', ops: [], rules: [
+    { rule_id: 'r1', ops: [{ path: ['conditions', 0, 'threshold'], value: 120 }] },
+    { rule_id: 'reg', ops: [{ path: ['while', 'regulator', 'gain', 'x'], value: 0.5 }] },
+  ] });
+  assert.equal(component.document.rules[0].conditions[0].threshold, 100, 'the second group does not resolve, nothing is written');
+  assert.equal(component.document.scenarios[0].while.regulator.gain, 0.8);
+});
+
+test('toggleFinding opens the popover and a second toggle closes it', () => {
+  const { component } = createAutomationsPanel();
+  component.findings = [sampleFinding];
+  const mark = { getBoundingClientRect: () => ({ left: 100, right: 130, top: 200, bottom: 230, width: 30 }) };
+  component.toggleFinding('r1', mark);
+  assert.equal(component.findingOpen, 'f-hyst');
+  assert.match(component.findingStyle, /top:238px;/);
+  component.toggleFinding('r1', mark);
+  assert.equal(component.findingOpen, null);
+  assert.equal(component.findingStyle, '');
+});
+
+test('the popover actions are hidden without the automations right', () => {
+  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'automations-finding.html'), 'utf8');
+  // Ignorieren und die Loesungen haengen an einer Zeile: der Container traegt das Recht.
+  assert.match(template, /class="auto-learn-pop-actions" x-show="canEditAutomations"/);
+});
+
+test('the popover leaves with a 160 ms scale and fade, and reduced motion keeps only the fade', () => {
+  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'automations-finding.html'), 'utf8');
+  assert.match(template, /class="auto-learn-pop" role="dialog"[^>]*x-transition:leave="auto-learn-pop-leave" x-transition:leave-end="auto-learn-pop-out"/);
+  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'automations.css'), 'utf8');
+  assert.match(css, /\.auto-learn-pop-leave \{ transition: opacity 160ms var\(--ease-out\), transform 160ms var\(--ease-out\); \}/);
+  assert.match(css, /\.auto-learn-pop-out \{ opacity: 0; transform: scale\(\.96\); \}/);
+  // Der Einlauf endet ohne Fuellmodus, sonst hielte er den Endwert und der Austritt griffe nicht.
+  assert.match(css, /animation: auto-learn-pop-in 160ms var\(--ease-out\) backwards;/);
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)', css.indexOf('.auto-learn-pop-out {')));
+  assert.match(reduced, /\.auto-learn-pop-leave \{ transition: opacity 160ms ease; \}/);
+  assert.match(reduced, /\.auto-learn-pop-out \{ transform: none; \}/);
+});
+
+test('the popover closes on a page scroll and on a resize', () => {
+  const { component, window } = createAutomationsPanel();
+  component.init();
+  for (const type of ['scroll', 'resize']) {
+    component.findingOpen = 'f-hyst';
+    component.findingStyle = 'left:16px;top:238px;';
+    window.dispatchEvent(new window.Event(type));
+    assert.equal(component.findingOpen, null, type);
+    assert.equal(component.findingStyle, '', type);
+  }
+});
+
+test('load() calls loadFindings', async () => {
+  const { component, window } = createAutomationsPanel();
+  let calls = 0;
+  component.loadFindings = async () => { calls += 1; };
+  component.loadDeviceCatalog = async () => {};
+  component.loadRuntimeState = () => {};
+  component.scenarioTick = () => {};
+  window.fetch = async () => ({ ok: true, json: async () => ({}) });
+  await component.load();
+  window.clearInterval(component._clockTimer);
+  assert.equal(calls, 1);
+});
+
+test('a successful save() calls loadFindings', async () => {
+  const { component, window } = createAutomationsPanel();
+  const sent = {};
+  savePanelWithFetch(component, window, sent);
+  component.document = { version: 1, settings: { tick_interval_s: 10, settling_seconds: 60, balance_max_age_s: 30,
+    publish_allowed_prefixes: [], publish_allowed_prefixes_auto: false }, rules: [] };
+  component.pollRuntimeStatus = async () => {};
+  let calls = 0;
+  component.loadFindings = async () => { calls += 1; };
+  await component.save();
+  assert.ok(sent.body, 'save must send the document');
+  assert.equal(calls, 1);
+});
+
+// Befunde fuer den ungespeicherten Entwurf: Vorschau nach dem Speichern-Stand,
+// Vorschau-Befunde ersetzen die statischen, beobachtete bleiben gespuelt.
+const draftDocument = (threshold) => ({ version: 1, settings: { tick_interval_s: 10 }, rules: [
+  { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold, hysteresis: 0 }], actions: [] },
+  { id: 'r2', name: 'Anderes', conditions: [], actions: [] },
+] });
+
+const draftDuplicate = { ...sampleFinding, id: 'd-dup', kind: 'duplicate', rule_ids: ['r1', 'r2'] };
+
+test('a changed draft shows the preview duplicate through findingFor', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.csrfToken = 'tok';
+  component.document = draftDocument(120);
+  component.savedDocument = draftDocument(100);
+  window.fetch = async () => ({ ok: true, json: async () => ({ findings: [draftDuplicate] }) });
+  await component.refreshDraftPreview();
+  assert.deepEqual(component.draftFindings, [draftDuplicate]);
+  assert.equal(component.findingFor('r2').id, 'd-dup');
+});
+
+test('an equal document drops the draft findings and shows the saved list again', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.document = draftDocument(100);
+  component.savedDocument = draftDocument(100);
+  component.findings = [sampleFinding];
+  component.draftFindings = [draftDuplicate];
+  let calls = 0;
+  window.fetch = async () => { calls += 1; return { ok: true, json: async () => ({ findings: [] }) }; };
+  await component.refreshDraftPreview();
+  assert.equal(component.draftFindings, null);
+  assert.equal(calls, 0, 'an equal document must not call the preview');
+  assert.equal(component.findingFor('r1').id, 'f-hyst');
+});
+
+test('the preview posts the document with the CSRF header', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.csrfToken = 'tok';
+  component.document = draftDocument(120);
+  component.savedDocument = draftDocument(100);
+  const sent = [];
+  window.fetch = async (url, options) => { sent.push({ url, options }); return { ok: true, json: async () => ({ findings: [] }) }; };
+  await component.refreshDraftPreview();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, '/api/v1/automations/findings/preview');
+  assert.equal(sent[0].options.method, 'POST');
+  assert.equal(sent[0].options.headers['X-CSRF-Token'], 'tok');
+  assert.deepEqual(JSON.parse(sent[0].options.body), { ...draftDocument(120), scenarios: [] });
+});
+
+test('a failing preview keeps the previous draft findings and shows no toast', async () => {
+  const { component, window, stores } = createAutomationsPanel();
+  component.document = draftDocument(120);
+  component.savedDocument = draftDocument(100);
+  component.draftFindings = [draftDuplicate];
+  window.fetch = async () => { throw new Error('offline'); };
+  await component.refreshDraftPreview();
+  assert.deepEqual(component.draftFindings, [draftDuplicate]);
+  assert.equal(stores.toasts.items.length, 0);
+});
+
+test('a stale preview response does not overwrite a newer one', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.document = draftDocument(120);
+  component.savedDocument = draftDocument(100);
+  const answers = [];
+  window.fetch = () => new Promise((resolve) => { answers.push(resolve); });
+  const older = component.refreshDraftPreview();
+  component.document = draftDocument(130);
+  const newer = component.refreshDraftPreview();
+  answers[1]({ ok: true, json: async () => ({ findings: [draftDuplicate] }) });
+  await newer;
+  answers[0]({ ok: true, json: async () => ({ findings: [] }) });
+  await older;
+  assert.deepEqual(component.draftFindings, [draftDuplicate]);
+});
+
+test('every non-static kind of the saved list stays while a draft preview exists', () => {
+  const { component } = createAutomationsPanel();
+  const frequent = { id: 'o-freq', kind: 'frequent', rule_ids: ['r1'], severity: 'info', summary: {}, apply: [] };
+  const neverFired = { id: 'o-never', kind: 'never_fired', rule_ids: ['r2'], severity: 'info', summary: {}, apply: [] };
+  const feedback = { id: 'o-feed', kind: 'feedback', rule_ids: ['r1', 'r2'], severity: 'warn', summary: {}, apply: [] };
+  const competition = { id: 'o-comp', kind: 'competition', rule_ids: ['r2'], severity: 'warn', summary: {}, apply: [] };
+  component.findings = [sampleFinding, frequent, neverFired, feedback, competition];
+  component.draftFindings = [draftDuplicate];
+  const ids = component.allFindings().map((finding) => finding.id).sort();
+  assert.equal(ids.join(','), 'd-dup,o-comp,o-feed,o-freq,o-never');
+  assert.equal(component.findingFor('r1').id, 'd-dup');
+});
+
+test('applyFix with its finding hides only that finding until the next load', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [{ type: 'balance_threshold', threshold: 100, hysteresis: 0 }], actions: [] },
+    { id: 'r2', name: 'Anderes', conditions: [], actions: [] },
+  ] };
+  const other = { id: 'o-feed', kind: 'feedback', rule_ids: ['r2'], severity: 'warn', summary: {}, apply: [] };
+  component.findings = [sampleFinding, other];
+  component.startEditing = () => {};
+  component.applyFix(sampleFinding.apply[0], sampleFinding);
+  assert.deepEqual([...component.appliedFindingIds], ['f-hyst']);
+  assert.deepEqual([...component.allFindings().map((finding) => finding.id)], ['o-feed']);
+  component.draftFindings = [];
+  assert.deepEqual([...component.allFindings().map((finding) => finding.id)], ['o-feed']);
+  window.fetch = async () => ({ ok: true, json: async () => ({ findings: [sampleFinding, other] }) });
+  component.refreshDraftPreview = async () => {};
+  await component.loadFindings();
+  assert.deepEqual([...component.appliedFindingIds], []);
+});
+
+test('applyFix keeps the finding visible when the rule changed and nothing was written', () => {
+  const { component } = createAutomationsPanel();
+  component.document = { version: 1, settings: {}, rules: [{ id: 'r1', name: 'Pumpe', conditions: [], actions: [] }] };
+  component.findings = [sampleFinding];
+  component.startEditing = () => {};
+  component.applyFix(sampleFinding.apply[0], sampleFinding);
+  assert.deepEqual([...component.appliedFindingIds], []);
+  assert.equal(component.allFindings().length, 1);
+});
+
+test('ignoreFinding removes a draft finding from the draft list', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.csrfToken = 'tok';
+  component.findings = [];
+  component.draftFindings = [draftDuplicate];
+  window.fetch = async () => ({ ok: true, json: async () => ({}) });
+  await component.ignoreFinding(draftDuplicate);
+  assert.deepEqual(component.draftFindings, []);
+});
+
+// Fixture mit einem Schalter mit Zustandsthema, fuer die Vorlagen mit Vorbelegung.
+const prefillDevices = [
+  ...assistantDevices,
+  {
+    id: 'lampe', name: 'Lampe',
+    entities: [{
+      unique_id: 'lamp_switch', name: 'Schalter', command_topic: 'werkstatt/lamp/switch', state_topic: 'werkstatt/lamp/state',
+      payload_on: 'ON', payload_off: 'OFF', has_value: true, value: 'OFF',
+    }],
+  },
+];
+
+function prefillPanel() {
+  return assistantPanel(prefillDevices);
+}
+
+test('prefillToAnswers maps a time point to the action and the five minute window', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  const answers = prefillToAnswers('time_point', { device: 'lamp_switch', on: false, time: '22:30', days: [0, 1, 2, 3, 4, 5, 6] });
+  assert.deepEqual(JSON.parse(JSON.stringify(answers)), {
+    device: 'lamp_switch', action: 'off', time: { from: '22:30', to: '22:35', days: [0, 1, 2, 3, 4, 5, 6] },
+  });
+  const wrapped = prefillToAnswers('time_point', { device: 'lamp_switch', on: true, time: '23:58', days: [5] });
+  assert.equal(wrapped.action, 'on');
+  assert.equal(wrapped.time.to, '00:03');
+});
+
+test('prefillToAnswers opens a sun suggestion with the sun anchor and the offset', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  const sun = prefillToAnswers('time_point', {
+    device: 'lamp_switch', on: true, anchor: 'sunset', offset_min: -20, days: [0, 1, 2, 3, 4, 5, 6],
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(sun)), {
+    device: 'lamp_switch', action: 'on', anchor: 'sunset', offset_min: -20, time: { days: [0, 1, 2, 3, 4, 5, 6] },
+  });
+  assert.equal(prefillToAnswers('time_point', { device: 'lamp_switch', anchor: 'noon' }), null);
+  assert.equal(prefillToAnswers('time_point', { device: 'lamp_switch', anchor: 'sunrise', offset_min: 2.5 }), null);
+});
+
+test('prefillToAnswers maps a surplus switch suggestion to device, start, source and a fixed runtime', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  const answers = JSON.parse(JSON.stringify(prefillToAnswers('surplus_switch', {
+    device: 'plug', on_w: 1720, source: 'reserve', min_run_s: 7200,
+  })));
+  assert.deepEqual(answers, { device: 'plug', on: 1700, source: 'reserve', runtime: 120, off: 'runtime' });
+  const entity = JSON.parse(JSON.stringify(prefillToAnswers('surplus_switch', { entity: 'lamp_switch', device: 'lampe', on_w: 1000 })));
+  assert.equal(entity.device, 'lamp_switch', 'the entity wins over the device id');
+  assert.equal('runtime' in entity, false, 'without min_run_s the runtime step stays empty');
+});
+
+test('prefillToAnswers maps a surplus wallbox suggestion to its start step and drops the runtime', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  const answers = JSON.parse(JSON.stringify(prefillToAnswers('surplus_wallbox', {
+    device: 'wb', on_w: 2450, source: 'export', min_run_s: 3600,
+  })));
+  assert.deepEqual(answers, { device: 'wb', start: 2500, source: 'export' });
+});
+
+test('prefillToAnswers returns null for an invalid surplus power or source and leaves an invalid runtime empty', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  assert.equal(prefillToAnswers('surplus_switch', { device: 'plug', on_w: '1500' }), null);
+  assert.equal(prefillToAnswers('surplus_switch', { device: 'plug', on_w: -5 }), null);
+  assert.equal(prefillToAnswers('surplus_switch', { device: 'plug', source: 'sonne' }), null);
+  assert.equal(prefillToAnswers('surplus_wallbox', { device: 'wb', source: 'sonne' }), null);
+  const tooShort = JSON.parse(JSON.stringify(prefillToAnswers('surplus_switch', { device: 'plug', min_run_s: 30 })));
+  assert.equal('runtime' in tooShort, false, 'a run under 10 minutes leaves the runtime step empty');
+  const tooLong = JSON.parse(JSON.stringify(prefillToAnswers('surplus_switch', { device: 'plug', min_run_s: 40000 })));
+  assert.equal('runtime' in tooLong, false, 'a run over 600 minutes leaves the runtime step empty');
+});
+
+test('openAssistantWith resolves a surplus suggestion by device id to the switch entity', async () => {
+  const { component } = await prefillPanel();
+  await component.openAssistantWith('surplus_switch', { device: 'lampe', on_w: 1500, source: 'reserve', min_run_s: 600 });
+  assert.equal(component.assistant.templateId, 'surplus_switch');
+  assert.equal(component.assistant.answers.device, 'lamp_switch');
+  assert.equal(component.assistant.answers.on, 1500);
+  assert.equal(component.assistant.answers.source, 'reserve');
+  assert.equal(component.assistant.answers.off, 'runtime');
+  assert.equal(component.assistant.answers.runtime, 10);
+});
+
+test('prefillToAnswers maps a shift suggestion to device, start power and a five minute latest window', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  const answers = JSON.parse(JSON.stringify(prefillToAnswers('shift_start', {
+    device: 'lampe', entity: 'lamp_switch', on_w: 1480, latest: '20:00', min_run_s: 5400,
+  })));
+  assert.deepEqual(answers, {
+    device: 'lampe', on_w: 1500, latest: { from: '20:00', to: '20:05', days: [0, 1, 2, 3, 4, 5, 6] },
+  });
+  const entityOnly = JSON.parse(JSON.stringify(prefillToAnswers('shift_start', { entity: 'lamp_switch', latest: '23:58' })));
+  assert.equal(entityOnly.device, 'lamp_switch', 'without a device id the entity is used');
+  assert.equal(entityOnly.latest.to, '00:03', 'the window wraps over midnight');
+});
+
+test('prefillToAnswers returns null for an invalid shift latest time or start power', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  assert.equal(prefillToAnswers('shift_start', { device: 'lampe', latest: '7:00' }), null);
+  assert.equal(prefillToAnswers('shift_start', { device: 'lampe', latest: 2000 }), null);
+  assert.equal(prefillToAnswers('shift_start', { device: 'lampe', on_w: '1500' }), null);
+  assert.equal(prefillToAnswers('shift_start', { device: 'lampe', on_w: -1 }), null);
+});
+
+test('openAssistantWith on a shift suggestion creates the scenario of the template', async () => {
+  const { component } = await prefillPanel();
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' });
+  assert.equal(component.assistant.templateId, 'shift_start');
+  assert.equal(component.assistant.answers.device, 'lamp_switch');
+  assert.equal(component.assistant.answers.latest.from, '20:00');
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before + 1);
+  assert.equal(component.document.scenarios[before].template, 'shift_start');
+  assert.equal(component.assistant.open, false);
+});
+
+test('an assistant from a learned suggestion marks the created scenario with learned_from', async () => {
+  const { component } = await prefillPanel();
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' }, { suggestion: 'load_shift:lampe', kind: 'load_shift' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  const created = component.document.scenarios[before];
+  assert.equal(created.learned_from.suggestion, 'load_shift:lampe');
+  assert.equal(created.learned_from.kind, 'load_shift');
+  assert.ok(Number.isInteger(created.learned_from.at) && created.learned_from.at > 0);
+});
+
+test('an unmappable prefill or an unknown template leaves no origin, so a template picked by hand gets no learned_from', async () => {
+  const { component } = await prefillPanel();
+  const origin = { suggestion: 'load_shift:lampe', kind: 'load_shift' };
+  await component.openAssistantWith('shift_start', { device: 'lampe', latest: 2000 }, origin);
+  assert.equal(component.assistant.origin, null);
+  await component.openAssistantWith('no_such_template', { device: 'lampe', on_w: 1500, latest: '20:00' }, origin);
+  assert.equal(component.assistant.origin, null);
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal('learned_from' in component.document.scenarios[before], false);
+});
+
+test('an assistant without a suggestion writes no learned_from', async () => {
+  const { component } = await prefillPanel();
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before + 1);
+  assert.equal('learned_from' in component.document.scenarios[before], false);
+});
+
+test('replaceId keeps the count and the id of the replaced entry and takes the new conditions and a new stamp', async () => {
+  const { component } = await prefillPanel();
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '20:00' }, { suggestion: 'load_shift:lampe', kind: 'load_shift' });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  const before = component.document.scenarios.length;
+  const old = component.document.scenarios[before - 1];
+  old.learned_from.at = 1;
+  await component.openAssistantWith('shift_start', { device: 'lampe', on_w: 1500, latest: '21:00' }, { suggestion: 'season_shift:lampe', kind: 'season_shift', replaceId: old.id });
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before);
+  const replaced = component.document.scenarios[before - 1];
+  assert.equal(replaced.id, old.id);
+  assert.equal(replaced.learned_from.suggestion, 'season_shift:lampe');
+  assert.notEqual(replaced.learned_from.at, 1);
+  assert.match(JSON.stringify(replaced), /21:00/);
+  assert.doesNotMatch(JSON.stringify(replaced), /20:00/);
+});
+
+// Die Demo-Spuelmaschine wie sie der Erkenner nennt: Geraete-Id spuelmaschine, Schalter spuelmaschine_steckdose.
+const dishwasherDevices = [
+  ...assistantDevices,
+  {
+    id: 'spuelmaschine', name: 'Dishwasher', entities: [
+      { unique_id: 'spuelmaschine_steckdose', name: 'Socket', command_topic: 'plug/spuelmaschine/output/set', state_topic: 'plug/spuelmaschine/output', payload_on: 'ON', payload_off: 'OFF', has_value: true, value: 'OFF' },
+      { unique_id: 'spuelmaschine_power', name: 'Power', state_topic: 'plug/spuelmaschine/status', template_supported: true, unit_of_measurement: 'W', has_value: true, value: '0' },
+    ],
+  },
+];
+
+// Die echten Apply-Eintraege der Demo (SeedDemo, Erkenner ShiftDetector und SurplusDetector).
+const realShiftPrefill = { device: 'spuelmaschine', latest: '20:45', min_run_s: 3580, on_w: 500 };
+const realSurplusPrefill = { device: 'spuelmaschine', min_run_s: 3600, on_w: 700, source: 'export' };
+
+test('the real demo shift suggestion of the dishwasher maps to device, start power and latest window', () => {
+  const { window } = createAutomationsPanel();
+  const answers = JSON.parse(JSON.stringify(window.__automationsPrefill.prefillToAnswers('shift_start', realShiftPrefill)));
+  assert.deepEqual(answers, {
+    device: 'spuelmaschine', on_w: 500, latest: { from: '20:45', to: '20:50', days: [0, 1, 2, 3, 4, 5, 6] },
+  });
+});
+
+test('the real demo shift suggestion opens the assistant on the dishwasher switch and creates the scenario', async () => {
+  const { component } = await assistantPanel(dishwasherDevices);
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('shift_start', realShiftPrefill);
+  assert.equal(component.assistant.templateId, 'shift_start');
+  assert.equal(component.assistant.answers.device, 'spuelmaschine_steckdose', 'the device id resolves to the switch');
+  assert.equal(component.assistant.answers.on_w, 500);
+  assert.equal(component.assistant.answers.latest.from, '20:45');
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before + 1);
+  const created = component.document.scenarios[before];
+  assert.equal(created.template, 'shift_start');
+  assert.equal(created.on_start.actions[0].entity_id, 'spuelmaschine_steckdose');
+  assert.equal(created.on_start.actions[0].payload, 'ON');
+  assert.equal(created.when.conditions[2].end, '20:45');
+});
+
+test('the real demo surplus suggestion of the dishwasher opens the surplus switch with its values', async () => {
+  const { component } = await assistantPanel(dishwasherDevices);
+  await component.openAssistantWith('surplus_switch', realSurplusPrefill);
+  assert.equal(component.assistant.templateId, 'surplus_switch');
+  assert.equal(component.assistant.answers.device, 'spuelmaschine_steckdose');
+  assert.equal(component.assistant.answers.on, 700);
+  assert.equal(component.assistant.answers.source, 'export');
+  assert.equal(component.assistant.answers.off, 'runtime');
+  assert.equal(component.assistant.answers.runtime, 60);
+});
+
+test('prefillToAnswers maps a battery full suggestion to device and the nearest run time step', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  const answers = JSON.parse(JSON.stringify(prefillToAnswers('after_battery_full', {
+    device: 'lampe', entity: 'lamp_switch', min_run_s: 290,
+  })));
+  assert.deepEqual(answers, { device: 'lampe', min_run_s: 'standard' });
+  const long = JSON.parse(JSON.stringify(prefillToAnswers('after_battery_full', { entity: 'lamp_switch', min_run_s: 600 })));
+  assert.deepEqual(long, { device: 'lamp_switch', min_run_s: 'long' }, 'without a device id the entity is used');
+  assert.equal(JSON.parse(JSON.stringify(prefillToAnswers('after_battery_full', { device: 'lampe', min_run_s: 40 }))).min_run_s, 'none');
+});
+
+test('prefillToAnswers returns null for an invalid battery full run time or device', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  assert.equal(prefillToAnswers('after_battery_full', { device: 'lampe', min_run_s: '300' }), null);
+  assert.equal(prefillToAnswers('after_battery_full', { device: 'lampe', min_run_s: -60 }), null);
+  assert.equal(prefillToAnswers('after_battery_full', { device: 7 }), null);
+});
+
+test('openAssistantWith on a battery full suggestion creates a valid scenario', async () => {
+  const { component } = await prefillPanel();
+  const before = component.document.scenarios.length;
+  await component.openAssistantWith('after_battery_full', { device: 'lampe', min_run_s: 180 });
+  assert.equal(component.assistant.templateId, 'after_battery_full');
+  assert.equal(component.assistant.answers.device, 'lamp_switch');
+  assert.equal(component.assistant.answers.min_run_s, 'short');
+  component.assistantGoTo('summary');
+  component.assistantCreate();
+  assert.equal(component.document.scenarios.length, before + 1);
+  const created = component.document.scenarios[component.document.scenarios.length - 1];
+  assert.equal(created.template, 'after_battery_full');
+  assert.equal(created.min_run_s, 180);
+  assert.equal(created.on_start.actions[0].payload, 'ON');
+  assert.equal(component.assistant.open, false);
+});
+
+test('prefillToAnswers maps a runtime limit to minutes', () => {
+  const { window } = createAutomationsPanel();
+  const answers = window.__automationsPrefill.prefillToAnswers('runtime_off', { device: 'lamp_switch', minutes: 120 });
+  assert.deepEqual(JSON.parse(JSON.stringify(answers)), { device: 'lamp_switch', minutes: 120 });
+});
+
+test('prefillToAnswers maps a following switch to on and off tiles', () => {
+  const { window } = createAutomationsPanel();
+  const answers = window.__automationsPrefill.prefillToAnswers('follow_switch', {
+    source: 'lamp_switch', source_on: true, target: 'wb_switch', target_on: false,
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(answers)), {
+    source: 'lamp_switch', source_on: 'on', target: 'wb_switch', target_on: 'off',
+  });
+});
+
+test('prefillToAnswers returns null for unknown templates and malformed prefill', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  assert.equal(prefillToAnswers('gibt_es_nicht', { device: 'x' }), null);
+  assert.equal(prefillToAnswers('time_point', null), null);
+  assert.equal(prefillToAnswers('time_point', 'text'), null);
+  assert.equal(prefillToAnswers('time_point', { on: 'ja' }), null);
+  assert.equal(prefillToAnswers('time_point', { time: '7:00' }), null);
+  assert.equal(prefillToAnswers('time_point', { days: [7] }), null);
+  assert.equal(prefillToAnswers('runtime_off', { minutes: 'viel' }), null);
+  assert.equal(prefillToAnswers('follow_switch', { source_on: 'on' }), null);
+});
+
+test('openAssistantWith sets the time point answers and lands on the summary', async () => {
+  const { component } = await prefillPanel();
+  await component.openAssistantWith('time_point', { device: 'lamp_switch', on: false, time: '22:30', days: [0, 1, 2, 3, 4, 5, 6] });
+  assert.equal(component.assistant.templateId, 'time_point');
+  assert.equal(component.assistant.answers.device, 'lamp_switch');
+  assert.equal(component.assistant.answers.action, 'off');
+  assert.equal(component.assistant.answers.time.from, '22:30');
+  assert.equal(component.assistant.answers.time.to, '22:35');
+  assert.equal(component.assistantStep().id, 'summary');
+});
+
+test('openAssistantWith lands on the first incomplete step', async () => {
+  const { component } = await prefillPanel();
+  await component.openAssistantWith('time_point', { device: 'gibt_keinen_schalter' });
+  assert.equal(component.assistant.templateId, 'time_point');
+  assert.equal(component.assistant.answers.device, '', 'an unknown device is not taken over');
+  assert.equal(component.assistantStep().id, 'device');
+
+  await component.openAssistantWith('runtime_off', { device: 'lamp_switch', minutes: 5 });
+  assert.equal(component.assistant.templateId, 'runtime_off');
+  assert.equal(component.assistantStep().id, 'minutes', 'five minutes is below the step minimum');
+});
+
+test('openAssistantWith opens the gallery for unknown or malformed prefill without throwing', async () => {
+  const { component } = await prefillPanel();
+  await component.openAssistantWith('gibt_es_nicht', { device: 'lamp_switch' });
+  assert.equal(component.assistant.open, true);
+  assert.equal(component.assistant.templateId, '');
+
+  await component.openAssistantWith('time_point', { on: 'ja', time: 'spaet' });
+  assert.equal(component.assistant.open, true);
+  assert.equal(component.assistant.templateId, '');
+
+  await component.openAssistantWith('time_point', null);
+  assert.equal(component.assistant.open, true);
+  assert.equal(component.assistant.templateId, '');
+});
+
+test('prefillToAnswers takes the switch entity over the device for time points and runtimes', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  const timed = prefillToAnswers('time_point', { device: 'lampe', entity: 'lamp_switch', on: true, time: '07:00', days: [5] });
+  assert.equal(timed.device, 'lamp_switch');
+  const runtime = prefillToAnswers('runtime_off', { device: 'lampe', entity: 'lamp_switch', minutes: 45 });
+  assert.deepEqual(JSON.parse(JSON.stringify(runtime)), { device: 'lamp_switch', minutes: 45 });
+  assert.equal(prefillToAnswers('time_point', { entity: 7 }), null, 'a malformed entity makes the prefill malformed');
+});
+
+test('prefillToAnswers takes the source and target entities for a following switch', () => {
+  const { window } = createAutomationsPanel();
+  const answers = window.__automationsPrefill.prefillToAnswers('follow_switch', {
+    source: 'lampe', source_entity: 'lamp_switch', source_on: true, target: 'wb', target_entity: 'wb_switch', target_on: false,
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(answers)), {
+    source: 'lamp_switch', source_on: 'on', target: 'wb_switch', target_on: 'off',
+  });
+});
+
+test('openAssistantWith selects the switch entity and lands on the summary', async () => {
+  const { component } = await prefillPanel();
+  await component.openAssistantWith('time_point', {
+    device: 'lampe', entity: 'lamp_switch', on: false, time: '22:30', days: [0, 1, 2, 3, 4, 5, 6],
+  });
+  assert.equal(component.assistant.templateId, 'time_point');
+  assert.equal(component.assistant.answers.device, 'lamp_switch');
+  assert.equal(component.assistantStep().id, 'summary');
+});
+
+test('openAssistantWith clears a switch entity that is not in the list', async () => {
+  const { component } = await prefillPanel();
+  await component.openAssistantWith('time_point', { device: 'lampe', entity: 'gibt_keinen_schalter', on: false });
+  assert.equal(component.assistant.templateId, 'time_point');
+  assert.equal(component.assistant.answers.device, '', 'an unknown entity is not taken over, not even via the device');
+  assert.equal(component.assistantStep().id, 'device');
+});
+
+test('prefillToAnswers carries the learned key of a time point into the answers', () => {
+  const { window } = createAutomationsPanel();
+  const answers = window.__automationsPrefill.prefillToAnswers('time_point', {
+    device: 'lamp_switch', on: true, time: '07:00', days: [0, 1, 2, 3, 4, 5, 6], learned: 'device/lamp/usual_on',
+  });
+  assert.equal(answers.learned, 'device/lamp/usual_on');
+  assert.equal(answers.device, 'lamp_switch');
+  assert.equal(answers.action, 'on');
+  assert.equal(answers.source, undefined);
+  assert.equal(window.__automationsPrefill.prefillToAnswers('time_point', { device: 'lamp_switch', learned: 7 }), null);
+});
+
+test('prefillToAnswers carries the learned runtime and its offset into the answers', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  const answers = prefillToAnswers('runtime_off', {
+    device: 'lamp_switch', minutes: 60, learned: 'device/lamp/usual_runtime_s', offset_s: 300,
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(answers)), {
+    device: 'lamp_switch', minutes: 60, learned: 'device/lamp/usual_runtime_s', offset_s: 300,
+  });
+  assert.equal(prefillToAnswers('runtime_off', { device: 'lamp_switch', offset_s: 1.5 }), null);
+  assert.equal(prefillToAnswers('runtime_off', { device: 'lamp_switch', learned: '' }), null);
+});
+
+test('prefillToAnswers maps the device of a quiet switch-off', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  assert.deepEqual(JSON.parse(JSON.stringify(prefillToAnswers('quiet_off', { device: 'lamp_switch' }))), { device: 'lamp_switch' });
+  assert.equal(prefillToAnswers('quiet_off', { device: 3 }), null);
+});
+
+test('prefillToAnswers opens a night off suggestion with its device and nothing else', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  assert.deepEqual(JSON.parse(JSON.stringify(prefillToAnswers('night_off', { device: 'lamp_switch' }))), { device: 'lamp_switch' });
+  assert.equal(prefillToAnswers('night_off', { device: 3 }), null);
+});
+
+// --- Lernwerte im Editor ----------------------------------------------------
+
+const LEARNED_VALUES = [
+  { key: 'site/day_start', kind: 'time', value: '23:30', n: 4, at: 1794000000 },
+  { key: 'device/pump_1/usual_runtime_s', device: 'pump_1', kind: 'duration', value: 300, n: 4, at: 1794000000 },
+];
+
+function withLearned(component, values = LEARNED_VALUES) {
+  component.learned = { enabled: true, values };
+  return component;
+}
+
+test('switching a time field to learned sets a valid reference and back sets the fallback', () => {
+  const { component } = createAutomationsPanel();
+  withLearned(component);
+  const condition = { type: 'time_window', start: '08:00', end: '18:00', weekdays: [] };
+  assert.equal(component.switchToLearned(condition, 'start'), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(condition.start)),
+    { learned: 'site/day_start', min: '22:30', max: '00:30', fallback: '23:30' });
+  assert.equal(component.isLearnedRef(condition, 'start'), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(component.validateRuleBeforeSave({
+    id: 'r1', name: 'R', conditions: [condition], actions: [{ type: 'notification', title: 'x' }],
+  }))), []);
+  component.switchToFixed(condition, 'start');
+  assert.equal(condition.start, '23:30');
+  assert.equal(component.isLearnedRef(condition, 'start'), false);
+});
+
+test('switching a duration to learned prefills the bounds and back sets a number', () => {
+  const { component } = createAutomationsPanel();
+  withLearned(component);
+  const condition = { type: 'balance_threshold', field: 'grid_export', comparison: 'above', threshold: 800, hysteresis: 0, hold_seconds: 60 };
+  assert.equal(component.switchToLearned(condition, 'hold_seconds'), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(condition.hold_seconds)),
+    { learned: 'device/pump_1/usual_runtime_s', min: 180, max: 900, fallback: 300 });
+  component.switchToFixed(condition, 'hold_seconds');
+  assert.equal(condition.hold_seconds, 300);
+});
+
+test('saving a reference with min above max shows learned.min_max and does not save', async () => {
+  const { component, window, stores } = createAutomationsPanel();
+  withLearned(component);
+  const condition = { type: 'balance_threshold', field: 'grid_export', comparison: 'above', threshold: 800, hysteresis: 0, hold_seconds: 0 };
+  component.switchToLearned(condition, 'hold_seconds');
+  condition.hold_seconds.min = 1000;
+  component.document = { version: 1, settings: { publish_allowed_prefixes: ['x/'] }, rules: [{
+    id: 'r1', name: 'R', enabled: true, conditions: [condition], actions: [{ type: 'notification', title: 'x' }],
+  }] };
+  const captured = saveCapturingBody(component, window);
+  await component.save();
+  assert.equal(captured.body, undefined);
+  assert.match(stores.toasts.last('critical'), /Mindestwert darf nicht/);
+});
+
+test('without learned values no switch is offered and nothing changes', () => {
+  const { component } = createAutomationsPanel();
+  withLearned(component, []);
+  const condition = { type: 'time_window', start: '08:00', end: '18:00', weekdays: [] };
+  assert.equal(component.learnOffered(condition, 'start'), false);
+  assert.equal(component.switchToLearned(condition, 'start'), false);
+  assert.equal(condition.start, '08:00');
+  // Ein Feld mit schon gesetztem Bezug zeigt den Schalter auch ohne Werte.
+  const kept = { type: 'time_window', start: { learned: 'site/day_start', min: '22:30', max: '00:30', fallback: '23:30' }, end: '18:00' };
+  assert.equal(component.learnOffered(kept, 'start'), true);
+});
+
+test('a learned value of another kind does not reach a field', () => {
+  const { component } = createAutomationsPanel();
+  withLearned(component);
+  const condition = { type: 'balance_threshold', field: 'grid_export', comparison: 'above', threshold: 800, hysteresis: 0, hold_seconds: 0 };
+  assert.deepEqual(JSON.parse(JSON.stringify(component.learnedChoices(condition, 'hold_seconds'))).map((v) => v.key),
+    ['device/pump_1/usual_runtime_s']);
+  assert.equal(component.learnedChoices(condition, 'threshold').length, 0);
+  assert.equal(component.learnedChoices({ type: 'chain_value' }, 'hold_seconds').length, 0);
+});
+
+test('learned_state is offered as a condition type and gets the default reference fields', () => {
+  const { component } = createAutomationsPanel();
+  const rule = { id: 'r1', name: 'R', conditions: [], actions: [] };
+  component.addCondition(rule, 'learned_state');
+  // Eine halbe Stunde ruhig: mit 0 lehnt die Pruefung eine Regel mit Schalt-Aktion ab (hold_seconds >= 30).
+  assert.deepEqual(JSON.parse(JSON.stringify(rule.conditions)), [
+    { type: 'learned_state', learned: 'site/house_state', equals: 'quiet', fallback: 'active', max_age_s: 7200, hold_seconds: 1800 },
+  ]);
+});
+
+test('learned_value is added with a half hour hold, so a publishing rule is not rejected', () => {
+  const { component } = createAutomationsPanel();
+  const rule = { id: 'r1', name: 'R', conditions: [], actions: [] };
+  component.addCondition(rule, 'learned_value');
+  assert.deepEqual(JSON.parse(JSON.stringify(rule.conditions)), [
+    { type: 'learned_value', learned: 'site/pv_reserve_w', comparison: 'above', threshold: 1500, hysteresis: 100,
+      fallback: 0, max_age_s: 1800, hold_seconds: 1800 },
+  ]);
+});
+
+test('learned_value fields edit the condition and the picker keeps the current key', () => {
+  const { component } = createAutomationsPanel();
+  const condition = { type: 'learned_value', learned: 'site/pv_reserve_w', comparison: 'above', threshold: 1500,
+    hysteresis: 100, fallback: 0, max_age_s: 1800, hold_seconds: 1800 };
+  component.learned = { enabled: true, values: [
+    { key: 'site/pv_reserve_w', kind: 'number', unit: 'W', value: 1200, n: 5, at: 1794000000 },
+    { key: 'device/wb/cycle_wh', kind: 'number', unit: 'Wh', value: 900, n: 5, at: 1794000000 },
+  ] };
+  // Der gewaehlte Wert steht in der Auswahl, auch wenn er nicht im Endpunkt liegt.
+  assert.deepEqual(component.learnedValueOptions(condition).map((option) => option.key),
+    ['site/pv_reserve_w', 'device/wb/cycle_wh']);
+  component.learned.values = [];
+  condition.learned = 'site/gone';
+  assert.deepEqual(component.learnedValueOptions(condition).map((option) => option.key), ['site/gone']);
+  // Vergleich, Schwelle und Ersatzwert schreiben in die Bedingung.
+  component.setComparison(condition, 'below');
+  assert.equal(condition.comparison, 'below');
+  component.stepValue(condition, 'max_age_s', 1, { min: 1, step: 60 });
+  assert.equal(condition.max_age_s, 1860);
+  component.stepValue(condition, 'fallback', 1, { step: 1 });
+  assert.equal(condition.fallback, 1);
+});
+
+test('the learned_value block renders the fields the editor needs as one root', () => {
+  const rows = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'automations-rows.html'), 'utf8');
+  const start = rows.indexOf(`<template x-if="condition.type === 'learned_value'">`);
+  assert.ok(start > 0, 'learned_value block missing');
+  const block = rows.slice(start, rows.indexOf(`<template x-if="condition.type === 'chain_finding'">`, start));
+  for (const marker of [
+    `learnedValueOptions(condition)`,
+    `{{template "auto-comparison" "balance"}}`,
+    `{{template "auto-learn" (dict "field" "threshold"`,
+    `stepKey: 'hysteresis'`,
+    `stepKey: 'fallback'`,
+    `stepKey: 'max_age_s'`,
+    `{{template "auto-learn" (dict "field" "hold_seconds"`,
+  ]) {
+    assert.ok(block.includes(marker), `learned_value block without ${marker}`);
+  }
+  // Ein Wurzelelement: genau ein oeffnendes auto-fields direkt nach dem x-if.
+  assert.equal(block.match(/<div class="auto-fields">/g).length, 1);
+});
+
+test('learned_state editor shows the learned state, the fallback without data and a stale value', () => {
+  const { component } = createAutomationsPanel();
+  const condition = { type: 'learned_state', learned: 'site/house_state', equals: 'quiet', fallback: 'active', max_age_s: 7200, hold_seconds: 1800 };
+  component.nowTick = 1794000000 * 1000;
+  component.learned = { enabled: true, values: [] };
+  const none = component.learnedStateNow(condition);
+  assert.equal(none.tone, 'none');
+  assert.match(none.text, /Noch nichts gelernt\. Bis dahin gilt: Haus ist aktiv\./);
+  component.learned = { enabled: true, values: [{ key: 'site/house_state', kind: 'state', value: 'quiet', n: 14, at: 1794000000 - 600 }] };
+  const now = component.learnedStateNow(condition);
+  assert.equal(now.tone, 'met');
+  assert.match(now.text, /Jetzt Haus ist ruhig\. Gelernt aus 14 Tagen/);
+  component.learned = { enabled: true, values: [{ key: 'site/house_state', kind: 'state', value: 'quiet', n: 14, at: 1794000000 - 9000 }] };
+  const stale = component.learnedStateNow(condition);
+  assert.equal(stale.tone, 'stale');
+  assert.match(stale.text, /Es gilt: Haus ist aktiv\./);
+});
+
+test('learned bounds of a runtime are edited in minutes and stored in seconds', () => {
+  const { component } = createAutomationsPanel();
+  const condition = { type: 'balance_threshold', field: 'grid_export', comparison: 'above', threshold: 800, hysteresis: 0,
+    hold_seconds: { learned: 'device/x/usual_runtime_s', min: 600, max: 3600, fallback: 1800 } };
+  const target = component.learnedStepTarget(condition, 'hold_seconds');
+  assert.equal(target.min, 10);
+  assert.equal(target.offset, 0);
+  target.max = 90;
+  target.offset = 5;
+  assert.equal(condition.hold_seconds.max, 5400);
+  assert.equal(condition.hold_seconds.offset, 300);
+  target.offset = 0;
+  assert.equal('offset' in condition.hold_seconds, false);
+  target.fallback = '';
+  assert.equal(condition.hold_seconds.fallback, null);
+  assert.equal(Object.keys(component.learnedStepTarget({ type: 'balance_threshold', hold_seconds: 30 }, 'hold_seconds')).length, 0);
+});
+
+test('leaving the stale comparison keeps a learned reference in the value', () => {
+  const { component } = createAutomationsPanel();
+  withLearned(component);
+  const ref = { learned: 'device/pump_1/usual_runtime_s', min: 100, max: 900, fallback: 300 };
+  const condition = { type: 'entity_value', entity_id: 'e', topic: 't', comparison: 'below', value: ref, hold_seconds: 0 };
+  component.setComparison(condition, 'stale');
+  component.setComparison(condition, 'below');
+  assert.deepEqual(JSON.parse(JSON.stringify(condition.value)), ref);
+  // Ohne Lernwert gilt weiter der Standard fuer den Vergleichswert.
+  const plain = { type: 'entity_value', topic: 't', comparison: 'stale', max_age_s: 900, hold_seconds: 0 };
+  component.setComparison(plain, 'below');
+  assert.equal(plain.value, 20);
+});
+
+test('a cleared learned bound blocks saving with the missing message', async () => {
+  const { component, window, stores } = createAutomationsPanel();
+  withLearned(component);
+  const condition = { type: 'time_window', start: { learned: 'site/day_start', min: '22:30', max: '00:30', fallback: '23:30' }, end: '18:00', weekdays: [] };
+  component.setLearnedBound(condition, 'start', 'min', '');
+  component.document = { version: 1, settings: { publish_allowed_prefixes: ['x/'] }, rules: [{
+    id: 'r1', name: 'R', enabled: true, conditions: [condition], actions: [{ type: 'notification', title: 'x' }],
+  }] };
+  const captured = saveCapturingBody(component, window);
+  await component.save();
+  assert.equal(captured.body, undefined);
+  assert.match(stores.toasts.last('critical'), /Bitte einen Lernwert/);
+});
+
+test('the learned accessors do not throw for a condition without the field keys', () => {
+  const { component } = createAutomationsPanel();
+  withLearned(component, []);
+  const condition = { type: 'entity_value', topic: 't', comparison: 'equals', text: 'ON' };
+  assert.equal(component.learnOffered(condition, 'value'), false);
+  assert.equal(component.learnedBound(condition, 'value', 'min'), '');
+  assert.equal(component.learnedOptions(condition, 'hold_seconds').length, 0);
+  assert.equal(typeof component.learnedCurrent(condition, 'hold_seconds'), 'string');
+  // Ohne Listen im Zustand bleibt die Pruefung stumm statt zu werfen.
+  component.learned = { enabled: false, values: null };
+  assert.equal(component.learnedChoices(condition, 'hold_seconds').length, 0);
+  assert.deepEqual([...component.validateRuleBeforeSave({ id: 'r1', name: 'R', conditions: [condition], actions: [{ type: 'notification', title: 'x' }] })], []);
+});
+
+test('a reference hold is checked against its minimum for publish rules', () => {
+  const { component } = createAutomationsPanel();
+  const publish = { type: 'publish', topic: 'werkstatt/x/set', retain: false, payload_source: 'constant', payload: '1' };
+  component.document.settings.publish_min_interval_s = 60;
+  const holdRef = (min) => ({ learned: 'device/pump_1/usual_runtime_s', min, max: 900, fallback: 300 });
+  const rule = (min) => ({
+    id: 'r1', name: 'A', enabled: true, cooldown_seconds: 60,
+    conditions: [{ type: 'balance_threshold', field: 'grid_export', comparison: 'above', threshold: 800, hysteresis: 0, hold_seconds: holdRef(min) }],
+    actions: [publish],
+  });
+  assert.equal(component.validateRuleBeforeSave(rule(120)).length, 0);
+  assert.equal(component.validateRuleBeforeSave(rule(30)).length, 1);
+});
+
+// Der Editor rendert das Bezugs-Formular nur bei einem Bezug; sonst wuerde die Auswahl ohne Feld lesen.
+test('the learned picker reads an absent field null safe and writes only into a reference', () => {
+  const rows = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'automations-rows.html'), 'utf8');
+  const start = rows.indexOf('{{define "auto-learn"}}');
+  const body = rows.slice(start, rows.indexOf('{{end}}\n', rows.indexOf('<p class="auto-lv-help">', start)));
+  assert.equal(body.includes(`x-model="condition['{{.field}}'].learned"`), false, 'no x-model on a field that may be absent');
+  assert.ok(body.includes(`x-bind:value="(condition['{{.field}}'] || {}).learned"`), 'picker reads null safe');
+  assert.ok(body.includes(`isLearnedRef(condition, '{{.field}}') && (condition['{{.field}}'].learned = $event.target.value)`), 'picker writes only into a reference');
+});
+
+test('applyFix appends an add_condition even when its index is stale', () => {
+  const { component } = createAutomationsPanel();
+  const existing = { type: 'balance_threshold', threshold: 100, hysteresis: 0 };
+  const extra = { type: 'time_window', start: '06:00', end: '08:00' };
+  const added = { type: 'balance_threshold', threshold: 300, hysteresis: 0 };
+  component.document = { version: 1, settings: {}, rules: [
+    { id: 'r1', name: 'Pumpe', conditions: [existing, extra], actions: [] },
+  ] };
+  component.startEditing = () => {};
+  // The finding was made when the rule had one condition, so its index is 1.
+  component.applyFix({ rule_id: 'r1', code: 'add_condition', ops: [{ path: ['conditions', 1], value: added }] });
+  const conditions = JSON.parse(JSON.stringify(component.document.rules[0].conditions));
+  assert.deepEqual(conditions, [existing, extra, added]);
+});
+
+test('night_off and quiet_off prefer the entity of the prefill over the device', () => {
+  const { window } = createAutomationsPanel();
+  const { prefillToAnswers } = window.__automationsPrefill;
+  for (const id of ['night_off', 'quiet_off']) {
+    assert.deepEqual({ ...prefillToAnswers(id, { device: 'pump', entity: 'pump_switch' }) }, { device: 'pump_switch' });
+    assert.deepEqual({ ...prefillToAnswers(id, { device: 'pump' }) }, { device: 'pump' });
+    assert.equal(prefillToAnswers(id, { entity: 5 }), null);
+  }
+});
+
+test('the location request opens the location settings on load and on the event', async () => {
+  const { component, window } = createAutomationsPanel();
+  window.fetch = async (url) => {
+    if (url.endsWith('/api/v1/configurations/automation_rules')) {
+      return { ok: true, json: async () => ({ version: 1, settings: {}, rules: [] }) };
+    }
+    if (url.endsWith('/api/v1/devices')) return { ok: true, json: async () => [] };
+    if (url.endsWith('/api/v1/auth/session')) return { ok: true, json: async () => ({ csrf_token: 'tok', automations: true }) };
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  window.__automationLocationRequest__ = true;
+  await component.load();
+  assert.equal(component.settingsOpen, true);
+  assert.equal(window.__automationLocationRequest__, null);
+  component.settingsOpen = false;
+  window.__automationLocationRequest__ = true;
+  window.dispatchEvent(new window.CustomEvent('automation-open-location'));
+  assert.equal(component.settingsOpen, true);
+  assert.equal(window.__automationLocationRequest__, null);
+  window.close();
 });

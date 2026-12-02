@@ -3,7 +3,7 @@
   "description": "Operational settings for the Energy Node dashboard.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["health_score_threshold", "sweep_interval_seconds", "show_runtime_status", "device_view_mode", "theme", "number_format", "number_grouping", "show_config_entities_on_tile", "show_diagnostic_entities_on_tile", "live_update_interval_seconds", "wide_panels", "status_bar_items", "history_sample_interval_seconds", "history_retention_mode", "history_retention_hours", "history_budget_mb", "history_raw_window_hours", "history_minute_window_days", "history_extra_entities", "history_exchange_disabled", "history_views", "energy_stats_recording", "changelog_history", "update_check_disabled", "language_switch_hidden", "dashboard_title", "dashboard_subtitle", "dashboard_title_hidden", "dashboard_subtitle_hidden"],
+  "required": ["health_score_threshold", "sweep_interval_seconds", "show_runtime_status", "device_view_mode", "theme", "number_format", "number_grouping", "show_config_entities_on_tile", "show_diagnostic_entities_on_tile", "live_update_interval_seconds", "wide_panels", "status_bar_items", "history_sample_interval_seconds", "history_retention_mode", "history_retention_hours", "history_budget_mb", "history_raw_window_hours", "history_minute_window_days", "history_extra_entities", "history_exchange_disabled", "history_views", "energy_stats_recording", "changelog_history", "update_check_disabled", "language_switch_hidden", "dashboard_title", "dashboard_subtitle", "dashboard_title_hidden", "dashboard_subtitle_hidden", "performance_target_pct", "automation_patterns_disabled", "automation_habits_disabled", "automation_reliability_disabled", "automation_energy_disabled", "learning_season_year_disabled", "learning_excluded_devices", "learning_profile_days", "learning_acknowledged", "learning_level", "learning_minutes_mode", "learning_minutes_location", "learning_minutes_days", "learning_ha_reconcile_disabled", "automation_outdoor_entity"],
   "properties": {
     "health_score_threshold": {
       "type": "integer",
@@ -77,7 +77,7 @@
     "wide_panels": {
       "type": "array",
       "items": {"type": "string", "enum": ["overview", "devices", "history", "diagnostics",
-                "config", "energy", "layout", "devicemap", "settings", "automations"]},
+                "config", "energy", "layout", "devicemap", "settings", "automations", "efficiency", "monitoring"]},
       "default": ["overview", "devices", "history", "layout", "settings"],
       "title": "Tabs ohne Breitendeckelung",
       "description": "Tabs, die die volle Fensterbreite nutzen duerfen statt der 1180px-Lesebreite."
@@ -148,6 +148,109 @@
       "default": false,
       "description": "Schaltet den Verlauf-Austausch zwischen gleichzeitig geöffneten Geräten ab. Nicht gesetzt bedeutet: Austausch ist an."
     },
+    "chain_suggestions_disabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "Schaltet die Messketten-Vorschlaege ab. Nicht gesetzt bedeutet: Vorschlaege sind an."
+    },
+    "chain_learning_disabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "Schaltet das Lernen der Messketten ab. Gelernte Werte bleiben erhalten und werden weiter genutzt. Nicht gesetzt bedeutet: Lernen ist an."
+    },
+    "automation_patterns_disabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Muster lernen abschalten",
+      "description": "Schaltet das Lernen von Automationsmustern ab. Nicht gesetzt bedeutet: Muster werden gelernt."
+    },
+    "automation_habits_disabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Gewohnheiten abschalten",
+      "description": "Schaltet die Gewohnheiten unter dem Muster-Lernen ab. Nicht gesetzt bedeutet: Gewohnheiten werden gelernt."
+    },
+    "automation_reliability_disabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Zuverlaessigkeit abschalten",
+      "description": "Schaltet die Zuverlaessigkeits-Befunde unter dem Muster-Lernen ab. Nicht gesetzt bedeutet: Befunde werden erkannt."
+    },
+    "automation_energy_disabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Energie abschalten",
+      "description": "Schaltet die Energie-Befunde unter dem Muster-Lernen ab, etwa die Heizzeit nach Außentemperatur. Nicht gesetzt bedeutet: Befunde werden erkannt."
+    },
+    "learning_season_year_disabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Saisonale Daten nur so lange wie die Profile",
+      "description": "Hält den Sonnenverlauf der PV nur so lange wie die Tagesprofile. Nicht gesetzt bedeutet: ein ganzes Jahr."
+    },
+    "automation_outdoor_entity": {
+      "type": "string",
+      "default": "",
+      "title": "Aussentemperatur",
+      "description": "unique_id der Aussentemperatur-Entitaet fuers Saisonlernen. Leer bedeutet: keine Temperatur wird gesammelt."
+    },
+    "learning_excluded_devices": {
+      "type": "array",
+      "items": {"type": "string"},
+      "default": [],
+      "title": "Vom Lernen ausgenommene Geraete",
+      "description": "Geraete-IDs, die beim Lernen unberuecksichtigt bleiben. Leer bedeutet: alle Geraete."
+    },
+    "learning_profile_days": {
+      "type": "integer",
+      "minimum": 14,
+      "maximum": 365,
+      "default": 56,
+      "title": "Tagesprofile aufbewahren in Tagen",
+      "description": "Wie viele Tagesprofile der Lernfunktionen bleiben. 0 wird als 56 gespeichert."
+    },
+    "learning_acknowledged": {
+      "type": "array",
+      "items": {"type": "string"},
+      "default": [],
+      "title": "Quittierte Lernfunktionen",
+      "description": "Schluessel der Lernfunktionen, deren Hinweis bestaetigt wurde. Unbekannte Schluessel bleiben erhalten."
+    },
+    "learning_level": {
+      "type": "string",
+      "enum": ["auto", "eco", "balanced", "full"],
+      "default": "auto",
+      "title": "Lernstufe",
+      "description": "Wie viel Last das Lernen erzeugen darf. auto waehlt die Stufe nach der Kernzahl des Geraets."
+    },
+    "learning_minutes_mode": {
+      "type": "string",
+      "enum": ["auto", "always", "off", "pause_with_companion"],
+      "default": "auto",
+      "title": "Minutenaufzeichnung",
+      "description": "Ob die Minutenwerte aufgezeichnet werden. auto folgt dem Lernen. pause_with_companion pausiert die eigene Aufzeichnung, solange Home Assistant die Minuten liefert."
+    },
+    "learning_minutes_location": {
+      "type": "string",
+      "enum": ["auto", "ram", "drive", "system"],
+      "default": "auto",
+      "title": "Ort der Minutenaufzeichnung",
+      "description": "Wo die Minutenwerte liegen. auto nimmt das Laufwerk, wenn eines eingerichtet ist, sonst den Arbeitsspeicher."
+    },
+    "learning_minutes_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365,
+      "default": 60,
+      "title": "Tage der Minutenaufzeichnung",
+      "description": "Wie viele Tage die Minutenwerte behalten werden. Gilt fuer Laufwerk und Systemlaufwerk."
+    },
+    "learning_ha_reconcile_disabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Abgleich mit Home Assistant abschalten",
+      "description": "Holt fehlende Minuten aus Home Assistant nicht nach. Nicht gesetzt bedeutet: der Abgleich laeuft, sobald ein Companion gekoppelt ist."
+    },
     "history_views": {
       "type": "array",
       "default": [],
@@ -212,6 +315,14 @@
       "type": "boolean",
       "default": false,
       "description": "Blendet den Untertitel in der Kopfzeile aus. Nicht gesetzt bedeutet: sichtbar."
+    },
+    "performance_target_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 0,
+      "title": "Performance target percent",
+      "description": "Budget der Eigenmessung in Prozent der Gesamtlast. 0 means the default per core count (60 on one core, 70 otherwise). Changing this requires the edit_setup role."
     }
   }
 }

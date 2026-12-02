@@ -6,7 +6,7 @@
   const t = (key, params) => (window.I18n ? window.I18n.t(key, params) : key);
   const num = (value, decimals) => window.I18n.formatNumber(value, decimals);
 
-  const DEFAULT_LAYERS = Object.freeze({wiring: true, energy: true, balance: false, data: false});
+  const DEFAULT_LAYERS = Object.freeze({wiring: true, energy: true, balance: false, data: false, losses: false});
   const DEFAULT_WIRING_TYPES = Object.freeze({energy: true, data: true, info: true});
   // No layer is pending any more. Kept as an empty list so the page's
   // isLayerPending() still works for a future layer.
@@ -129,10 +129,15 @@
   // only while it has no effective role, a draft or detected role shows it.
   // subDevices: the sub-devices of the map. A power row shows the one that
   // measures its entity as subDevice and offers canAddSub, a new one.
-  const panelRows = ({device, snapshot, saved, drafts, switchInfo, consequenceOf, hidden, subDevices}) => {
+  const panelRows = ({device, snapshot, saved, drafts, switchInfo, consequenceOf, hidden, subDevices, chains}) => {
     const rows = [];
     const others = [];
     const shown = row => !(hidden && hidden.has(row.id) && !row.assignment.role);
+    // Reference points of the measurement chains, by entity: their chain's label.
+    const references = new Map();
+    for (const chain of chains || []) {
+      for (const point of chain.points) if (!point.counting) references.set(point.entity_id, chain.label);
+    }
     const subs = new Map(((subDevices) || [])
       .filter(sub => sub && device && sub.device_id === device.id)
       .map(sub => [sub.entity_id, {id: sub.id, label: sub.label, icon: sub.icon}]));
@@ -158,7 +163,7 @@
       else if (!base.role && base.source !== 'override') source = 'none';
       const row = {id, name, unit: entity.unit_of_measurement, valueText: valueText(entity), assignment, source, dirty,
         canPin: !dirty && base.source === 'heuristic' && Boolean(base.role),
-        subDevice: subs.get(id) || null, canAddSub: isPowerUnit(entity.unit_of_measurement)};
+        subDevice: subs.get(id) || null, canAddSub: isPowerUnit(entity.unit_of_measurement), chainReference: references.get(id) || ''};
       if (shown(row)) rows.push(row);
     }
     return {rows, others};
@@ -276,6 +281,37 @@
         entry.soc = value;
       }
     }
+    // Reference points of measurement chains show their value on the device,
+    // but never a role: the roles and byRole above stay the entities' own.
+    for (const chain of (snapshot && snapshot.chains) || []) {
+      const counted = new Set(chain.points.filter(p => p.counting).map(p => p.device_id));
+      const index = chain.points.findIndex(p => p.counting);
+      const near = chain.points
+        .map((point, i) => ({point, distance: Math.abs(i - index)}))
+        .filter(({point}) => !point.counting && point.has_value && point.freshness === 'fresh')
+        .sort((a, b) => a.distance - b.distance);
+      for (const {point} of near) {
+        if (counted.has(point.device_id)) continue;
+        counted.add(point.device_id);
+        let entry = byDevice.get(point.device_id);
+        if (!entry) {
+          entry = {roles: [], heuristic: false, power: null, soc: null, byRole: {}, primaryRole: null, meta: {}};
+          byDevice.set(point.device_id, entry);
+        }
+        const meta = chain.role && roleMeta(chain.role, snapshot.categories);
+        const value = Number(point.value) || 0;
+        entry.power = (entry.power || 0) + (meta && meta.toward ? meta.toward(value) : value);
+      }
+    }
+    // A counting point without a current value counts with the value of another
+    // point. Its device says so, and from which device the value comes.
+    for (const chain of (snapshot && snapshot.chains) || []) {
+      if (!chain.substitute_from) continue;
+      const counting = chain.points.find(point => point.counting);
+      const source = chain.points.find(point => point.entity_id === chain.substitute_from);
+      const entry = counting && byDevice.get(counting.device_id);
+      if (entry && source) entry.substitute = {deviceId: source.device_id};
+    }
     for (const entry of byDevice.values()) entry.primaryRole = primaryRole(entry);
     return byDevice;
   };
@@ -291,6 +327,13 @@
     return 'degraded';
   };
 
+  const SUBSTITUTE_MARK = '≈';
+
+  // The line under a node whose value comes from another chain point, or ''.
+  const substituteNote = (entry, deviceName) => (entry && entry.substitute
+    ? t('devicemap.value.substitute_from', {source: deviceName(entry.substitute.deviceId)})
+    : '');
+
   const firstReading = device => {
     const entity = ((device && device.entities) || []).find(candidate =>
       candidate.unit_of_measurement && candidate.value !== '' && candidate.value != null && Number.isFinite(Number(candidate.value)));
@@ -299,8 +342,16 @@
 
   const nodeValueText = (device, entry) => {
     const role = entry && entry.primaryRole;
+    // A chain's reference point has live power but no role, the reading of the
+    // device list would stand still.
+    if (!role && entry && entry.power != null) return formatPower(entry.power);
     if (!role) return firstReading(device) || t('devicemap.value.no_values');
     if (role === 'battery_soc') return `${num(entry.soc, 0)} %`;
+    const text = powerRoleText(role, entry);
+    return entry.substitute ? `${SUBSTITUTE_MARK} ${text}` : text;
+  };
+
+  const powerRoleText = (role, entry) => {
     const total = entry.byRole[role] || 0;
     const value = formatPower(total);
     if (role === 'grid') return t(total >= 0 ? 'devicemap.value.grid_import' : 'devicemap.value.grid_export', {value});
@@ -310,14 +361,18 @@
     return value;
   };
 
+  // A substitute value is a state, not a role: it takes no role colour.
+  const SUBSTITUTE_TOKEN = 'flow-substitute';
+
   const ringSpec = (entry, health, hasEntities, iconMarkup = {}) => {
     const role = entry && entry.primaryRole;
     const meta = role ? entry.meta[role] : null;
+    const substitute = Boolean(entry && entry.substitute);
     const spec = {
-      segments: entry ? entry.roles.map(r => entry.meta[r].color) : [],
-      dashed: Boolean(entry && entry.heuristic),
+      segments: entry ? entry.roles.map(r => (substitute ? SUBSTITUTE_TOKEN : entry.meta[r].color)) : [],
+      dashed: substitute || Boolean(entry && entry.heuristic),
       icon: meta ? meta.icon : (hasEntities ? 'cat:energy-node:sensor' : 'box'),
-      iconColor: meta ? meta.color : 'text-muted',
+      iconColor: substitute ? SUBSTITUTE_TOKEN : (meta ? meta.color : 'text-muted'),
       health,
     };
     if (spec.icon.startsWith('cat:')) spec.iconMarkup = iconMarkup[spec.icon.slice(4)] || '';
@@ -371,7 +426,7 @@
       // entities plus every sub-device below it.
       const subs = subPower(childId, energy, children);
       const power = entry.power + subs;
-      return Math.abs(power) < MIN_FLOW_W ? null : {value: turn(power), sum: subs !== 0};
+      return Math.abs(power) < MIN_FLOW_W ? null : {value: turn(power), sum: subs !== 0, ...(entry.substitute ? {substitute: true} : {})};
     }
     let total = null;
     for (const next of children.get(childId) || []) {
@@ -383,8 +438,8 @@
 
   const speedBucket = abs => (abs < 300 ? 'slow' : abs < 1200 ? 'mid' : 'fast');
   const flowWidth = (abs, byPower) => (byPower ? Number((1.8 + 3.6 * Math.min(1, abs / 2500)).toFixed(2)) : 2.6);
-  const flowLabel = flow => `${flow.sum ? 'Σ ' : ''}${flow.value < 0 ? '↑' : '↓'} ${formatPower(flow.value)}`;
-  const flowColorToken = (flow, entry) => (flow.sum || !entry || !entry.primaryRole ? 'flow-rest' : entry.meta[entry.primaryRole].color);
+  const flowLabel = flow => `${flow.sum ? 'Σ ' : ''}${flow.value < 0 ? '↑' : '↓'} ${flow.substitute ? `${SUBSTITUTE_MARK} ` : ''}${formatPower(flow.value)}`;
+  const flowColorToken = (flow, entry) => (flow.substitute ? SUBSTITUTE_TOKEN : flow.sum || !entry || !entry.primaryRole ? 'flow-rest' : entry.meta[entry.primaryRole].color);
 
   const GROUP_PREFIX = 'group:';
   const isGroupId = id => typeof id === 'string' && id.startsWith(GROUP_PREFIX);
@@ -468,11 +523,53 @@
     return {left: Math.round(left), top: Math.round(top)};
   };
 
+  // Loss per device pair from the measurement chains, one entry per pair with
+  // a < b. Two chains over the same pair add up. Segments inside one device
+  // and unavailable segments carry no loss on the map.
+  const segmentLosses = chains => {
+    const sums = new Map();
+    for (const chain of chains || []) {
+      const deviceOf = new Map((chain.points || []).map(point => [point.entity_id, point.device_id]));
+      for (const segment of chain.segments || []) {
+        const from = deviceOf.get(segment.from);
+        const to = deviceOf.get(segment.to);
+        if (!segment.available || !from || !to || from === to) continue;
+        const [a, b] = from < to ? [from, to] : [to, from];
+        const key = `${a}::${b}`;
+        sums.set(key, {a, b, lossW: (sums.get(key) ? sums.get(key).lossW : 0) + (Number(segment.loss_w) || 0)});
+      }
+    }
+    return [...sums.values()];
+  };
+
+  // Findings of the measurement chains on the devices they touch. A finding
+  // between two devices marks both and makes one pair (a < b). A frozen value
+  // or a section inside one device marks that device only, no pair.
+  const chainFindings = chains => {
+    const byDevice = new Map();
+    const pairs = new Map();
+    for (const chain of chains || []) {
+      const deviceOf = new Map((chain.points || []).map(point => [point.entity_id, point.device_id]));
+      for (const finding of chain.findings || []) {
+        const from = deviceOf.get(finding.from);
+        if (!from) continue;
+        const to = finding.to ? deviceOf.get(finding.to) : from;
+        const item = {chain, finding};
+        for (const id of new Set([from, to].filter(Boolean))) byDevice.set(id, [...(byDevice.get(id) || []), item]);
+        if (to && to !== from) {
+          const [a, b] = from < to ? [from, to] : [to, from];
+          pairs.set(`${a}::${b}`, {a, b});
+        }
+      }
+    }
+    return {byDevice, pairs: [...pairs.values()]};
+  };
+
   window.DeviceMapModel = {
     DEFAULT_LAYERS, DEFAULT_WIRING_TYPES, PENDING_LAYERS, ROLE_META, SPEED_SECONDS, DASH_PATTERN, DASH_CYCLE,
-    formatPower, balanceValueText, deviceEnergy, deviceHealth, nodeValueText, ringSpec, relatedIds,
-    childrenIndex, edgeFlow, speedBucket, flowWidth, flowLabel, flowColorToken,
-    POWER_ROLES, OWN_ENERGY_DEVICE_ID, isEligibleUnit, roleOptions, baseAssignment, isDraftChange,
+    formatPower, balanceValueText, deviceEnergy, deviceHealth, nodeValueText, substituteNote, ringSpec, relatedIds,
+    childrenIndex, segmentLosses, chainFindings, edgeFlow, speedBucket, flowWidth, flowLabel, flowColorToken,
+    POWER_ROLES, OWN_ENERGY_DEVICE_ID, isEligibleUnit, isPowerUnit, roleOptions, baseAssignment, isDraftChange,
     panelRows, applyDrafts, assignmentPayload, normalizeAssignment,
     roleMeta, GROUP_PREFIX, isGroupId, membershipPairs, groupValueText, slugId, placeGroup, placeDevices, helpTipPosition,
     PLACE_STEP_X, PLACE_STEP_Y,

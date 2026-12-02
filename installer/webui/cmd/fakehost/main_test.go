@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 )
 
 var _ hostapi.Backend = (*stagedBackend)(nil)
+var _ hostapi.DiagnoseStreamer = (*stagedBackend)(nil)
 
 type countingSink struct{ markers, logs, notes int }
 
@@ -241,24 +243,36 @@ func TestOfflinePackageAsksUntilChosen(t *testing.T) {
 	}
 }
 
-func TestTheJournalStepAppearsOnlyOnRequest(t *testing.T) {
-	has := func(b *stagedBackend) bool {
-		view, err := b.Manifest(context.Background())
-		if err != nil {
-			t.Fatalf("manifest: %v", err)
-		}
-		for _, step := range view.Steps {
-			if step.ID == "17" {
-				return step.Optional && !step.Default
-			}
-		}
-		return false
+// Das Standardszenario hat den Journal-Schritt 17 (aus), 41 (an, braucht 40)
+// und das Beispiel 89 (an, nur Erstinstallation). Die Auswahl passt dazu.
+func TestTheDraftScenarioOffersJournalTailscaleLogAndExample(t *testing.T) {
+	backend := newScenario("vorlage", options{})
+	view, err := backend.Manifest(context.Background())
+	if err != nil {
+		t.Fatalf("manifest: %v", err)
 	}
-	if has(newScenario("vorlage", options{})) {
-		t.Errorf("step 17 must not be part of the draft scenario")
+	steps := map[string]hostapi.StepView{}
+	for _, step := range view.Steps {
+		steps[step.ID] = step
 	}
-	if !has(newScenario("vorlage", options{journalStep: true})) {
-		t.Errorf("--journal-step must add step 17 as optional and off by default")
+	if step := steps["17"]; !step.Optional || step.Default {
+		t.Errorf("step 17 = %+v, want optional and off by default", step)
+	}
+	if step := steps["41"]; !step.Optional || !step.Default || step.Requires != "40" {
+		t.Errorf("step 41 = %+v, want optional, on by default, requires 40", step)
+	}
+	if step := steps["89"]; !step.Optional || !step.Default || !step.FirstInstallOnly || step.Requires != "81,83,88" {
+		t.Errorf("step 89 = %+v, want optional, on by default for a first install only, requires 81,83,88", step)
+	}
+	selection, err := backend.Selection(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"17": false, "41": true, "89": true}
+	for id, on := range want {
+		if got, listed := selection.Steps[id]; !listed || got != on {
+			t.Errorf("selection[%s] = %v (listed %v), want %v", id, got, listed, on)
+		}
 	}
 }
 
@@ -297,5 +311,80 @@ func TestTheMqttDeniedScenarioFlipsOnlyOnARepairWithThePassword(t *testing.T) {
 	}
 	if got := mqttCheck(); !got.OK || got.Detail != "ok" || got.Needs != "" {
 		t.Fatalf("after the repair with the password: got %+v", got)
+	}
+}
+
+func TestTheDiagnoseStreamsSectionBySection(t *testing.T) {
+	backend := newScenario("vorlage", options{diagnoseDelay: time.Millisecond})
+	var events []hostapi.DiagnoseProgress
+	if err := backend.DiagnoseStream(context.Background(), func(p hostapi.DiagnoseProgress) { events = append(events, p) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != len(hostapi.DiagnoseSections) {
+		t.Fatalf("got %d events, want one per section (%d)", len(events), len(hostapi.DiagnoseSections))
+	}
+	for i, event := range events {
+		want := hostapi.DiagnoseSections[i+1:]
+		if len(event.Pending) != len(want) || (len(want) > 0 && !reflect.DeepEqual(event.Pending, want)) {
+			t.Errorf("event %d pending = %v, want %v", i, event.Pending, want)
+		}
+	}
+	last := events[len(events)-1]
+	full, err := backend.Diagnose(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(last.Pending) != 0 || !reflect.DeepEqual(last.View, full) {
+		t.Errorf("the last event must be empty and equal Diagnose(), got pending %v", last.Pending)
+	}
+}
+
+func TestTheDiagnoseWithoutDelayIsOneEvent(t *testing.T) {
+	backend := newScenario("vorlage", options{})
+	var events []hostapi.DiagnoseProgress
+	if err := backend.DiagnoseStream(context.Background(), func(p hostapi.DiagnoseProgress) { events = append(events, p) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Pending == nil || len(events[0].Pending) != 0 {
+		t.Fatalf("without a delay the diagnose is one event with nothing pending, got %+v", events)
+	}
+}
+
+// Mit --node-package steht das Paket des Nodes im Vorschau-Kopf, und die
+// Vorschau zeigt den Knopf "Dienste aendern" nur, wenn die gemerkte Auswahl
+// von der des Nodes abweicht. Dann nennt sie die geaenderten Schritte und 65.
+func TestTheNodePackageScenarioOffersApplySelection(t *testing.T) {
+	ctx := context.Background()
+	backend := newScenario("vorlage-update", options{nodePackage: true})
+	if resolved := backend.Describe().Package.Resolved; resolved == nil || resolved.Kind != "node" || !resolved.Installed {
+		t.Fatalf("package resolved = %+v, want the node package, installed", resolved)
+	}
+
+	unchanged, err := backend.Plan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unchanged.ApplySteps != nil {
+		t.Fatalf("without a change the plan offers no apply steps, got %v", unchanged.ApplySteps)
+	}
+
+	selection, err := backend.Selection(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := map[string]bool{}
+	for id, on := range selection.Steps {
+		steps[id] = on
+	}
+	steps["81"] = false
+	if err := backend.SaveSelection(ctx, steps); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := backend.Plan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(changed.ApplySteps, []string{"65", "81"}) {
+		t.Fatalf("apply steps = %v, want the changed 81 and 65 in manifest order", changed.ApplySteps)
 	}
 }

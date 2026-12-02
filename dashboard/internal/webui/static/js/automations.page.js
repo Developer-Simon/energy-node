@@ -9,6 +9,31 @@
   // beim Anlegen einer Entitaetsbedingung fuer den Vergleichswert.
   const STALE_DEFAULT_MAX_AGE_S = 900;
   const COMPARE_VALUE_DEFAULT = 20;
+  // Haltezeit einer neuen Bedingung "Hauszustand": eine halbe Stunde.
+  const LEARNED_STATE_HOLD_S = 1800;
+  // Ein Lernwert ist ein Bezugsobjekt mit learned-Schluessel, ohne Helfer gilt nichts als Lernwert.
+  const isRefValue = (value) => Boolean(window.AutomationLearned && window.AutomationLearned.isRef(value));
+
+  // Messketten-Bedingungen: Signale der Auswahl, Arten einer Meldung und der
+  // Startwert eines Messwert-Vergleichs beim Wechsel auf ein Messwert-Signal.
+  // i18n-keys: automations.chain.signal.finding, automations.chain.signal.loss_w, automations.chain.signal.efficiency_pct, automations.chain.signal.standby_w, automations.chain.kind.any, automations.chain.signal_label, automations.chain.kind_label, automations.chain.points_label, diagnostics.rule.chain_drift.title, diagnostics.rule.chain_frozen.title, diagnostics.rule.chain_contradiction.title, diagnostics.rule.chain_sign.title, diagnostics.rule.chain_unit.title
+  const CHAIN_SIGNAL_LABEL_KEYS = {
+    finding: 'automations.chain.signal.finding', loss_w: 'automations.chain.signal.loss_w',
+    efficiency_pct: 'automations.chain.signal.efficiency_pct', standby_w: 'automations.chain.signal.standby_w',
+  };
+  const CHAIN_VALUE_SIGNALS = ['loss_w', 'efficiency_pct', 'standby_w'];
+  const CHAIN_KIND_TITLE_KEYS = {
+    drift: 'diagnostics.rule.chain_drift.title', frozen: 'diagnostics.rule.chain_frozen.title',
+    contradiction: 'diagnostics.rule.chain_contradiction.title', sign: 'diagnostics.rule.chain_sign.title',
+    unit: 'diagnostics.rule.chain_unit.title',
+  };
+  const CHAIN_KINDS = ['any', 'drift', 'frozen', 'contradiction', 'sign', 'unit'];
+  const CHAIN_VALUE_DEFAULT = 10;
+  // Entwurfsvorschau der Regelpruefung: Wartezeit nach der letzten Aenderung.
+  const DRAFT_PREVIEW_DEBOUNCE_MS = 400;
+  // Befundarten der statischen Pruefung. Nur sie rechnet die Entwurfsvorschau neu,
+  // alle anderen Befunde bleiben waehrend eines Entwurfs aus der gespeicherten Liste.
+  const STATIC_FINDING_KINDS = ['regulator_conflict', 'unsatisfiable', 'orphan', 'duplicate', 'contradiction'];
 
   // Monatstage fuer Zeitfenster und Sonnenfenster, 1 bis 31.
   const MONTH_DAY_NUMBERS = Array.from({ length: 31 }, (_, index) => index + 1);
@@ -134,7 +159,7 @@
   // Zustand des Vorlagen-Assistenten im Ruhezustand (Dialog zu).
   const assistantIdle = () => ({
     open: false, templateId: '', answers: {}, index: 0, name: '', query: '', category: 'all', context: null, effects: {},
-    band: { tolOn: false, errors: null }, surplus: null,
+    band: { tolOn: false, errors: null }, surplus: null, origin: null,
   });
   // Zielband im Assistenten: Griff und Zustand leben ausserhalb der reaktiven Daten.
   let bandHandle = null;
@@ -144,15 +169,203 @@
   let scaleState = null;
   const bandSigned = (value) => (value > 0 ? '+' : (value < 0 ? '\u2212' : '')) + window.I18n.formatNumber(Math.abs(value));
   const assistantTemplateList = () => (window.__automationTemplates ? window.__automationTemplates.TEMPLATES : []);
+  // Vorbelegung aus dem Backend (Lernvorschlag) in Antworten des
+  // Assistenten. Fehlende Schluessel bleiben beim Standard; ein falsch geformter
+  // Wert ergibt null, der Assistent oeffnet dann ohne Vorbelegung.
+  const isPrefillText = (value) => typeof value === 'string' && value !== '';
+  const isPrefillClock = (value) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  const isPrefillDays = (value) => Array.isArray(value) && value.every((day) => Number.isInteger(day) && day >= 0 && day <= 6);
+  const prefillClockAfter = (clock, minutes) => {
+    const [hours, mins] = clock.split(':').map(Number);
+    const total = (hours * 60 + mins + minutes) % (24 * 60);
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+  };
+  const prefillOnOff = (value) => (value ? 'on' : 'off');
+  const PREFILL_MAPPERS = {
+    time_point(prefill) {
+      const out = {};
+      // Der Assistent waehlt den Schalter nach Entitaets-ID, die Vorbelegung
+      // nennt sie als entity. Ohne entity gilt das Geraet.
+      const device = prefill.entity !== undefined ? prefill.entity : prefill.device;
+      if (device !== undefined) {
+        if (!isPrefillText(device)) return null;
+        out.device = device;
+      }
+      if (prefill.on !== undefined) {
+        if (typeof prefill.on !== 'boolean') return null;
+        out.action = prefillOnOff(prefill.on);
+      }
+      if (prefill.time !== undefined || prefill.days !== undefined) {
+        const time = {};
+        if (prefill.time !== undefined) {
+          if (!isPrefillClock(prefill.time)) return null;
+          time.from = prefill.time;
+          time.to = prefillClockAfter(prefill.time, 5);
+        }
+        if (prefill.days !== undefined) {
+          if (!isPrefillDays(prefill.days)) return null;
+          time.days = [...prefill.days];
+        }
+        out.time = time;
+      }
+      // Lernschluessel des Lernvorschlags: der Schritt Quelle waehlt dann die gelernte Uhrzeit.
+      if (prefill.learned !== undefined) {
+        if (!isPrefillText(prefill.learned)) return null;
+        out.learned = prefill.learned;
+      }
+      // Sonnenbezug des Lernvorschlags: Ereignis und Abstand in Minuten.
+      if (prefill.anchor !== undefined) {
+        if (prefill.anchor !== 'sunrise' && prefill.anchor !== 'sunset') return null;
+        out.anchor = prefill.anchor;
+      }
+      if (prefill.offset_min !== undefined) {
+        if (!Number.isInteger(prefill.offset_min)) return null;
+        out.offset_min = prefill.offset_min;
+      }
+      return out;
+    },
+    runtime_off(prefill) {
+      const out = {};
+      const device = prefill.entity !== undefined ? prefill.entity : prefill.device;
+      if (device !== undefined) {
+        if (!isPrefillText(device)) return null;
+        out.device = device;
+      }
+      if (prefill.minutes !== undefined) {
+        if (!Number.isInteger(prefill.minutes)) return null;
+        out.minutes = prefill.minutes;
+      }
+      if (prefill.learned !== undefined) {
+        if (!isPrefillText(prefill.learned)) return null;
+        out.learned = prefill.learned;
+      }
+      if (prefill.offset_s !== undefined) {
+        if (!Number.isInteger(prefill.offset_s)) return null;
+        out.offset_s = prefill.offset_s;
+      }
+      return out;
+    },
+    quiet_off(prefill) {
+      const out = {};
+      // Der Assistent waehlt den Schalter nach Entitaets-ID. Ohne entity gilt das Geraet.
+      const device = prefill.entity !== undefined ? prefill.entity : prefill.device;
+      if (device !== undefined) {
+        if (!isPrefillText(device)) return null;
+        out.device = device;
+      }
+      return out;
+    },
+    night_off(prefill) {
+      const out = {};
+      // Der Assistent waehlt den Schalter nach Entitaets-ID. Ohne entity gilt das Geraet.
+      const device = prefill.entity !== undefined ? prefill.entity : prefill.device;
+      if (device !== undefined) {
+        if (!isPrefillText(device)) return null;
+        out.device = device;
+      }
+      return out;
+    },
+    follow_switch(prefill) {
+      const out = {};
+      for (const key of ['source', 'target']) {
+        const value = prefill[`${key}_entity`] !== undefined ? prefill[`${key}_entity`] : prefill[key];
+        if (value === undefined) continue;
+        if (!isPrefillText(value)) return null;
+        out[key] = value;
+      }
+      for (const key of ['source_on', 'target_on']) {
+        if (prefill[key] === undefined) continue;
+        if (typeof prefill[key] !== 'boolean') return null;
+        out[key] = prefillOnOff(prefill[key]);
+      }
+      return out;
+    },
+    surplus_switch(prefill) { return surplusPrefill(prefill, 'on', true); },
+    surplus_wallbox(prefill) { return surplusPrefill(prefill, 'start', false); },
+    after_battery_full(prefill) {
+      const out = {};
+      // Geraet per Geraete-Id vor der Entitaet, wie bei shift_start.
+      const device = prefill.device !== undefined ? prefill.device : prefill.entity;
+      if (device !== undefined) {
+        if (!isPrefillText(device)) return null;
+        out.device = device;
+      }
+      if (prefill.min_run_s !== undefined) {
+        if (typeof prefill.min_run_s !== 'number' || !Number.isFinite(prefill.min_run_s) || prefill.min_run_s < 0) return null;
+        // Die Auswahl des Schritts: keine 0, kurz 180, standard 300 und lang 600 Sekunden.
+        const steps = [['none', 0], ['short', 180], ['standard', 300], ['long', 600]];
+        out.min_run_s = steps.reduce((best, step) => (
+          Math.abs(step[1] - prefill.min_run_s) < Math.abs(best[1] - prefill.min_run_s) ? step : best
+        ))[0];
+      }
+      return out;
+    },
+    shift_start(prefill) {
+      const out = {};
+      // Der Erkenner nennt die Geraete-Id und eine Entitaet, die nicht zwingend ein Schalter ist.
+      // Vorrang hat daher die Geraete-Id, die Aufloesung nimmt den Schalter des Geraets.
+      const device = prefill.device !== undefined ? prefill.device : prefill.entity;
+      if (device !== undefined) {
+        if (!isPrefillText(device)) return null;
+        out.device = device;
+      }
+      if (prefill.on_w !== undefined) {
+        if (typeof prefill.on_w !== 'number' || !Number.isFinite(prefill.on_w) || prefill.on_w < 0) return null;
+        out.on_w = Math.round(prefill.on_w / 100) * 100;
+      }
+      if (prefill.latest !== undefined) {
+        if (!isPrefillClock(prefill.latest)) return null;
+        out.latest = { from: prefill.latest, to: prefillClockAfter(prefill.latest, 5), days: [0, 1, 2, 3, 4, 5, 6] };
+      }
+      return out;
+    },
+  };
+  // Vorbelegung der Ueberschuss-Vorlagen aus dem Erkenner: Geraet, Startleistung (auf 100 W
+  // gerundet, Schritt onStep), Quelle export oder reserve. Nur surplus_switch hat eine
+  // Laufzeit: min_run_s in Sekunden wird zu Minuten im Raster 10 und setzt die feste Laufzeit.
+  // Eine ungueltige Laufzeit laesst den Schritt leer, ungueltige Leistung oder Quelle ergibt null.
+  function surplusPrefill(prefill, onStep, withRuntime) {
+    const out = {};
+    const device = prefill.entity !== undefined ? prefill.entity : prefill.device;
+    if (device !== undefined) {
+      if (!isPrefillText(device)) return null;
+      out.device = device;
+    }
+    if (prefill.on_w !== undefined) {
+      if (typeof prefill.on_w !== 'number' || !Number.isFinite(prefill.on_w) || prefill.on_w < 0) return null;
+      out[onStep] = Math.round(prefill.on_w / 100) * 100;
+    }
+    if (prefill.source !== undefined) {
+      if (prefill.source !== 'export' && prefill.source !== 'reserve') return null;
+      out.source = prefill.source;
+    }
+    if (withRuntime && typeof prefill.min_run_s === 'number' && Number.isFinite(prefill.min_run_s)) {
+      const minutes = Math.round(prefill.min_run_s / 600) * 10;
+      if (minutes >= 10 && minutes <= 600) {
+        out.runtime = minutes;
+        out.off = 'runtime';
+      }
+    }
+    return out;
+  }
+  // Reine Funktion: Vorlage und Vorbelegung zu Antworten, oder null bei unbekannter
+  // Vorlage oder falscher Form.
+  function prefillToAnswers(templateId, prefill) {
+    const mapper = Object.prototype.hasOwnProperty.call(PREFILL_MAPPERS, templateId) ? PREFILL_MAPPERS[templateId] : null;
+    if (!mapper || !prefill || typeof prefill !== 'object' || Array.isArray(prefill)) return null;
+    return mapper(prefill);
+  }
+  window.__automationsPrefill = { prefillToAnswers };
   // Sprite-Symbole der Bausteine: Geraet je Rolle, Kachel je Option.
   const ASSIST_DEVICE_ICONS = {
     inverter: 'ico-inverter', wallbox: 'ico-wallbox', switch: 'ico-switch',
-    grid_target: 'ico-grid', input: 'ico-switch', inverter_measured: 'ico-inverter',
+    grid_target: 'ico-grid', input: 'ico-switch', inverter_measured: 'ico-inverter', chain: 'ico-chain',
   };
   const ASSIST_TILE_ICONS = {
     sun: 'ico-sun', min: 'ico-clock', battery: 'ico-battery', always: 'ico-play', fixed: 'ico-calendar',
     import: 'ico-grid', runtime: 'ico-clock', sunset: 'ico-sun', info: 'ico-info', warning: 'ico-warning', critical: 'ico-bell',
-    calm: 'ico-clock', fast: 'ico-flash',
+    calm: 'ico-clock', fast: 'ico-flash', time: 'ico-clock', manual: 'ico-power-on', learned: 'ico-learning',
   };
 
   const automationsPanel = () => ({
@@ -161,6 +374,9 @@
     saving: false,
     document: emptyDocument(),
     categories: {},
+    chains: [],
+    // Gelernte Werte fuer die Bezugsangaben (GET /api/v1/automations/learned).
+    learned: { enabled: false, values: [] },
     entities: [],
     readableEntities: [],
     devices: [],
@@ -194,6 +410,13 @@
     get canEditAutomations() {
       return this.sessionRoles === null || this.sessionRoles.includes('automations');
     },
+    // Befunde haengen an ihrer Marke. Scrollen oder eine neue Fenstergroesse verschieben
+    // die Marke, der Popover schliesst dann statt an der falschen Stelle stehen zu bleiben.
+    init() {
+      const closeOpenFinding = () => { if (this.findingOpen) this.closeFinding(); };
+      window.addEventListener('scroll', closeOpenFinding, { passive: true });
+      window.addEventListener('resize', closeOpenFinding);
+    },
     get canOperateAutomations() {
       return this.sessionRoles === null || this.sessionRoles.includes('operate_automations');
     },
@@ -208,7 +431,16 @@
     newIds: {},
     // Rueckgaengig-Balken nach dem Anlegen, verschwindet nach 10 Sekunden.
     undo: null,
+    // Befunde der Regelpruefung, offener Befund mit Popover-Platzierung.
+    findings: [],
+    findingOpen: null,
+    findingStyle: '',
+    // Statische Befunde des ungespeicherten Entwurfs (null, solange er dem Gespeicherten entspricht).
+    draftFindings: null,
+    // Befunde, deren Aenderung im Entwurf steht. Sie bleiben bis zum Speichern oder Verwerfen verborgen.
+    appliedFindingIds: [],
     scenarioExpanded: {},
+    durationUnits: {},
     scenarioEditing: {},
     // Diagramm je Szenario: Bereich (Start 30 min), gelesene Punkte, Live-Punkte
     // aus den Zustandsupdates, Zeitpunkt des letzten Ladens, Tagesexport in kWh.
@@ -260,12 +492,21 @@
     async load() {
       this.loading = true;
       try {
-        const [doc, session, , roles] = await Promise.all([
+        const [doc, session, , roles, energy, learned] = await Promise.all([
           requestJSON('/api/v1/configurations/automation_rules'),
           requestJSON('/api/v1/auth/session').catch(() => null),
           this.loadDeviceCatalog(),
           requestJSON('/api/v1/energy/roles').catch(() => null),
+          requestJSON('/api/v1/energy').catch(() => null),
+          // Ohne Antwort (Fehler, 401, 404) gibt es keine gelernten Werte.
+          requestJSON('/api/v1/automations/learned').catch(() => null),
         ]);
+        this.learned = {
+          enabled: Boolean(learned && learned.enabled),
+          values: learned && Array.isArray(learned.values) ? learned.values : [],
+        };
+        // Die Messketten aus dem Energie-Snapshot; ohne Antwort gibt es keine Kachel.
+        this.chains = (energy && energy.chains) || [];
         this.categories = (roles && roles.categories) || {};
         this.assignments = (roles && roles.assignments) || {};
         this.storedDocument = JSON.parse(JSON.stringify(doc && doc.rules ? doc : emptyDocument()));
@@ -292,11 +533,28 @@
           this.document.settings.publish_allowed_prefixes = [];
         }
         this.savedDocument = JSON.parse(JSON.stringify(this.document));
+        // Erst nach dem ersten Laden: Aenderungen am Entwurf loesen eine Vorschau aus.
+        if (!this._draftWatcher) {
+          this._draftWatcher = true;
+          this.$watch(() => JSON.stringify([this.document.rules, this.document.scenarios, this.document.settings]),
+            () => this.scheduleDraftPreview());
+        }
         if (window.__automationFocusRequest__) this.focusRule(window.__automationFocusRequest__);
         // dashboard.js schickt die Anfrage auch dann, wenn die Seite schon offen ist.
         if (!this._focusRuleListener) {
           this._focusRuleListener = true;
           window.addEventListener('automation-focus-rule', event => this.focusRule(event.detail && event.detail.id));
+        }
+        if (window.__automationLocationRequest__) {
+          window.__automationLocationRequest__ = null;
+          this.openLocationSettings();
+        }
+        if (!this._openLocationListener) {
+          this._openLocationListener = true;
+          window.addEventListener('automation-open-location', () => {
+            window.__automationLocationRequest__ = null;
+            this.openLocationSettings();
+          });
         }
         this.csrfToken = (session && session.csrf_token) || '';
         // "automations" liefert der Sitzungsendpunkt seit Task 3; ohne die
@@ -304,6 +562,7 @@
         this.hasAutomationsRole = Boolean(session && session.automations);
         this.sessionRoles = session && 'roles' in session ? (Array.isArray(session.roles) ? session.roles : []) : null;
         this.loadRuntimeState();
+        this.loadFindings();
         // dashboard.js verteilt jedes Registry-Update (SSE, mit
         // 30-Sekunden-Fallback) als 'registry-updated' auf window.
         if (!this._registryListener) {
@@ -562,8 +821,13 @@
       return 'automations.rule.cond_state.open';
     },
 
-    describeCondition(condition) {
-      return window.__automationsView.describeCondition(condition, this.entityForCondition(condition), this.categories);
+    // Lernwerte der Regel: der Bericht der Bedingung liefert den aktuellen Wert, sonst der Endpunkt.
+    learnedContext(report = null) {
+      return { report, values: this.learnedList(), devices: this.devices, now: this.nowTick / 1000 };
+    },
+
+    describeCondition(condition, report = null) {
+      return window.__automationsView.describeCondition(condition, this.entityForCondition(condition), this.categories, this.chains, this.learnedContext(report));
     },
 
     describeAction(action) {
@@ -1028,10 +1292,13 @@
     // Minidiagramm der Regel: die Schwelle als Linie, ohne Toleranzband.
     ruleSparkFor(rule) {
       const condition = this.ruleSparkCondition(rule) || {};
+      const index = (rule.conditions || []).indexOf(condition);
+      const report = index < 0 ? null : this.conditionReport(rule, index);
+      const threshold = window.__automationsView.shownValue(condition, 'threshold', this.learnedContext(report));
       const bounds = window.__automationChart.rangeBounds('30m', this.nowTick);
       return window.__automationChart.sparkline({
         points: this.ruleSparkPoints[rule.id] || [],
-        target: isNumber(condition.threshold) ? condition.threshold : 0,
+        target: isNumber(threshold) ? threshold : 0,
         deadband: 0,
         from: bounds.from,
         to: bounds.to,
@@ -1121,9 +1388,22 @@
 
     // Die Device Map verweist auf eine Regel: aufklappen, zur Regel scrollen
     // und sie kurz hervorheben.
+    // Zeigt die Regel im Reiter Regeln, ein Szenario aufgeklappt im Reiter Szenarien.
     focusRule(ruleId) {
       window.__automationFocusRequest__ = null;
       if (!ruleId) return;
+      const doc = this.document || {};
+      if ((doc.scenarios || []).some((scenario) => scenario.id === ruleId)) {
+        this.view = 'scenarios';
+        this.scenarioExpanded[ruleId] = true;
+        const show = () => {
+          const node = document.querySelector(`[data-scenario-id="${CSS.escape(ruleId)}"]`);
+          if (node) node.scrollIntoView({behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+        };
+        if (this.$nextTick) this.$nextTick(show); else show();
+        return;
+      }
+      if ((doc.rules || []).some((rule) => rule.id === ruleId)) this.view = 'rules';
       this.expanded[ruleId] = true;
       this.flashRule = ruleId;
       setTimeout(() => { if (this.flashRule === ruleId) this.flashRule = ''; }, 1600);
@@ -1260,13 +1540,23 @@
         requestJSON('/api/v1/energy').catch(() => null),
       ]);
       const snapshot = energy || { values: {}, entities: [] };
+      // Ketten koennen nach dem Laden der Seite dazukommen, etwa direkt nach
+      // dem Start des Dashboards. Der Assistent und die Editor-Karten sollen
+      // dieselbe Liste sehen.
+      if (energy && Array.isArray(energy.chains)) this.chains = energy.chains;
       this.assistant = {
         ...assistantIdle(),
         open: true,
-        context: window.__automationWizard.buildContext({ devices: this.devices, snapshot, document: this.document }),
+        context: {
+          ...window.__automationWizard.buildContext({ devices: this.devices, snapshot, document: this.document }),
+          learned: this.learnedMap(),
+        },
       };
       const dialog = this.$refs.assistantDialog;
-      if (dialog && typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+      // Waehrend einer Tour ohne Modalitaet: ein modaler Dialog sperrt die Leiste der Tour.
+      if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
+        if (window.Alpine.store('onboarding')?.active) dialog.show(); else dialog.showModal();
+      }
       this.attachAssistantSheet();
       const search = this.$refs.assistantSearch;
       if (search && typeof search.focus === 'function') search.focus();
@@ -1350,6 +1640,43 @@
       this.assistant.index = 0;
       this.assistant.effects = {};
       this.assistant.band = { tolOn: false, errors: null };
+      this.refreshEffect(this.assistantStep());
+    },
+
+    // Oeffnet den Assistenten auf einer Vorlage mit Vorbelegung (Lernvorschlag). Die
+    // Standardantworten bleiben, die Vorbelegung ueberschreibt sie. Unbekannte oder
+    // falsch geformte Vorbelegung oeffnet die Galerie ohne Vorbelegung. Vorbelegte
+    // Geraete, die es nicht gibt oder die gesperrt sind, werden leer. Danach springt
+    // der Assistent zum ersten unvollstaendigen Schritt, sonst zur Zusammenfassung.
+    // origin (optional) ist { suggestion, kind, replaceId? } des Vorschlags. assistantCreate
+    // setzt daraus learned_from an den angelegten Eintrag.
+    async openAssistantWith(templateId, prefill, origin = null) {
+      await this.openAssistant();
+      const mapped = prefillToAnswers(templateId, prefill);
+      if (!mapped || !assistantTemplateList().some((item) => item.id === templateId) || !this.assistant.context) {
+        // Ohne Vorlage gibt es keinen Ursprung. Sonst bekaeme eine spaeter von Hand gewaehlte Vorlage learned_from.
+        this.assistant.origin = null;
+        return;
+      }
+      this.assistant.origin = origin && origin.suggestion ? origin : null;
+      this.startTemplate(templateId);
+      const answers = { ...this.assistant.answers };
+      for (const [key, value] of Object.entries(mapped)) {
+        const merge = value && typeof value === 'object' && !Array.isArray(value) && answers[key] && typeof answers[key] === 'object';
+        answers[key] = merge ? { ...answers[key], ...value } : value;
+      }
+      this.assistant.answers = answers;
+      for (const step of this.assistantSteps()) {
+        if (step.type !== 'device') continue;
+        const options = this.assistantDevices(step).filter((item) => !item.disabled);
+        if (options.some((item) => item.id === answers[step.id])) continue;
+        // Der Erkenner nennt oft nur die Geraete-Id. Dann gilt der erste nutzbare Eintrag des Geraets.
+        const byDevice = options.find((item) => item.deviceId !== undefined && item.deviceId === answers[step.id]);
+        answers[step.id] = byDevice ? byDevice.id : '';
+      }
+      const steps = this.assistantSteps();
+      const open = steps.findIndex((step) => !window.__automationWizard.stepComplete(step, answers[step.id]));
+      this.assistant.index = open < 0 ? steps.length - 1 : open;
       this.refreshEffect(this.assistantStep());
     },
 
@@ -1669,12 +1996,15 @@
       } catch (error) {
         return null;
       }
-      if (name && name.trim() !== '') built.entry.name = name.trim();
+      // Der Name gilt fuer den ersten Eintrag. Eine Vorlage mit zwei Regeln (kind rules) legt beide an.
+      if (name && name.trim() !== '') (built.kind === 'rules' ? built.entries[0] : built.entry).name = name.trim();
       return built;
     },
 
-    assistantFull(kind) {
-      return kind === 'scenario' ? !this.canAddScenario() : !this.canAddRule();
+    // Ob count neue Eintraege der Art kind in die volle Liste passen wuerden.
+    assistantFull(kind, count = 1) {
+      if (kind === 'scenario') return (this.document.scenarios || []).length + count > SCENARIO_LIMIT;
+      return (this.document.rules || []).length + count > RULE_LIMIT;
     },
 
     // Zeilen der Zusammenfassung: Phase, Text und der Schritt zum Aendern.
@@ -1693,15 +2023,48 @@
 
     assistantListFull() {
       const built = this.assistantBuild();
-      return !!built && this.assistantFull(built.kind);
+      if (!built) return false;
+      const { kind, entries } = this.assistantEntries(built);
+      return this.assistantFull(kind, entries.length);
+    },
+
+    // Art (rule oder scenario) und Eintraege eines Builds. Ein Build mit kind rules liefert zwei Regeln.
+    assistantEntries(built) {
+      if (built.kind === 'rules') return { kind: 'rule', entries: built.entries };
+      return { kind: built.kind, entries: [built.entry] };
     },
 
     // Legt die Vorlage an: ungespeichert, aktiv, mit Rueckgaengig. Bei voller Liste
-    // passiert nichts, der Dialog bleibt offen.
+    // passiert nichts, der Dialog bleibt offen. Alle Eintraege sind schon gebaut, bevor
+    // der erste eingefuegt wird, daher bleibt bei einem Fehler nichts halb angelegt.
+    // Kommt die Vorlage aus einem vorschlag (origin), traegt jeder Eintrag learned_from.
+    // Mit replaceId ersetzt der erste Eintrag die Regel mit dieser ID, die ID bleibt.
     assistantCreate() {
       const built = this.assistantBuild();
-      if (!built || this.assistantFull(built.kind)) return;
-      this.insertEntry(built.kind, built.entry);
+      if (!built) return;
+      const { kind, entries } = this.assistantEntries(built);
+      const origin = this.assistant.origin;
+      const list = kind === 'scenario' ? this.document.scenarios : this.document.rules;
+      const replaceIndex = origin && origin.replaceId ? list.findIndex((entry) => entry.id === origin.replaceId) : -1;
+      if (replaceIndex < 0 && this.assistantFull(kind, entries.length)) return;
+      if (origin) {
+        const at = Math.floor(Date.now() / 1000);
+        entries.forEach((entry) => {
+          entry.learned_from = { suggestion: origin.suggestion, kind: origin.kind, at };
+        });
+      }
+      if (replaceIndex < 0) {
+        this.insertEntries(kind, entries);
+      } else {
+        const [first, ...rest] = entries;
+        first.id = list[replaceIndex].id;
+        list.splice(replaceIndex, 1, first);
+        this.newIds[first.id] = true;
+        this.expanded[first.id] = true;
+        this.editing[first.id] = true;
+        this.view = kind === 'scenario' ? 'scenarios' : 'rules';
+        if (rest.length) this.insertEntries(kind, rest);
+      }
       this.closeAssistant();
     },
 
@@ -1844,24 +2207,32 @@
     // Gemeinsamer Kern fuer neue Regeln und Szenarien: anlegen, als neu
     // markieren, aufklappen, Editor oeffnen, Reiter wechseln, Rueckgaengig anbieten.
     insertEntry(kind, entry) {
-      if (kind === 'scenario') {
-        this.document.scenarios.push(entry);
-        this.scenarioExpanded[entry.id] = true;
-        this.scenarioEditing[entry.id] = true;
-        this.view = 'scenarios';
-      } else {
-        this.document.rules.push(entry);
-        this.expanded[entry.id] = true;
-        this.editing[entry.id] = true;
-        this.view = 'rules';
+      this.insertEntries(kind, [entry]);
+      return entry;
+    },
+
+    // Mehrere Eintraege einer Art, ein Rueckgaengig nimmt alle zurueck.
+    insertEntries(kind, entries) {
+      for (const entry of entries) {
+        if (kind === 'scenario') {
+          this.document.scenarios.push(entry);
+          this.scenarioExpanded[entry.id] = true;
+          this.scenarioEditing[entry.id] = true;
+        } else {
+          this.document.rules.push(entry);
+          this.expanded[entry.id] = true;
+          this.editing[entry.id] = true;
+        }
+        this.newIds[entry.id] = true;
       }
-      this.newIds[entry.id] = true;
+      this.view = kind === 'scenario' ? 'scenarios' : 'rules';
       this.armUndo({
         label: kind === 'scenario' ? t('automations.undo.scenario_added') : t('automations.undo.rule_added'),
         kind,
-        id: entry.id,
+        id: entries[0].id,
+        ids: entries.map((entry) => entry.id),
       });
-      return entry;
+      return entries;
     },
 
     armUndo(undo) {
@@ -1876,18 +2247,255 @@
     undoInsert() {
       const undo = this.undo;
       if (!undo) return;
+      if (undo.findingId) return this.undoIgnoredFinding(undo);
+      const ids = undo.ids || [undo.id];
       if (undo.kind === 'scenario') {
-        this.document.scenarios = this.document.scenarios.filter((entry) => entry.id !== undo.id);
-        delete this.scenarioExpanded[undo.id];
-        delete this.scenarioEditing[undo.id];
+        this.document.scenarios = this.document.scenarios.filter((entry) => !ids.includes(entry.id));
       } else {
-        this.document.rules = this.document.rules.filter((entry) => entry.id !== undo.id);
-        delete this.expanded[undo.id];
-        delete this.editing[undo.id];
+        this.document.rules = this.document.rules.filter((entry) => !ids.includes(entry.id));
       }
-      delete this.newIds[undo.id];
+      for (const id of ids) {
+        if (undo.kind === 'scenario') {
+          delete this.scenarioExpanded[id];
+          delete this.scenarioEditing[id];
+        } else {
+          delete this.expanded[id];
+          delete this.editing[id];
+        }
+        delete this.newIds[id];
+      }
       clearTimeout(this._undoTimer);
       this.undo = null;
+    },
+
+    // Befunde: die Liste kommt vom Dienst. Ein Fehler laesst die bisherige Liste stehen.
+    async loadFindings() {
+      try {
+        const doc = await requestJSON('/api/v1/automations/findings');
+        this.findings = (doc && doc.findings) || [];
+        window.dispatchEvent(new CustomEvent('automation-findings-changed'));
+        // Nach dem Speichern entspricht der Entwurf dem Gespeicherten; die Vorschau folgt dem Entwurf.
+        this.draftFindings = null;
+        this.appliedFindingIds = [];
+        this.refreshDraftPreview();
+      } catch {
+        // Die bisherige Liste bleibt sichtbar.
+      }
+    },
+    // Statische Befunde des ungespeicherten Entwurfs, ohne Speichern. Ein Fehler
+    // laesst den bisherigen Stand stehen. Eine aeltere Antwort ueberschreibt nie eine neuere.
+    async refreshDraftPreview() {
+      if (!this.canEditAutomations || !this.savedDocument) return;
+      const seq = (this._draftSeq || 0) + 1;
+      this._draftSeq = seq;
+      if (JSON.stringify(this.document) === JSON.stringify(this.savedDocument)) {
+        this.draftFindings = null;
+        this.appliedFindingIds = [];
+        return;
+      }
+      try {
+        const body = await requestJSON('/api/v1/automations/findings/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken }, // i18n-ignore
+          body: JSON.stringify({ ...this.document, scenarios: this.scenariosPayload() }),
+        });
+        if (seq !== this._draftSeq) return;
+        this.draftFindings = Array.isArray(body && body.findings) ? body.findings : [];
+      } catch {
+        // Der bisherige Stand bleibt stehen, ohne Meldung.
+      }
+    },
+    scheduleDraftPreview() {
+      clearTimeout(this._draftTimer);
+      this._draftTimer = setTimeout(() => this.refreshDraftPreview(), DRAFT_PREVIEW_DEBOUNCE_MS);
+    },
+    // Befunde fuer Anzeige und Zaehler: die statischen kommen aus dem Entwurf, wenn
+    // es einen gibt. Alle anderen (beobachtete und gelernte) bleiben aus der gespeicherten
+    // Liste. Ein Befund, dessen Aenderung im Entwurf steht, ist bis zum Speichern verborgen.
+    allFindings() {
+      const shown = (finding) => !this.appliedFindingIds.includes(finding.id);
+      if (this.draftFindings === null) return this.findings.filter(shown);
+      const kept = this.findings.filter((finding) => !STATIC_FINDING_KINDS.includes(finding.kind));
+      return [...this.draftFindings, ...kept].filter(shown);
+    },
+    findingFor(ruleId) {
+      return this.allFindings().find((finding) => (finding.rule_ids || []).includes(ruleId)) || null;
+    },
+    findingText(finding) {
+      // Schluessel und Parameter teilen sich Vorschlagsband und Regelmarken (automation-suggestions.js).
+      // Wirkung und Jahreszeit nennen die Regel beim Namen (withRuleName).
+      const named = finding.kind === 'effect' || finding.kind === 'season_shift'
+        ? window.AutomationSuggestions.withRuleName(finding, this.document)
+        : finding;
+      const { code, params } = window.AutomationSuggestions.resolveSummary(named.summary, t);
+      return {
+        title: t(`automations.learn.${code}.title`, params),
+        text: t(`automations.learn.${code}.text`, params),
+      };
+    },
+    fixLabel(fix) {
+      const first = (fix.ops || [])[0];
+      const params = {};
+      if (first && first.value !== undefined) {
+        params.value = typeof first.value === 'number' ? window.I18n.formatNumber(first.value) : first.value;
+      }
+      return t(`automations.learn.fix.${fix.code}`, params);
+    },
+    toggleFinding(ruleId, markEl) {
+      const finding = this.findingFor(ruleId);
+      if (!finding) return;
+      if (this.findingOpen === finding.id) {
+        this.closeFinding();
+        return;
+      }
+      this.findingOpen = finding.id;
+      this.$nextTick(() => this.placeFinding(markEl));
+    },
+    closeFinding() {
+      this.findingOpen = null;
+      this.findingStyle = '';
+    },
+    // Platzierung aus dem Entwurf (alMark.place): 360 px breit, 16 px Rand zum
+    // Viewport, nur nach oben, wenn unten kein Platz ist.
+    placeFinding(markEl) {
+      if (!this.findingOpen || !markEl) return;
+      const rect = markEl.getBoundingClientRect();
+      const viewWidth = document.documentElement.clientWidth || window.innerWidth;
+      const width = Math.min(360, viewWidth - 32);
+      const left = Math.max(16, Math.min(rect.right - width, viewWidth - width - 16));
+      const below = window.innerHeight - rect.bottom;
+      const pop = this.$refs && this.$refs.findingPop;
+      const height = pop ? pop.offsetHeight : 260;
+      const up = below < height + 24 && rect.top > height + 24;
+      const top = up ? rect.top - height - 8 : rect.bottom + 8;
+      const originX = rect.left + rect.width / 2 - left;
+      this.findingStyle = `left:${left}px;top:${top}px;width:${width}px;transform-origin:${originX}px ${up ? '100%' : '0'};`;
+    },
+    // Schreibt die Ops als Pfade in den Entwurf der Regel. Gespeichert wird nicht.
+    // Alle Ziele werden zuerst aufgeloest. Fehlt ein Pfadteil (die Regel hat sich
+    // seit dem Befund geaendert), wird nichts geschrieben, die Regel oeffnet sich trotzdem.
+    // Ein Befund mit fix.rules aendert mehrere Regeln: alle oder keine.
+    // finding (optional) ist der Befund des Popovers, er bleibt bis zum Speichern verborgen.
+    // Mit finding setzt jede Regel oder jedes Szenario, auf die alle Ops geschrieben wurden,
+    // learned_from mit der Befund-Id als suggestion.
+    applyFix(fix, finding = null, asSuggestion = true) {
+      // Ein Ersatz-Vorschlag oeffnet den Assistenten mit der Vorbelegung. Die Regel
+      // bleibt unveraendert, bis der Assistent sie ersetzt.
+      if (fix.template && fix.replace) {
+        const summary = (finding && finding.summary) || {};
+        const origin = {
+          suggestion: (summary.params || {}).suggestion,
+          kind: String(summary.code || '').split('.')[1],
+          replaceId: fix.rule_id,
+        };
+        // Der Befund bleibt offen, bis der Assistent offen ist. Sonst sucht er seine Flaeche im entfernten Popover.
+        return Promise.resolve(this.openAssistantWith(fix.template, fix.prefill, origin)).then(() => this.closeFinding());
+      }
+      const groups = Array.isArray(fix.rules) && fix.rules.length
+        ? fix.rules.map((entry) => ({ code: fix.code, rule_id: entry.rule_id, ops: entry.ops || [] }))
+        : [{ code: fix.code, rule_id: fix.rule_id, ops: fix.ops || [] }];
+      const targetOf = (rule, path) => {
+        let node = rule;
+        path.slice(0, -1).forEach((key) => {
+          node = node && typeof node === 'object' ? node[key] : undefined;
+        });
+        if (path.length === 0 || !node || typeof node !== 'object') return null;
+        return { parent: node, key: path[path.length - 1] };
+      };
+      const plans = groups.map((group) => {
+        // Ein Regler-Befund nennt ein Szenario mit derselben Id. Ein Szenario wird nur
+        // gesucht, wenn keine Regel dazu passt.
+        const rule = this.document.rules.find((entry) => entry.id === group.rule_id);
+        const scenario = rule ? null : (this.document.scenarios || []).find((entry) => entry.id === group.rule_id);
+        const entry = rule || scenario || null;
+        if (!entry) return { entry: null, kind: null, writes: [] };
+        // Ein add_condition nennt den Index, den die Bedingung beim Befund hatte.
+        // Seitdem kann eine Bedingung dazugekommen sein, deshalb wird angehaengt.
+        const writes = group.ops.map((op) => {
+          const target = targetOf(entry, op.path || []);
+          if (group.code === 'add_condition') {
+            return { target: target && Array.isArray(target.parent) ? { parent: target.parent, append: true } : null, value: op.value };
+          }
+          return { target, value: op.value };
+        });
+        return { entry, kind: rule ? 'rule' : 'scenario', writes };
+      });
+      const opened = plans.filter((plan) => plan.entry);
+      if (opened.length === 0) return;
+      if (plans.every((plan) => plan.entry && plan.writes.every((write) => write.target))) {
+        plans.forEach((plan) => plan.writes.forEach((write) => {
+          if (write.target.append) write.target.parent.push(write.value);
+          else write.target.parent[write.target.key] = write.value;
+        }));
+        // Ein Ersatz mit Ops (etwa ein Schwellen-Befund) erneuert die Markierung auf den
+        // Vorschlag des Befunds, damit der Verlauf der Regel weiterlaeuft.
+        const renewal = fix.replace && !fix.template && finding && finding.summary
+          && finding.summary.params && finding.summary.params.suggestion;
+        if (renewal) {
+          const at = Math.floor(Date.now() / 1000);
+          const kind = String(finding.summary.code || '').split('.')[1];
+          plans.forEach((plan) => {
+            if (plan.entry && plan.writes.length > 0) {
+              plan.entry.learned_from = { suggestion: finding.summary.params.suggestion, kind, at };
+            }
+          });
+        } else if (asSuggestion && finding && finding.id) {
+          const at = Math.floor(Date.now() / 1000);
+          plans.forEach((plan) => {
+            if (plan.entry && plan.writes.length > 0) {
+              plan.entry.learned_from = { suggestion: finding.id, kind: finding.kind, at };
+            }
+          });
+        }
+        if (finding && finding.id && !this.appliedFindingIds.includes(finding.id)) {
+          this.appliedFindingIds = [...this.appliedFindingIds, finding.id];
+        }
+      }
+      // Geoeffnet wird der erste gefundene Eintrag: eine Regel im Editor, ein Szenario
+      // im Editor des Szenario-Reiters. Alle gefundenen Eintraege klappen auf.
+      const first = opened[0];
+      if (first.kind === 'rule') {
+        this.startEditing(first.entry);
+      } else {
+        this.view = 'scenarios';
+        this.scenarioEditing[first.entry.id] = true;
+      }
+      opened.forEach((plan) => {
+        if (plan.kind === 'rule') this.expanded[plan.entry.id] = true;
+        else this.scenarioExpanded[plan.entry.id] = true;
+      });
+      this.closeFinding();
+    },
+    postFindingIgnore(id, undo) {
+      return requestJSON('/api/v1/automations/findings/ignore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken }, // i18n-ignore
+        body: JSON.stringify({ id, undo }),
+      });
+    },
+    async ignoreFinding(finding) {
+      try {
+        await this.postFindingIgnore(finding.id, false);
+      } catch (error) {
+        this.$store.toasts.push(error.message, 'critical');
+        return;
+      }
+      this.findings = this.findings.filter((entry) => entry.id !== finding.id);
+      if (this.draftFindings) this.draftFindings = this.draftFindings.filter((entry) => entry.id !== finding.id);
+      this.closeFinding();
+      this.armUndo({ label: t('automations.learn.undo.ignored'), findingId: finding.id });
+      window.dispatchEvent(new CustomEvent('automation-findings-changed'));
+    },
+    async undoIgnoredFinding(undo) {
+      clearTimeout(this._undoTimer);
+      this.undo = null;
+      try {
+        await this.postFindingIgnore(undo.findingId, true);
+      } catch (error) {
+        this.$store.toasts.push(error.message, 'critical');
+        return;
+      }
+      await this.loadFindings();
     },
 
     async removeScenario(scenarioId) {
@@ -1923,7 +2531,13 @@
       if (rule) rule.enabled = !rule.enabled;
     },
 
-    conditionTypes() { return CONDITION_TYPES.map((type) => ({ ...type, label: t(type.label), hint: t(type.hint), short: t(type.short) })); },
+    // Die Messketten-Kachel fehlt ohne Kette, eine Bedingung darauf waere leer.
+    conditionTypes() {
+      const hasChains = (this.chains || []).length > 0;
+      return CONDITION_TYPES
+        .filter((type) => type.key !== 'chain' || hasChains)
+        .map((type) => ({ ...type, label: t(type.label), hint: t(type.hint), short: t(type.short) }));
+    },
     actionTypes() { return ACTION_TYPES.map((type) => ({ ...type, label: t(type.label), hint: t(type.hint), short: t(type.short) })); },
     fieldHelp(key) { return FIELD_HELP[key] ? t(FIELD_HELP[key]) : ''; },
 
@@ -1938,6 +2552,319 @@
     addSunWindowCondition(rule) {
       rule.conditions.push({ type: 'sun_window', from: 'sunrise', from_offset_min: 0,
                              to: 'sunset', to_offset_min: 0, weekdays: [] });
+    },
+
+    // Hauszustand: eine halbe Stunde ruhig, mindestens das Veroeffentlichungs-Minimum,
+    // sonst lehnt der Dienst die Regel mit einer Schalt-Aktion ab.
+    addLearnedStateCondition(rule) {
+      rule.conditions.push({ type: 'learned_state', learned: 'site/house_state', equals: 'quiet',
+                             fallback: 'active', max_age_s: 7200,
+                             hold_seconds: Math.max(LEARNED_STATE_HOLD_S, this.minPublishInterval()) });
+    },
+
+    // Gelernter Zahlwert: PV-Reserve ueber 1500 W, mit Hysterese und Ersatzwert. Der Ausgangswert entspricht dem Beispiel im Plan.
+    addLearnedValueCondition(rule) {
+      rule.conditions.push({ type: 'learned_value', learned: 'site/pv_reserve_w', comparison: 'above', threshold: 1500,
+                             hysteresis: 100, fallback: 0, max_age_s: 1800,
+                             hold_seconds: Math.max(LEARNED_STATE_HOLD_S, this.minPublishInterval()) });
+    },
+
+    // Lernwerte fuer das Feld learned eines gelernten Zahlwerts. Der gewaehlte Schluessel bleibt auch ohne Eintrag sichtbar.
+    learnedValueOptions(condition) {
+      const AL = window.AutomationLearned;
+      const options = this.learnedChoices(condition, 'learned')
+        .map((entry) => ({ key: entry.key, label: AL.keyLabel(entry.key, this.devices, t) }));
+      const key = condition.learned;
+      if (key && !options.some((option) => option.key === key)) {
+        options.push({ key, label: AL.keyLabel(key, this.devices, t) });
+      }
+      return options;
+    },
+
+    // Eintrag des Endpunkts zu einem Lernwert-Schluessel, sonst null.
+    learnedEntry(key) {
+      return this.learnedList().find((value) => value && value.key === key) || null;
+    },
+
+    // Ist-Zustand im Editor der Bedingung "Hauszustand": der gelernte Zustand mit Herkunft,
+    // ohne frischen Wert der Hinweis, dass die Ersatzwahl gilt.
+    // i18n-keys: automations.learned.state.now, automations.learned.state.none, automations.learned.state.stale, automations.learned.state.active, automations.learned.state.quiet
+    learnedStateNow(condition) {
+      const word = (state) => t(state === 'active' ? 'automations.learned.state.active' : 'automations.learned.state.quiet');
+      const entry = this.learnedEntry(condition.learned);
+      const fallback = word(condition.fallback);
+      if (!entry) return { tone: 'none', text: t('automations.learned.state.none', { state: fallback }) };
+      const nowS = this.nowTick / 1000;
+      const age = nowS - (isNumber(entry.at) ? entry.at : 0);
+      const maxAge = isNumber(condition.max_age_s) ? condition.max_age_s : 604800;
+      if (age > maxAge) {
+        return { tone: 'stale', text: t('automations.learned.state.stale', { age: formatSeconds(maxAge), state: fallback }) };
+      }
+      const tone = entry.value === condition.equals ? 'met' : 'open';
+      return { tone, text: t('automations.learned.state.now', { state: word(entry.value), n: entry.n, age: formatSeconds(Math.max(0, age)) }) };
+    },
+
+    // Hinweis zur Ersatzwahl mit dem Alter, ab dem ein Wert nicht mehr gilt.
+    // i18n-keys: automations.learned.state.fallback_help
+    learnedStateHelp(condition) {
+      const maxAge = isNumber(condition.max_age_s) ? condition.max_age_s : 604800;
+      return t('automations.learned.state.fallback_help', { age: formatSeconds(maxAge) });
+    },
+
+    // Lernwerte der Art, die das Feld verlangt. Ohne Werte gibt es keinen Schalter.
+    learnedChoices(condition, field) {
+      const AL = window.AutomationLearned;
+      const kind = AL.kindOf(condition.type, field);
+      return kind ? AL.choices(this.learnedList(), kind, this.learnUnitOf(condition, field)) : [];
+    },
+
+    // Einheit der Lernwerte fuer ein Zahlfeld: Schwellen in W, sonst die Einheit der Entitaet.
+    learnUnitOf(condition, field) {
+      if (this.learnKind(condition, field) !== 'number') return undefined;
+      // Der gelernte Zahlwert selbst nimmt jede Einheit, die Schwelle die des Lernwerts oder ihrer Bezugsangabe.
+      if (field === 'learned') return undefined;
+      if (condition.type === 'learned_value') {
+        const ref = isRefValue(condition.threshold) ? condition.threshold.learned : condition.learned;
+        return window.AutomationLearned.unitOfKey(ref) || undefined;
+      }
+      if (field === 'threshold') return 'W';
+      const entity = this.entityForCondition(condition);
+      return (entity && entity.unit_of_measurement) || undefined;
+    },
+
+    learnedList() {
+      return (this.learned && Array.isArray(this.learned.values)) ? this.learned.values : [];
+    },
+
+    // Gelernte Werte als Karte Schluessel zu Wert, so liest sie die Vorlagen (Vorbelegung aus op_power_w).
+    learnedMap() {
+      return new Map(this.learnedList().filter((v) => v && typeof v.key === 'string').map((v) => [v.key, v.value]));
+    },
+
+    // Der Schalter "Fester Wert / Lernwert" erscheint bei passenden Werten oder wenn das Feld schon einen Bezug hat.
+    learnOffered(condition, field) {
+      return this.learnedChoices(condition, field).length > 0 || this.isLearnedRef(condition, field);
+    },
+
+    isLearnedRef(condition, field) {
+      return window.AutomationLearned.isRef(condition[field]);
+    },
+
+    learnKind(condition, field) {
+      return window.AutomationLearned.kindOf(condition.type, field);
+    },
+
+    learnUnit(condition, field) {
+      const kind = this.learnKind(condition, field);
+      if (kind === 'duration') return t('automations.condition.unit_seconds');
+      if (kind === 'number') return this.describeCondition(condition).unit || '';
+      return '';
+    },
+
+    // Wechsel auf Lernwert: der erste gelernte Wert der Art, die Grenzen kommen aus prefill.
+    switchToLearned(condition, field) {
+      const AL = window.AutomationLearned;
+      const [choice] = this.learnedChoices(condition, field);
+      if (!choice || this.isLearnedRef(condition, field)) return false;
+      const bounds = AL.prefill(this.learnKind(condition, field), choice.value);
+      if (!bounds) return false;
+      condition[field] = { learned: choice.key, ...bounds };
+      return true;
+    },
+
+    // Zurueck auf festen Wert: der Ersatzwert wird zur Zahl oder Uhrzeit.
+    switchToFixed(condition, field) {
+      if (!this.isLearnedRef(condition, field)) return;
+      condition[field] = condition[field].fallback;
+    },
+
+    learnedBound(condition, field, bound) {
+      if (!this.isLearnedRef(condition, field)) return '';
+      const value = condition[field][bound];
+      return value === null || value === undefined ? '' : value;
+    },
+
+    // Grenzen und Ersatzwert: Uhrzeit als Text, Zahlen als Zahl, leer wird null.
+    setLearnedBound(condition, field, bound, raw) {
+      if (!this.isLearnedRef(condition, field)) return;
+      const timeText = bound !== 'offset' && this.learnKind(condition, field) === 'time';
+      if (timeText) condition[field][bound] = raw;
+      else condition[field][bound] = raw === '' || raw === null ? null : Number(raw);
+    },
+
+    // Auswahl der Lernwerte; ein Bezug auf einen fehlenden Wert bleibt sichtbar.
+    learnedOptions(condition, field) {
+      const AL = window.AutomationLearned;
+      const options = this.learnedChoices(condition, field)
+        .map((entry) => ({ key: entry.key, label: AL.keyLabel(entry.key, this.devices, t) }));
+      const key = (condition[field] || {}).learned;
+      if (key && !options.some((option) => option.key === key)) {
+        options.push({ key, label: AL.keyLabel(key, this.devices, t) });
+      }
+      return options;
+    },
+
+    // Aktueller Wert des gewaehlten Lernwerts, oder der Hinweis, dass noch nichts gelernt ist.
+    learnedCurrent(condition, field) {
+      const key = (condition[field] || {}).learned;
+      const entry = this.learnedEntry(key);
+      if (!entry) return t('automations.learned.current.none');
+      const kind = this.learnKind(condition, field);
+      const text = kind === 'duration' ? formatSeconds(entry.value) : String(entry.value);
+      return `${t('automations.learned.current')}: ${text}${window.AutomationLearned.valueSuffix(entry, kind, t)}`;
+    },
+
+    // Kurzform im Feld, wenn ein Lernwert gilt: der aufgeloeste Wert, wie ihn die Regel gerade nimmt.
+    learnedPill(condition, field) {
+      if (!this.isLearnedRef(condition, field)) return '';
+      const descriptor = (this.describeCondition(condition).learned || []).find((item) => item.field === field);
+      return descriptor ? descriptor.text : '';
+    },
+
+    // Herkunft des Lernwerts im Editor: gelernt, auf die Grenze gesetzt oder Ersatzwert.
+    learnedOrigin(condition, field) {
+      if (!this.isLearnedRef(condition, field)) return '';
+      const descriptor = (this.describeCondition(condition).learned || []).find((item) => item.field === field);
+      return descriptor ? descriptor.origin : '';
+    },
+
+    // Ziel der Stepper fuer Grenzen, Ersatzwert und Verschiebung. Laufzeiten stehen im Editor in
+    // Minuten, gespeichert bleiben Sekunden. Ein leeres Feld wird null, eine Verschiebung 0 entfaellt.
+    learnedStepTarget(condition, field) {
+      const ref = condition[field];
+      if (!window.AutomationLearned.isRef(ref)) return {};
+      const minutes = this.learnKind(condition, field) === 'duration';
+      const target = {};
+      for (const bound of ['min', 'max', 'fallback', 'offset']) {
+        Object.defineProperty(target, bound, {
+          enumerable: true,
+          get() {
+            const value = ref[bound];
+            if (!isNumber(value)) return bound === 'offset' ? 0 : null;
+            return minutes ? Math.round(value / 60) : value;
+          },
+          set(raw) {
+            const n = Number(raw);
+            const empty = raw === null || raw === undefined || String(raw).trim() === '' || !Number.isFinite(n);
+            if (bound === 'offset') {
+              if (empty || n === 0) delete ref.offset;
+              else ref.offset = minutes ? Math.round(n * 60) : n;
+              return;
+            }
+            ref[bound] = empty ? null : (minutes ? Math.round(n * 60) : n);
+          },
+        });
+      }
+      return target;
+    },
+
+    // Einheit der Stepper im Lernwert-Feld: Minuten bei Laufzeiten, sonst die Einheit der Bedingung.
+    learnedStepUnit(condition, field) {
+      const kind = this.learnKind(condition, field);
+      if (kind === 'duration' || kind === 'time') return t('automations.condition.sun_window.unit_min');
+      return this.describeCondition(condition).unit || '';
+    },
+
+    // Bezugsangaben der Bedingung in der Pruefung vor dem Speichern, mit den Meldungen aus dem Katalog.
+    learnedErrors(condition) {
+      const AL = window.AutomationLearned;
+      if (!AL) return [];
+      const codes = [];
+      for (const field of ['threshold', 'value', 'start', 'end', 'hold_seconds']) {
+        const kind = AL.kindOf(condition.type, field);
+        if (kind && AL.isRef(condition[field])) codes.push(...AL.validate(condition[field], kind));
+      }
+      if (condition.type === 'learned_state' || condition.type === 'learned_value') {
+        codes.push(...AL.validate({ learned: condition.learned }, 'state'));
+      }
+      const keys = {
+        'learned.min_max': 'automations.learned.error.min_max',
+        'learned.fallback_range': 'automations.learned.error.fallback_range',
+        'learned.missing': 'automations.learned.error.missing',
+      };
+      return codes.map((code) => t(keys[code]));
+    },
+
+    // Neue Messketten-Bedingung: Meldung auf der ersten Kette. Ohne Kette legt
+    // sie nichts an, die Kachel fehlt dann ohnehin.
+    addChainCondition(rule) {
+      const first = (this.chains || [])[0];
+      if (!first) return;
+      rule.conditions.push({ type: 'chain_finding', chain_id: first.id, kind: 'any', points: [], min_age_s: 0, once: false });
+    },
+
+    // Holt die Ketten neu, ohne die Seite zu stoeren. Ein Fehler laesst die
+    // bisherige Liste stehen.
+    async refreshChains() {
+      const energy = await requestJSON('/api/v1/energy').catch(() => null);
+      if (energy && Array.isArray(energy.chains)) this.chains = energy.chains;
+    },
+
+    chainById(id) {
+      return (this.chains || []).find((chain) => chain.id === id) || null;
+    },
+
+    // Die Signalwahl baut die Bedingung um, die Kette bleibt. Meldung
+    // bekommt die Felder von chain_finding, ein Messwert die von chain_value.
+    setChainSignal(condition, signal) {
+      if (signal !== 'finding' && !CHAIN_VALUE_SIGNALS.includes(signal)) return;
+      const chainId = condition.chain_id;
+      for (const key of Object.keys(condition)) delete condition[key];
+      if (signal === 'finding') {
+        Object.assign(condition, { type: 'chain_finding', chain_id: chainId, kind: 'any', points: [], min_age_s: 0, once: false });
+      } else {
+        Object.assign(condition, { type: 'chain_value', chain_id: chainId, field: signal, comparison: 'above', value: CHAIN_VALUE_DEFAULT, hold_seconds: 0 });
+      }
+    },
+
+    chainSignal(condition) {
+      return condition.type === 'chain_finding' ? 'finding' : condition.field;
+    },
+
+    chainSignalOptions() {
+      return ['finding', ...CHAIN_VALUE_SIGNALS].map((key) => ({ key, label: t(CHAIN_SIGNAL_LABEL_KEYS[key]) }));
+    },
+
+    chainKindOptions() {
+      return CHAIN_KINDS.map((kind) => ({
+        key: kind,
+        label: kind === 'any' ? t('automations.chain.kind.any') : t(CHAIN_KIND_TITLE_KEYS[kind]),
+      }));
+    },
+
+    // Kettenauswahl: alle bekannten Ketten, dazu die gespeicherte ID, auch wenn
+    // die Kette fehlt, damit Speichern die Bedingung nicht veraendert.
+    chainOptions(condition) {
+      const options = (this.chains || []).map((chain) => ({ id: chain.id, label: chain.label }));
+      if (condition.chain_id && !this.chainById(condition.chain_id)) {
+        options.push({ id: condition.chain_id, label: t('automations.chain.missing') });
+      }
+      return options;
+    },
+
+    chainPointChips(condition) {
+      const chain = this.chainById(condition.chain_id);
+      return chain ? chain.points || [] : [];
+    },
+
+    hasChainPoint(condition, entityId) {
+      return (condition.points || []).includes(entityId);
+    },
+
+    toggleChainPoint(condition, entityId) {
+      const points = new Set(condition.points || []);
+      if (points.has(entityId)) points.delete(entityId);
+      else points.add(entityId);
+      condition.points = [...points];
+    },
+
+    // Live-Wert einer Messwert-Bedingung aus dem Bericht des Dienstes, so wie
+    // der Wert einer Geraetebedingung im Dashboard erscheint. Meldungen haben
+    // keinen Messwert, sie zeigen leer.
+    chainLiveText(condition, report) {
+      if (condition.type !== 'chain_value' || !report || !isNumber(report.value)) return '';
+      const unit = this.describeCondition(condition).unit;
+      return `${Math.round(report.value * 10) / 10}${unit ? ` ${unit}` : ''}`;
     },
 
     weekdayLabels() { return WEEKDAY_LABELS.map((key) => t(key)); },
@@ -2029,6 +2956,9 @@
       if (key === 'entity') result = this.addEntityValueCondition(rule);
       if (key === 'time') result = this.addTimeWindowCondition(rule);
       if (key === 'sun') result = this.addSunWindowCondition(rule);
+      if (key === 'learned_state') result = this.addLearnedStateCondition(rule);
+      if (key === 'learned_value') result = this.addLearnedValueCondition(rule);
+      if (key === 'chain') result = this.addChainCondition(rule);
       this.loadEditLive(rule);
       return result;
     },
@@ -2296,9 +3226,10 @@
       };
     },
 
-    // Live-Balken fuer jede Zahlen-Bedingung (Bilanz, Entitaet ueber/unter).
+    // Live-Balken fuer jede Zahlen-Bedingung (Bilanz, Entitaet ueber/unter), danach je
+    // Lernwert ein Strahl von der unteren zur oberen Grenze mit der Marke am aktuellen Wert.
     liveBars(rule) {
-      return (rule.conditions || [])
+      const bars = (rule.conditions || [])
         .map((condition, index) => {
           const numeric = condition.type === 'balance_threshold'
             || (condition.type === 'entity_value' && (condition.comparison === 'above' || condition.comparison === 'below'));
@@ -2310,6 +3241,37 @@
           return { ...bar, index, title: this.describeCondition(condition).title, tone: this.liveTone(condition) };
         })
         .filter(Boolean);
+      return bars.concat(this.learnedBars(rule));
+    },
+
+    // Strahlen der Lernwerte einer Regel. Ohne Grenzen (Hauszustand) gibt es keinen Strahl.
+    // i18n-keys: automations.learned.live.caption
+    learnedBars(rule) {
+      const out = [];
+      const seen = new Set();
+      (rule.conditions || []).forEach((condition, index) => {
+        const report = this.conditionReport(rule, index);
+        for (const item of this.describeCondition(condition, report).learned || []) {
+          if (!item.scale) continue;
+          // Start und Ende eines Fensters teilen meist denselben Lernwert, ein Strahl genuegt dann.
+          const key = `${item.name}|${item.scale.range}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const mark = isNumber(item.scale.marker) ? item.scale.marker : 0;
+          out.push({
+            index: `${index}-${item.field}`,
+            learned: true,
+            caption: t('automations.learned.live.caption', { name: item.name }),
+            tone: item.source === 'fallback' ? 'learned-fallback' : 'learned',
+            fraction: mark, mark, band: null,
+            year: item.scale.year || null,
+            valueText: item.text,
+            rangeText: item.scale.range,
+            label: item.scale.label,
+          });
+        }
+      });
+      return out;
     },
 
     // Ton des Live-Balkens nach der Rolle des Felds, sonst Netz.
@@ -2331,11 +3293,11 @@
     // Balken einer Bedingung. Das Band liegt zwischen Schwelle und
     // Schwelle -/+ Hysterese: bei "above" darunter, bei "below" darueber.
     liveBarOf(condition, report, fallback = null) {
-      const threshold = condition.type === 'entity_value' ? condition.value : condition.threshold;
+      const view = window.__automationsView;
+      const threshold = view.shownValue(condition, condition.type === 'entity_value' ? 'value' : 'threshold', this.learnedContext(report));
       const reported = report && isNumber(report.value) ? report.value : null;
       const value = reported !== null ? reported : (isNumber(fallback) ? fallback : null);
       const target = report && isNumber(report.target) ? report.target : threshold;
-      const view = window.__automationsView;
       const scale = view.meterScale(condition, { value, target }, this.entityForCondition(condition));
       const hysteresis = isNumber(condition.hysteresis) ? condition.hysteresis : 0;
       let band = null;
@@ -2374,7 +3336,9 @@
     // und "stale" (keine neuen Werte seit max_age_s). Wechsel zu stale setzt
     // den Standard von 15 Minuten, der Wechsel zurueck den Vergleichswert.
     setComparison(condition, value) {
-      const allowed = condition.type === 'balance_threshold' ? ['above', 'below'] : ['above', 'below', 'equals', 'not_equals', 'stale'];
+      // Der Dienst kennt fuer Messwerte nur above und below.
+      const numeric = condition.type === 'balance_threshold' || condition.type === 'chain_value';
+      const allowed = numeric ? ['above', 'below'] : ['above', 'below', 'equals', 'not_equals', 'stale'];
       if (!allowed.includes(value)) return;
       const wasStale = condition.comparison === 'stale';
       condition.comparison = value;
@@ -2384,7 +3348,8 @@
       }
       if (!wasStale) return;
       delete condition.max_age_s;
-      if (!isNumber(condition.value)) condition.value = COMPARE_VALUE_DEFAULT;
+      // Ein Lernwert im Vergleichswert bleibt beim Rueckwechsel erhalten.
+      if (!isNumber(condition.value) && !isRefValue(condition.value)) condition.value = COMPARE_VALUE_DEFAULT;
     },
 
     // Kachel des Bilanzfelds einer Bedingung mit Rollen-Icon.
@@ -2439,7 +3404,10 @@
       if (hasPublish) {
         if ((rule.cooldown_seconds || 0) < minimum) errors.push(t('automations.validation.cooldown_too_short', { name: rule.name, min: minimum }));
         for (const condition of rule.conditions || []) {
-          if ('hold_seconds' in condition && condition.hold_seconds < minimum) {
+          // Ein Lernwert prueft seine Untergrenze, sonst wuerde der Vergleich mit dem Objekt ins Leere laufen.
+          const hold = isRefValue(condition.hold_seconds) ? condition.hold_seconds.min : condition.hold_seconds;
+          const holdTooShort = isRefValue(condition.hold_seconds) ? isNumber(hold) && hold < minimum : hold < minimum;
+          if ('hold_seconds' in condition && holdTooShort) {
             errors.push(t('automations.validation.hold_seconds_too_short', { name: rule.name, min: minimum }));
           }
         }
@@ -2450,6 +3418,9 @@
         } else if (hasPublish && repeat < minimum) {
           errors.push(t('automations.validation.repeat_too_short', { name: rule.name, min: minimum }));
         }
+      }
+      for (const condition of rule.conditions || []) {
+        errors.push(...this.learnedErrors(condition));
       }
       for (const condition of rule.conditions || []) {
         if (condition.type !== 'sun_window') continue;
@@ -2523,7 +3494,7 @@
     syncCatalogRefresh() {
       const editing = Object.values(this.scenarioEditing).some(Boolean);
       if (editing && !this._catalogTimer) {
-        this._catalogTimer = setInterval(() => { this.loadDeviceCatalog().catch(() => {}); }, CATALOG_REFRESH_MS);
+        this._catalogTimer = setInterval(() => { this.loadDeviceCatalog().catch(() => {}); this.refreshChains(); }, CATALOG_REFRESH_MS);
         if (typeof this._catalogTimer.unref === 'function') this._catalogTimer.unref();
       } else if (!editing && this._catalogTimer) {
         clearInterval(this._catalogTimer);
@@ -2593,12 +3564,28 @@
       window.__automationScenario.setUntil(scenario, on);
     },
 
-    maxDurationMinutes(scenario) {
-      return window.__automationScenario.maxDurationMinutes(scenario);
+    // Einheit der Laufzeit je Szenario. Sie liegt im reaktiven Seitenzustand
+    // (durationUnits), damit der Wechsel Stepper und Auswahl sofort neu
+    // zeichnet. Gespeichert wird nur die Sekundenzahl.
+    maxDurationUnit(scenario) {
+      return window.__automationScenario.maxDurationUnit(scenario, this.durationUnits[scenario.id]);
     },
 
-    setMaxDurationMinutes(scenario, minutes) {
-      window.__automationScenario.setMaxDurationMinutes(scenario, minutes);
+    setMaxDurationUnit(scenario, unit) {
+      const applied = window.__automationScenario.setMaxDurationUnit(scenario, unit);
+      this.durationUnits = { ...this.durationUnits, [scenario.id]: applied };
+    },
+
+    maxDurationValue(scenario) {
+      return window.__automationScenario.maxDurationValue(scenario, this.durationUnits[scenario.id]);
+    },
+
+    setMaxDurationValue(scenario, value) {
+      // Die Einheit festhalten, bevor sich der Wert aendert: ohne Wahl wuerde
+      // ein Bruch wie 1,5 min sonst wieder als Sekunden erkannt.
+      const unit = this.maxDurationUnit(scenario);
+      this.durationUnits = { ...this.durationUnits, [scenario.id]: unit };
+      window.__automationScenario.setMaxDurationValue(scenario, value, unit);
     },
 
     minRunMinutes(scenario) {
@@ -2619,6 +3606,27 @@
 
     changeWhileMode(scenario, mode) {
       window.__automationScenario.setWhileMode(scenario, mode);
+    },
+
+    // Regler-Schalter "Im besten Wirkungsgradbereich regeln": nur im Regler-Modus,
+    // und nur mit Ketten oder mit gesetzter Option.
+    efficiencyVisible(scenario) {
+      if (!scenario.while || scenario.while.mode !== 'regulate') return false;
+      const regulator = scenario.while.regulator || {};
+      return (this.chains || []).length > 0 || Boolean(regulator.efficiency);
+    },
+
+    toggleEfficiency(scenario, on) {
+      window.__automationScenario.toggleEfficiency(scenario, on, this.chains || [], this.devices || []);
+    },
+
+    efficiencyStatus(scenario) {
+      return window.__automationScenario.efficiencyStatus(scenario, this.scenarioState(scenario));
+    },
+
+    // Kettenauswahl des Schalters; die gespeicherte Kette bleibt auch ohne Treffer sichtbar.
+    efficiencyOptions(scenario) {
+      return this.chainOptions(this.regulatorOf(scenario).efficiency || {});
     },
 
     validateDocumentBeforeSave() {
@@ -2687,6 +3695,7 @@
         this.$store.toasts.push(t('automations.saved'));
         this.savedDocument = JSON.parse(JSON.stringify(payload));
         this.storedDocument = JSON.parse(JSON.stringify(payload));
+        this.loadFindings();
         await this.pollRuntimeStatus(saved.checksum);
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
@@ -2745,6 +3754,7 @@
         this.newIds = {};
         clearTimeout(this._undoTimer);
         this.undo = null;
+        this.loadFindings();
         await this.pollRuntimeStatus(saved.checksum);
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');

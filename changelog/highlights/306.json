@@ -1,0 +1,9 @@
+{
+  "de": {
+    "*": "Das Lernen rechnet genauer und bittet um den Standort, wenn er für PV fehlt"
+  },
+  "en": {
+    "*": "Correct the learning methods after the spec check"
+  },
+  "folded_into": 279
+}

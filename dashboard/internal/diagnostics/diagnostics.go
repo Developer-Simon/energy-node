@@ -15,6 +15,7 @@ import (
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/devicefilter"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energydiscovery"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
@@ -47,7 +48,7 @@ type Warning struct {
 // IsOperationalRule reports whether warnings of the given rule describe the
 // device's live operation (connectivity and freshness) instead of its setup.
 func IsOperationalRule(ruleID string) bool {
-	return ruleID == "Offline" || ruleID == "NoStateUpdate"
+	return ruleID == "Offline" || ruleID == "NoStateUpdate" || ruleID == "StorageDriveMissing" || ruleID == "performance_over_budget"
 }
 
 type Context struct {
@@ -118,6 +119,10 @@ type Engine struct {
 	Ignored       *devicefilter.Store
 	Configs       *config.Manager
 	StartedAt     time.Time
+
+	storageFallback func() string
+	performance     PerformanceStatus
+	performanceNode string
 }
 
 func NewEngine(reg *registry.Registry, store *settings.Store) *Engine {
@@ -147,6 +152,31 @@ func (e *Engine) SetIgnoredStore(store *devicefilter.Store) {
 	e.Ignored = store
 }
 
+// chainRuleKinds ties each chain finding kind to its rule ID and text key.
+var chainRuleKinds = []chainRuleKind{
+	{Kind: energy.FindingDrift, RuleID: "ChainDrift", Key: "chain_drift"},
+	{Kind: energy.FindingFrozen, RuleID: "ChainFrozen", Key: "chain_frozen"},
+	{Kind: energy.FindingContradiction, RuleID: "ChainContradiction", Key: "chain_contradiction"},
+	{Kind: energy.FindingSign, RuleID: "ChainSign", Key: "chain_sign"},
+	{Kind: energy.FindingUnit, RuleID: "ChainUnit", Key: "chain_unit"},
+}
+
+// SetChainFindings adds one rule per chain finding kind, fed by fn. Without
+// this call the engine has no chain rules. Calling it again replaces the
+// source.
+func (e *Engine) SetChainFindings(fn func() []energy.ChainFinding) {
+	rules := e.SnapshotRules[:0]
+	for _, rule := range e.SnapshotRules {
+		if _, ok := rule.(ChainRule); !ok {
+			rules = append(rules, rule)
+		}
+	}
+	e.SnapshotRules = rules
+	for _, entry := range chainRuleKinds {
+		e.SnapshotRules = append(e.SnapshotRules, ChainRule{Kind: entry.Kind, Findings: fn})
+	}
+}
+
 func (e *Engine) SetConfigManager(configs *config.Manager) {
 	e.Configs = configs
 }
@@ -156,14 +186,70 @@ func (e *Engine) SetStartedAt(startedAt time.Time) {
 }
 
 func (e *Engine) Evaluate(now time.Time) []Warning {
-	if e.Registry == nil {
-		return []Warning{}
-	}
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
+	engineLevel := append(e.storageWarnings(now), e.performanceWarnings(now)...)
+	if e.Registry == nil {
+		return engineLevel
+	}
 	snapshot := e.Registry.DiagnosticsSnapshot()
-	return e.evaluate(now, snapshot, e.settingsThreshold())
+	return append(e.evaluate(now, snapshot, e.settingsThreshold()), engineLevel...)
+}
+
+// SetStorageFallback sets the source of the storage state. It returns the
+// fallback mode ("fallback_system" or "fallback_ram") while the data drive is
+// not in use, and "" otherwise.
+func (e *Engine) SetStorageFallback(fn func() string) {
+	e.storageFallback = fn
+}
+
+// storageWarnings raises storage_drive_missing while the runtime data runs
+// on a fallback. The mode is passed as detail.
+func (e *Engine) storageWarnings(now time.Time) []Warning {
+	out := []Warning{}
+	if e.storageFallback == nil {
+		return out
+	}
+	mode := e.storageFallback()
+	if mode == "" {
+		return out
+	}
+	w := warning("StorageDriveMissing", "storage_drive_missing", SeverityWarning, "", registry.EntityView{}, now)
+	w.Details = map[string]any{"mode": mode}
+	return append(out, w)
+}
+
+// SetPerformance sets the source of the over-budget finding. The finding is
+// reported on nodeID, the node device. Without this call the engine has no
+// performance rule.
+func (e *Engine) SetPerformance(status PerformanceStatus, nodeID string) {
+	e.performance = status
+	e.performanceNode = nodeID
+}
+
+// performanceWarnings raises performance_over_budget while the status reports
+// a finding. The details tell the settings page what to show.
+func (e *Engine) performanceWarnings(now time.Time) []Warning {
+	out := []Warning{}
+	if e.performance == nil {
+		return out
+	}
+	budget, ok := e.performance.OverBudget(now)
+	if !ok {
+		return out
+	}
+	w := warning("performance_over_budget", "performance_over_budget", SeverityWarning, e.performanceNode, registry.EntityView{}, now)
+	w.Details = map[string]any{
+		"used_pct":      budget.UsedPct,
+		"available_pct": budget.AvailablePct,
+		"target_pct":    budget.TargetPct,
+		"deduction_pct": budget.DeductionPct,
+		"minutes":       budget.Minutes,
+		"reason":        budget.Reason,
+		"settings_page": "performance",
+	}
+	return append(out, w)
 }
 
 func (e *Engine) evaluate(now time.Time, snapshot registry.DiagnosticsSnapshot, threshold time.Duration) []Warning {
@@ -357,6 +443,27 @@ func (e *Engine) Device(deviceID string, now time.Time) []Warning {
 		now = time.Now().UTC()
 	}
 	var warnings []Warning
+	for _, item := range e.performanceWarnings(now) {
+		if item.DeviceID == deviceID {
+			warnings = append(warnings, item)
+		}
+	}
+	var chainRules []ChainRule
+	for _, rule := range e.SnapshotRules {
+		if chain, ok := rule.(ChainRule); ok {
+			chainRules = append(chainRules, chain)
+		}
+	}
+	if len(chainRules) > 0 {
+		snapshot := e.Registry.DiagnosticsSnapshot()
+		for _, chain := range chainRules {
+			for _, item := range chain.Evaluate(snapshot, SnapshotContext{Now: now}) {
+				if item.DeviceID == deviceID {
+					warnings = append(warnings, item)
+				}
+			}
+		}
+	}
 	if dev, ok := e.Registry.Get(deviceID); ok {
 		ctx := Context{
 			Now:                now,

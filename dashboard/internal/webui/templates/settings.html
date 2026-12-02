@@ -21,11 +21,6 @@
       <span class="nav-menu-chevron" aria-hidden="true"></span>
     </button>
     <div class="settings-side-list" data-tour="settings-nav" role="tablist" aria-orientation="vertical" aria-label="{{t "settings.nav.label"}}" x-ref="subnav">
-      <button type="button" role="tab" class="settings-nav-item" aria-controls="settings-general" x-bind:class="{ active: activeSettingsPage === 'general' }" x-bind:aria-selected="activeSettingsPage === 'general'" x-on:click="activeSettingsPage = 'general'">
-        <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-gear"></use></svg>
-        <span class="settings-nav-title">{{t "settings.nav.general"}}</span>
-        <span class="settings-nav-desc">{{t "settings.nav.general_desc"}}</span>
-      </button>
       <button type="button" role="tab" class="settings-nav-item" aria-controls="settings-display" x-bind:class="{ active: activeSettingsPage === 'display' }" x-bind:aria-selected="activeSettingsPage === 'display'" x-on:click="activeSettingsPage = 'display'">
         <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-layers"></use></svg>
         <span class="settings-nav-title">{{t "settings.nav.display"}}</span>
@@ -36,6 +31,18 @@
         <span class="settings-nav-title">{{t "settings.nav.history"}}</span>
         <span class="settings-nav-desc">{{t "settings.nav.history_desc"}}</span>
       </button>
+      <button type="button" role="tab" class="settings-nav-item" aria-controls="settings-general" x-data="{ learningNew: false }" x-on:learning-new-changed.window="learningNew = $event.detail.open" x-bind:class="{ active: activeSettingsPage === 'general' }" x-bind:aria-selected="activeSettingsPage === 'general'" x-on:click="activeSettingsPage = 'general'">
+        <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-learning"></use></svg>
+        <span class="settings-nav-title">{{t "settings.nav.learning"}}<span class="learn-nav-dot" aria-hidden="true" x-show="learningNew"></span><span class="visually-hidden" x-show="learningNew">{{t "nav.learning_new"}}</span></span>
+        <span class="settings-nav-desc">{{t "settings.nav.learning_desc"}}</span>
+      </button>
+      {{if index .Can "network"}}
+      <button type="button" role="tab" class="settings-nav-item" aria-controls="settings-network" x-bind:class="{ active: activeSettingsPage === 'network' }" x-bind:aria-selected="activeSettingsPage === 'network'" x-on:click="activeSettingsPage = 'network'">
+        <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-network"></use></svg>
+        <span class="settings-nav-title">{{t "settings.nav.network"}}</span>
+        <span class="settings-nav-desc">{{t "settings.nav.network_desc"}}</span>
+      </button>
+      {{end}}
       <button type="button" role="tab" class="settings-nav-item" aria-controls="settings-mqtt" x-bind:class="{ active: activeSettingsPage === 'mqtt' }" x-bind:aria-selected="activeSettingsPage === 'mqtt'" x-on:click="activeSettingsPage = 'mqtt'">
         <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-mqtt"></use></svg>
         <span class="settings-nav-title">MQTT</span>
@@ -67,6 +74,20 @@
         <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-backup"></use></svg>
         <span class="settings-nav-title">{{t "settings.nav.backup"}}</span>
         <span class="settings-nav-desc">{{t "settings.nav.backup_desc"}}</span>
+      </button>
+      {{end}}
+      {{if index .Can "storage_manage"}}
+      <button type="button" role="tab" class="settings-nav-item" aria-controls="settings-storage" x-bind:class="{ active: activeSettingsPage === 'storage' }" x-bind:aria-selected="activeSettingsPage === 'storage'" x-on:click="activeSettingsPage = 'storage'">
+        <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-drive"></use></svg>
+        <span class="settings-nav-title">{{t "settings.nav.storage"}}</span>
+        <span class="settings-nav-desc">{{t "settings.nav.storage_desc"}}</span>
+      </button>
+      {{end}}
+      {{if index .Can "view_diagnostics"}}
+      <button type="button" role="tab" class="settings-nav-item" aria-controls="settings-performance" x-bind:class="{ active: activeSettingsPage === 'performance' }" x-bind:aria-selected="activeSettingsPage === 'performance'" x-on:click="activeSettingsPage = 'performance'">
+        <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-gauge"></use></svg>
+        <span class="settings-nav-title">{{t "settings.nav.performance"}}</span>
+        <span class="settings-nav-desc">{{t "settings.nav.performance_desc"}}</span>
       </button>
       {{end}}
       <button type="button" role="tab" class="settings-nav-item" aria-controls="settings-versions" x-bind:class="{ active: activeSettingsPage === 'versions' }" x-bind:aria-selected="activeSettingsPage === 'versions'" x-on:click="activeSettingsPage = 'versions'">
@@ -103,81 +124,235 @@
     </div>
   </template>
   <div class="settings-content">
-  <div class="settings-panel-body" x-data="settingsPanel()" x-init="$nextTick(() => initChoices()); followUpdateCheckSetting(); load()">
-  <section id="settings-general" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'general'">
-    <div class="setting-card">
-      <h3 class="setting-card-title">{{t "settings.operation.title"}}</h3>
-      <p class="setting-note">{{t "settings.operation.note"}}</p>
-      <div class="setting-row">
-        <span class="setting-row-label-group">
-          <span class="setting-row-label" id="lbl-health-threshold">{{t "settings.health_threshold.label"}} <span class="setting-row-unit">{{t "settings.unit.seconds"}}</span></span>
-          <span class="field-help field-help-align-start">
-            <button class="field-help-trigger" type="button" aria-label="{{t "settings.health_threshold.help"}}"><svg><use href="#ico-help"></use></svg></button>
-            <span class="field-help-text" role="tooltip">{{t "settings.health_threshold.help_text"}}</span>
-          </span>
-        </span>
-        <span class="stepper" role="group" aria-labelledby="lbl-health-threshold">
-          <button type="button" class="stepper-btn" aria-label="{{t "settings.health_threshold.decrease"}}" x-on:click="stepField('healthScoreThreshold', -1)" x-on:pointerdown="startRepeat('healthScoreThreshold', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()" x-bind:disabled="!canEditSetup">&minus;</button>
-          <input class="stepper-input" type="number" min="10" max="3600" step="1" x-model.number="healthScoreThreshold" aria-labelledby="lbl-health-threshold" x-bind:disabled="!canEditSetup">
-          <button type="button" class="stepper-btn" aria-label="{{t "settings.health_threshold.increase"}}" x-on:click="stepField('healthScoreThreshold', 1)" x-on:pointerdown="startRepeat('healthScoreThreshold', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()" x-bind:disabled="!canEditSetup">+</button>
-        </span>
-      </div>
-      <div class="setting-row">
-        <span class="setting-row-label" id="lbl-sweep-interval">{{t "settings.sweep_interval.label"}} <span class="setting-row-unit">{{t "settings.unit.seconds"}}</span></span>
-        <span class="stepper" role="group" aria-labelledby="lbl-sweep-interval">
-          <button type="button" class="stepper-btn" aria-label="{{t "settings.sweep_interval.decrease"}}" x-on:click="stepField('sweepIntervalSeconds', -1)" x-on:pointerdown="startRepeat('sweepIntervalSeconds', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()" x-bind:disabled="!canEditSetup">&minus;</button>
-          <input class="stepper-input" type="number" min="30" max="3600" step="30" x-model.number="sweepIntervalSeconds" aria-labelledby="lbl-sweep-interval" x-bind:disabled="!canEditSetup">
-          <button type="button" class="stepper-btn" aria-label="{{t "settings.sweep_interval.increase"}}" x-on:click="stepField('sweepIntervalSeconds', 1)" x-on:pointerdown="startRepeat('sweepIntervalSeconds', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()" x-bind:disabled="!canEditSetup">+</button>
-        </span>
-      </div>
-      <div class="setting-row">
-        <span class="setting-row-label" id="lbl-live-update">{{t "settings.live_update_interval.label"}} <span class="setting-row-unit">{{t "settings.unit.seconds"}}</span></span>
-        <span class="stepper" role="group" aria-labelledby="lbl-live-update" x-bind:title="canEditSetup ? '' : $t('settings.live_update_interval.disabled_title')">
-          <button type="button" class="stepper-btn" aria-label="{{t "settings.live_update_interval.decrease"}}" x-bind:disabled="!canEditSetup" x-on:click="stepField('liveUpdateIntervalSeconds', -1)" x-on:pointerdown="startRepeat('liveUpdateIntervalSeconds', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">&minus;</button>
-          <input class="stepper-input" type="number" min="1" max="60" step="1" x-model.number="liveUpdateIntervalSeconds" x-bind:disabled="!canEditSetup" aria-labelledby="lbl-live-update">
-          <button type="button" class="stepper-btn" aria-label="{{t "settings.live_update_interval.increase"}}" x-bind:disabled="!canEditSetup" x-on:click="stepField('liveUpdateIntervalSeconds', 1)" x-on:pointerdown="startRepeat('liveUpdateIntervalSeconds', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">+</button>
-        </span>
+  <div class="settings-panel-body" x-data="settingsPanel()" x-init="$nextTick(() => initChoices()); followUpdateCheckSetting(); followLearningExcluded(); load()">
+  <section id="settings-general" role="tabpanel" class="settings-cards" data-tour="learning-page" x-show="activeSettingsPage === 'general'" x-data="learningPage()" x-init="load()">
+    <div class="setting-card setting-card--wide learn-new-card" x-show="newHintVisible" role="status">
+      <div class="learn-new-strip">
+        <svg class="automation-icon learn-new-icon" aria-hidden="true"><use href="#ico-info"></use></svg>
+        <div class="learn-new-text">
+          <b x-text="newHintTitle"></b>
+          <span x-text="newHintBody"></span>
+        </div>
+        <button type="button" class="learn-keep-all" x-bind:disabled="!canEditSetup || busy" x-on:click="acknowledge(newKeys)">{{t "settings.learning.keep_all"}}</button>
       </div>
     </div>
-    <section class="setting-card storage-health-panel" aria-labelledby="storage-health-heading" aria-live="polite">
-      <div class="storage-health-header">
-        <div>
-          <h3 id="storage-health-heading">{{t "storage_health.title"}}
-            <span class="field-help field-help-align-start">
-              <button class="field-help-trigger" type="button" aria-label="{{t "storage_health.help_button"}}"><svg><use href="#ico-help"></use></svg></button>
-              <span class="field-help-text" role="tooltip">{{t "storage_health.help_text"}}</span>
+    <div class="setting-card" data-tour="settings-learning">
+      <h3 class="setting-card-title">{{t "settings.learning.chains.title"}}</h3>
+      <p class="setting-note">{{t "settings.learning.chains.note"}}</p>
+      <label class="switch-row" for="learning-chain-suggestions">
+        <span class="version-help-anchor">{{t "settings.learning.chains.suggestions"}}
+          <span class="learn-pill" x-show="isNew('chain_suggestions')">{{t "settings.learning.pill_new"}}</span>
+          <span class="field-help version-help">
+            <button class="field-help-trigger" type="button" aria-label="{{t "settings.learning.chains.suggestions_help"}}"><svg><use href="#ico-help"></use></svg></button>
+            <span class="field-help-text" role="tooltip">{{t "settings.learning.chains.suggestions_help"}}</span>
+          </span>
+        </span>
+        <span class="settings-toggle">
+          <input id="learning-chain-suggestions" type="checkbox" role="switch" x-bind:checked="!chainSuggestionsDisabled" x-on:change="chainSuggestionsDisabled = !$event.target.checked; switchedOff('chain_suggestions', $event.target.checked)" x-bind:aria-checked="(!chainSuggestionsDisabled).toString()" x-bind:disabled="!canEditSetup">
+          <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
+        </span>
+      </label>
+      <p class="learn-row-note" x-show="!chainSuggestionsDisabled" x-text="sinceLabel('chain_suggestions')"></p>
+      <label class="switch-row" for="learning-chain-learning">
+        <span class="version-help-anchor">{{t "settings.learning.chains.learning"}}
+          <span class="learn-pill" x-show="isNew('chain_learning')">{{t "settings.learning.pill_new"}}</span>
+          <span class="field-help version-help">
+            <button class="field-help-trigger" type="button" aria-label="{{t "settings.learning.chains.learning_help"}}"><svg><use href="#ico-help"></use></svg></button>
+            <span class="field-help-text" role="tooltip">{{t "settings.learning.chains.learning_help"}}</span>
+          </span>
+        </span>
+        <span class="settings-toggle">
+          <input id="learning-chain-learning" type="checkbox" role="switch" x-bind:checked="!chainLearningDisabled" x-on:change="chainLearningDisabled = !$event.target.checked; switchedOff('chain_learning', $event.target.checked)" x-bind:aria-checked="(!chainLearningDisabled).toString()" x-bind:disabled="!canEditSetup">
+          <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
+        </span>
+      </label>
+      <p class="learn-row-note" x-show="!chainLearningDisabled" x-text="sinceLabel('chain_learning')"></p>
+    </div>
+    <div class="setting-card" data-tour="learning-auto" x-data="{ fine: false }">
+      <h3 class="setting-card-title">{{t "settings.learning.auto.title"}}</h3>
+      <p class="setting-note">{{t "settings.learning.auto.note"}}</p>
+      <label class="switch-row" for="learning-patterns">
+        <span class="version-help-anchor">{{t "settings.learning.auto.patterns"}}
+          <span class="learn-pill" x-show="isNew('auto_patterns')">{{t "settings.learning.pill_new"}}</span>
+          <span class="field-help version-help">
+            <button class="field-help-trigger" type="button" aria-label="{{t "settings.learning.auto.patterns_help"}}"><svg><use href="#ico-help"></use></svg></button>
+            <span class="field-help-text" role="tooltip">{{t "settings.learning.auto.patterns_help"}}</span>
+          </span>
+        </span>
+        <span class="settings-toggle">
+          <input id="learning-patterns" type="checkbox" role="switch" x-bind:checked="!automationPatternsDisabled" x-on:change="automationPatternsDisabled = !$event.target.checked; switchedOff('auto_patterns', $event.target.checked)" x-bind:aria-checked="(!automationPatternsDisabled).toString()" x-bind:disabled="!canEditSetup">
+          <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
+        </span>
+      </label>
+      <p class="learn-row-note" x-show="!automationPatternsDisabled" x-text="sinceLabel('auto_patterns')"></p>
+      <p class="learn-row-note" x-show="automationPatternsDisabled">{{t "settings.learning.auto.patterns_off_note"}}</p>
+      <button type="button" class="learn-pick-row learn-hint" x-show="!automationPatternsDisabled && locationMissing" x-on:click="openLocationSettings()" data-learning-location-hint>
+        <svg class="automation-icon learn-hint-icon" aria-hidden="true"><use href="#ico-info"></use></svg>
+        <span class="learn-pick-text"><span>{{t "settings.learning.location.title"}}</span><small>{{t "settings.learning.location.why"}}</small></span>
+        <span class="learn-pick-action">{{t "settings.learning.location.action"}}</span>
+        <svg class="automation-icon learn-pick-chevron" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+      </button>
+
+      <button type="button" class="learn-fine-toggle" x-show="!automationPatternsDisabled" x-on:click="fine = !fine" x-bind:aria-expanded="fine ? 'true' : 'false'" aria-controls="learning-fine">
+        <svg class="automation-icon learn-chevron" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+        <span>{{t "settings.learning.auto.fine"}}</span>
+      </button>
+      <div class="learn-fine" id="learning-fine" x-show="fine && !automationPatternsDisabled">
+        <label class="switch-row" for="learning-habits">
+          <span>{{t "settings.learning.auto.habits"}}</span>
+          <span class="settings-toggle">
+            <input id="learning-habits" type="checkbox" role="switch" x-bind:checked="!automationHabitsDisabled" x-on:change="automationHabitsDisabled = !$event.target.checked" x-bind:aria-checked="(!automationHabitsDisabled).toString()" x-bind:disabled="!canEditSetup">
+            <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
+          </span>
+        </label>
+        <label class="switch-row" for="learning-reliability">
+          <span>{{t "settings.learning.auto.reliability"}}</span>
+          <span class="settings-toggle">
+            <input id="learning-reliability" type="checkbox" role="switch" x-bind:checked="!automationReliabilityDisabled" x-on:change="automationReliabilityDisabled = !$event.target.checked" x-bind:aria-checked="(!automationReliabilityDisabled).toString()" x-bind:disabled="!canEditSetup">
+            <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
+          </span>
+        </label>
+        <label class="switch-row" for="learning-energy">
+          <span class="version-help-anchor">{{t "settings.learning.auto.energy"}}
+            <span class="field-help version-help">
+              <button class="field-help-trigger" type="button" aria-label="{{t "settings.learning.auto.energy_help"}}"><svg><use href="#ico-help"></use></svg></button>
+              <span class="field-help-text" role="tooltip">{{t "settings.learning.auto.energy_help"}}</span>
             </span>
-          </h3>
+          </span>
+          <span class="settings-toggle">
+            <input id="learning-energy" type="checkbox" role="switch" x-bind:checked="!automationEnergyDisabled" x-on:change="automationEnergyDisabled = !$event.target.checked" x-bind:aria-checked="(!automationEnergyDisabled).toString()" x-bind:disabled="!canEditSetup">
+            <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
+          </span>
+        </label>
+        <button type="button" class="learn-pick-row" x-bind:disabled="!canEditSetup" x-on:click="chooseExcluded()">
+          <span class="learn-pick-text"><span>{{t "settings.learning.auto.excluded"}}</span><small x-bind:class="{ 'is-set': learning_excluded_devices.length > 0 }" x-text="excludedLabel()"></small></span>
+          <span class="learn-pick-action">{{t "settings.learning.exclude.choose"}}</span>
+          <svg class="automation-icon learn-pick-chevron" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+        </button>
+        <button type="button" class="learn-link" x-show="learning_excluded_devices.length > 0" x-bind:disabled="!canEditSetup" x-on:click="clearExcluded()">{{t "settings.learning.exclude.clear"}}</button>
+      </div>
+
+      <div class="learn-check-row">
+        <svg class="automation-icon learn-check-icon" aria-hidden="true"><use href="#ico-check"></use></svg>
+        <span><b>{{t "settings.learning.auto.check_title"}}</b> {{t "settings.learning.auto.check_body"}}</span>
+      </div>
+    </div>
+    <div class="setting-card">
+      <h3 class="setting-card-title">{{t "settings.learning.outdoor.title"}}</h3>
+      <p class="setting-note">{{t "settings.learning.outdoor.note"}}</p>
+      <button type="button" class="learn-pick-row" x-bind:disabled="!canEditSetup" x-on:click="chooseOutdoor()">
+        <span class="learn-pick-text"><span>{{t "settings.learning.outdoor.sensor"}}</span><small x-bind:class="{ 'is-set': automation_outdoor_entity !== '' }" x-text="outdoorLabel()"></small></span>
+        <span class="learn-pick-action">{{t "settings.learning.outdoor.choose"}}</span>
+        <svg class="automation-icon learn-pick-chevron" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+      </button>
+      <button type="button" class="learn-link" x-show="automation_outdoor_entity !== ''" x-bind:disabled="!canEditSetup" x-on:click="clearOutdoor()">{{t "settings.learning.outdoor.clear"}}</button>
+    </div>
+    <div class="setting-card" data-tour="learning-record">
+      <h3 class="setting-card-title">{{t "settings.learning.record.title"}}</h3>
+      <p class="setting-note">{{t "settings.learning.record.note"}}</p>
+      <div class="learn-new-strip learn-minutes-hint" x-show="minutesDriveNew" role="status">
+        <svg class="automation-icon learn-new-icon" aria-hidden="true"><use href="#ico-info"></use></svg>
+        <div class="learn-new-text"><span>{{t "settings.learning.minutes.new_drive"}}</span></div>
+        <button type="button" class="learn-keep-all" x-bind:disabled="!canEditSetup || busy" x-on:click="acknowledge(['minutes_drive'])">{{t "settings.learning.minutes.new_keep"}}</button>
+      </div>
+      <span class="setting-row-label" id="lbl-learning-minutes-mode">{{t "settings.learning.minutes.toggle"}}</span>
+      <div class="learn-radio-group" role="radiogroup" aria-labelledby="lbl-learning-minutes-mode">
+        <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': minutesModeOf(learningMinutesMode) === 'always' }">
+          <label class="learn-radio-label">
+            <input class="visually-hidden" type="radio" name="learning-minutes-mode" value="always" x-bind:checked="minutesModeOf(learningMinutesMode) === 'always'" x-on:change="learningMinutesMode = 'always'" x-bind:disabled="!canEditSetup">
+            <span class="learn-radio-dot" aria-hidden="true"></span>
+            <span class="learn-pick-text"><span>{{t "settings.learning.minutes.mode.always"}}</span></span>
+          </label>
         </div>
-        <span class="storage-health-badge storage-health-badge-unavailable" x-bind:class="storageHealthBadgeClass" x-text="storageHealthBadgeLabel">{{t "storage_health.checking"}}</span>
+        <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': minutesModeOf(learningMinutesMode) === 'pause_with_companion', 'is-unavailable': !minutesMeta.companion }">
+          <label class="learn-radio-label">
+            <input class="visually-hidden" type="radio" name="learning-minutes-mode" value="pause_with_companion" x-bind:checked="minutesModeOf(learningMinutesMode) === 'pause_with_companion'" x-on:change="learningMinutesMode = 'pause_with_companion'" x-bind:disabled="!canEditSetup || !minutesMeta.companion">
+            <span class="learn-radio-dot" aria-hidden="true"></span>
+            <span class="learn-pick-text"><span>{{t "settings.learning.minutes.mode.pause"}}</span><small x-show="!minutesMeta.companion">{{t "settings.learning.minutes.mode.pause_unavailable"}}</small></span>
+          </label>
+          <button type="button" class="learn-link" x-show="!minutesMeta.companion" x-on:click="activeSettingsPage = 'users'">{{t "settings.learning.minutes.mode.pause_connect"}}</button>
+        </div>
+        <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': minutesModeOf(learningMinutesMode) === 'off' }">
+          <label class="learn-radio-label">
+            <input class="visually-hidden" type="radio" name="learning-minutes-mode" value="off" x-bind:checked="minutesModeOf(learningMinutesMode) === 'off'" x-on:change="learningMinutesMode = 'off'; switchedOff('minutes_drive', false)" x-bind:disabled="!canEditSetup">
+            <span class="learn-radio-dot" aria-hidden="true"></span>
+            <span class="learn-pick-text"><span>{{t "settings.learning.minutes.mode.off"}}</span></span>
+          </label>
+        </div>
       </div>
-      <div class="toolbar"><button type="button" x-on:click="loadStorageHealth()" x-bind:disabled="storageHealthLoading" x-text="storageHealthLoading ? $t('storage_health.checking_progress') : $t('storage_health.refresh')"></button></div>
-      <p x-show="storageHealthLoading">{{t "storage_health.reading"}}</p>
-      <div class="table-scroll">
-        {{/* i18n-keys: storage_health.life_time.range, storage_health.life_time.exceeded, storage_health.pre_eol.normal, storage_health.pre_eol.warning, storage_health.pre_eol.critical, storage_health.remaining.days, storage_health.remaining.years, storage_health.consumed, storage_health.reason.no_mmc */}}
-        <table class="storage-health-table" x-cloak x-show="storageHealth && storageHealth.available">
-        <tbody>
-          <tr><th scope="row">{{t "storage_health.medium"}}</th><td x-text="(storageHealth && storageHealth.medium) || '-'">-</td></tr>
-          <tr><th scope="row">{{t "storage_health.device"}}</th><td x-text="(storageHealth && storageHealth.device) || '-'">-</td></tr>
-          <tr><th scope="row">{{t "storage_health.source"}}</th><td x-text="(storageHealth && storageHealth.source) || '-'">-</td></tr>
-          <template x-if="storageHealth && storageHealth.mode === 'measured'"><tr><th scope="row">{{t "storage_health.vendor_status"}}</th><td>{{t "storage_health.vendor_status_measured"}}</td></tr></template>
-          <template x-if="storageHealth && storageHealth.life_time_a"><tr><th scope="row">{{t "storage_health.life_time_a"}}</th><td x-text="storageHealth.life_time_a.label_key ? $t(storageHealth.life_time_a.label_key, storageHealth.life_time_a.label_params) : storageHealth.life_time_a.label"></td></tr></template>
-          <template x-if="storageHealth && storageHealth.life_time_b"><tr><th scope="row">{{t "storage_health.life_time_b"}}</th><td x-text="storageHealth.life_time_b.label_key ? $t(storageHealth.life_time_b.label_key, storageHealth.life_time_b.label_params) : storageHealth.life_time_b.label"></td></tr></template>
-          <template x-if="storageHealth && storageHealth.pre_eol"><tr><th scope="row">{{t "storage_health.pre_eol"}}</th><td x-text="storageHealth.pre_eol.label_key ? $t(storageHealth.pre_eol.label_key, storageHealth.pre_eol.label_params) : storageHealth.pre_eol.label"></td></tr></template>
-          <template x-if="storageHealth && storageHealth.estimate"><tr><th scope="row">{{t "storage_health.remaining"}}</th><td x-text="storageHealth.estimate.remaining_key ? storageText(storageHealth.estimate.remaining_key, storageHealth.estimate.remaining_params) : storageHealth.estimate.remaining_label"></td></tr></template>
-          <template x-if="storageHealth && storageHealth.estimate"><tr><th scope="row">{{t "storage_health.consumed_label"}}</th><td x-text="storageHealth.estimate.consumed_key ? storageText(storageHealth.estimate.consumed_key, storageHealth.estimate.consumed_params) : (storageHealth.estimate.consumed_label || $t('storage_health.consumed_fallback', {min: Math.round(storageHealth.estimate.consumed_percent_min || 0), max: Math.round(storageHealth.estimate.consumed_percent_max || 0)}))"></td></tr></template>
-          <template x-if="storageHealth && storageHealth.estimate"><tr><th scope="row">{{t "storage_health.host_writes"}}</th><td x-text="formatStorageBytes(storageHealth.estimate.host_writes_bytes)"></td></tr></template>
-          <template x-if="storageHealth && storageHealth.estimate"><tr><th scope="row">{{t "storage_health.host_writes_per_day"}}</th><td x-text="formatStorageBytes(storageHealth.estimate.host_writes_per_day_bytes)"></td></tr></template>
-          <template x-if="storageHealth && storageHealth.estimate"><tr><th scope="row">{{t "storage_health.observation_period"}}</th><td x-text="formatStorageDays(storageHealth.estimate.observation_days)"></td></tr></template>
-          <template x-if="storageHealth && storageHealth.estimate"><tr><th scope="row">{{t "storage_health.assumption"}}</th><td x-text="`${storageHealth.estimate.assumed_endurance_tbw_min}-${storageHealth.estimate.assumed_endurance_tbw_max} TBW`"></td></tr></template>
-          <tr><th scope="row">{{t "storage_health.last_read"}}</th><td x-text="formatStorageHealthTime(storageHealth && storageHealth.read_at)">-</td></tr>
-        </tbody>
-        </table>
+      <p class="learn-row-note">{{t "settings.learning.minutes.toggle_note"}}</p>
+      <p class="learn-row-note" x-show="minutesMeta.paused">{{t "settings.learning.minutes.paused_now"}}</p>
+      <div x-show="minutesMeta.companion && learningMinutesMode !== 'off'">
+        <label class="switch-row" for="learning-ha-reconcile">
+          <span class="version-help-anchor">{{t "settings.learning.minutes.reconcile"}}</span>
+          <span class="settings-toggle">
+            <input id="learning-ha-reconcile" type="checkbox" role="switch" x-bind:checked="!learningHaReconcileDisabled" x-on:change="learningHaReconcileDisabled = !$event.target.checked" x-bind:aria-checked="(!learningHaReconcileDisabled).toString()" x-bind:disabled="!canEditSetup">
+            <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
+          </span>
+        </label>
+        <p class="learn-row-note">{{t "settings.learning.minutes.reconcile_note"}}</p>
       </div>
-      <p x-cloak x-show="storageHealth && !storageHealth.available" x-text="storageHealth && storageHealth.reason_key ? $t(storageHealth.reason_key) : ((storageHealth && storageHealth.reason) || $t('storage_health.unavailable'))"></p>
-      <p x-cloak x-show="storageHealth && storageHealth.available && !storageHealth.estimate && storageHealth.mode === 'estimated'">{{t "storage_health.sd_estimation_notice"}}</p>
-      <p class="message error storage-health-error" role="alert" x-cloak x-show="storageHealthError" x-text="storageHealthError"></p>
-    </section>
+      <span class="setting-row-label" id="lbl-learning-minutes-where">{{t "settings.learning.minutes.where"}}</span>
+      <div class="learn-radio-group" role="radiogroup" aria-labelledby="lbl-learning-minutes-where">
+        <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': minutesLocationOf(learningMinutesLocation) === 'ram' }">
+          <label class="learn-radio-label">
+            <input class="visually-hidden" type="radio" name="learning-minutes-location" value="ram" x-bind:checked="minutesLocationOf(learningMinutesLocation) === 'ram'" x-on:change="learningMinutesLocation = 'ram'" x-bind:disabled="!canEditSetup">
+            <span class="learn-radio-dot" aria-hidden="true"></span>
+            <span class="learn-pick-text"><span>{{t "settings.learning.minutes.loc.ram"}}</span><small x-text="minutesRamSub(learningMinutesDays)"></small></span>
+          </label>
+        </div>
+        <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': minutesLocationOf(learningMinutesLocation) === 'drive', 'is-unavailable': !minutesDriveConfigured }">
+          <label class="learn-radio-label">
+            <input class="visually-hidden" type="radio" name="learning-minutes-location" value="drive" x-bind:checked="minutesLocationOf(learningMinutesLocation) === 'drive'" x-on:change="learningMinutesLocation = 'drive'" x-bind:disabled="!canEditSetup || !minutesDriveConfigured">
+            <span class="learn-radio-dot" aria-hidden="true"></span>
+            <span class="learn-pick-text"><span>{{t "settings.learning.minutes.loc.drive"}} <span class="learn-pill" x-show="minutesDriveConfigured">{{t "settings.learning.minutes.loc.drive_pill"}}</span></span><small x-show="minutesDriveConfigured" x-text="minutesDriveSub()"></small><small x-show="!minutesDriveConfigured">{{t "settings.learning.minutes.loc.drive_none"}}</small></span>
+          </label>
+          <button type="button" class="learn-link" x-show="!minutesDriveConfigured" x-on:click="activeSettingsPage = 'storage'">{{t "settings.learning.minutes.loc.drive_setup"}}</button>
+        </div>
+        <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': minutesLocationOf(learningMinutesLocation) === 'system' }">
+          <label class="learn-radio-label">
+            <input class="visually-hidden" type="radio" name="learning-minutes-location" value="system" x-bind:checked="minutesLocationOf(learningMinutesLocation) === 'system'" x-on:change="learningMinutesLocation = 'system'" x-bind:disabled="!canEditSetup">
+            <span class="learn-radio-dot" aria-hidden="true"></span>
+            <span class="learn-pick-text"><span>{{t "settings.learning.minutes.loc.system"}}</span><small x-text="minutesSystemSub()"></small></span>
+          </label>
+        </div>
+      </div>
+      <div class="setting-row" x-show="['drive', 'system'].includes(minutesLocationOf(learningMinutesLocation))">
+        <span class="setting-row-label" id="lbl-learning-minutes-days">{{t "settings.learning.minutes.days"}} <span class="setting-row-unit">{{t "settings.unit.days"}}</span></span>
+        <span class="stepper" role="group" aria-labelledby="lbl-learning-minutes-days">
+          <button type="button" class="stepper-btn" aria-label="{{t "settings.learning.minutes.days_decrease"}}" x-on:click="stepField('learningMinutesDays', -1)" x-on:pointerdown="startRepeat('learningMinutesDays', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()" x-bind:disabled="!canEditSetup">&minus;</button>
+          <input class="stepper-input" type="number" min="1" max="365" step="1" x-model.number="learningMinutesDays" aria-labelledby="lbl-learning-minutes-days" x-bind:disabled="!canEditSetup">
+          <button type="button" class="stepper-btn" aria-label="{{t "settings.learning.minutes.days_increase"}}" x-on:click="stepField('learningMinutesDays', 1)" x-on:pointerdown="startRepeat('learningMinutesDays', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()" x-bind:disabled="!canEditSetup">+</button>
+        </span>
+      </div>
+      <p class="learn-row-note" x-show="minutesUsageVisible" x-text="minutesUsage"></p>
+      <p class="learn-row-note" x-show="minutesDriveDown">{{t "settings.learning.minutes.drive_down"}}</p>
+      <div class="setting-row">
+        <span class="setting-row-label" id="lbl-learning-profile-days">{{t "settings.learning.record.days"}} <span class="setting-row-unit">{{t "settings.unit.days"}}</span></span>
+        <span class="stepper" role="group" aria-labelledby="lbl-learning-profile-days">
+          <button type="button" class="stepper-btn" aria-label="{{t "settings.learning.record.days_decrease"}}" x-on:click="stepField('learningProfileDays', -1)" x-on:pointerdown="startRepeat('learningProfileDays', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()" x-bind:disabled="!canEditSetup">&minus;</button>
+          <input class="stepper-input" type="number" min="14" max="365" step="7" x-model.number="learningProfileDays" aria-labelledby="lbl-learning-profile-days" x-bind:disabled="!canEditSetup">
+          <button type="button" class="stepper-btn" aria-label="{{t "settings.learning.record.days_increase"}}" x-on:click="stepField('learningProfileDays', 1)" x-on:pointerdown="startRepeat('learningProfileDays', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()" x-bind:disabled="!canEditSetup">+</button>
+        </span>
+      </div>
+      <label class="switch-row" for="learning-season-year">
+        <span class="version-help-anchor">{{t "settings.learning.record.season_year"}}
+          <span class="field-help version-help">
+            <button class="field-help-trigger" type="button" aria-label="{{t "settings.learning.record.season_year_help"}}"><svg><use href="#ico-help"></use></svg></button>
+            <span class="field-help-text" role="tooltip">{{t "settings.learning.record.season_year_help"}}</span>
+          </span>
+        </span>
+        <span class="settings-toggle">
+          <input id="learning-season-year" type="checkbox" role="switch" x-bind:checked="!learningSeasonYearDisabled" x-on:change="learningSeasonYearDisabled = !$event.target.checked" x-bind:aria-checked="(!learningSeasonYearDisabled).toString()" x-bind:disabled="!canEditSetup">
+          <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
+        </span>
+      </label>
+      <div class="learn-usage">
+        <span x-text="usage"></span>
+        <button type="button" class="system-action-danger" x-bind:disabled="busy || !canEditSetup" x-on:click="reset()">{{t "settings.learning.record.reset"}}</button>
+      </div>
+    </div>
+    {{template "device-picker"}}
   </section>
   <section id="settings-display" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'display'" x-effect="syncChoicesEnabled(canEditSettings)">
     <div class="setting-card">
@@ -481,382 +656,137 @@
   <div x-show="activeSettingsPage === 'general' || activeSettingsPage === 'display'">
     {{template "revisions" .}}
   </div>
-  {{if and .HasUser (not .CanManageUsers)}}
-  <section id="settings-users-account" role="tabpanel" class="settings-cards users-account-cards" x-show="activeSettingsPage === 'users'" aria-labelledby="settings-session-heading">
-    <div class="users-signin-group" x-data="{ signinShown: true }">
-{{template "users-account-cards" .}}
+  {{if or .CanManageUsers .HasOwnAccount .HasUser}}
+  <div id="settings-sub-users" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'users'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=users"
+    data-subpage-script="{{.BasePath}}/static/js/users-model.js?v=2,{{.BasePath}}/static/js/users.page.js?v=5" data-subpage-css="">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:4"></div></div>
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:3"></div></div>
     </div>
-  </section>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
   {{end}}
-  {{template "checklist" .}}
+  <div id="settings-sub-checklist" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'checklist'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=checklist"
+    data-subpage-script="{{.BasePath}}/static/js/onboarding-checklist.js?v=4" data-subpage-css="">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:3"></div></div>
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:4"></div></div>
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:2"></div></div>
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
   {{if or (index .BackupSee "backup_export") (index .BackupSee "backup_import")}}
-  <div class="bs-page" x-data="backupPage()" x-init="init()" data-blocked="{{if .BackupBlocked}}1{{end}}">
-
-    <section id="settings-backup" role="tabpanel" class="settings-cards" data-tour="backup-overview" x-show="activeSettingsPage === 'backup'">
-
-      <!-- Status zuerst: Was ist der letzte Stand, und die zwei Hauptwege. -->
-      <section class="setting-card setting-card--wide bs-hero" aria-labelledby="bs-hero-title">
-        {{if .BackupBlocked}}
-        <div class="bs-hero-state" data-tone="warn" data-testid="backup-https-hint">
-          <span class="bs-hero-mark" aria-hidden="true"><svg class="automation-icon"><use href="#ico-warning"></use></svg></span>
-          <div>
-            <h3 class="bs-hero-title" id="bs-hero-title">{{t "backup.https_only.title"}}</h3>
-            <p class="setting-note">{{t "backup.https_only.note"}}</p>
-          </div>
-        </div>
-        {{else}}
-        <div class="bs-hero-state" x-bind:data-tone="heroTone()">
-          <span class="bs-hero-mark" aria-hidden="true"><svg class="automation-icon"><use x-bind:href="heroTone() === 'ok' ? '#ico-check' : '#ico-warning'"></use></svg></span>
-          <div>
-            <h3 class="bs-hero-title" id="bs-hero-title" x-text="heroTitle()"></h3>
-            <p class="setting-note" x-text="heroNote()"></p>
-          </div>
-        </div>
-        {{end}}
-        <div class="bs-hero-actions">
-          {{if index .BackupSee "backup_export"}}
-          <button type="button" class="icon-button labeled bs-primary" x-on:click="openExport()" {{if .BackupBlocked}}disabled{{end}} data-tour="backup-create">
-            <svg class="automation-icon" aria-hidden="true"><use href="#ico-plus"></use></svg><span>{{t "backup.hero.create"}}</span>
-          </button>
-          {{end}}
-          {{if index .BackupSee "backup_import"}}
-          <button type="button" class="icon-button labeled" x-on:click="openImport()" {{if .BackupBlocked}}disabled{{end}} data-tour="backup-restore">
-            <svg class="automation-icon bs-flip" aria-hidden="true"><use href="#ico-download"></use></svg><span>{{t "backup.hero.import"}}</span>
-          </button>
-          {{end}}
-        </div>
-      </section>
-
-      {{if not .BackupBlocked}}
-      <!-- Archive auf der Node -->
-      <section data-tour="backup-archives" class="setting-card setting-card--wide" aria-labelledby="bs-archives-title">
-        <div class="bs-card-head">
-          <h3 class="setting-card-title" id="bs-archives-title">{{t "backup.archives.title"}}</h3>
-          <span class="bs-card-count" x-show="archives.length" x-text="archiveSummary()"></span>
-        </div>
-        <p class="bs-empty" x-show="!archives.length">{{t "backup.archives.empty"}}</p>
-        <ul class="bs-archives" x-show="archives.length">
-          <template x-for="item in archives" x-bind:key="item.id">
-            <li class="bs-archive" x-bind:class="{ 'bs-archive-new': item.fresh }">
-              <div class="bs-archive-main">
-                <span class="bs-archive-title" x-text="item.when"></span>
-                <span class="bs-archive-meta"><span x-text="item.trigger"></span> · <span x-text="item.size"></span> · {{t "backup.archives.version"}} <span x-text="item.version"></span> · <span x-text="item.place"></span></span>
-                <span class="bs-tags">
-                  <template x-for="tag in item.tags" x-bind:key="tag"><span class="bs-tag" x-text="tag"></span></template>
-                  <span class="bs-tag bs-tag-warn" x-show="item.secrets && !item.locked">{{t "backup.archives.tag_secrets"}}</span>
-                  <span class="bs-tag bs-tag-ok" x-show="item.locked">{{t "backup.archives.tag_locked"}}</span>
-                </span>
-              </div>
-              <div class="bs-archive-actions">
-                {{if index .BackupSee "backup_export"}}
-                <button type="button" class="icon-button" x-bind:title="downloadTitle(item)" aria-label="{{t "backup.archives.download"}}" x-bind:disabled="!canDownload(item)" x-on:click="downloadArchive(item)"><svg class="automation-icon"><use href="#ico-download"></use></svg></button>
-                {{end}}
-                {{if index .BackupSee "backup_import"}}
-                <button type="button" class="icon-button labeled" x-on:click="openImport(item)"><span>{{t "backup.archives.restore"}}</span></button>
-                {{end}}
-                {{if index .BackupSee "backup_export"}}
-                <button type="button" class="icon-button bs-danger-ghost" title="{{t "backup.archives.delete"}}" aria-label="{{t "backup.archives.delete"}}" x-on:click="removeArchive(item)"><svg class="automation-icon"><use href="#ico-trash"></use></svg></button>
-                {{end}}
-              </div>
-            </li>
-          </template>
-        </ul>
-      </section>
-
-      <!-- Automatik: gaengiger Weg zuerst, Details erst, wenn eingeschaltet -->
-      {{if index .BackupSee "backup_export"}}
-      <section data-tour="backup-auto" class="setting-card setting-card--wide bs-auto" aria-labelledby="bs-auto-title">
-        <h3 class="setting-card-title" id="bs-auto-title">{{t "backup.auto.title"}}</h3>
-        <div class="bs-auto-grid">
-          <div>
-            <div class="setting-row">
-              <span class="setting-row-label">{{t "backup.auto.before_update"}}<span class="setting-row-unit">{{t "backup.auto.before_update_note"}}</span></span>
-              <label class="settings-toggle"><input type="checkbox" x-model="auto.beforeUpdate"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></label>
-            </div>
-            <div class="setting-row">
-              <span class="setting-row-label">{{t "backup.auto.schedule"}}</span>
-              <label class="settings-toggle"><input type="checkbox" x-model="auto.schedule"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></label>
-            </div>
-            <div class="bs-reveal" x-bind:data-open="auto.schedule ? 'true' : 'false'">
-              <div class="bs-reveal-inner">
-                <div class="setting-row">
-                  <span class="setting-row-label">{{t "backup.auto.every"}}</span>
-                  <div class="bs-segment" role="radiogroup" aria-label="{{t "backup.auto.every"}}">
-                    <button type="button" class="bs-segment-tab" role="radio" x-bind:aria-checked="auto.every === 'day' ? 'true' : 'false'" x-on:click="auto.every = 'day'">{{t "backup.auto.every_day"}}</button>
-                    <button type="button" class="bs-segment-tab" role="radio" x-bind:aria-checked="auto.every === 'week' ? 'true' : 'false'" x-on:click="auto.every = 'week'">{{t "backup.auto.every_week"}}</button>
-                  </div>
-                </div>
-                <div class="setting-row">
-                  <span class="setting-row-label">{{t "backup.auto.keep"}}</span>
-                  <span class="stepper" role="group" aria-label="{{t "backup.auto.keep"}}">
-                    <button type="button" class="stepper-btn" aria-label="{{t "backup.auto.keep_less"}}" x-on:click="auto.keep = Math.max(1, auto.keep - 1)">&minus;</button>
-                    <input class="stepper-input" type="number" min="1" max="30" x-model.number="auto.keep" aria-label="{{t "backup.auto.keep"}}">
-                    <button type="button" class="stepper-btn" aria-label="{{t "backup.auto.keep_more"}}" x-on:click="auto.keep = Math.min(30, auto.keep + 1)">+</button>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div>
-            <span class="bs-group-label">{{t "backup.content.label"}}</span>
-            <label class="bs-check bs-check-locked"><input type="checkbox" checked disabled><span class="bs-check-text"><span>{{t "backup.content.config"}}</span><small>{{t "backup.content.config_always"}}</small></span></label>
-            <template x-for="area in dataAreas" x-bind:key="area.key">
-              <label class="bs-check"><input type="checkbox" x-model="auto.content[area.key]"><span class="bs-check-text"><span x-text="area.label"></span><small x-text="area.size"></small></span></label>
-            </template>
-            <label class="bs-check"><input type="checkbox" x-model="auto.secrets" x-bind:disabled="!canSecrets"><span class="bs-check-text"><span>{{t "backup.secrets.label"}}</span><small>{{t "backup.secrets.note"}}</small></span></label>
-            <p class="bs-area-note" x-show="secretsNote" x-text="secretsNote"></p>
-            <div class="bs-reveal" x-bind:data-open="auto.secrets ? 'true' : 'false'">
-              <div class="bs-reveal-inner">
-                <p class="bs-warning">{{t "backup.auto.secrets_warning"}}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="bs-card-foot">
-          <span class="bs-next" x-show="auto.schedule" x-text="auto.every === 'day' ? $t('backup.auto.next_day') : $t('backup.auto.next_week')"></span>
-          <button type="button" class="icon-button labeled bs-primary" x-bind:disabled="!autoDirty()" x-on:click="saveAuto()"><svg class="automation-icon" aria-hidden="true"><use href="#ico-save"></use></svg><span>{{t "backup.auto.save"}}</span></button>
-        </div>
-      </section>
-      {{end}}
-      {{end}}
-    </section>
-
-    <!-- Ablauf: Mitte am Rechner, Blatt von unten am Handy -->
-    <template x-teleport="body">
-      <div class="bs-flow-layer" x-bind:class="{ open: flow }" x-bind:inert="!flow" x-on:keydown.escape.window="flow && closeFlow()">
-        <div class="bs-flow-scrim" x-on:click="closeFlow()"></div>
-        <div class="bs-flow" tabindex="-1" role="dialog" aria-modal="true" x-bind:aria-labelledby="'bs-flow-title'" x-ref="sheet">
-          <span class="bs-flow-grab" aria-hidden="true" x-on:pointerdown="dragStart($event)" x-on:pointermove="dragMove($event)" x-on:pointerup="dragEnd($event)" x-on:pointercancel="dragEnd($event)"></span>
-          <header class="bs-flow-head">
-            <div>
-              <h3 id="bs-flow-title" x-text="flowTitle()"></h3>
-              <p class="bs-flow-progress" x-show="stepCount() > 1" x-text="$t('backup.flow.step', { current: stepIndex() + 1, total: stepCount() })"></p>
-            </div>
-            <button type="button" class="icon-button" aria-label="{{t "backup.flow.close"}}" x-on:click="closeFlow()"><svg class="automation-icon"><use href="#ico-close"></use></svg></button>
-          </header>
-          <div class="bs-flow-stage" x-ref="stage">
-
-            {{if index .BackupSee "backup_export"}}
-            <!-- Backup erstellen -->
-            <div class="bs-step" data-step="export" x-show="step === 'export'">
-              <span class="bs-group-label">{{t "backup.content.label"}}</span>
-              <label class="bs-check bs-check-locked"><input type="checkbox" checked disabled><span class="bs-check-text"><span>{{t "backup.content.config"}}</span><small>{{t "backup.content.config_always"}}</small></span></label>
-              <template x-for="area in dataAreas" x-bind:key="area.key">
-                <label class="bs-check"><input type="checkbox" x-model="exp.content[area.key]"><span class="bs-check-text"><span x-text="area.label"></span><small x-text="area.size"></small></span></label>
-              </template>
-              <label class="bs-check"><input type="checkbox" x-model="exp.secrets" x-bind:disabled="!canSecrets"><span class="bs-check-text"><span>{{t "backup.secrets.label"}}</span><small>{{t "backup.secrets.note"}}</small></span></label>
-              <p class="bs-area-note" x-show="secretsNote" x-text="secretsNote"></p>
-
-              <div class="setting-row bs-flow-row">
-                <span class="setting-row-label">{{t "backup.export.protect"}}</span>
-                <label class="settings-toggle"><input type="checkbox" x-model="exp.protect"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></label>
-              </div>
-              <div class="bs-reveal" x-bind:data-open="exp.protect ? 'true' : 'false'">
-                <div class="bs-reveal-inner bs-fields">
-                  <label class="bs-field"><span>{{t "backup.export.password"}}</span><input type="password" autocomplete="new-password" x-model="exp.pw"></label>
-                  <label class="bs-field"><span>{{t "backup.export.password_repeat"}}</span><input type="password" autocomplete="new-password" x-model="exp.pw2"></label>
-                  <p class="setting-note">{{t "backup.export.password_note"}}</p>
-                  <p class="bs-inline-error" x-show="exp.pw2 && exp.pw !== exp.pw2">{{t "backup.export.password_mismatch"}}</p>
-                </div>
-              </div>
-              <div class="bs-reveal" x-bind:data-open="!exp.protect && exp.secrets ? 'true' : 'false'">
-                <div class="bs-reveal-inner">
-                  <div class="bs-warning bs-warn-action">
-                    <p>{{t "backup.export.secrets_warning"}}</p>
-                    <button type="button" class="icon-button labeled" x-on:click="exp.secrets = false"><span>{{t "backup.export.secrets_exclude"}}</span></button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="setting-row bs-flow-row">
-                <span class="setting-row-label">{{t "backup.export.target"}}</span>
-                <div class="bs-segment" role="radiogroup" aria-label="{{t "backup.export.target"}}">
-                  <button type="button" class="bs-segment-tab" role="radio" x-bind:aria-checked="exp.target === 'download' ? 'true' : 'false'" x-on:click="exp.target = 'download'">{{t "backup.export.target_download"}}</button>
-                  <button type="button" class="bs-segment-tab" role="radio" x-bind:aria-checked="exp.target === 'node' ? 'true' : 'false'" x-on:click="exp.target = 'node'">{{t "backup.export.target_node"}}</button>
-                </div>
-              </div>
-              <p class="setting-note bs-target-note" x-show="exp.target === 'node'">{{t "backup.export.target_note"}}</p>
-              <p class="bs-inline-error" x-show="flowError" x-text="flowError"></p>
-            </div>
-            {{end}}
-
-            {{if index .BackupSee "backup_import"}}
-            <!-- Einspielen 1: Datei -->
-            <div class="bs-step" data-step="pick" x-show="step === 'pick'">
-              <label class="bs-drop" x-bind:class="{ 'bs-drop-over': dropOver }" x-on:dragover.prevent="dropOver = true" x-on:dragleave="dropOver = false" x-on:drop.prevent="dropOver = false; readFile($event.dataTransfer.files[0])">
-                <input type="file" class="visually-hidden" accept=".tar.gz,.enc" x-on:change="readFile($event.target.files[0])">
-                <svg class="automation-icon bs-flip" aria-hidden="true"><use href="#ico-download"></use></svg>
-                <strong>{{t "backup.pick.choose"}}</strong>
-                <span>{{t "backup.pick.drop"}}</span>
-              </label>
-              <div class="bs-check-run" x-show="checking" role="status"><span class="bs-spinner" aria-hidden="true"></span>{{t "backup.pick.checking"}}</div>
-              <div class="bs-reveal" x-bind:data-open="importError ? 'true' : 'false'">
-                <div class="bs-reveal-inner">
-                  <div class="message error bs-import-error" role="alert"><strong x-text="importError?.title"></strong><p x-text="importError?.text"></p></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Einspielen: Passwort -->
-            <div class="bs-step" data-step="unlock" x-show="step === 'unlock'">
-              <p class="setting-note bs-step-lead">{{t "backup.unlock.lead"}}</p>
-              <label class="bs-field"><span>{{t "backup.unlock.password"}}</span><input type="password" autocomplete="off" x-model="unlockPw" x-on:keydown.enter="flowPrimary()"></label>
-              <p class="bs-inline-error" x-show="unlockFailed">{{t "backup.unlock.wrong"}}</p>
-            </div>
-
-            <!-- Einspielen: Vorschau -->
-            <div class="bs-step" data-step="preview" x-show="step === 'preview'">
-              <p class="setting-note bs-step-lead"><strong x-text="source?.host"></strong>, <span x-text="source?.when"></span>, {{t "backup.archives.version"}} <span x-text="source?.version"></span></p>
-              <ul class="bs-areas">
-                <template x-for="area in previewAreas" x-bind:key="area.key">
-                  <li class="bs-area" x-bind:class="{ 'bs-area-same': !area.changes.length && !area.note }">
-                    <div class="bs-area-row">
-                      <label class="bs-check"><input type="checkbox" x-model="area.on" x-bind:disabled="!area.available"><span class="bs-check-text"><span x-text="area.label"></span><small x-text="area.summary"></small></span></label>
-                      <button type="button" class="bs-area-more" x-show="area.changes.length" x-bind:aria-expanded="area.open ? 'true' : 'false'" x-on:click="area.open = !area.open" aria-label="{{t "backup.preview.changes"}}"><span class="nav-menu-chevron" aria-hidden="true"></span></button>
-                    </div>
-                    <div class="bs-reveal" x-bind:data-open="area.open ? 'true' : 'false'">
-                      <ul class="bs-reveal-inner bs-changes">
-                        <template x-for="change in area.changes" x-bind:key="change.text"><li><span class="bs-change-kind" x-bind:data-kind="change.kind" x-text="change.kindLabel"></span><span x-text="change.text"></span></li></template>
-                      </ul>
-                    </div>
-                    <p class="bs-area-note" x-show="area.note && area.on" x-text="area.note"></p>
-                  </li>
-                </template>
-              </ul>
-              <p class="bs-inline-error" x-show="flowError" x-text="flowError"></p>
-            </div>
-
-            <!-- Einspielen: Umgebung -->
-            <div class="bs-step" data-step="env" x-show="step === 'env'">
-              <p class="setting-note bs-step-lead">{{t "backup.env.lead"}}</p>
-              <ul class="bs-env">
-                <template x-for="row in envRows" x-bind:key="row.key">
-                  <li class="bs-env-row">
-                    <span class="bs-env-label" x-text="row.label"></span>
-                    <template x-if="!row.off">
-                      <div class="bs-segment bs-env-choice" role="radiogroup" x-bind:aria-label="row.label">
-                        <button type="button" class="bs-segment-tab" role="radio" x-bind:aria-checked="row.use === 'here' ? 'true' : 'false'" x-on:click="row.use = 'here'"><small>{{t "backup.env.here"}}</small><span x-text="row.here"></span></button>
-                        <button type="button" class="bs-segment-tab" role="radio" x-bind:aria-checked="row.use === 'archive' ? 'true' : 'false'" x-on:click="row.use = 'archive'"><small>{{t "backup.env.archive"}}</small><span x-text="row.archive"></span></button>
-                      </div>
-                    </template>
-                    <template x-if="row.off"><p class="bs-env-off" x-text="row.off"></p></template>
-                  </li>
-                </template>
-              </ul>
-              <p class="bs-inline-error" x-show="flowError" x-text="flowError"></p>
-            </div>
-            {{end}}
-
-            <!-- Laeuft -->
-            <div class="bs-step" data-step="run" x-show="step === 'run'" role="status" aria-live="polite">
-              <ol class="bs-run">
-                <template x-for="(task, i) in tasks" x-bind:key="task">
-                  <li class="bs-run-item" x-bind:data-state="i < taskIndex ? 'done' : (i === taskIndex ? 'now' : 'wait')">
-                    <span class="bs-run-mark" aria-hidden="true"><span class="bs-spinner"></span><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
-                    <span x-text="task"></span>
-                  </li>
-                </template>
-              </ol>
-              <div class="bs-bar" role="progressbar" aria-label="{{t "backup.run.progress"}}" x-bind:aria-valuenow="Math.round(progress * 100)" aria-valuemin="0" aria-valuemax="100"><span x-bind:style="`transform: scaleX(${progress})`"></span></div>
-              <p class="setting-note" x-text="runNote()"></p>
-            </div>
-
-            <!-- Fertig -->
-            <div class="bs-step bs-done" data-step="done" x-show="step === 'done'">
-              <span class="bs-done-mark" x-bind:class="{ drawn: step === 'done', failed: importFailed }" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><path x-show="!importFailed" d="m14 25 7 7 13-15"/><path x-show="importFailed" d="M17 17l14 14M31 17L17 31"/></svg></span>
-              <h4 x-text="doneTitle()"></h4>
-              <p class="setting-note" x-text="doneNote()"></p>
-              <p class="setting-note bs-done-detail" x-show="importFailed && importDetail" x-text="importDetail"></p>
-              <ul class="setting-note" x-show="disabledUsers.length">
-                <template x-for="name in disabledUsers" x-bind:key="name"><li x-text="name"></li></template>
-              </ul>
-            </div>
-          </div>
-          <footer class="bs-flow-foot" x-show="step !== 'run'">
-            <button type="button" class="icon-button labeled" x-show="canBack()" x-on:click="flowBack()"><span>{{t "backup.flow.back"}}</span></button>
-            <button type="button" class="icon-button labeled bs-danger-ghost" x-show="step === 'done' && flow === 'import' && importFailed && rollbackId" x-on:click="rollbackImport()"><span>{{t "backup.flow.rollback"}}</span></button>
-            <span class="bs-flow-spacer"></span>
-            <button type="button" class="icon-button labeled bs-primary" x-bind:class="{ 'bs-primary-danger': step === 'format' }" x-show="primaryLabel()" x-bind:disabled="!primaryEnabled()" x-on:click="flowPrimary()"><span x-text="primaryLabel()"></span></button>
-          </footer>
-        </div>
-      </div>
-    </template>
+  <div id="settings-sub-backup" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'backup'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=backup"
+    data-subpage-script="{{.BasePath}}/static/js/backup.page.js?v=4" data-subpage-css="{{.BasePath}}/static/css/backup.css?v=2">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:2"></div></div>
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:6"></div></div>
+      {{if index .BackupSee "backup_export"}}<div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:3"></div></div>{{end}}
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
   </div>
   {{end}}
 
-  <section id="settings-system" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'system'" x-data="systemPanel()" x-init="load()">
-    <section class="setting-card system-access-card" aria-labelledby="system-access-heading">
-      <h3 class="setting-card-title" id="system-access-heading">{{t "settings.system.title"}}</h3>
-      <div class="setting-row">
-        <span class="setting-row-label">{{t "settings.system.access.rights"}}</span>
-        <span class="system-access-badge" x-bind:class="canSystemActions ? 'system-access-granted' : 'system-access-guest'" x-text="canSystemActions ? $t('settings.system.access_badge.granted') : $t('settings.system.access_badge.guest')">{{t "settings.system.access_badge.checking"}}</span>
-      </div>
-      <p class="setting-note">{{t "settings.system.access.note"}}</p>
-    </section>
-    <section class="setting-card system-actions-card" aria-labelledby="system-actions-heading">
-      <h3 class="setting-card-title" id="system-actions-heading">{{t "settings.system.actions.title"}}</h3>
-      <p class="setting-note">{{t "settings.system.actions.warning"}}</p>
-      <div class="system-action-list">
-        <button class="system-action-danger" type="button" x-on:click="run('restart-dashboard', $t('settings.system.actions.restart_dashboard'))" x-bind:disabled="!canSystemActions || busy">
-          <svg class="automation-icon"><use href="#ico-history"></use></svg>
-          <span>{{t "settings.system.actions.restart_dashboard"}}</span>
-        </button>
-        <button class="system-action-danger" type="button" x-on:click="run('reboot', $t('settings.system.actions.reboot'))" x-bind:disabled="!canSystemActions || busy">
-          <svg class="automation-icon"><use href="#ico-power-on"></use></svg>
-          <span>{{t "settings.system.actions.reboot"}}</span>
-        </button>
-        <button class="system-action-danger" type="button" x-on:click="run('poweroff', $t('settings.system.actions.poweroff'))" x-bind:disabled="!canSystemActions || busy">
-          <svg class="automation-icon"><use href="#ico-power-off"></use></svg>
-          <span>{{t "settings.system.actions.poweroff"}}</span>
-        </button>
-      </div>
-    </section>
-    <section class="setting-card setting-card--wide system-config-card" aria-labelledby="system-config-heading" x-data="systemConfigPanel()" x-init="load()">
-      <h3 class="setting-card-title" id="system-config-heading">{{t "settings.system.config.title"}}</h3>
-      <p class="setting-note">{{t "settings.system.config.file_info"}} {{t "settings.system.config.file_note"}}</p>
-      <div class="settings-warning" x-cloak x-show="recoverMode && unknownKeys.length">
-        {{t "settings.system.config.unknown_fields_warning"}}
-        (<span x-text="unknownKeys.join(', ')"></span>). {{t "settings.system.config.unknown_fields_help"}}
-      </div>
-      <p class="setting-note" x-cloak x-show="recoverMode && !unknownKeys.length">{{t "settings.system.config.schema_error"}}</p>
-      <textarea class="system-config-editor" rows="24" spellcheck="false" x-model="text" x-bind:disabled="busy" x-cloak x-show="recoverMode"></textarea>
-      <form x-ref="form" class="schema-form" novalidate x-show="!recoverMode" x-on:input="dirtyTick++" x-on:change="dirtyTick++" x-on:submit.prevent="save()"></form>
-      <div class="system-config-actions">
-        <button class="icon-button labeled primary" type="button" x-on:click="save()" x-bind:disabled="!dirty || busy" title="{{t "common.save"}}" aria-label="{{t "common.save"}}">
-          <svg class="automation-icon"><use href="#ico-save"></use></svg>
-          <span>{{t "common.save"}}</span>
-        </button>
-        <button class="icon-button labeled" type="button" x-on:click="discard()" x-bind:disabled="busy" title="{{t "settings.system.config.discard_button"}}" aria-label="{{t "settings.system.config.discard_button"}}">
-          <svg class="automation-icon"><use href="#ico-close"></use></svg>
-          <span>{{t "settings.system.config.discard_button"}}</span>
-        </button>
-      </div>
-      <!-- Nur-Lese-Liste: die Systemkonfiguration hat serverseitig keine
-           /revisions-, /revisions/{name}- und /restore-Routen wie die anderen
-           Konfigurationsabschnitte, nur die inline in GET /api/v1/system/config
-           mitgelieferte Namensliste. Vergleichen und Wiederherstellen bleiben
-           zurueckgestellt - siehe P1.8 der Dashboard-Ideenliste. -->
-      <details class="revision-panel">
-        <summary>{{t "settings.system.config.revisions.title"}}</summary>
-        <div class="revision-panel-body">
-          <p class="settings-help">
-            {{t "settings.system.config.revisions.note"}}
-          </p>
-          <ul class="revision-list" x-show="revisions.length">
-            <template x-for="name in revisions" x-bind:key="name">
-              <li x-text="revisionLabel(name)"></li>
-            </template>
-          </ul>
-          <span class="revision-panel-empty" x-show="revisions.length === 0" x-cloak>{{t "settings.system.config.revisions.empty"}}</span>
-        </div>
-      </details>
-    </section>
-  </section>
-  {{template "mqtt" .}}
-  {{template "tailscale" .}}
-  {{template "tiny-tuya" .}}
-  {{template "versions" .}}
-  {{if or .CanManageUsers .HasOwnAccount}}{{template "users" .}}{{end}}
+  {{if index .Can "storage_manage"}}
+  <div id="settings-sub-storage" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'storage'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=storage"
+    data-subpage-script="{{.BasePath}}/static/js/storage.page.js?v=2" data-subpage-css="{{.BasePath}}/static/css/backup.css?v=2,{{.BasePath}}/static/css/storage.css?v=2">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:3"></div></div>
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:2"></div></div>
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
+  {{end}}
+
+  {{if index .Can "view_diagnostics"}}
+  <div id="settings-sub-performance" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'performance'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=performance"
+    data-subpage-script="{{.BasePath}}/static/js/performance-core.js?v=2,{{.BasePath}}/static/js/performance.page.js?v=5" data-subpage-css="{{.BasePath}}/static/css/components.css?v=1,{{.BasePath}}/static/css/performance.css?v=5">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:3"></div></div>
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:2"></div></div>
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
+  {{end}}
+
+  <div id="settings-sub-system" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'system'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=system"
+    data-subpage-script="{{.BasePath}}/static/js/schema-form.js?v=2,{{.BasePath}}/static/js/systemconfig.page.js?v=5" data-subpage-css="">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:2"></div></div>
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:3"></div></div>
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:6"></div></div>
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
+  <div id="settings-sub-mqtt" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'mqtt'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=mqtt"
+    data-subpage-script="{{.BasePath}}/static/js/mqtt.page.js?v=13" data-subpage-css="">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:6"></div></div>
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:3"></div></div>
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:4"></div></div>
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:2"></div></div>
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:6"></div></div>
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
+  {{if index .Can "network"}}
+  <div id="settings-sub-network" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'network'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=network"
+    data-subpage-script="{{.BasePath}}/static/js/network.page.js?v=2" data-subpage-css="{{.BasePath}}/static/css/network.css?v=2">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:4"></div></div>
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:3"></div></div>
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
+  {{end}}
+  {{if index .InstalledServices "tailscale"}}
+  <div id="settings-sub-tailscale" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'tailscale'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=tailscale"
+    data-subpage-script="{{.BasePath}}/static/js/tailscale.page.js?v=6" data-subpage-css="">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:4"></div></div>
+      <div class="setting-card"><div class="sk sk-form" style="--sk-rows:2"></div></div>
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
+  {{end}}
+  {{if index .InstalledServices "tuya"}}
+  <div id="settings-sub-tiny-tuya" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'tiny-tuya'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=tiny-tuya"
+    data-subpage-script="" data-subpage-css="">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:4"></div></div>
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
+  {{end}}
+  <div id="settings-sub-versions" class="settings-subpage" aria-busy="true"
+    x-show="activeSettingsPage === 'versions'"
+    data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=versions"
+    data-subpage-script="{{.BasePath}}/static/js/versions.page.js?v=11" data-subpage-css="">
+    <div class="settings-cards sk-layer" aria-hidden="true">
+      <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:5"></div></div>
+    </div>
+    <p class="panel-loading visually-hidden" data-panel-loading>{{t "panel.settings_loading"}}</p>
+  </div>
   </div>
   <footer class="license-footer" aria-label="{{t "settings.system.license.heading"}}">
     <p>{{t "settings.system.license.label"}}<strong>{{t "settings.system.license.htmx_name"}}</strong> {{t "settings.system.license.htmx_license"}} <strong>{{t "settings.system.license.alpinejs_name"}}</strong> {{t "settings.system.license.alpinejs_license"}} <strong>{{t "settings.system.license.alpinejs_collapse_name"}}</strong> {{t "settings.system.license.alpinejs_collapse_license"}} <strong>{{t "settings.system.license.apexcharts_name"}}</strong> {{t "settings.system.license.apexcharts_license"}} <strong>{{t "settings.system.license.cytoscapejs_name"}}</strong> {{t "settings.system.license.cytoscapejs_license"}} <strong>{{t "settings.system.license.choicesjs_name"}}</strong> {{t "settings.system.license.choicesjs_license"}} <strong>{{t "settings.system.license.flatpickr_name"}}</strong> {{t "settings.system.license.flatpickr_license"}} <a href="https://github.com/bigskysoftware/htmx/blob/v2.0.6/LICENSE" target="_blank" rel="noopener noreferrer">{{t "settings.system.license.htmx_license_link"}}</a> · <a href="https://github.com/alpinejs/alpine/blob/v3.14.9/README.md" target="_blank" rel="noopener noreferrer">{{t "settings.system.license.alpinejs_readme_link"}}</a> · <a href="https://github.com/apexcharts/apexcharts.js/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">{{t "settings.system.license.apexcharts_license_link"}}</a> · <a href="https://github.com/cytoscape/cytoscape.js/blob/v3.34.0/LICENSE" target="_blank" rel="noopener noreferrer">{{t "settings.system.license.cytoscapejs_license_link"}}</a> · <a href="https://github.com/Choices-js/Choices/blob/v11.2.3/LICENSE" target="_blank" rel="noopener noreferrer">{{t "settings.system.license.choicesjs_license_link"}}</a> · <a href="https://github.com/flatpickr/flatpickr/blob/v4.6.13/LICENSE.md" target="_blank" rel="noopener noreferrer">{{t "settings.system.license.flatpickr_license_link"}}</a></p>

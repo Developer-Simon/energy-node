@@ -55,6 +55,7 @@ for path in \
   bootstrap/10-apt.sh bootstrap/lib/step.sh bootstrap/verify_bundle.sh \
   dashboard/energy-node-dashboard dashboard/energy-node-dashboard.service \
   dashboard/Caddyfile \
+  dashboard/hotspot/index.html \
   services/shelly/shelly_rpc_mqtt.py services/shelly/shelly-rpc.service \
   services/shelly/devices/shelly_devices.json \
   services/shelly/devices/shelly_devices.schema.json \
@@ -75,6 +76,8 @@ done
   || fail "energy-node-updater.service not staged"
 [[ -f "${out}/dashboard/energy-node-updater.path" ]] \
   || fail "energy-node-updater.path not staged"
+[[ -x "${out}/dashboard/energy-node-storage-helper" ]] \
+  || fail "energy-node-storage-helper not staged executable"
 [[ -f "${out}/dashboard/signing_key.pub.pem" ]] \
   || fail "signing public key not staged into the bundle"
 
@@ -95,7 +98,7 @@ get() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(
 [ "$(get 'd["target_user"]')" = pruef ] || fail "target_user falsch"
 [ "$(get 'd["target_base"]')" = /home/pruef ] || fail "target_base falsch"
 [ "$(get 'sorted(s["id"] for s in d["steps"])')" \
-  = "['10', '15', '17', '20', '30', '35', '40', '41', '50', '60', '65', '70', '81', '82', '83', '84', '85', '88']" ] \
+  = "['10', '15', '17', '20', '30', '35', '40', '41', '50', '60', '65', '67', '70', '81', '82', '83', '84', '85', '88', '89']" ] \
   || fail "Schrittliste falsch" "$(get 'sorted(s["id"] for s in d["steps"])')"
 [ "$(get 'next(s["optional"] for s in d["steps"] if s["id"]=="40")')" = True ] \
   || fail "40 nicht optional"

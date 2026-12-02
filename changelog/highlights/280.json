@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Der Installer zeigt Dienste als Module und wendet Änderungen ohne vollständiges Update an"
+  },
+  "en": {
+    "*": "The installer shows services as modules and applies changes without a full update"
+  }
+}

@@ -1,8 +1,38 @@
 ---
 title: "Automations: Single rules"
+anchor_moves:
+  learned-values: automations-learned-values.html
+  which-fields-take-a-learned-value: automations-learned-values.html#which-fields-take-a-learned-value
+  bounds-fallback-and-shift: automations-learned-values.html#bounds-fallback-and-shift
+  the-house-is-quiet: automations-learned-values.html#the-house-is-quiet
+  what-the-rule-card-shows: automations-learned-values.html#what-the-rule-card-shows
+  year-course-of-a-learned-value: automations-learned-values.html#year-course-of-a-learned-value
+  learned-value-condition: automations-learned-values.html#learned-value-condition
+  rule-check: automations-rule-check.html
+  what-is-checked: automations-rule-check.html#what-is-checked
+  fixes-of-the-reliability-findings: automations-rule-check.html#fixes-of-the-reliability-findings
+  energy-findings: automations-rule-check.html#energy-findings
+  the-mark-and-the-popover: automations-rule-check.html#the-mark-and-the-popover
+  ignoring-a-finding: automations-rule-check.html#ignoring-a-finding
+  the-dot-on-the-automations-tab: automations-rule-check.html#the-dot-on-the-automations-tab
+  where-the-data-is-stored: automations-rule-check.html#where-the-data-is-stored
+  suggestions: automations-learning.html#the-suggestions-band
+  what-is-learned: automations-what-is-learned.html#what-is-learned
+  seasons-and-the-sun: automations-what-is-learned.html#seasons-and-the-sun
+  outdoor-temperature-and-heating-season: automations-what-is-learned.html#outdoor-temperature-and-heating-season
+  energy-learned-values: automations-what-is-learned.html#energy-learned-values
+  shade-on-the-pv-curve: automations-what-is-learned.html#shade-on-the-pv-curve
+  away-suggestion: automations-what-is-learned.html#away-suggestion
+  where-a-switch-came-from: automations-learning-results.html#where-a-switch-came-from
+  learning-phase: automations-learning.html#the-suggestions-band
+  cards: automations-learning.html#the-suggestions-band
+  what-you-can-do: automations-learning.html#the-suggestions-band
+  rules-stay-yours: automations-learning.html#the-suggestions-band
 ---
 
 # Automations: Single rules
+
+![The single rules on the Automations page](../images/dashboard-automation-rules.png)
 
 ## Single rules
 
@@ -145,3 +175,10 @@ current topic. Conditions offer **Apply** to take it over. Nothing is updated
 automatically, so a rule never points at a different device without you
 noticing. If the entity is no longer in the registry at all, the rule keeps
 running with the saved topic.
+
+## Learned values and the rule check
+
+Fields of a rule can follow a learned value instead of a fixed number, see
+[Learned values](automations-learned-values.md). The
+[rule check](automations-rule-check.md) reports rules that cannot work as
+intended and offers a fix.

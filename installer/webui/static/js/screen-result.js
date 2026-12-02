@@ -24,6 +24,8 @@
   window.Screens.screenResult = function screenResult() {
     return {
       diagnose: null,
+      // Zugangsdaten des Notfall-Hotspots, nach jedem gelungenen Lauf.
+      hotspot: null,
 
       get shell() {
         return window.Installer.shell;
@@ -35,16 +37,28 @@
       },
 
       async init() {
-        if (!this.outcome.ok || this.outcome.mode !== 'install') {
+        if (!this.outcome.ok) {
           return;
         }
-        try {
-          this.diagnose = await window.Api.get('/api/diagnose');
-        } catch (err) {
-          // Die Zahl der aktiven Dienste ist eine Zugabe; ohne sie steht das
-          // Ergebnis trotzdem.
-          this.diagnose = null;
+        if (this.outcome.mode === 'install') {
+          try {
+            this.diagnose = await window.Api.get('/api/diagnose');
+          } catch (err) {
+            // Die Zahl der aktiven Dienste ist eine Zugabe; ohne sie steht das
+            // Ergebnis trotzdem.
+            this.diagnose = null;
+          }
         }
+        try {
+          this.hotspot = await window.Api.get('/api/hotspot');
+        } catch (err) {
+          // Ohne lesbare hotspot.json fehlt nur der Block, das Ergebnis bleibt.
+          this.hotspot = null;
+        }
+      },
+
+      get showHotspot() {
+        return !!(this.ok && this.hotspot && this.hotspot.ssid && this.hotspot.password);
       },
 
       get ok() {
@@ -92,6 +106,9 @@
         }
         if (outcome.mode === 'repair') {
           return shell.t('result.repair.summary', { step: this.label(outcome.only), duration: this.duration });
+        }
+        if (outcome.mode === 'apply-selection') {
+          return shell.t('result.apply.summary', { restarted: shell.tn('result.restarted', this.restarted), duration: this.duration });
         }
         var version = window.Format.plainVersion(this.manifest.bundle_version);
         if (outcome.mode === 'redeploy') {
@@ -177,8 +194,8 @@
           list.push({ key: 'login', title: t('result.todo.login.title'), text: outcome.loginUrl });
         }
         // Tailscale, Caddy und die Geraete sind Nacharbeit einer Installation,
-        // ein Update laesst nur Neustart und Anmeldung offen.
-        if (outcome.mode === 'redeploy') {
+        // ein Update und eine angewendete Auswahl lassen nur Neustart und Anmeldung offen.
+        if (outcome.mode === 'redeploy' || outcome.mode === 'apply-selection') {
           return list.map(function (item, index) { return Object.assign({ n: index + 1 }, item); });
         }
         if (this.selected(TAILSCALE_STEP)) {
@@ -204,6 +221,14 @@
         var key = 'fault.' + code + '.remediation';
         var remediation = t(key);
         return { message: window.RunModel.faultText(code, t), remediation: remediation === key ? '' : remediation };
+      },
+
+      // Bei einer fehlgeschlagenen Auswahl steht schon die neue Auswahl auf dem Node.
+      get failedHint() {
+        if (this.ok || this.cancelled || this.outcome.mode !== 'apply-selection') {
+          return '';
+        }
+        return this.shell.t('result.apply.failed_hint');
       },
 
       get detail() {
@@ -236,7 +261,7 @@
 
       retry() {
         var mode = this.outcome.mode;
-        this.shell.back(mode === 'redeploy' ? 'preview' : mode === 'repair' ? 'diagnose' : 'configure');
+        this.shell.back(mode === 'redeploy' || mode === 'apply-selection' ? 'preview' : mode === 'repair' ? 'diagnose' : 'configure');
       },
     };
   };

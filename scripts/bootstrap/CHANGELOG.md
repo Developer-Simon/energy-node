@@ -1,11 +1,45 @@
 # Changelog
 
+## v0.4.0 (2026-11-20)
+
+### Features
+
+- **onboarding:** start empty and offer an example to try out (#274) (35490ab)
+- **installer:** The configure screen of the installer shows its services and tuning as modules (#280) (f85e2a6)
+- **installer:** apply a changed service selection without a full update (#282) (ab11a7a)
+- **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
+- **network:** choose the Wi-Fi fallback and manage the emergency hotspot (#239) (83a275f)
+- **installer:** stream the diagnose and show skeleton rows while it loads (#244) (faa61a6)
+- **network:** open the dashboard when a phone joins the emergency hotspot (#264) (5620a3d)
+- **network:** Keep one address when the node falls back to Wi-Fi and show an address for bookmarks (#267) (e1e256b)
+- **bootstrap:** stop a deselected service and keep diagnose quiet about it (b724d76)
+- **installer:** allow a step to require several steps (47b7493)
+- **bootstrap:** add the example data and its apply helper (e96afa4)
+- **bootstrap:** add step 89 for the optional example (d598545)
+- **network:** keep the emergency hotspot on its own MAC (12960e9)
+- **network:** send hotspot clients to the node for the captive portal check (11d9c1e)
+- **network:** show a start page to emergency hotspot clients (c739a91)
+- **network:** add the emergency hotspot bootstrap step (d30f816)
+- **bootstrap:** let step 67 take the hotspot password from a file (312cdbd)
+
+### Fixes
+
+- **storage:** set up, back up and replug the additional drive reliably (#247) (b668394)
+- **bootstrap:** read the real config keys in step 89 and fake the publish in the chain test (0cb5915)
+- **network:** start the emergency hotspot with PMF off (93060d2)
+- **network:** offer only RSN with CCMP and allow DHCP in the hotspot (0953912)
+- **network:** leave the hotspot cipher suite at the defaults (53e5b88)
+- **storage:** render the storage helper for the node user (00faf59)
+
+### Refactors
+
+- **bootstrap:** rename the example files and ids to English (73b83cf)
+
 ## v0.3.3 (2026-11-16)
 
 ### Fixes
 
 - **system:** cut SD card writes from tailscaled logs and runtime.json (#271) (05dc304)
-- **bootstrap:** keep the tailscaled log buffer in RAM (c9141bd)
 
 ## v0.3.2 (2026-11-07)
 

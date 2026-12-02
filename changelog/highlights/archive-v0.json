@@ -1317,7 +1317,8 @@
     },
     "en": {
       "*": "Hourly energy statistics from Home Assistant via the companion"
-    }
+    },
+    "folded_into": 132
   },
   "131": {
     "de": {
@@ -1342,10 +1343,10 @@
           1,
           0.52
         ],
-        "de": "Der Tab Statistik zeigt Verbrauch, PV-Ertrag, Netzbezug, Einspeisung und die Batterieflüsse für einen Tag, eine Woche, einen Monat oder ein Jahr. Das Gerät zeichnet die Stunden selbst auf, und mit dem Companion ersetzen die Stunden aus Home Assistant sie. Eine Kachel mit denselben Kennzahlen steht für die Übersicht bereit.",
         "doc": "dashboard/statistics.html",
-        "en": "The Statistics tab shows consumption, PV yield, grid import, feed-in and the battery flows for a day, week, month or year. The node records the hours itself, and with the companion the hours from Home Assistant replace them. A tile with the same figures is available for the overview.",
-        "image": "dashboard-statistics.png"
+        "image": "dashboard-statistics.png",
+        "de": "Der Tab Statistik zeigt Verbrauch, PV-Ertrag, Netzbezug, Einspeisung und die Batterieflüsse für einen Tag, eine Woche, einen Monat oder ein Jahr. Das Gerät zeichnet die Stunden selbst auf, und mit dem Companion ersetzen die Stunden aus Home Assistant sie. Eine Kachel mit denselben Kennzahlen steht für die Übersicht bereit. Die Kachel aktualisiert sich live und lässt sich auf einen festen Zeitraum, eigene Kennzahlen und ein Balkendiagramm einstellen.",
+        "en": "The Statistics tab shows consumption, PV yield, grid import, feed-in and the battery flows for a day, week, month or year. The node records the hours itself, and with the companion the hours from Home Assistant replace them. A tile with the same figures is available for the overview. The tile updates live and can be set to a fixed period, chosen key figures and a bar chart."
       }
     },
     "tour": {
@@ -1401,12 +1402,7 @@
     "en": {
       "*": "The statistics tile updates live in place"
     },
-    "details": {
-      "*": {
-        "de": "Der Ereignisstrom liefert nur noch die abonnierten Themen, und die Statistikkachel lädt die Übersicht nicht mehr komplett neu.",
-        "en": "The event stream delivers only the subscribed topics, and the statistics tile no longer reloads the whole overview."
-      }
-    }
+    "folded_into": 132
   },
   "134": {
     "de": {
@@ -1450,10 +1446,10 @@
     },
     "details": {
       "*": {
-        "de": "Highlights eines Release tragen neben dem englischen einen deutschen Text. Das Dashboard zeigt den Text in seiner Sprache, ebenso der Installer und die Release Notes auf GitHub.",
         "doc": "dashboard/settings-versions.html",
-        "en": "Release highlights carry a German text next to the English one. The dashboard shows the text in its language, and so do the installer and the release notes on GitHub.",
-        "image": "dashboard-settings-versions.png"
+        "image": "dashboard-settings-versions.png",
+        "de": "Highlights eines Release tragen neben dem englischen einen deutschen Text. Das Dashboard zeigt den Text in seiner Sprache, ebenso der Installer und die Release Notes auf GitHub. Im Neuerungen-Dialog klappst du ein Highlight auf und siehst Erklärung, Bild und Link zur Anleitung.",
+        "en": "Release highlights carry a German text next to the English one. The dashboard shows the text in its language, and so do the installer and the release notes on GitHub. In the what's new dialog you expand a highlight to see an explanation, an image and a link to the guide."
       }
     }
   },
@@ -1841,7 +1837,8 @@
     },
     "en": {
       "*": "Options for the energy statistics card"
-    }
+    },
+    "folded_into": 132
   },
   "152": {
     "de": {
@@ -1850,12 +1847,7 @@
     "en": {
       "*": "Expandable highlight details in the what's new dialog"
     },
-    "details": {
-      "*": {
-        "de": "Highlights lassen sich im Neuerungen-Dialog aufklappen und zeigen Erklärung, Bild und Link zur Anleitung.",
-        "en": "Highlights expand in the what's new dialog and show an explanation, an image and a link to the guide."
-      }
-    }
+    "folded_into": 134
   },
   "153": {
     "de": {
@@ -2091,10 +2083,10 @@
     },
     "details": {
       "*": {
-        "de": "Ein Szenario hat drei Phasen. Start enthält die Bedingungen, die es beginnen, Während beschreibt, was im Szenario passiert, und Ende enthält die Aktionen beim Stoppen. Typisch ist ein Regler, der die Netzbilanz nahe an einem Ziel hält.",
         "doc": "dashboard/automations-scenarios.html#scenarios",
-        "en": "A scenario has three phases. Start holds the conditions that begin it, While is what happens during the scenario and End holds the actions when it stops. The usual use is a regulator that keeps the grid balance near a target.",
-        "image": "dashboard-automation.png"
+        "image": "dashboard-automation.png",
+        "de": "Ein Szenario hat drei Phasen. Start enthält die Bedingungen, die es beginnen, Während beschreibt, was im Szenario passiert, und Ende enthält die Aktionen beim Stoppen. Typisch ist ein Regler, der die Netzbilanz nahe an einem Ziel hält. Die Editoren wählen Geräte über einen Picker mit Live-Kacheln, und eine geöffnete Regel zeigt ihre letzten vier Auslösungen.",
+        "en": "A scenario has three phases. Start holds the conditions that begin it, While is what happens during the scenario and End holds the actions when it stops. The usual use is a regulator that keeps the grid balance near a target. The editors pick devices from a picker with live tiles, and an opened rule shows its last four triggers."
       }
     },
     "tour": {
@@ -2128,6 +2120,10 @@
             "title": {
               "de": "Überarbeitete Einzelregeln",
               "en": "Reworked single rules"
+            },
+            "unavailable": {
+              "de": "Erscheint, sobald es eine Regel gibt.",
+              "en": "Appears once a rule exists."
             }
           },
           {
@@ -2160,6 +2156,41 @@
               "de": "Assistent",
               "en": "Assistant"
             }
+          },
+          {
+            "need": "automations",
+            "open": [
+              "automations-rules",
+              "@open-rule"
+            ],
+            "panel": "automations-panel",
+            "target": "rule-fires",
+            "text": {
+              "de": "Öffnest du eine Regel, zeigt ein Streifen ihre letzten vier Auslösungen.",
+              "en": "When you open a rule, a strip shows its last four triggers."
+            },
+            "title": {
+              "de": "Letzte Auslösungen",
+              "en": "Latest triggers"
+            },
+            "unavailable": {
+              "de": "Erscheint bei einer Regel mit eingeschaltetem Verlauf.",
+              "en": "Appears on a rule with its history switched on."
+            }
+          },
+          {
+            "device": "phone",
+            "need": "automations",
+            "panel": "automations-panel",
+            "target": "automations",
+            "text": {
+              "de": "Auf dem Handy öffnet der Assistent als Blatt am unteren Rand. Zum Schließen ziehst du es nach unten.",
+              "en": "On a phone the assistant opens as a sheet at the bottom. Drag it down to close it."
+            },
+            "title": {
+              "de": "Assistent als Blatt",
+              "en": "Assistant as a sheet"
+            }
           }
         ]
       }
@@ -2171,19 +2202,20 @@
     },
     "en": {
       "*": "Editors show devices as tiles with live values in one device picker"
-    }
+    },
+    "folded_into": 164
   },
   "166": {
     "de": {
       "*": "Vorlagen-Assistent legt Szenarien und Regeln über wenige Fragen an"
     },
     "en": {
-      "*": "An assistant builds scenarios and rules from five templates like zero feed-in"
+      "*": "An assistant builds scenarios and rules from templates like zero feed-in or heat pumps"
     },
     "details": {
       "*": {
-        "de": "Du öffnest ihn auf der Seite Automationen mit „Assistent“. Er zeigt die Vorlagen, die zu deinen Geräten passen, und nennt bei den übrigen das fehlende Gerät. Mit „Ohne Vorlage“ legst du eine leere Regel oder ein leeres Szenario an.",
-        "en": "You open it on the Automations page with “Assistant”. It shows the templates that fit your devices and names the missing device for the others. “Without a template” creates an empty rule or scenario."
+        "de": "Du öffnest ihn auf der Seite Automationen mit „Assistent“. Er zeigt die Vorlagen, die zu deinen Geräten passen, und nennt bei den übrigen das fehlende Gerät. Mit „Ohne Vorlage“ legst du eine leere Regel oder ein leeres Szenario an. Vorlagen gibt es unter anderem für Nulleinspeisung, Überschussverbrauch, Wärmepumpe, Laden bei Niedrigtarif, Netzbezug deckeln, Steuersignal nach §14a und Heizstab.",
+        "en": "You open it on the Automations page with “Assistant”. It shows the templates that fit your devices and names the missing device for the others. “Without a template” creates an empty rule or scenario. Templates cover zero feed-in, surplus use, heat pumps, low tariff charging, a grid import cap, the §14a control signal and heating rods, among others."
       }
     }
   },
@@ -2196,9 +2228,10 @@
     },
     "details": {
       "*": {
-        "de": "Home-Assistant-Benutzer melden sich über die Integration Energy Node Companion an. Ab Version 0.4.0 koppelt sie sich mit einem Kopplungscode aus der Karte Home Assistant auf der Seite Benutzer. Die Anleitung verlinkt die Integration auf GitHub.",
-        "doc": "ha/companion.html",
-        "en": "Home Assistant users sign in through the Energy Node Companion integration. From version 0.4.0 it pairs with the dashboard through a pairing code from the Home Assistant card on the Users page. The guide links to the integration on GitHub."
+        "doc": "dashboard/settings-users.html#permissions",
+        "image": "dashboard-settings-users-permissions.png",
+        "de": "In der Benutzerverwaltung legst du benannte Konten an und gibst jedem fein eingestellte Berechtigungen. Ein Konto sieht und ändert nur, was seine Berechtigungen erlauben. Gäste dürfen standardmäßig nur ansehen, den Gastzugang kannst du ganz abschalten. Home-Assistant-Benutzer melden sich über die Integration Energy Node Companion ab Version 0.4.0 an, gekoppelt mit einem Kopplungscode aus der Karte Home Assistant.",
+        "en": "In the user management you create named accounts and give each one fine-grained permissions. An account only sees and changes what its permissions allow. Guests can only view by default, and you can switch guest access off. Home Assistant users sign in through the Energy Node Companion integration from version 0.4.0, paired with a code from the Home Assistant card."
       }
     },
     "tour": {
@@ -2302,49 +2335,7 @@
     "en": {
       "*": "Rules show their last four triggers, and phones open the assistant as a sheet"
     },
-    "details": {
-      "*": {
-        "de": "Öffnest du eine Regel auf der Seite Automationen, zeigt ein Streifen ihre letzten vier Auslösungen. Auf dem Handy öffnet der Assistent als Blatt am unteren Rand, das du zum Schließen nach unten ziehst.",
-        "en": "When you open a rule on the Automations page, a strip shows its last four triggers. On a phone the assistant opens as a sheet at the bottom that you drag down to close."
-      }
-    },
-    "tour": {
-      "*": {
-        "steps": [
-          {
-            "need": "automations",
-            "open": [
-              "automations-rules",
-              "@open-rule"
-            ],
-            "panel": "automations-panel",
-            "target": "rule-fires",
-            "text": {
-              "de": "Öffnest du eine Regel, zeigt ein Streifen ihre letzten vier Auslösungen.",
-              "en": "When you open a rule, a strip shows its last four triggers."
-            },
-            "title": {
-              "de": "Letzte Auslösungen",
-              "en": "Latest triggers"
-            }
-          },
-          {
-            "device": "phone",
-            "need": "automations",
-            "panel": "automations-panel",
-            "target": "automations",
-            "text": {
-              "de": "Auf dem Handy öffnet der Assistent als Blatt am unteren Rand. Zum Schließen ziehst du es nach unten.",
-              "en": "On a phone the assistant opens as a sheet at the bottom. Drag it down to close it."
-            },
-            "title": {
-              "de": "Assistent als Blatt",
-              "en": "Assistant as a sheet"
-            }
-          }
-        ]
-      }
-    }
+    "folded_into": 164
   },
   "169": {
     "de": {
@@ -2367,14 +2358,7 @@
     "en": {
       "*": "Users only see and change the pages their permissions allow"
     },
-    "details": {
-      "*": {
-        "de": "Die Berechtigungen setzt du unter Einstellungen, Benutzer. Die Berechtigung für Einstellungen ist jetzt in „Darstellung ändern“ und „Dashboard einrichten“ geteilt. Bestehende Konten behalten, was sie bisher durften. Ein Konto ohne Ansehen-Berechtigung sieht nur einen Hinweis und sein eigenes Konto.",
-        "doc": "dashboard/settings-users.html#permissions",
-        "en": "You set permissions under Settings, Users. The settings permission is now split into “Change the appearance” and “Set up the dashboard”. Existing accounts keep what they were allowed to do. An account without a view permission sees only a notice and its own account.",
-        "image": "dashboard-settings-users-permissions.png"
-      }
-    }
+    "folded_into": 167
   },
   "171": {
     "de": {
@@ -2419,12 +2403,7 @@
     "en": {
       "*": "New assistant templates for heat pumps, low tariff charging and §14a control"
     },
-    "details": {
-      "*": {
-        "de": "Neue Vorlagen im Assistenten für Wärmepumpe, Laden bei Niedrigtarif, Netzbezug deckeln, Steuersignal nach §14a, Heizstab und fehlenden PV-Ertrag.",
-        "en": "New assistant templates for heat pump, charging at a low tariff, capping grid import, the §14a control signal, heating element and missing PV yield."
-      }
-    }
+    "folded_into": 166
   },
   "174": {
     "de": {
@@ -2591,18 +2570,7 @@
     "en": {
       "*": "Guests can only view by default, and an admin can switch guest access off"
     },
-    "details": {
-      "*": {
-        "de": "Gäste dürfen standardmäßig nur ansehen. Ein Admin kann den Gastzugang in der Gastkarte der Benutzerverwaltung abschalten. Dann bietet die Anmeldeseite keinen Gastzugang mehr an, und laufende Gastsitzungen werden beendet.",
-        "en": "Guests may only view by default. An admin can switch guest access off in the guest card of user management. The sign-in page then no longer offers guest access, and running guest sessions end.",
-        "doc": "dashboard/settings-users.html#guest-access"
-      }
-    },
-    "tour": {
-      "*": {
-        "exempt": "The guest access step is part of the users tour of #167, so the tour stays in one place."
-      }
-    }
+    "folded_into": 167
   },
   "185": {
     "de": {
@@ -2620,10 +2588,10 @@
   },
   "186": {
     "de": {
-      "*": "Onboarding: Leiste, Spotlight und Checkliste"
+      "*": "Onboarding mit geführter Einrichtung, Touren und Checkliste"
     },
     "en": {
-      "*": "Onboarding bar, spotlight and checklist"
+      "*": "Onboarding with a guided setup, tours and a checklist"
     },
     "tour": {
       "*": {
@@ -2670,6 +2638,12 @@
           }
         ]
       }
+    },
+    "details": {
+      "*": {
+        "de": "Eine Leiste am unteren Rand führt Admins durch die Ersteinrichtung auf den echten Einstellungsseiten, ein Spotlight markiert die Einstellung, und jeden Schritt kannst du aufschieben. Die Checkliste zeigt im Modus Neues erkunden die Highlights der letzten drei Minor-Versionen. Jede sichtbare Funktion seit Version 0.8.0 hat eine Tour, die die passenden Seiten öffnet, und ältere Releases lassen sich nachholen.",
+        "en": "A bar at the bottom guides admins through the first-time setup on the real settings pages, a spotlight marks the setting, and you can postpone every step. The checklist's Explore mode lists the highlights of the last three minor releases. Every visible feature since version 0.8.0 has a tour that opens the right pages, and older releases can catch up."
+      }
     }
   },
   "187": {
@@ -2695,12 +2669,7 @@
     "en": {
       "*": "A guided first-time setup for admins covers access, display, system and devices"
     },
-    "details": {
-      "*": {
-        "de": "Als Admin führt dich eine Leiste am unteren Rand über die echten Einstellungsseiten, ein Spotlight markiert jeweils die Einstellung. Was auf einer bestehenden Installation schon eingestellt ist, ist abgehakt, und jeden Schritt kannst du mit „Später“ aufschieben. Offenes findest du danach in der Checkliste. Gäste sehen einen Hinweis, bis die Einrichtung abgeschlossen ist.",
-        "en": "As an admin, a bar at the bottom walks you through the real settings pages, and a spotlight marks the setting of each step. What an existing install already has set is checked off, and you can put off any step with “Later”. Anything still open is in the checklist afterwards. Guests see a note until the setup is finished."
-      }
-    }
+    "folded_into": 186
   },
   "189": {
     "de": {
@@ -2831,17 +2800,7 @@
     "en": {
       "*": "The checklist's Explore mode lists the highlights of the last three releases"
     },
-    "details": {
-      "*": {
-        "de": "Unter Einstellungen, Checkliste findest du den Modus Neues erkunden. Er listet die Highlights der letzten drei Minor-Versionen, eine Karte je Release. Highlights mit Tour führen dich auf den echten Seiten durch die Änderung, die übrigen zeigen ihre Beschreibung.",
-        "en": "Under Settings, Checklist you find the Explore mode. It lists the highlights of the last three minor versions, one card per release. Highlights with a tour walk you through the change on the real pages, the others show their description."
-      }
-    },
-    "tour": {
-      "*": {
-        "exempt": "The checklist already shows the Explore switch when the tour starts, a step would repeat it."
-      }
-    }
+    "folded_into": 186
   },
   "198": {
     "de": {
@@ -2850,17 +2809,7 @@
     "en": {
       "*": "Every feature since v0.8.0 has a tour, and older releases can catch up"
     },
-    "details": {
-      "*": {
-        "de": "Jede sichtbare Funktion seit Version 0.8.0 hat eine Tour. Releases, die älter sind als die letzten drei Minor-Versionen, klappst du unter Weiter zurück erkunden Schritt für Schritt auf. Auf jeder älteren Release-Karte spielt Tour nachholen alle Touren dieses Release ab. Sind alle gesehen, heißt der Knopf Tour wiederholen.",
-        "en": "Every visible feature since version 0.8.0 has a tour. Releases older than the last three minor versions open step by step under Explore further back. On every older release card, Take the tour plays all tours of that release. Once all are seen, the button reads Repeat tour."
-      }
-    },
-    "tour": {
-      "*": {
-        "exempt": "The catch-up button explains itself, and the install step is covered by the tour of #171."
-      }
-    }
+    "folded_into": 186
   },
   "200": {
     "de": {
@@ -2869,17 +2818,7 @@
     "en": {
       "*": "Log restricted logins and reject password changes of HA accounts"
     },
-    "tour": {
-      "*": {
-        "exempt": "Only a log line and an error message, there is nothing on screen to show."
-      }
-    },
-    "details": {
-      "*": {
-        "de": "Eingeschränkte Anmeldungen werden protokolliert, HA-Konten melden bei Passwortänderung einen klaren Fehler.",
-        "en": "Restricted logins are logged, and HA accounts report a clear error on a password change."
-      }
-    }
+    "folded_into": 167
   },
   "201": {
     "de": {
@@ -2888,17 +2827,7 @@
     "en": {
       "*": "Tours can run actions, include guest and favourite steps, and offer news"
     },
-    "tour": {
-      "*": {
-        "exempt": "The tours themselves are the feature, and the explore card offers itself at the next start."
-      }
-    },
-    "details": {
-      "*": {
-        "de": "Touren öffnen und zeigen, was sie erklären, und bieten sich bei Neuigkeiten selbst an.",
-        "en": "Tours open and show what they explain, and offer themselves when there is news."
-      }
-    }
+    "folded_into": 186
   },
   "202": {
     "de": {
@@ -2907,11 +2836,7 @@
     "en": {
       "*": "Apply the installer admin name and detect more setup steps as done"
     },
-    "tour": {
-      "*": {
-        "exempt": "The admin name is set in the installer and the detection only marks existing checklist steps as done, so there is no new web UI to show. The tour change repairs an existing step."
-      }
-    }
+    "folded_into": 186
   },
   "205": {
     "de": {

@@ -104,11 +104,18 @@
       focusId: null,
       focusRelated: new Set(),
       panelId: null,
+    // Open chain finding tiles of the device panel by finding key; a live refresh keeps the key.
+    expandedFindings: {},
       drafts: {},
       savedAssignments: {},
       savedHidden: new Set(), // entity ids the role table hides, see DeviceMapModel.panelRows
       savedGroups: {},
       savedCategories: {},
+      chains: {},
+      // Chain suggestions of the server, the dialog of an accepted one and its saving flag.
+      chainSuggestions: [],
+      chainSuggest: null,
+      chainSuggestSaving: false,
       iconMarkup: {},
       iconCatalogue: [],
       groupName: '',
@@ -154,6 +161,7 @@
           const listener = event => {
             if ((event.detail || {}).source === 'devicemap') return;
             this.reloadEnergyState();
+            this.loadChainSuggestions();
           };
           window.addEventListener('energy-roles-changed', listener);
           this.energyRolesOff = () => window.removeEventListener('energy-roles-changed', listener);
@@ -198,6 +206,7 @@
           this.savedHidden = new Set((roles && roles.hidden) || []);
           this.savedGroups = (roles && roles.groups) || {};
           this.savedCategories = (roles && roles.categories) || {};
+          this.chains = (roles && roles.chains) || {};
           // Ohne Sitzungs-API laeuft die Instanz ohne Authentifizierung, dann
           // laesst requireEnergyMutation den Schreibzugriff durch.
           this.csrfToken = (session && session.csrf_token) || '';
@@ -214,6 +223,7 @@
           this.savedDeviceMap = JSON.parse(JSON.stringify(this.deviceMap));
           this.initLocalView();
           this.renderGraph();
+          this.loadChainSuggestions();
         } catch (error) {
           this.$store.toasts.push(error.message, 'critical');
         } finally {
@@ -254,6 +264,82 @@
         // Off outputs and the dead area carry no flow.
         const cut = new Set(this.switchTargets(this.switchStatus()).keys());
         return window.DeviceMapGraph.flowElements({pairs: this.wiringPairs(), energy: this.energyByDevice(), view: this.view, edgeProps: this.deviceMap.edge_props, cut});
+      },
+
+      // The chains with every point on its device. A sub-device moves its own
+      // entity to the sub-device, so the chain carries its measurements there.
+      deviceChains() {
+        const subs = window.DeviceMapSubDevices.byEntity(this.deviceMap);
+        return (this.energy.chains || []).map(chain => ({...chain, points: chain.points.map(point => (subs.has(point.entity_id)
+          ? {...point, device_id: subs.get(point.entity_id).id} : point))}));
+      },
+
+      // Loss labels of the measurement chains, one per energy connection. Only
+      // with the losses layer on and the energy connections shown.
+      lossElements() {
+        if (!this.view.layers.losses || !this.energy || this.view.wiring_types?.energy === false) return [];
+        return window.DeviceMapGraph.lossElements({pairs: this.wiringPairs(), losses: window.DeviceMapModel.segmentLosses(this.deviceChains()), edgeProps: this.deviceMap.edge_props, energy: this.energyByDevice()});
+      },
+
+      // The chain findings by device and by device pair. Shown without the
+      // losses layer, so the map always marks a finding.
+      chainFindings() {
+        return window.DeviceMapModel.chainFindings(this.energy ? this.deviceChains() : []);
+      },
+
+      // Dashed warning line over each energy connection that has a finding.
+      chainWarnElements() {
+        if (!this.energy || this.view.wiring_types?.energy === false) return [];
+        return window.DeviceMapGraph.chainWarnElements({pairs: this.wiringPairs(), findings: this.chainFindings(), edgeProps: this.deviceMap.edge_props, energy: this.energyByDevice()});
+      },
+
+      chainWarnVisible() {
+        return this.chainFindings().byDevice.size > 0;
+      },
+
+      // The finding texts of a device as one title, or {} without findings.
+      warningLabel(byDevice, id) {
+        const items = byDevice.get(id);
+        if (!items || !items.length) return {};
+        return {warning: items.map(({chain, finding}) => window.EnergyChains.findingText(chain, finding)).join(' ')};
+      },
+
+      // The findings of one device for its panel as tiles, one tile per chain:
+      // the title, the details of every finding (text and suggestion) and
+      // whether the link to the efficiency tab leads anywhere (view_efficiency).
+      // The key is the chain ID, so an open tile stays open while the snapshot refreshes.
+      panelFindings(id) {
+        const EC = window.EnergyChains;
+        const items = this.chainFindings().byDevice.get(id) || [];
+        const link = this.efficiencyTabShown();
+        return EC.groupFindings(items).map(group => ({
+          key: group.key,
+          domId: `devicemap-chain-finding-${group.key.replace(/[^A-Za-z0-9_-]/g, '-')}`,
+          title: EC.groupTitle(group),
+          items: group.findings.map(finding => ({
+            key: `${finding.kind}|${finding.from || ''}|${finding.to || ''}`,
+            text: EC.findingText(group.chain, finding),
+            suggestion: EC.suggestionText(group.chain, finding),
+          })),
+          link,
+        }));
+      },
+
+      isFindingOpen(key) {
+        return Boolean(this.expandedFindings[key]);
+      },
+
+      toggleFinding(key) {
+        this.expandedFindings = {...this.expandedFindings, [key]: !this.expandedFindings[key]};
+      },
+
+      efficiencyTabShown() {
+        return Boolean(document.querySelector('[role="tab"][aria-controls="efficiency-panel"]'));
+      },
+
+      async openEfficiencyTab() {
+        if (!(await this.leavePanel())) return;
+        window.dispatchEvent(new CustomEvent('dashboard-open-panel', {detail: {panel: 'efficiency-panel'}}));
       },
 
       // The switch roles as they stand: the saved energy assignments with the
@@ -451,7 +537,42 @@
           });
           for (const element of wanted.values()) graph.add(element);
         });
+        this.applyLosses();
+        this.applyChainWarns();
+        this.applyChainSuggests();
         if (this.focusId) this.setFocus(this.focusId);
+      },
+
+      // Same update rule as applyLosses(), for the chain warning lines.
+      applyChainWarns() {
+        const graph = cy || this._cyForTest;
+        if (!graph) return;
+        const wanted = new Map(this.chainWarnElements().map(element => [element.data.id, element]));
+        graph.batch(() => {
+          graph.edges('.devicemap-chain-warn').forEach(edge => {
+            const next = wanted.get(edge.id());
+            if (!next || next.data.source !== edge.data('source')) { edge.remove(); return; }
+            wanted.delete(edge.id());
+          });
+          for (const element of wanted.values()) graph.add(element);
+        });
+      },
+
+      // Same update rule as applyFlows(): a loss whose pair changed is replaced,
+      // a new label of the same pair is only restyled.
+      applyLosses() {
+        const graph = cy || this._cyForTest;
+        if (!graph) return;
+        const wanted = new Map(this.lossElements().map(element => [element.data.id, element]));
+        graph.batch(() => {
+          graph.edges('.devicemap-loss').forEach(edge => {
+            const next = wanted.get(edge.id());
+            if (!next || next.data.source !== edge.data('source')) { edge.remove(); return; }
+            edge.data('label', next.data.label);
+            wanted.delete(edge.id());
+          });
+          for (const element of wanted.values()) graph.add(element);
+        });
       },
 
       flowOffset(nowMs, speed) {
@@ -637,8 +758,244 @@
             childName: this.deviceLabel(edge.target),
             membership: Boolean(edge.membership),
             subDevice: Boolean(edge.subDevice),
+            chainForm: this.chainFormFor(edge),
           },
         });
+      },
+
+      // The chain form of a wiring card: the power points of both devices and
+      // the chain that already runs between them. Only energy edges between two
+      // devices have one, the own energy node has no measuring points.
+      chainFormFor(edge) {
+        const model = window.DeviceMapModel;
+        if (edge.membership || edge.subDevice || model.isGroupId(edge.source) || model.isGroupId(edge.target)) return null;
+        if (edge.source === model.OWN_ENERGY_DEVICE_ID || edge.target === model.OWN_ENERGY_DEVICE_ID) return null;
+        if (this.edgePropsFor(edge).type !== 'energy') return null;
+        const source = this.chainPointsOf(edge.source);
+        const target = this.chainPointsOf(edge.target);
+        const sourceIds = new Set(source.map(item => item.id));
+        const targetIds = new Set(target.map(item => item.id));
+        const chains = this.chains || {};
+        const between = Object.keys(chains).sort().map(id => chains[id])
+          .find(chain => chain.points.some(id => sourceIds.has(id)) && chain.points.some(id => targetIds.has(id)));
+        // Preselected: a point of the chain between the devices, else a point that
+        // already sits in some chain, else the first one.
+        const pick = (list, preferred) => (list.find(item => preferred && preferred.points.includes(item.id))
+          || list.find(item => window.EnergyChains.chainOf(chains, item.id))
+          || list[0] || {id: ''}).id;
+        const hit = window.EnergyChains.linkBetween(chains, sourceIds, targetIds);
+        const nameOf = id => {
+          const inSource = source.find(item => item.id === id);
+          const item = inSource || target.find(entry => entry.id === id);
+          return `${this.deviceLabel(inSource ? edge.source : edge.target)} · ${item ? item.name : id}`;
+        };
+        const link = hit && {...hit, path: `${nameOf(hit.upstream)} → ${nameOf(hit.downstream)}`};
+        return {source, target, sourceEntity: pick(source, between), targetEntity: pick(target, between),
+          chainLabel: between ? between.label : '', link};
+      },
+
+      // The power entities of a device, the possible measuring points.
+      chainPointsOf(deviceId) {
+        return ((this.devices.find(device => device.id === deviceId) || {}).entities || [])
+          .filter(entity => window.DeviceMapModel.isPowerUnit(entity.unit_of_measurement))
+          .map(entity => ({id: entity.unique_id, name: entity.name || entity.unique_id}));
+      },
+
+      // Opens the chain of the selected edge on the energy page.
+      openEdgeChain() {
+        const form = this.popover && this.popover.edge && this.popover.edge.chainForm;
+        if (!form || !form.link) return;
+        window.dispatchEvent(new CustomEvent('dashboard-open-panel', {detail: {panel: 'energy-panel', chainFocus: form.link.id}}));
+      },
+
+      // Saves the chain form of the selected edge. edgeChange() decides between a
+      // new chain, a point added to a chain and a conflict, which sends nothing.
+      async saveEdgeChain() {
+        const edge = this.popover && this.popover.edge;
+        const form = edge && edge.chainForm;
+        if (!form || !this.canEditEnergy) return;
+        const change = window.EnergyChains.edgeChange({chains: this.chains, upstream: form.sourceEntity, downstream: form.targetEntity, label: edge.childName});
+        if (change.action === 'conflict') {
+          this.$store.toasts.push(t('energy.chains.map_conflict'));
+          return;
+        }
+        if (change.action !== 'create' && change.action !== 'update') return;
+        const create = change.action === 'create';
+        try {
+          await requestJSON(create ? '/api/v1/energy/chains' : `/api/v1/energy/chains/${encodeURIComponent(change.id)}`, {
+            method: create ? 'POST' : 'PUT',
+            headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
+            body: JSON.stringify(change.body),
+          });
+        } catch (error) {
+          this.$store.toasts.push(error.message, 'critical');
+          return;
+        }
+        await this.reloadEnergyState();
+        window.dispatchEvent(new CustomEvent('energy-roles-changed', {detail: {source: 'devicemap'}}));
+        if (this.selectedEdge) this.openWiringPopover(this.edgeCardAnchor, true);
+      },
+
+      // Chain suggestions: one dashed edge per suggestion between two devices
+      // of the map. Only with the energy layer on, the same condition as the
+      // energy connections.
+      chainSuggestElements() {
+        if (!this.view.layers.energy || !this.energy || this.view.wiring_types?.energy === false) return [];
+        return window.DeviceMapGraph.chainSuggestElements({suggestions: this.chainSuggestions, visible: new Set(this.devices.map(device => device.id))});
+      },
+
+      // Same update rule as applyLosses(): an edge with the same ID stays, only
+      // its suggestion index is refreshed, a changed pair is replaced.
+      applyChainSuggests() {
+        const graph = cy || this._cyForTest;
+        if (!graph) return;
+        const wanted = new Map(this.chainSuggestElements().map(element => [element.data.id, element]));
+        graph.batch(() => {
+          graph.edges('.devicemap-chain-suggest').forEach(edge => {
+            const next = wanted.get(edge.id());
+            if (!next || next.data.source !== edge.data('source')) { edge.remove(); return; }
+            edge.data('suggestion', next.data.suggestion);
+            wanted.delete(edge.id());
+          });
+          for (const element of wanted.values()) graph.add(element);
+        });
+      },
+
+      // A refused read shows no suggestions and no error, the map stays usable.
+      async loadChainSuggestions() {
+        try {
+          const body = await requestJSON('/api/v1/energy/chain-suggestions');
+          this.chainSuggestions = body.suggestions || [];
+        } catch (error) {
+          this.chainSuggestions = [];
+        }
+        this.applyChainSuggests();
+      },
+
+      // Device name of a device, or of the device that owns the entity. The
+      // suggestion names entities, the card and the dialog show the devices.
+      chainSuggestName(id) {
+        const device = this.devices.find(item => item.id === id)
+          || this.devices.find(item => (item.entities || []).some(entity => entity.unique_id === id));
+        return device ? (device.name || device.id) : id;
+      },
+
+      // Icon of the device that owns the chain point, empty when it has none.
+      chainSuggestIcon(entityId) {
+        const device = this.devices.find(item => (item.entities || []).some(entity => entity.unique_id === entityId));
+        if (!device) return '';
+        return this.iconMarkup[device.icon_name] || this.iconMarkup[device.suggested_icon] || '';
+      },
+
+      // The map knows no live value per chain point, so the modal shows only
+      // the name and the icon.
+      chainPointValue() {
+        return '';
+      },
+
+      chainSuggestionText(suggestion) {
+        return window.EnergyChainSuggest.suggestionText(suggestion, id => this.chainSuggestName(id), this.chains);
+      },
+
+      // A tap on a suggestion edge opens its card: the text and the evidence, and
+      // with edit_energy the buttons Übernehmen and Verwerfen.
+      onChainSuggestTap(event) {
+        const suggestion = this.chainSuggestions[event.target.data('suggestion')];
+        if (!suggestion) return;
+        this.viewMenuOpen = false;
+        this.filterMenuOpen = false;
+        this.clearEdgeSelection();
+        this.placePopover(event.renderedPosition, {eyebrow: t('energy.chains.suggest.title'), title: this.chainSuggestionText(suggestion), rows: [], lists: [],
+          text: window.EnergyChainSuggest.evidenceText(suggestion), linkText: '', link: null, action: null, suggest: suggestion});
+      },
+
+      // Opens the dialog of the card's suggestion. Nothing is saved before the confirm.
+      acceptChainSuggest() {
+        const suggestion = this.popover && this.popover.suggest;
+        if (!suggestion || !this.canEditEnergy) return;
+        this.closePopover();
+        this.chainSuggest = window.EnergyChainSuggest.dialogFor(suggestion, id => this.chainSuggestName(id));
+        if (this.$refs.chainSuggestDialog && this.$refs.chainSuggestDialog.showModal) this.$refs.chainSuggestDialog.showModal();
+      },
+
+      // The template of the dialog needs canEdit, the map calls it edit_energy.
+      get canEdit() {
+        return this.canEditEnergy;
+      },
+
+      chainSuggestSwap() {
+        if (this.chainSuggest) this.chainSuggest = window.EnergyChainSuggest.swap(this.chainSuggest);
+      },
+
+      chainSuggestCancel() {
+        if (this.$refs.chainSuggestDialog && this.$refs.chainSuggestDialog.open) this.$refs.chainSuggestDialog.close();
+        this.chainSuggest = null;
+      },
+
+      // A second confirm while a save runs is ignored.
+      async chainSuggestSave() {
+        const dialog = this.chainSuggest;
+        if (!this.canEditEnergy || !dialog || this.chainSuggestSaving) return;
+        this.chainSuggestSaving = true;
+        try {
+          await this.saveChainSuggestOnce(dialog);
+        } finally {
+          this.chainSuggestSaving = false;
+        }
+      },
+
+      // The dialog order goes through EnergyChains.edgeChange, the same rule as
+      // the edge card. A conflict saves nothing. A refused request keeps the
+      // dialog open so the order can be changed.
+      async saveChainSuggestOnce(dialog) {
+        const label = (dialog.label || '').trim() || t('energy.chains.default_name');
+        const change = window.EnergyChainSuggest.changeFor({...dialog, label}, this.chains);
+        if (change.action === 'conflict') {
+          this.$store.toasts.push(t('energy.chains.map_conflict'), 'critical');
+          this.chainSuggestCancel();
+          return;
+        }
+        if (change.action === 'create' || change.action === 'update') {
+          const create = change.action === 'create';
+          // The update body is the chain as the energy page sends it.
+          const body = create ? change.body : {label: change.body.label, points: change.body.points, counting: change.body.counting, direction: change.body.direction || ''};
+          try {
+            await requestJSON(create ? '/api/v1/energy/chains' : `/api/v1/energy/chains/${encodeURIComponent(change.id)}`, {
+              method: create ? 'POST' : 'PUT',
+              headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
+              body: JSON.stringify(body),
+            });
+          } catch (error) {
+            this.$store.toasts.push(error.message, 'critical');
+            return;
+          }
+          await this.reloadEnergyState();
+          window.dispatchEvent(new CustomEvent('energy-roles-changed', {detail: {source: 'devicemap'}}));
+        }
+        // Already neighbours in one chain (action none) saves nothing, only the list is stale.
+        await this.loadChainSuggestions();
+        this.chainSuggestCancel();
+        window.dispatchEvent(new CustomEvent('energy-chain-suggestions-changed'));
+      },
+
+      // Verwerfen is stored at once for the pair and changes no chain.
+      async dismissChainSuggest() {
+        const suggestion = this.popover && this.popover.suggest;
+        if (!suggestion || !this.canEditEnergy) return;
+        try {
+          await requestJSON('/api/v1/energy/chain-suggestions/dismiss', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
+            body: JSON.stringify({a: suggestion.a, b: suggestion.b}),
+          });
+        } catch (error) {
+          this.$store.toasts.push(error.message, 'critical');
+          return;
+        }
+        this.chainSuggestions = this.chainSuggestions.filter(item => !(item.a === suggestion.a && item.b === suggestion.b));
+        this.closePopover();
+        this.applyChainSuggests();
+        window.dispatchEvent(new CustomEvent('energy-chain-suggestions-changed'));
       },
 
       // Channel saved for the pair of the edge, whatever its orientation.
@@ -910,7 +1267,7 @@
           const status = this.switchStatus();
           const switchInfo = this.switchInfoFor(device.id);
           const consequenceOf = entityId => this.switchConsequence(status, device.id, switchInfo.get(entityId));
-          const {rows} = window.DeviceMapModel.panelRows({device, snapshot: this.energy, saved: this.savedAssignments, drafts: this.drafts, switchInfo, consequenceOf, hidden: this.savedHidden, subDevices: this.subDevices()});
+          const {rows} = window.DeviceMapModel.panelRows({device, snapshot: this.energy, saved: this.savedAssignments, drafts: this.drafts, switchInfo, consequenceOf, hidden: this.savedHidden, subDevices: this.subDevices(), chains: this.energy && this.energy.chains});
           row = rows.find(item => item.id === sub.entity_id) || null;
         }
         return {kind: 'sub', title: sub.label || sub.id, icon: sub.icon, row, orphan, deviceId: sub.device_id, canEdit};
@@ -1245,7 +1602,7 @@
         const status = this.switchStatus();
         const switchInfo = this.switchInfoFor(device.id);
         const consequenceOf = entityId => this.switchConsequence(status, device.id, switchInfo.get(entityId));
-        const {rows, others} = model.panelRows({device, snapshot: this.energy, saved: this.savedAssignments, drafts: this.drafts, switchInfo, consequenceOf, hidden: this.savedHidden, subDevices: this.subDevices()});
+        const {rows, others} = model.panelRows({device, snapshot: this.energy, saved: this.savedAssignments, drafts: this.drafts, switchInfo, consequenceOf, hidden: this.savedHidden, subDevices: this.subDevices(), chains: this.energy && this.energy.chains});
         let empty = '';
         if (!rows.length && !others.length) empty = 'no_values';
         else if (!rows.length) empty = 'no_power';
@@ -1255,6 +1612,7 @@
           health: t(`devicemap.panel.health.${model.deviceHealth(device)}`),
           canEdit: this.canEditEnergy,
           rows: rows.map(row => ({...row, canAddSub: this.canEditEnergy && row.canAddSub})), others, empty,
+          findings: this.panelFindings(device.id),
           hasSwitches: switchInfo.size > 0,
           flows: window.DeviceMapDataflow.deviceFlows(device.id, this.dataEdges(), id => this.labelOf(id)),
         };
@@ -1385,16 +1743,25 @@
         return window.DeviceMapNodeSvg.dataUri({...spec, quiet, port}, colorOf);
       },
 
+      // The note under a node on a substitute value, nothing for all others.
+      substituteLabel(entry) {
+        const note = window.DeviceMapModel.substituteNote(entry, id => this.deviceLabel(id));
+        return note ? {note} : {};
+      },
+
       labelItems(status = this.switchStatus()) {
         const model = window.DeviceMapModel;
         const {energy, children, dirOf} = this.energyFlowContext();
+        const findings = this.chainFindings().byDevice;
         const devices = this.devices.map(device => ({
           id: device.id,
           name: device.name || device.id,
           value: device.id === this.balanceId() ? model.balanceValueText(this.energy && this.energy.balance) : model.nodeValueText(device, energy.get(device.id)),
+          ...this.substituteLabel(energy.get(device.id)),
           ...this.offLabel(status, device.id),
+          ...this.warningLabel(findings, device.id),
         }));
-        const subs = this.subDevices().map(sub => ({id: sub.id, name: sub.label || sub.id, value: this.subValueText(sub, energy), ...this.offLabel(status, sub.id)}));
+        const subs = this.subDevices().map(sub => ({id: sub.id, name: sub.label || sub.id, value: this.subValueText(sub, energy), ...this.offLabel(status, sub.id), ...this.warningLabel(findings, sub.id)}));
         const groups = Object.entries(this.savedGroups).map(([id, group]) => {
           const nodeId = model.GROUP_PREFIX + id;
           return {id: nodeId, name: group.label, value: model.groupValueText(model.edgeFlow(nodeId, energy, children, {dirOf}))};
@@ -1519,6 +1886,7 @@
         this.savedHidden = new Set(roles.hidden || []);
         this.savedGroups = roles.groups || {};
         this.savedCategories = roles.categories || {};
+        this.chains = roles.chains || {};
         this.energy = energy;
         this.energyUnavailable = energy === null;
         const model = window.DeviceMapModel;
@@ -1864,7 +2232,7 @@
           ...stubInfo.nodes.map(stub => ({id: stub.id, kind: 'stub', name: t('devicemap.stub.name')})),
         ];
         const virtualNodes = window.DeviceMapGraph.virtualElements({kinds: virtualKinds, positions, colorOf});
-        return [...nodes, ...subNodes, ...groupNodes, ...virtualNodes, ...this.buildEdgeElements(), ...this.flowElements(), ...window.DeviceMapGraph.dataEdgeElements(this.dataEdges())];
+        return [...nodes, ...subNodes, ...groupNodes, ...virtualNodes, ...this.buildEdgeElements(), ...this.flowElements(), ...this.lossElements(), ...this.chainWarnElements(), ...this.chainSuggestElements(), ...window.DeviceMapGraph.dataEdgeElements(this.dataEdges())];
       },
 
       buildEdgeElements() {
@@ -1940,6 +2308,7 @@
         cy.on('tap', 'node', event => this.onNodeTap(event));
         cy.on('tap', 'edge', event => {
           if (this.connectMode) return;
+          if (event.target.hasClass('devicemap-chain-suggest')) { this.onChainSuggestTap(event); return; }
           this.viewMenuOpen = false;
           this.filterMenuOpen = false;
           if (event.target.hasClass('devicemap-data')) { this.clearEdgeSelection(); this.openEdgePopover(event.target.data('flowId'), event.renderedPosition); }

@@ -37,8 +37,8 @@ WHEEL_WORK=""
 BINARY_NAME="energy-node-dashboard"
 
 # Kern laeuft immer; optional ist waehlbar, Vorgabe an (E7).
-CORE_STEPS=(10 20 30 50 60 65)
-OPTIONAL_STEPS=(15 17 35 40 41 70)
+CORE_STEPS=(10 20 30 50 60 65 67)
+OPTIONAL_STEPS=(15 17 35 40 41 70 89)
 # 15 (Systempakete aktualisieren) ist optional mit Vorgabe an: abwaehlen
 # laesst nur die Pruefung uebrig (scripts/bootstrap/15-system-upgrade.sh).
 # Opt-in: optionale Schritte mit Vorgabe aus. 35 gibt den Port des Shelly-
@@ -47,12 +47,16 @@ OPTIONAL_STEPS=(15 17 35 40 41 70)
 # den Arbeitsspeicher: spart Schreibzyklen auf der SD-Karte, kostet aber die
 # Logs nach einem Neustart (scripts/bootstrap/17-journal-volatile.sh).
 OPT_IN_STEPS=(17 35)
+# first_install_only: Vorgabe an, aber nur bei der Erstinstallation. Ein Node,
+# der schon einen installierten Stand hat (installed-manifest.json), waehlt
+# den Schritt nicht von selbst neu dazu (plan.sh). 89 ist das Beispiel.
+FIRST_INSTALL_ONLY_STEPS=(89)
 # requires: ein optionaler Schritt, der nur zusammen mit einem anderen Sinn
 # ergibt. Ist der benoetigte Schritt abgewaehlt, gilt dieser als abgewaehlt
 # (plan.sh, Schritt-Skript, Oberflaeche). 35 oeffnet den Port eines
 # Listeners im Shelly-Dienst (83). 41 legt den Log-Puffer von tailscaled in den
 # RAM und ergibt nur mit Tailscale (40) Sinn.
-declare -A STEP_REQUIRES=([35]="83" [41]="40")
+declare -A STEP_REQUIRES=([35]="83" [41]="40" [89]="81,83,88")
 # dashboard_key je optionalem System-Schritt (nicht Dienst-Schritt), der
 # einen eigenen Dashboard-Tab hat. 70 (Caddy/HTTPS) bleibt bewusst aussen
 # vor - das Dashboard blendet dafuer nichts aus (E7).
@@ -175,13 +179,23 @@ else
       -o "${STAGE}/dashboard/${BINARY_NAME}" ./cmd/dashboard )
 fi
 for file in "${BINARY_NAME}.service" "${BINARY_NAME}-system-action" \
-            "${BINARY_NAME}-system-action.sudoers" \
+            "${BINARY_NAME}-system-action.sudoers" energy-node-storage-helper \
             energy-node-updater.service energy-node-updater.path; do
   stage_template "${REPO_ROOT}/dashboard/${file}" "${STAGE}/dashboard/${file}"
 done
 cp "${REPO_ROOT}/dashboard/Caddyfile" "${STAGE}/dashboard/Caddyfile"
+# Startseite fuer Notfall-Hotspot-Clients (Schritt 70).
+mkdir -p "${STAGE}/dashboard/hotspot"
+cp "${REPO_ROOT}/dashboard/hotspot/index.html" "${STAGE}/dashboard/hotspot/index.html"
 install -m 0755 "${REPO_ROOT}/dashboard/energy-node-updater.sh" \
   "${STAGE}/dashboard/energy-node-updater"
+chmod 0755 "${STAGE}/dashboard/energy-node-storage-helper"
+# Notfall-Hotspot und WLAN-Waechter (Schritt 67): der Waechter und seine
+# Units liegen unveraendert im Bundle.
+install -m 0755 "${REPO_ROOT}/dashboard/energy-node-network-watch" \
+  "${STAGE}/dashboard/energy-node-network-watch"
+cp "${REPO_ROOT}/dashboard/energy-node-network-watch.service" \
+  "${REPO_ROOT}/dashboard/energy-node-network-watch.timer" "${STAGE}/dashboard/"
 cp "${REPO_ROOT}/installer/internal/bundle/signing_key.pub.pem" \
   "${STAGE}/dashboard/signing_key.pub.pem"
 
@@ -254,6 +268,7 @@ PACKAGES_JSON="${BUILD_DIR}/packages.json" WHEEL_PINS_JSON="${WHEEL_WORK}/pins.j
 BUNDLE_USER="${BUNDLE_USER}" BUNDLE_BASE="${BUNDLE_BASE}" REPO_ROOT="${REPO_ROOT}" \
 UNAME_MACHINES="$(arch_uname_machines "${ARCH}" | paste -sd, -)" \
 CORE_STEPS="${CORE_STEPS[*]}" OPTIONAL_STEPS="${OPTIONAL_STEPS[*]}" OPT_IN_STEPS="${OPT_IN_STEPS[*]}" \
+FIRST_INSTALL_ONLY_STEPS="${FIRST_INSTALL_ONLY_STEPS[*]}" \
 SERVICE_ROWS="$(printf '%s\n' "${SERVICE_TABLE[@]}")" \
 SERVICE_STEP_ROWS="$(printf '%s\n' "${SERVICE_STEPS[@]}")" \
 STEP_REQUIRES_ROWS="$(for id in "${!STEP_REQUIRES[@]}"; do printf '%s:%s\n' "$id" "${STEP_REQUIRES[$id]}"; done)" \
@@ -278,11 +293,14 @@ steps = []
 for step_id in os.environ["CORE_STEPS"].split():
     steps.append({"id": step_id, "optional": False})
 opt_in = set(os.environ["OPT_IN_STEPS"].split())
+first_install_only = set(os.environ["FIRST_INSTALL_ONLY_STEPS"].split())
 requires = dict(row.split(":", 1) for row in os.environ["STEP_REQUIRES_ROWS"].splitlines() if row.strip())
 for step_id in os.environ["OPTIONAL_STEPS"].split():
     entry = {"id": step_id, "optional": True, "default": step_id not in opt_in}
     if step_id in requires:
         entry["requires"] = requires[step_id]
+    if step_id in first_install_only:
+        entry["first_install_only"] = True
     if step_id in optional_dashboard_keys:
         entry["dashboard_key"] = optional_dashboard_keys[step_id]
     steps.append(entry)

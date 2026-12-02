@@ -20,6 +20,7 @@ import (
 	"github.com/Developer-Simon/energy-node-installer/internal/bundlesource"
 	"github.com/Developer-Simon/energy-node-installer/internal/credstore"
 	"github.com/Developer-Simon/energy-node-installer/internal/diag"
+	"github.com/Developer-Simon/energy-node-installer/internal/media"
 	"github.com/Developer-Simon/energy-node-installer/internal/selection"
 	"github.com/Developer-Simon/energy-node-installer/internal/steps"
 	"github.com/Developer-Simon/energy-node-installer/internal/transport"
@@ -52,6 +53,9 @@ type Config struct {
 	// Credentials ist die Ablage fuer "Zugangsdaten merken". nil schaltet die
 	// Funktion ab.
 	Credentials credstore.Store
+	// MediaDir ist der Cache der Medienvorbereitung (OS-Liste, Images, Auftragsordner).
+	// Leer heisst: der Modus "media" wird nicht angeboten.
+	MediaDir string
 }
 
 // Host erfuellt hostapi.Backend ueber SSH.
@@ -86,6 +90,19 @@ type Host struct {
 	// packageChoices: die Antworten auf PACKAGE_UNAVAILABLE je Paketname
 	// ("repo" oder "skip"). Gelten fuer die laufende Sitzung.
 	packageChoices map[string]string
+
+	// mediaMu schuetzt mediaW. mediaStart ist der Schreibstart; nil heisst
+	// der echte Schreiber, Tests ersetzen ihn.
+	mediaMu    sync.Mutex
+	mediaW     *media.Writer
+	mediaStart func(context.Context, media.WriteRequest) error
+
+	// wifiSeen sammelt die Netze in Reichweite ueber mehrere Abfragen.
+	wifiSeen media.WifiMemory
+
+	// mediaCache ersetzt den Zwischenspeicher des Katalogs. nil heisst der echte
+	// Zwischenspeicher in MediaDir; Tests setzen ihn auf einen lokalen Stand.
+	mediaCache *media.Cache
 }
 
 // onlineDepsNeeded: die Abhaengigkeiten muessen aus dem Netz kommen, weil die
@@ -134,9 +151,13 @@ func (h *Host) Describe() hostapi.Description {
 	h.mu.Lock()
 	manifest, resolved, creds := h.manifest, h.resolved, h.creds.view()
 	h.mu.Unlock()
+	entryPoints := []string{"install", "redeploy", "diagnose"}
+	if h.cfg.MediaDir != "" {
+		entryPoints = append([]string{"media"}, entryPoints...)
+	}
 	description := hostapi.Description{
 		Host:            hostapi.HostInstaller,
-		EntryPoints:     []string{"install", "redeploy", "diagnose"},
+		EntryPoints:     entryPoints,
 		NeedsConnection: true,
 		Credentials:     creds,
 	}
@@ -193,7 +214,7 @@ func (h *Host) Connect(ctx context.Context, req hostapi.ConnectRequest) (hostapi
 		secret = saved
 	}
 
-	cfg := transport.Config{Host: req.Host, User: req.User, HostKeyCallback: callback}
+	cfg := transport.Config{Host: req.Host, User: req.User, HostKeyCallback: callback, HostKeyAlgorithms: store.Algorithms(req.Host)}
 	switch req.Kind {
 	case hostapi.AuthKey:
 		key, err := readKeyFile(req.KeyPath)
@@ -396,7 +417,7 @@ func (h *Host) Manifest(ctx context.Context) (*hostapi.ManifestView, error) {
 		view.Steps = append(view.Steps, hostapi.StepView{
 			ID: step.ID, ServiceID: step.ServiceID, Dir: step.Dir, Unit: step.Unit,
 			Optional: step.Optional, Default: step.Default, Kind: step.Kind,
-			Requires: step.Requires,
+			Requires: step.Requires, FirstInstallOnly: step.FirstInstallOnly,
 		})
 	}
 	view.BundleBytes, view.WheelCount, view.UnitCount, view.TemplateCount = bundleStats(bundleDir, manifest.Files)
@@ -445,7 +466,7 @@ func (h *Host) Plan(ctx context.Context) (*hostapi.PlanView, error) {
 	if err != nil {
 		return nil, err
 	}
-	preview, err := steps.Preview(ctx, client, h.cfg.RemoteBundleDir, h.cfg.RemoteStateDir, manifest.Version, h.pendingSelection())
+	preview, err := previewPlan(ctx, client, h.cfg.RemoteBundleDir, h.cfg.RemoteStateDir, manifest.Version, h.pendingSelection())
 	if err != nil {
 		return nil, &hostapi.Error{Code: "PLAN_FAILED", Detail: err.Error()}
 	}
@@ -464,7 +485,48 @@ func (h *Host) Plan(ctx context.Context) (*hostapi.PlanView, error) {
 	for name, versions := range preview.Components {
 		view.Components[name] = hostapi.ComponentDelta{From: versions.From, To: versions.To}
 	}
+	view.ApplySteps = h.applyList(manifest)
 	return view, nil
+}
+
+// previewPlan is a seam for tests; production always runs steps.Preview.
+var previewPlan = steps.Preview
+
+// applyList returns the steps an apply-selection run executes, or nil when
+// there is none to run. It needs the installed node package, a pending
+// selection and a selection read from the node. The steps are the ones whose
+// effective state differs between the node and the pending selection.
+func (h *Host) applyList(manifest *bundle.Manifest) []string {
+	h.mu.Lock()
+	resolved := h.resolved
+	h.mu.Unlock()
+	if resolved == nil || resolved.Kind != string(bundlesource.KindNode) || !resolved.Installed {
+		return nil
+	}
+	pending := h.pendingSelection()
+	if pending == nil {
+		return nil
+	}
+	current := nodeSelection(h)
+	if current == nil {
+		return nil
+	}
+	return ApplySteps(manifest, &selection.Selection{Steps: current.Steps}, pending)
+}
+
+// nodeSelection is a seam for tests; production always runs
+// (*Host).currentSelection, which reads the selection from the node.
+var nodeSelection = (*Host).currentSelection
+
+// applyEntries returns the manifest entries for ids, in the order of ids.
+func applyEntries(manifest *bundle.Manifest, ids []string) []bundle.StepEntry {
+	var list []bundle.StepEntry
+	for _, id := range ids {
+		if entry, ok := manifest.StepByID(id); ok {
+			list = append(list, entry)
+		}
+	}
+	return list
 }
 
 // readInstalledManifest is a seam for tests; production always runs
@@ -523,7 +585,12 @@ func (h *Host) Run(ctx context.Context, req hostapi.RunRequest, sink hostapi.Sin
 		return err
 	}
 	list := manifest.Steps
-	if req.Only != "" {
+	if req.Mode == hostapi.ModeApplySelection {
+		list = applyEntries(manifest, h.applyList(manifest))
+		if len(list) == 0 {
+			return &hostapi.Error{Code: "APPLY_NOT_AVAILABLE", Status: http.StatusConflict}
+		}
+	} else if req.Only != "" {
 		entry, ok := manifest.StepByID(req.Only)
 		if !ok {
 			return &hostapi.Error{Code: "UNKNOWN_STEP", Detail: req.Only, Status: http.StatusBadRequest}
@@ -557,17 +624,18 @@ func (h *Host) Run(ctx context.Context, req hostapi.RunRequest, sink hostapi.Sin
 		Steps:           list,
 		Selection:       h.selectionForRun(),
 		Secrets: &steps.Secrets{
-			MQTTPassword:  req.MQTTPassword,
-			AdminPassword: req.AdminPassword,
-			AdminUser:     req.AdminUser(),
-			DashboardSeed: req.DashboardSeed(),
+			MQTTPassword:    req.MQTTPassword,
+			AdminPassword:   req.AdminPassword,
+			AdminUser:       req.AdminUser(),
+			DashboardSeed:   req.DashboardSeed(),
+			HotspotPassword: hotspotPasswordFor(req),
 		},
 		OnMarker: func(marker steps.Marker) {
 			sink.Marker(marker.StepID, markerState(marker.Kind), marker.Detail)
 		},
 		OnLog: func(stepID, line string) { sink.Log(stepID, line) },
 	}
-	if err := steps.Run(ctx, opts); err != nil {
+	if err := runSteps(ctx, opts); err != nil {
 		var failure *steps.StepFailure
 		if errors.As(err, &failure) {
 			return &hostapi.Error{Code: failure.Code, Detail: "Schritt " + failure.StepID}
@@ -599,6 +667,15 @@ func repairList(manifest bundle.Manifest, req hostapi.RunRequest) []bundle.StepE
 	return []bundle.StepEntry{entry}
 }
 
+// hotspotPasswordFor is the hotspot password step 67 may take. Only a first
+// install carries it; redeploy, repair and prepare never pass it on.
+func hotspotPasswordFor(req hostapi.RunRequest) string {
+	if req.Mode != hostapi.ModeInstall {
+		return ""
+	}
+	return req.HotspotPassword
+}
+
 // repairsPair reports whether a repair of step 20 or 60 carries a new MQTT
 // password, which makes it a repair of the broker and dashboard pair.
 func repairsPair(req hostapi.RunRequest) bool {
@@ -618,6 +695,9 @@ func forceStamps(req hostapi.RunRequest) bool {
 	}
 	return false
 }
+
+// runSteps is a seam for tests; production always runs steps.Run.
+var runSteps = steps.Run
 
 // recordInstalled is a seam for tests; production always runs
 // steps.RecordInstalled.
@@ -650,6 +730,32 @@ func (h *Host) Diagnose(ctx context.Context) (*hostapi.DiagnoseView, error) {
 	if err != nil {
 		return nil, &hostapi.Error{Code: "DIAGNOSE_FAILED", Detail: err.Error()}
 	}
+	return diagnoseView(report, manifest.Steps), nil
+}
+
+// DiagnoseStream startet diagnose.sh --stream und meldet nach jedem fertigen
+// Abschnitt den Stand mit den noch offenen Abschnitten.
+func (h *Host) DiagnoseStream(ctx context.Context, emit func(hostapi.DiagnoseProgress)) error {
+	client, err := h.connected()
+	if err != nil {
+		return err
+	}
+	manifest, _, err := h.loaded()
+	if err != nil {
+		return err
+	}
+	err = diag.RunStream(ctx, client, h.cfg.RemoteBundleDir, h.cfg.RemoteStateDir, manifest.Version, func(report *diag.Report, pending []string) {
+		emit(hostapi.DiagnoseProgress{View: hostapi.PartialView(diagnoseView(report, manifest.Steps), pending), Pending: pending})
+	})
+	if err != nil {
+		return &hostapi.Error{Code: "DIAGNOSE_FAILED", Detail: err.Error()}
+	}
+	return nil
+}
+
+// diagnoseView baut die Ansicht aus einem Bericht. Diagnose und der Strom
+// nutzen dieselbe Abbildung, damit beide dieselben Felder setzen.
+func diagnoseView(report *diag.Report, steps []bundle.StepEntry) *hostapi.DiagnoseView {
 	view := &hostapi.DiagnoseView{
 		BundleVersion:  report.BundleVersion,
 		Units:          report.Units,
@@ -658,13 +764,30 @@ func (h *Host) Diagnose(ctx context.Context) (*hostapi.DiagnoseView, error) {
 		SystemUpdates:  systemUpdatesView(report.SystemUpdates),
 	}
 	view.Versions, view.Devices = installedInfo(report)
-	for _, check := range report.Checklist(manifest.Steps) {
+	for _, check := range report.Checklist(steps) {
 		view.Checks = append(view.Checks, hostapi.Check{
 			Name: check.Name, OK: check.OK, Detail: check.Detail, RetryStepID: check.RetryStepID,
 			Group: check.Group, Subject: check.Subject, Severity: check.Severity, Needs: check.Needs,
 		})
 	}
-	return view, nil
+	return view
+}
+
+// Hotspot reads the emergency hotspot's credentials from the node. A missing
+// hotspot.json gives nil and no error; a broken one is HOTSPOT_UNREADABLE.
+func (h *Host) Hotspot(ctx context.Context) (*hostapi.HotspotView, error) {
+	client, err := h.connected()
+	if err != nil {
+		return nil, err
+	}
+	hotspot, err := steps.ReadHotspot(ctx, steps.RunOptions{Client: client})
+	if err != nil {
+		return nil, &hostapi.Error{Code: "HOTSPOT_UNREADABLE", Status: http.StatusInternalServerError}
+	}
+	if hotspot == nil {
+		return nil, nil
+	}
+	return &hostapi.HotspotView{SSID: hotspot.SSID, Password: hotspot.Password}, nil
 }
 
 // installedInfo carries diagnose.sh's information parts into the view:

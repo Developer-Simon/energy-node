@@ -36,8 +36,10 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energydiscovery"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energystats"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/mqttclient"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/netmgr"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/onboarding"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
@@ -136,6 +138,13 @@ const (
 )
 
 type RouterDependencies struct {
+	// StorageFallback liefert den Ausweichmodus der Laufzeitdaten, "" solange
+	// das Datenlaufwerk genutzt wird. Der Befund storage_drive_missing haengt daran.
+	StorageFallback func() string
+	// PerformanceStatus liefert den Befund performance_over_budget. Er haengt am
+	// Knoten NodeDeviceID.
+	PerformanceStatus  diagnostics.PerformanceStatus
+	NodeDeviceID       string
 	MQTT               mqttclient.StatusProvider
 	MQTTReconfigure    MQTTReconfigurer
 	MQTTCredentials    *mqttclient.CredentialStore
@@ -151,13 +160,48 @@ type RouterDependencies struct {
 	MQTTBridgeWatcher  BridgeWatcher
 	SystemStatusRunner systemactions.OutputRunner
 	DataDir            string
-	AppConfigPath      string
-	BridgeTargetPath   string
-	Tailscale          *tailscale.Client
-	Resolver           *energy.Resolver
+	// AutomationHistoryDir ist der Ort des Automations-Verlaufs (runtime_dir oder devices_dir).
+	// Leer heisst: das Geraeteverzeichnis des Konfigurationsmanagers.
+	AutomationHistoryDir string
+	AppConfigPath        string
+	BridgeTargetPath     string
+	Tailscale            *tailscale.Client
+	// Network liefert die Routen unter /api/v1/network. nil heisst "nicht
+	// verfuegbar": die Routen fehlen dann ganz (404), etwa ohne System-Action-Helper.
+	Network  *netmgr.Client
+	Resolver *energy.Resolver
 	// EnergyStats liefert /api/v1/energy/stats. nil heisst "nicht
 	// verfuegbar" (501), etwa in Tests ohne Datenverzeichnis.
 	EnergyStats *energystats.Service
+	// ChainMonitor liefert die Messketten-Diagnose und erlaubt, das Lernen
+	// eines Paares zurueckzusetzen. nil heisst "nicht verfuegbar".
+	ChainMonitor interface {
+		Relearn(a, b string)
+		Prune(map[string]energy.Chain)
+		AllFindings() []energy.ChainFinding
+		LearningOn() bool
+	}
+	// ChainSuggest liefert die Messketten-Vorschlaege und speichert das
+	// Verwerfen eines Paares. nil heisst "nicht verfuegbar" (501).
+	ChainSuggest chainSuggester
+	// AutomationFindings liefert die Regelprüfung und das Ignorieren eines
+	// Befunds. nil heisst "nicht verfuegbar" (501).
+	AutomationFindings automationFindingSource
+	// AutomationSuggestions liefert die Vorschlaege der Automationen und das
+	// Verwerfen, Zurueckstellen und Rueckgaengigmachen. nil heisst 501.
+	AutomationSuggestions automationSuggestionSource
+	// LearnedValues liefert die gelernten Werte fuer GET /api/v1/automations/learned.
+	// nil heisst 501.
+	LearnedValues learnedValueSource
+	// LearnedSeason liefert die Wochen fuer den Jahresverlauf der gelernten
+	// Werte. nil heisst: kein Jahresverlauf.
+	LearnedSeason learnedSeasonSource
+	// Monitoring liefert Meldungen, Quittungen und Lernwerte fuer die
+	// Ueberwachung (GET /api/v1/monitoring). nil heisst 501.
+	Monitoring *MonitoringDeps
+	// LearnHA holt fehlende Minuten- und 5-Minuten-Werte fuer die Lernfunktionen
+	// beim Companion ab (learnrec.HASync). nil heisst: kein Abgleich.
+	LearnHA learnPeer
 	// HistorySampler fuellt den Ringpuffer der Verlaufsvermittlung einmal
 	// pro Minute mit role:grid und den Szenario-Ausgaben. nil heisst: nur
 	// der Browser schreibt in den Puffer.
@@ -175,6 +219,15 @@ type RouterDependencies struct {
 	// (installed-manifest.json, selection.json, changelog.json), aus dem die
 	// Versionsseite liest. Leer heisst versions.DefaultStateDir.
 	InstallerStateDir string
+	// DpkgStatusPath und OSReleasePath ersetzen fuer Demo und Smoke-Test die
+	// Dateien der Systemkarte der Versionsseite. Leer heisst die Vorgabe aus
+	// internal/versions.
+	DpkgStatusPath string
+	OSReleasePath  string
+	// DebianVersionPath und KernelReleasePath ersetzen die Dateien mit dem
+	// Punkt-Release und dem laufenden Kernel. Leer heisst die Vorgabe.
+	DebianVersionPath string
+	KernelReleasePath string
 	// Version ist die aus dashboard/VERSION plus Branch-Suffix gebaute
 	// Versionskennung (siehe main.buildVersion), leer bzw. "dev" ausserhalb
 	// von Release-Builds.
@@ -234,6 +287,20 @@ type RouterDependencies struct {
 	TourTargets func() map[string]bool
 	// Backup liefert die Routen unter /api/v1/backup/. Nil heisst: die Routen fehlen.
 	Backup *BackupDeps
+	// Storage liefert die Routen unter /api/v1/storage/. Nil heisst: die Routen fehlen.
+	Storage *StorageDeps
+	// Learning liefert GET /api/v1/learning/status und POST /api/v1/learning/reset.
+	// Nil heisst: 501, wie bei den Energie-Statistiken.
+	Learning *LearningDeps
+	// Performance liefert GET /api/v1/performance. Nil heisst: 501, wie bei den Energie-Statistiken.
+	Performance *PerformanceDeps
+	// EventStreams nimmt den Hub des /api/v1/events-Stroms auf, damit die
+	// Leistungsmessung die Zahl der Verbindungen zaehlt. Nil heisst: keiner.
+	EventStreams *EventStreams
+	// CommandObserver erhaelt jeden erfolgreich veroeffentlichten Schaltbefehl
+	// (Zeitpunkt, Unique-ID, Payload). Nil heisst: kein Beobachter. Abgelehnte
+	// Befehle erreichen ihn nicht.
+	CommandObserver func(at time.Time, uniqueID, payload string)
 }
 
 // NewRouter builds the HTTP mux for the dashboard. Later phases extend this
@@ -276,6 +343,12 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	engine := diagnostics.NewEngine(reg, store)
 	engine.SetConfigManager(configs)
 	engine.SetStartedAt(dependencies.StartedAt)
+	if dependencies.StorageFallback != nil {
+		engine.SetStorageFallback(dependencies.StorageFallback)
+	}
+	if dependencies.PerformanceStatus != nil {
+		engine.SetPerformance(dependencies.PerformanceStatus, dependencies.NodeDeviceID)
+	}
 	now := dependencies.Now
 	if now == nil {
 		now = func() time.Time { return time.Now().UTC() }
@@ -291,7 +364,10 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	if stateDir == "" {
 		stateDir = versions.DefaultStateDir
 	}
-	g.HandleFunc("/api/v1/versions", handleVersions(stateDir, dependencies.Version))
+	g.HandleFunc("/api/v1/versions", handleVersions(stateDir, dependencies.Version, versions.SystemSources{
+		DpkgStatus: dependencies.DpkgStatusPath, OSRelease: dependencies.OSReleasePath,
+		DebianVersion: dependencies.DebianVersionPath, KernelRelease: dependencies.KernelReleasePath, StateDir: stateDir,
+	}))
 	g.HandleFunc("/api/v1/changelog", handleChangelog(stateDir))
 	g.HandleFunc("/api/v1/changelog/highlights", handleChangelogHighlights(stateDir))
 	if dependencies.UpdatesCache != nil {
@@ -308,12 +384,15 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	g.HandleFunc("/api/v1/devices/switches", handleDeviceSwitches(reg))
 	g.HandleFunc("/api/v1/devices/ignored", handleIgnoredDevices(dependencies.DeviceFilter))
 	engine.SetIgnoredStore(dependencies.DeviceFilter)
+	if dependencies.ChainMonitor != nil {
+		engine.SetChainFindings(dependencies.ChainMonitor.AllFindings)
+	}
 	g.HandleFunc("/api/v1/devices/", handleDevice(reg, engine, store, dependencies.Reloader, now, commands, configs, dependencies.Auth, dependencies.DeviceFilter, dependencies.DeviceActions))
 	g.HandleFunc("/api/v1/discovery", handleDiscovery(reg))
 	// /api/v1/discovery ist ohne Schraegstrich registriert, hat also keinen
 	// Unterrouter, mit dem diese Route kollidieren koennte.
 	g.HandleFunc("/api/v1/discovery/summary", handleDiscoverySummary(reg))
-	g.HandleFunc("/api/v1/entities/", handleEntityCommand(reg, publisher, commands))
+	g.HandleFunc("/api/v1/entities/", handleEntityCommand(reg, publisher, commands, dependencies.CommandObserver))
 	g.HandleFunc("/api/v1/topics", handleTopics(reg))
 	g.HandleFunc("/api/v1/topics/samples", handleTopicSamples(reg))
 	g.HandleFunc("/api/v1/automation/notification", handleAutomationNotification(reg))
@@ -329,12 +408,39 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 			applyEnergyConfig(resolver, value)
 		}
 	}
-	g.HandleFunc("/api/v1/events", handleEvents(reg, store, resolver, engine, dependencies.EnergyStats))
+	g.HandleFunc("/api/v1/events", handleEventsWithStreams(reg, store, resolver, engine, dependencies.EnergyStats, dependencies.EventStreams))
+	g.HandleFunc("/api/v1/performance", handlePerformance(store, dependencies.Performance, now))
+	g.HandleFunc("/api/v1/performance/apply", handlePerformanceApply(dependencies.Performance, now))
+	g.HandleFunc("/api/v1/performance/rollback", handlePerformanceRollback(dependencies.Performance, now))
 	g.HandleFunc("/api/v1/energy", handleEnergy(reg, resolver))
 	g.HandleFunc("/api/v1/energy/roles", handleEnergyRoles(store, resolver, dependencies.Auth, reg))
+	g.HandleFunc("/api/v1/energy/chains", handleEnergyChains(store, resolver, dependencies.Auth, reg, dependencies.ChainMonitor))
+	g.HandleFunc("/api/v1/energy/chains/", handleEnergyChains(store, resolver, dependencies.Auth, reg, dependencies.ChainMonitor))
+	g.HandleFunc("/api/v1/energy/chain-suggestions", handleEnergyChainSuggestions(store, resolver, dependencies.ChainSuggest))
+	g.HandleFunc("/api/v1/energy/chain-suggestions/dismiss", handleEnergyChainSuggestionDismiss(dependencies.Auth, dependencies.ChainSuggest))
+	g.HandleFunc("/api/v1/automations/findings", handleAutomationFindings(dependencies.AutomationFindings))
+	g.HandleFunc("/api/v1/automations/findings/ignore", handleAutomationFindingIgnore(dependencies.Auth, dependencies.AutomationFindings))
+	g.HandleFunc("/api/v1/automations/findings/preview", handleAutomationFindingsPreview(dependencies.Auth, dependencies.AutomationFindings))
+	suggestionDeviceExists := func(device string) bool {
+		if dependencies.DeviceFilter != nil && dependencies.DeviceFilter.IsIgnored(device) {
+			return false
+		}
+		_, ok := reg.Get(device)
+		return ok
+	}
+	g.HandleFunc("/api/v1/automations/suggestions", handleAutomationSuggestions(dependencies.Learning, dependencies.AutomationSuggestions, suggestionDeviceExists))
+	g.HandleFunc("/api/v1/automations/suggestions/", handleAutomationSuggestionAction(dependencies.Auth, dependencies.AutomationSuggestions))
+	g.HandleFunc("/api/v1/automations/learned", handleAutomationLearned(dependencies.Learning, dependencies.LearnedValues, suggestionDeviceExists, dependencies.LearnedSeason))
+	g.HandleFunc("/api/v1/monitoring", handleMonitoring(dependencies.Monitoring))
+	g.HandleFunc("/api/v1/monitoring/ack", handleMonitoringAck(dependencies.Auth, dependencies.Monitoring))
+	g.HandleFunc("/api/v1/monitoring/forecast", handleMonitoringForecast(dependencies.Monitoring))
+	g.HandleFunc("/api/v1/learning/status", handleLearningStatus(dependencies.Learning))
+	g.HandleFunc("/api/v1/learning/reset", handleLearningReset(dependencies.Auth, dependencies.Learning))
 	g.HandleFunc("/api/v1/energy/interpretation", handleEnergyInterpretation(store, resolver, dependencies.Auth))
 	g.HandleFunc("/api/v1/energy/stats", handleEnergyStats(dependencies.EnergyStats))
 	g.HandleFunc("/api/v1/energy/stats/hours", handleEnergyStatsHours(dependencies.EnergyStats))
+	g.HandleFunc("/api/v1/energy/stats/chains", handleEnergyChainStats(dependencies.EnergyStats))
+	g.HandleFunc("/api/v1/energy/efficiency", handleEnergyEfficiency(dependencies.EnergyStats, learningOnFunc(dependencies.ChainMonitor)))
 	g.HandleFunc("/api/v1/history/entities", handleHistoryEntities(reg, store, configs))
 	exchange := newHistoryExchange(recordedExchangeSeries(reg, store, configs, resolver))
 	if dependencies.HistorySampler != nil {
@@ -343,6 +449,9 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	// Nil-Pruefung am Zeiger: ein nil *Sync im Interface waere nicht nil.
 	if dependencies.EnergyStats != nil && dependencies.EnergyStats.Sync != nil {
 		exchange.attachStats(dependencies.EnergyStats.Sync)
+	}
+	if dependencies.LearnHA != nil {
+		exchange.attachLearn(dependencies.LearnHA)
 	}
 	exchange.routes(g)
 	g.HandleFunc("/api/v1/diagnostics", handleDiagnostics(engine))
@@ -361,13 +470,19 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/user-sessions/", handleUserSessions(dependencies.Auth))
 		g.HandleFunc("/api/v1/companion/", handleCompanion(dependencies.Auth, dependencies.Companion, dependencies.CompanionFingerprint))
 		if dependencies.Onboarding != nil {
+			// Der Beispiel-Zustand wird pro Anfrage gelesen, weil er sich ändert.
+			exampleState := func() (exists, active bool) {
+				note, err := example.LoadNote(dependencies.DataDir)
+				exists = err == nil && note != nil
+				return exists, example.Active(dependencies.DataDir, store)
+			}
 			onboardingInstalledServices := onboardingInstalled(dependencies.InstalledServices)
 			var tourTargets map[string]bool
 			if dependencies.TourTargets != nil {
 				tourTargets = dependencies.TourTargets()
 			}
-			g.HandleFunc("/api/v1/onboarding", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingInstalledServices, stateDir, tourTargets))
-			g.HandleFunc("/api/v1/onboarding/", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingInstalledServices, stateDir, tourTargets))
+			g.HandleFunc("/api/v1/onboarding", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingInstalledServices, stateDir, tourTargets, exampleState))
+			g.HandleFunc("/api/v1/onboarding/", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingInstalledServices, stateDir, tourTargets, exampleState))
 		}
 	}
 	if dependencies.SystemActions != nil {
@@ -378,6 +493,15 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	if dependencies.ServiceLogs != nil {
 		g.HandleFunc("/api/v1/system/logs", handleServiceLogs(dependencies.Auth, dependencies.ServiceLogs))
 		g.HandleFunc("/api/v1/system/logs/units", handleServiceLogUnits(dependencies.Auth))
+	}
+	if storageDeps := dependencies.Storage; storageDeps != nil {
+		g.HandleFunc("/api/v1/storage/status", storageDeps.handleStatus(dependencies.Auth))
+		g.HandleFunc("/api/v1/storage/recheck", storageDeps.handleRecheck(dependencies.Auth))
+		g.HandleFunc("/api/v1/storage/drives", storageDeps.handleDrives(dependencies.Auth))
+		g.HandleFunc("/api/v1/storage/setup", storageDeps.handleSetup(dependencies.Auth))
+		g.HandleFunc("/api/v1/storage/fallback", storageDeps.handleFallback(dependencies.Auth))
+		g.HandleFunc("/api/v1/storage/remove", storageDeps.handleRemove(dependencies.Auth))
+		g.HandleFunc("/api/v1/storage/replace", storageDeps.handleReplace(dependencies.Auth))
 	}
 	if backupDeps := dependencies.Backup; backupDeps != nil {
 		g.HandleFunc("/api/v1/backup/status", backupDeps.handleStatus(dependencies.Auth))
@@ -398,7 +522,11 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/configurations", handleConfigurations(configs))
 		g.HandleFunc("/api/v1/configurations/", handleConfiguration(configs, dependencies.Auth, dependencies.NodeAgent))
 		g.HandleFunc("/api/v1/automations/test", handleAutomationTest(publisher, dependencies.Auth))
-		g.HandleFunc("/api/v1/automations/history/", handleAutomationHistory(configs))
+		historyDir := dependencies.AutomationHistoryDir
+		if historyDir == "" {
+			historyDir = configs.Dir()
+		}
+		g.HandleFunc("/api/v1/automations/history/", handleAutomationHistory(historyDir))
 		g.HandleFunc("/api/v1/energy/category-references", handleCategoryReferences(configs))
 	}
 	if store != nil {
@@ -420,6 +548,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/mqtt/credentials", handleMQTTCredentials(dependencies.MQTTCredentials, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/energy-device", handleMQTTEnergyDevice(store, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/node-settings", handleMQTTNodeSettings(store, dependencies.Auth, dependencies.NodeSimulation))
+		g.HandleFunc("/api/v1/example/stop", handleExampleStop(dependencies.DataDir, configs, store, dependencies.Auth, dependencies.NodeSimulation))
 		g.HandleFunc("/api/v1/mqtt/test", handleMQTTTest(dependencies.MQTTCredentials, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/reconnect", handleMQTTReconnect(store, dependencies.MQTTCredentials, dependencies.Auth, dependencies.MQTTReconfigure, dependencies.MQTT, dependencies.MQTTBase))
 		g.HandleFunc("/api/v1/mqtt/status", handleMQTTStatus(dependencies.MQTT))
@@ -448,11 +577,20 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/tailscale/logout", handleTailscaleLogout(dependencies.Auth, dependencies.SystemActions, tailscaleActionState))
 		g.HandleFunc("/api/v1/tailscale/restart", handleTailscaleRestart(dependencies.Auth, dependencies.SystemActions, tailscaleActionState))
 	}
+	if dependencies.Network != nil {
+		g.HandleFunc("/api/v1/network/status", handleNetworkStatus(dependencies.Auth, dependencies.Network))
+		g.HandleFunc("/api/v1/network/wifi/scan", handleNetworkScan(dependencies.Auth, dependencies.Network))
+		g.HandleFunc("/api/v1/network/wifi/connect", handleNetworkConnect(dependencies.Auth, dependencies.Network))
+		g.HandleFunc("/api/v1/network/wifi/forget", handleNetworkForget(dependencies.Auth, dependencies.Network))
+		g.HandleFunc("/api/v1/network/settings", handleNetworkSettings(dependencies.Auth, dependencies.Network))
+		g.HandleFunc("/api/v1/network/hotspot-secret", handleHotspotSecret(dependencies.Auth, dependencies.Network))
+	}
 	var setupPending func() bool
 	if dependencies.Onboarding != nil {
 		setupPending = func() bool { return !dependencies.Onboarding.Load().SetupDone }
 	}
-	g.HandleFunc("/", webui.OverviewWithOnboarding(reg, configs, store, dependencies.DeviceFilter, engine, dependencies.InstalledServices, setupPending))
+	exampleActive := func() bool { return example.Active(dependencies.DataDir, store) }
+	g.HandleFunc("/", webui.OverviewWithOnboarding(reg, configs, store, dependencies.DeviceFilter, engine, dependencies.InstalledServices, setupPending, exampleActive))
 	return g.ServeMux()
 }
 
@@ -824,6 +962,7 @@ func writeAuthSession(w http.ResponseWriter, session auth.Session, trusted bool,
 		"install_updates":         auth.HasRole(user, auth.RoleInstallUpdates),
 		"update_settings":         auth.HasRole(user, auth.RoleUpdateSettings),
 		"tailscale":               auth.HasRole(user, auth.RoleTailscale),
+		"network":                 auth.HasRole(user, auth.RoleNetwork),
 		"view_logs":               auth.HasRole(user, auth.RoleViewLogs),
 		"password_min_length":     minPasswordLength,
 		"csrf_token":              session.CSRFToken,
@@ -836,7 +975,7 @@ func writeAuthSession(w http.ResponseWriter, session auth.Session, trusted bool,
 // (see registry.Registry.ExpirePendingCommands and P1.3 in the ideenliste).
 const entityCommandPendingTimeout = 10 * time.Second
 
-func handleEntityCommand(reg *registry.Registry, publisher CommandPublisher, history *commandHistory) http.HandlerFunc {
+func handleEntityCommand(reg *registry.Registry, publisher CommandPublisher, history *commandHistory, observe func(at time.Time, uniqueID, payload string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			methodNotAllowed(w)
@@ -929,6 +1068,9 @@ func handleEntityCommand(reg *registry.Registry, publisher CommandPublisher, his
 			return
 		}
 		history.add(deviceID, action)
+		if observe != nil {
+			observe(now, uniqueID, payload)
+		}
 		writeJSON(w, map[string]any{
 			"entity_id":        uniqueID,
 			"payload":          payload,
@@ -1009,9 +1151,24 @@ func handleEnergyRoles(store *settings.Store, resolver *energy.Resolver, manager
 			if _, ok := keys["hidden"]; ok {
 				value.Hidden = nil
 			}
+			// Chains and role_needed are written only by their own endpoints:
+			// a chain moves roles with its points, which a plain roles write
+			// cannot do. Keep the saved ones.
+			// Cleared first: Unmarshal would merge a body's map into the saved one.
+			chains, needed := value.Chains, value.RoleNeeded
+			value.Chains, value.RoleNeeded = nil, nil
 			if err := json.Unmarshal(raw, &value); err != nil {
 				writeErrorDetail(w, http.StatusBadRequest, "energy_roles_rejected", err)
 				return
+			}
+			value.Chains, value.RoleNeeded = chains, needed
+			// A reference point of a chain does not count, so it keeps no
+			// role: the empty override stays, the aggregate never sees it.
+			for point := range value.Model().ReferencePoints() {
+				if assignment, ok := value.Assignments[point]; ok {
+					assignment.Role = ""
+					value.Assignments[point] = assignment
+				}
 			}
 			if err := checkEnergyModel(reg, value); err != nil {
 				writeErrorDetail(w, http.StatusBadRequest, "energy_roles_rejected", err)
@@ -1035,6 +1192,8 @@ func handleEnergyRoles(store *settings.Store, resolver *energy.Resolver, manager
 				Groups      map[string]*energy.Group      `json:"groups"`
 				// true hides an ID, false or null shows it again.
 				Hidden map[string]bool `json:"hidden"`
+				// false dismisses an entry of role_needed, true is ignored.
+				RoleNeeded map[string]bool `json:"role_needed"`
 			}
 			decoder := json.NewDecoder(io.LimitReader(r.Body, 2<<20))
 			decoder.DisallowUnknownFields()
@@ -1086,6 +1245,11 @@ func handleEnergyRoles(store *settings.Store, resolver *energy.Resolver, manager
 					for otherID, other := range current.Groups {
 						other.Members.Groups = slices.DeleteFunc(other.Members.Groups, func(child string) bool { return child == id })
 						current.Groups[otherID] = other
+					}
+				}
+				for id, needed := range patch.RoleNeeded {
+					if !needed {
+						current.RoleNeeded = slices.DeleteFunc(current.RoleNeeded, func(other string) bool { return other == id })
 					}
 				}
 				return checkEnergyModel(reg, *current)
@@ -2246,7 +2410,7 @@ func handleCategoryReferences(configs *config.Manager) http.HandlerFunc {
 // Lesen - keine neue Schreib-Ausnahme von der read-only-Regel.
 const automationHistoryFileName = "automation_history.json"
 
-func handleAutomationHistory(configs *config.Manager) http.HandlerFunc {
+func handleAutomationHistory(dir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w, http.MethodGet)
@@ -2257,7 +2421,7 @@ func handleAutomationHistory(configs *config.Manager) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		data, err := os.ReadFile(filepath.Join(configs.Dir(), automationHistoryFileName))
+		data, err := os.ReadFile(filepath.Join(dir, automationHistoryFileName))
 		if errors.Is(err, fs.ErrNotExist) {
 			writeJSON(w, []json.RawMessage{})
 			return
@@ -2415,7 +2579,7 @@ func handleConfiguration(manager *config.Manager, authManager *auth.Manager, nod
 				writeErrorDetail(w, http.StatusBadRequest, "invalid_body", err)
 				return
 			}
-			document, err := manager.Save(name, data)
+			document, err := saveConfiguration(manager, name, data)
 			if err != nil {
 				writeErrorDetail(w, http.StatusBadRequest, "configuration_rejected", err)
 				return
@@ -2425,6 +2589,12 @@ func handleConfiguration(manager *config.Manager, authManager *auth.Manager, nod
 			methodNotAllowed(w)
 		}
 	}
+}
+
+// saveConfiguration prüft und schreibt ein Konfigurationsdokument über den
+// Manager. Der Aufrufer liest den Body und beantwortet einen Fehler.
+func saveConfiguration(configs *config.Manager, name string, data []byte) (config.Document, error) {
+	return configs.Save(name, data)
 }
 
 func handleLayout(store *settings.Store) http.HandlerFunc {
@@ -2535,6 +2705,26 @@ func handleSettingsRevision(store *settings.Store) http.HandlerFunc {
 			if err := decodeBody(r, &request); err != nil {
 				writeErrorDetail(w, http.StatusBadRequest, "invalid_body", err)
 				return
+			}
+			target, err := store.SettingsRevisionValue(request.Revision)
+			if err != nil {
+				writeErrorDetail(w, http.StatusBadRequest, "settings_restore_rejected", err)
+				return
+			}
+			current, err := store.LoadSettings()
+			if err != nil {
+				writeErrorDetail(w, http.StatusInternalServerError, "settings_invalid", err)
+				return
+			}
+			roles, err := settingsChangeRoles(current, target)
+			if err != nil {
+				writeErrorDetail(w, http.StatusInternalServerError, "settings_invalid", err)
+				return
+			}
+			for _, role := range roles {
+				if !requireSettingsRole(w, r, role) {
+					return
+				}
 			}
 			value, err := store.RestoreSettings(request.Revision)
 			if err != nil {

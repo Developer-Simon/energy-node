@@ -68,7 +68,8 @@ type TourReplacement struct {
 // as "companion" for a paired companion. The server keeps the step when it
 // does not hold and sets Unmet, so the tour shows the text with a note and no
 // spotlight instead of waiting for a missing target. Open lists the entries (data-tour ids or @actions) that must
-// exist before the step runs, otherwise the tour is stale.
+// exist before the step runs, otherwise the tour is stale. Unavailable holds
+// the optional reason shown when the target is not visible right now.
 type TourStep struct {
 	Panel  string `json:"panel,omitempty"`
 	Page   string `json:"page,omitempty"`
@@ -77,10 +78,11 @@ type TourStep struct {
 	Need   string `json:"need,omitempty"`
 	When   string `json:"when,omitempty"`
 	// Unmet is set by the server per request, stored tours never carry it.
-	Unmet bool              `json:"unmet,omitempty"`
-	Open  []string          `json:"open,omitempty"`
-	Title map[string]string `json:"title"`
-	Text  map[string]string `json:"text"`
+	Unmet       bool              `json:"unmet,omitempty"`
+	Open        []string          `json:"open,omitempty"`
+	Title       map[string]string `json:"title"`
+	Text        map[string]string `json:"text"`
+	Unavailable map[string]string `json:"unavailable,omitempty"`
 }
 
 // HighlightsRelease is one release of a component inside the range.

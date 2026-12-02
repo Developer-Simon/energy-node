@@ -1,0 +1,9 @@
+{
+  "de": {
+    "*": "Geänderte Dienste und Module lassen sich ohne vollständiges Update anwenden"
+  },
+  "en": {
+    "*": "Apply a changed service selection without a full update"
+  },
+  "folded_into": 280
+}

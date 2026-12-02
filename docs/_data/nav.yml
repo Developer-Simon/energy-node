@@ -36,8 +36,12 @@
             - { label: "Device dialog", url: "dashboard/device-modal.md" }
         - { label: "History", url: "dashboard/history.md" }
         - { label: "Statistics", url: "dashboard/statistics.md" }
-        - { label: "Energy", url: "dashboard/energy.md" }
+        - { label: "Efficiency", url: "dashboard/efficiency.md" }
         - { label: "Device map", url: "dashboard/device-map.md" }
+        - { label: "Monitoring", url: "dashboard/monitoring.md" }
+        - { label: "Configuration editor", url: "dashboard/configuration.md" }
+        - { label: "Energy", url: "dashboard/energy.md" }
+        - { label: "Diagnostics", url: "dashboard/diagnostics.md" }
         - label: "Automations"
           url: "dashboard/automations.md"
           children:
@@ -45,19 +49,26 @@
             - { label: "Templates", url: "dashboard/automations-templates.md" }
             - { label: "Scenarios", url: "dashboard/automations-scenarios.md" }
             - { label: "Single rules", url: "dashboard/automations-rules.md" }
-        - { label: "Diagnostics", url: "dashboard/diagnostics.md" }
-        - { label: "Configuration editor", url: "dashboard/configuration.md" }
+            - { label: "Learned values", url: "dashboard/automations-learned-values.md" }
+            - { label: "Rule check", url: "dashboard/automations-rule-check.md" }
+            - { label: "Suggestions", url: "dashboard/automations-learning.md" }
+            - { label: "What the node learns", url: "dashboard/automations-what-is-learned.md" }
+            - { label: "Results and learning data", url: "dashboard/automations-learning-results.md" }
         - label: "Settings"
           url: "dashboard/settings.md"
           children:
             - { label: "Appearance", url: "dashboard/settings-appearance.md" }
             - { label: "History", url: "dashboard/settings-history.md" }
+            - { label: "Learning features", url: "dashboard/settings-learning.md" }
+            - { label: "Network", url: "dashboard/settings-network.md" }
             - { label: "MQTT", url: "dashboard/settings-mqtt.md" }
             - { label: "Tailscale & TinyTuya", url: "dashboard/settings-wizards.md" }
             - { label: "Users", url: "dashboard/settings-users.md" }
             - { label: "Backup", url: "dashboard/settings-backup.md" }
-            - { label: "Checklist", url: "dashboard/settings-checklist.md" }
+            - { label: "Storage", url: "dashboard/settings-storage.md" }
+            - { label: "Performance", url: "dashboard/settings-performance.md" }
             - { label: "Versions & updates", url: "dashboard/settings-versions.md" }
+            - { label: "Checklist", url: "dashboard/settings-checklist.md" }
             - { label: "System", url: "dashboard/settings-system.md" }
         - { label: "Colour schemes", url: "dashboard/themes.md" }
     - label: "Device services"
@@ -81,6 +92,7 @@
     - { label: "Configuration file", url: "operating/configuration.md" }
     - { label: "Reverse proxy", url: "operating/reverse-proxy.md" }
     - { label: "Secrets & credentials", url: "operating/secrets.md" }
+    - { label: "Additional drive", url: "operating/storage.md" }
     - { label: "Troubleshooting", url: "operating/troubleshooting.md" }
     - { label: "Resources on a Pi 1", url: "operating/performance.md" }
 
@@ -127,6 +139,7 @@
         - { label: "Configuration schemas", url: "developing/config-schema.md" }
         - { label: "Service library", url: "developing/service-library.md" }
     - { label: "Installer developer CLI", url: "developing/installer-cli.md" }
+    - { label: "Debian install stick in QEMU", url: "developing/installer-qemu.md" }
     - label: "Manual installation"
       url: "developing/manual-installation.md"
       children:

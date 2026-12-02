@@ -42,7 +42,8 @@ internet access for the system packages and for Tailscale, and your computer
 must reach it by name or IP address.
 
 Which image fits which Pi is listed under
-[Operating system](installer-operating-system.md).
+[Operating system](installer-operating-system.md). The **Media** tab can write
+the card for you, see [Preparing a storage medium](#preparing-a-storage-medium).
 
 Your computer can run Windows, macOS or Linux. On Windows the window uses the
 Edge WebView2 runtime, which current Windows 10 and 11 installations include.
@@ -79,6 +80,145 @@ target), otherwise `arm64` or `amd64`. `run-installer.sh` builds the program
 and starts it (`--no-build` skips the build). The
 [Installer developer CLI](developing/installer-cli.md) page has the details,
 such as a quicker package build for a first try.
+
+## Preparing a storage medium
+
+The **Media** tab writes an SD card for a Raspberry Pi so that you do not need a
+second tool for the image. The tab works on Linux, Windows and macOS. It needs
+the Raspberry Pi Imager 2.0 or newer. On macOS it needs version 2.0.12 or newer.
+
+On Linux that is the Flatpak or a package. If it is missing, the tab links to
+Discover and to the download page. On Windows the tab links to the download page
+and shows the command
+`winget install -e --id RaspberryPiFoundation.RaspberryPiImager`. Run the
+command or install the Imager from the page, then use **check again**. The Imager
+setup also installs a USB driver (`rpiboot-winusb`) and may ask you to confirm
+it.
+
+On macOS the tab links to the download page of the Imager and shows the command
+`brew install --cask raspberry-pi-imager` for Homebrew. Run the command or
+install the Imager from the page, then use **check again**. The installer does
+not accept version 2.0.11.1 on macOS, because that version can hang when the
+card is ejected.
+
+macOS support has so far only been checked by automated tests, not on a real
+Mac.
+
+The same tab also builds a USB stick that installs Debian on other hardware, see
+[Other hardware (Debian)](#other-hardware-debian).
+
+### Raspberry Pi
+
+![The Settings step of the Media tab for a Raspberry Pi](images/installer-media-pi.png)
+
+1. **Device.** Pick the Pi model. The box below the list shows the image, the
+   installation package and the download size. Models that have not been tested
+   yet carry an experimental label.
+2. **Settings.** Choose a device name, which the installer checks on the
+   network, and a user. The Pi gets user `node`, login with a key only,
+   passwordless `sudo`, and the time zone and keyboard layout of this computer,
+   which you can change under **Region**. An emergency password for a screen
+   and keyboard on the Pi is off by default. If you set one, you can also allow
+   SSH login with it, which helps with debugging.
+
+   With **Connect to Wi-Fi** switched on, pick a network from the list of
+   networks in range or choose **Other network** and type its name. The network
+   this computer is connected to is selected first. On Windows this needs
+   location access for desktop apps. Without it no networks are suggested, you
+   type the name yourself, and the password check still works. On macOS no
+   networks are suggested and the installer does not check the password, so
+   type the name and the password yourself. If this computer
+   knows the
+   password of that network, or of the same network on the other band, the
+   installer tells you whether yours matches, and otherwise says that it cannot
+   check it. The Wi-Fi password only goes onto the card and the installer does
+   not store it. The Wi-Fi country follows the time zone. On macOS the time zone,
+   the keyboard layout and the Wi-Fi country come from the Mac. A Raspberry Pi 3B or
+   Zero W only reaches 2.4 GHz networks, so the installer warns about a network
+   that only uses 5 GHz and offers the 2.4 GHz network of the same name when
+   there is one.
+3. **Drive.** Plug in the card. Removable drives appear in the list as soon as
+   they are connected. Internal drives only show up with the **Also show internal
+   drives** switch, and the drive this computer runs from never does. For a card
+   you tick a box, for an internal drive you type the drive's name.
+4. **Write.** The installer downloads the image, checks its checksum, writes the
+   card with the Imager and ejects it. The Imager asks for administrator rights
+   through the system's own dialog. On Windows the prompt names the Energy Node
+   installer, because only a small helper started from it runs with those
+   rights. On macOS the Imager asks for your administrator password. If you
+   refuse, the job ends without writing. On macOS the Imager then opens the
+   privacy settings, where you may need to allow access to removable volumes
+   before you try again. Cancelling takes a few
+   seconds until the Imager has ended, and the card is then incomplete, so write
+   it again.
+5. **Done.** Put the card into the Pi, connect it and switch it on. The installer
+   waits for the Pi and then offers **Continue to setup**.
+
+The installer creates the Pi's SSH host key itself and remembers it, so
+[Setting up a node](#setting-up-a-node) connects without the fingerprint
+question.
+
+### Other hardware (Debian)
+
+![The Settings step of the Media tab for a Debian USB stick](images/installer-media-debian.png)
+
+For x86 64-bit computers, such as the AMD GX-424CC or Intel N100 thin clients,
+and for 64-bit ARM computers with UEFI, the installer builds a USB stick that
+installs Debian 13 on the device by itself. Pick the **Generic** entries in the
+device list. The installer downloads the Debian 13 netinst image for the
+architecture, checks the signature of its checksum file and then builds the
+stick from the image on this computer. Like the Pi card, the stick can be built
+on Linux, Windows and macOS. 32-bit x86 (i386) is not supported.
+
+1. **Settings.** Choose a device name and a user, as for the Pi. The emergency
+   password for a screen and keyboard is on by default here, and you can
+   switch it off. Debian installs over the network cable, so the installer
+   does not offer Wi-Fi for it.
+2. **Drive.** Plug in the USB stick. Removable drives appear in the list as soon
+   as they are connected.
+3. **Write.** The installer builds the stick and writes it. The stick holds the
+   installer, and the rest of the stick stays unused.
+4. **Install on the device.** Before you start, unplug all drives on the target
+   device except its internal disk, for example USB disks, memory cards or a
+   second disk. The installation only touches the internal disk. Plug in the
+   stick and connect the network cable, then boot from the stick. The boot menu
+   usually opens with F12 or F11. After 10 seconds in the boot menu the
+   installation starts by itself and takes about 15 minutes.
+
+   By default the device asks once before it erases its internal disk. It shows
+   the disk with its model and size and asks whether it may be erased. You can
+   switch this question off in the installer. Without it, the installation runs
+   without any input and erases the internal disk as soon as the device starts
+   from the stick.
+
+   When the installation is done, the device switches itself off. Unplug the
+   stick before you switch it on again. If the stick stays plugged in, the
+   installation starts again, and without the question it erases the disk once
+   more.
+5. **Done.** The installer waits for the device at `<device name>.local` and
+   shows a clock while it waits. When the device answers over SSH with the host
+   key the installer created, **Continue to setup** becomes active. If the
+   device does not answer after 30 minutes, the page lists the usual causes:
+   no network connection, mDNS blocked on the network, the wrong boot drive, or
+   no DHCP on the cable. You can also enter the device's IP address there. The
+   installer checks the device at that address against the same host key.
+
+The installer chooses the target disk by its size:
+
+| Internal disk | What the installation does |
+| --- | --- |
+| Under 3 GB | Too small, the installation stops. |
+| 3 to under 8 GB | EFI partition of 256 MB, or a BIOS boot partition, zram instead of a swap file, journal limited to 50 MB. |
+| 8 to 34 GB | EFI partition of 512 MB, or a BIOS boot partition, swap file of 1 GB, journal limited to 200 MB. |
+| Over 34 GB | EFI partition of 512 MB, or a BIOS boot partition, swap file as large as the RAM, at most 4 GB, no journal limit. |
+
+If the computer has several internal disks, the installation stops instead of
+guessing which one to use. USB disks, memory cards and the boot drive of the
+stick are never touched.
+
+The stick contains the device's SSH host key and a hash of the emergency
+password. Treat it as sensitive. Once the installation is done, erase the stick
+or write a new image to it before you use it for anything else.
 
 ## Setting up a node
 
@@ -150,12 +290,20 @@ password is rejected, and you can try again.
 
 ![The configuration screen](images/installer-configure.png)
 
-This screen asks for two passwords and the services you want.
+This screen asks for two passwords, the services you want, and an optional
+hotspot password.
 
 The credentials are a password for the MQTT broker and one for the dashboard's
 admin login. They are only written to the Pi (`/etc/energy-node/mqtt.pw` and
 `/etc/energy-node-dashboard/auth.pw`, mode `0640`). The installer does not
 store them on your computer and keeps them out of its log.
+
+The field **Hotspot password (optional)** is only on this screen. Leave it empty
+and the node creates the password of its emergency hotspot, as described in
+[Settings: Network](dashboard/settings-network.md#emergency-hotspot). Otherwise
+enter 8 to 63 printable ASCII characters or 64 hex digits. A password you enter
+replaces the one the node already has, and the [result screen](#6-result) shows
+it afterwards.
 
 The core always runs: broker, firewall, MQTT bridge and dashboard. On top of
 that you choose Automation, the individual device services (APsystems,
@@ -220,7 +368,11 @@ already done.
 The result page lists the dashboard's addresses: HTTPS through Caddy, which
 the admin login requires, and plain HTTP on port 8080. It also lists what the
 installer cannot do for you, such as turning off Tailscale key expiry and
-trusting Caddy's local certificate. **Save log** writes the full log to a file.
+trusting Caddy's local certificate. A block
+shows the name and password of its emergency hotspot. Write them down. When the
+node finds no network, it opens this hotspot after 5 minutes, see
+[Settings: Network](dashboard/settings-network.md#emergency-hotspot). **Save log**
+writes the full log to a file.
 
 ## Updating and diagnosing
 

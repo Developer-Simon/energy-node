@@ -33,6 +33,12 @@ const DEVICES = [
       { unique_id: 'wb_power', name: 'Ladeleistung Ist', state_topic: 'werkstatt/wb/power', template_supported: true, unit_of_measurement: 'W', has_value: true, value: '1400' },
     ],
   },
+  {
+    id: 'lamp', name: 'Steckdose Werkstatt',
+    entities: [
+      { unique_id: 'lamp_switch', name: 'Schalter', command_topic: 'werkstatt/lamp/switch', state_topic: 'werkstatt/lamp/state', payload_on: 'ON', payload_off: 'OFF', has_value: true, value: 'OFF' },
+    ],
+  },
 ];
 
 // Wallbox ohne Schalter: ihr Ladeschalter fehlt, der Stecker bleibt.
@@ -46,6 +52,13 @@ const SNAPSHOT = {
     { device_id: 'pv1', entity_id: 'pv1_power', role: { role: 'pv' } },
     { device_id: 'wb', entity_id: 'wb_power', role: { role: 'wallbox' } },
   ],
+  // Messkette: der Plug (Wallbox mit Schalter) vorn, Wechselrichter als Messpunkt auf anderem Gerät.
+  chains: [{
+    id: 'speicher', label: 'Speicher', points: [
+      { entity_id: 'wb_power', device_id: 'wb', label: 'Plug' },
+      { entity_id: 'pv1_power', device_id: 'pv1', label: 'Speicher AC' },
+    ],
+  }],
 };
 
 const SETTINGS = {
@@ -90,6 +103,22 @@ function variants() {
     ['time_switch', DEVICES, { window: { from: '06:00', to: '08:00', days: WORKDAYS } }],
     ['pv_missing', DEVICES, {}],
     ['pv_missing', DEVICES, { limit: 50, minutes: 60, severity: 'critical' }],
+    ['chain_watchdog', DEVICES, {}],
+    ['chain_watchdog', DEVICES, { minutes: 30, load: 50, pause: 60, again: 12, extras: { notify: true, history: false } }],
+    ['chain_standby', DEVICES, {}],
+    ['chain_standby', DEVICES, { back: 'manual', limit: 5, hours: 4 }],
+    ['chain_standby', DEVICES, { back: 'time', limit: 20, at: { from: '23:30', to: '00:30', days: ALL_DAYS } }],
+    ['time_point', DEVICES, {}],
+    ['time_point', DEVICES, { action: 'off', time: { from: '23:58', to: '00:03', days: [5, 0] } }],
+    ['runtime_off', DEVICES, {}],
+    ['runtime_off', DEVICES, { minutes: 120 }],
+    ['time_point', DEVICES, { learned: 'device/wb/usual_on' }],
+    ['time_point', DEVICES, { learned: 'device/wb/usual_off', action: 'off', time: { from: '00:30', to: '00:35', days: [5, 0] } }],
+    ['runtime_off', DEVICES, { learned: 'device/lamp/usual_runtime_s', offset_s: 300 }],
+    ['runtime_off', DEVICES, { learned: 'device/lamp/usual_runtime_s', minutes: 120, offset_s: -600 }],
+    ['quiet_off', DEVICES, {}],
+    ['follow_switch', DEVICES, {}],
+    ['follow_switch', DEVICES, { source_on: 'off', target: 'wb_switch', target_on: 'on' }],
   ];
 }
 

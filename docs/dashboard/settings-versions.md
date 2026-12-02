@@ -4,12 +4,12 @@ title: "Settings: Versions & updates"
 
 # Settings: Versions & updates
 
+![Versions settings](../images/dashboard-settings-versions.png)
+
 The tab **Versions** under *Settings* and the update of the node from the
 dashboard.
 
 ## Versions
-
-![Versions settings](../images/dashboard-settings-versions.png)
 
 This tab shows what is installed on the node. The top card shows the installed
 package with its version, build date and architecture, and the version the

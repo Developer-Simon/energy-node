@@ -5,6 +5,8 @@ gallery: true
 
 # Overview cards
 
+![An overview page with several cards](../images/dashboard-cards.png)
+
 This page lists every block you can put on an overview page and the options it
 has in the layout editor. How the editor itself works is described in
 [Overview and layout editor](overview.md).

@@ -3,7 +3,10 @@
 // zu. Config- und Secret-Dateien gehoeren ins Backup, Disposable-Dateien nie.
 package backup
 
-import "path"
+import (
+	"path"
+	"strings"
+)
 
 // Class bestimmt, wie eine Datei gesichert oder verworfen wird.
 type Class string
@@ -62,6 +65,8 @@ var catalog = []Entry{
 	{RootData, "device-prefs.json", ClassConfig, AreaSettings},
 	{RootData, "energy.json", ClassConfig, AreaSettings},
 	{RootData, "onboarding.json", ClassConfig, AreaSettings},
+	// Notiz des Beispiels: merkt sich, welche Beispiel-Teile noch zu entfernen sind.
+	{RootData, "example.json", ClassConfig, AreaSettings},
 	{RootData, "ignored_devices.json", ClassConfig, AreaSettings},
 	{RootData, "mqtt.json", ClassConfig, AreaSettings},
 	{RootData, "bridge.json", ClassConfig, AreaSettings},
@@ -78,11 +83,43 @@ var catalog = []Entry{
 	{RootData, "tinytuya_credentials.json", ClassSecret, AreaSecrets},
 
 	{RootData, "energystats/*", ClassRuntime, AreaStats},
+	// Messketten: gelernte Verluste, Verlustsummen, Vorschlaege und die
+	// Kettenwerte je Schluessel. Die drei Dateien stehen einzeln da, weil der
+	// Code sie nur mit ihrem Namen nennt.
+	{RootData, "energystats/chains/learned.json", ClassRuntime, AreaStats},
+	{RootData, "energystats/chains/loss_totals.json", ClassRuntime, AreaStats},
+	{RootData, "energystats/chains/suggest.json", ClassRuntime, AreaStats},
+	{RootData, "energystats/chains/*", ClassRuntime, AreaStats},
 	{RootDevices, "automation_history.json", ClassRuntime, AreaHistory},
+	// Regelpruefung: beobachtete Ausloesungen und Wertebereiche je Regel
+	// sowie die ausgeblendeten Befunde. Die Dateien stehen einzeln da, weil der
+	// Code sie nur mit ihrem Namen nennt.
+	{RootData, "autolearn/checks.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/ignored.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/suggestions.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/reaction.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/season.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/effects.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/pvraster.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/forecast.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/pvmodel.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/pvweather.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/cycles.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/monitoring.json", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/*", ClassRuntime, AreaHistory},
+	{RootData, "autolearn/days/*", ClassRuntime, AreaHistory},
+	// Lernstand ueber Neustarte: erster Start und ob schon etwas gelernt wurde.
+	{RootData, "learnrec/state.json", ClassRuntime, AreaHistory},
 
 	{RootData, "energydiscovery/*", ClassDisposable, ""},
 	{RootData, "runtime.json", ClassDisposable, ""},
+	// The applied rate change belongs to this node and its measurements.
+	{RootData, "performance/last-change.json", ClassDisposable, ""},
 	{RootData, "storage-health.json", ClassDisposable, ""},
+	// Die Laufwerkswahl gehoert zur Umgebung des Knotens und wird nie archiviert.
+	{RootData, "storage.json", ClassEnvironment, ""},
+	// Merkt sich einen laufenden Laufwerksauftrag bis zum Neustart, gehoert ebenfalls zur Umgebung.
+	{RootData, "storage-pending.json", ClassEnvironment, ""},
 	{RootData, "sessions.json", ClassDisposable, ""},
 	{RootData, "redeploy-candidate/*", ClassDisposable, ""},
 	{RootData, "revisions/*", ClassDisposable, ""},
@@ -92,8 +129,23 @@ var catalog = []Entry{
 	{RootData, "journal.json", ClassDisposable, ""},
 	// Die Staging-Datei fuer apply-app-config, die nach dem Einspielen entfernt wird.
 	{RootData, "energy-node.config.staged.json", ClassDisposable, ""},
+	// Die Staging-Datei fuer wifi-connect mit dem WLAN-Passwort, die der Helper nach dem Lesen entfernt.
+	{RootData, "network-connect.staged.json", ClassDisposable, ""},
 	{RootDevices, "*.schema.json", ClassDisposable, ""},
 	{RootDevices, "revisions/*", ClassDisposable, ""},
+}
+
+// RuntimeName meldet, ob die Datei rel der Wurzel root zu den Laufzeitdaten
+// gehoert. Sie liegen bei gesetztem runtime_dir im Laufzeitverzeichnis statt
+// im Datenverzeichnis oder Geraeteverzeichnis. Archivnamen bleiben gleich.
+func RuntimeName(root Root, rel string) bool {
+	switch root {
+	case RootData:
+		return rel == "runtime.json" || strings.HasPrefix(rel, "energystats/")
+	case RootDevices:
+		return rel == "automation_history.json"
+	}
+	return false
 }
 
 // Catalog liefert alle Katalogeintraege in ihrer Reihenfolge.

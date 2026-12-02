@@ -1,0 +1,9 @@
+{
+  "de": {
+    "*": "Der Node behält beim Wechsel auf WLAN seine Adresse und zeigt eine Adresse für Lesezeichen"
+  },
+  "en": {
+    "*": "Keep one address when the node falls back to Wi-Fi and show an address for bookmarks"
+  },
+  "folded_into": 238
+}

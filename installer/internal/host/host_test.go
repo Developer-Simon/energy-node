@@ -6,10 +6,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/credstore"
+	"github.com/Developer-Simon/energy-node-installer/internal/diag"
 	"github.com/Developer-Simon/energy-node-installer/internal/host"
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
 )
@@ -18,6 +20,7 @@ import (
 // Vertrag erfuellen, sonst laesst sich die Oberflaeche gar nicht an ihn binden.
 var _ hostapi.Backend = (*host.Host)(nil)
 var _ hostapi.PackageBackend = (*host.Host)(nil)
+var _ hostapi.DiagnoseStreamer = (*host.Host)(nil)
 
 // The changelog endpoint finds this capability by type assertion: a wrong
 // signature would not fail to compile, it would silently answer 501.
@@ -36,6 +39,7 @@ func writeManifest(t *testing.T, dir string) {
 		"steps": []map[string]any{
 			{"id": "10", "optional": false},
 			{"id": "40", "optional": true, "default": true},
+			{"id": "89", "optional": true, "default": true, "first_install_only": true},
 		},
 		"files": map[string]string{},
 	}
@@ -81,8 +85,11 @@ func TestManifestViewMirrorsTheBundleManifest(t *testing.T) {
 	if view.BundleVersion != "v1.4.2" || view.TargetUser != "orgelbau" {
 		t.Errorf("ManifestView = %+v", view)
 	}
-	if len(view.Steps) != 2 || !view.Steps[1].Optional || !view.Steps[1].Default {
+	if len(view.Steps) != 3 || !view.Steps[1].Optional || !view.Steps[1].Default {
 		t.Errorf("steps = %+v, want the optional step to keep its default", view.Steps)
+	}
+	if view.Steps[0].FirstInstallOnly || view.Steps[1].FirstInstallOnly || !view.Steps[2].FirstInstallOnly {
+		t.Errorf("steps = %+v, want first_install_only on step 89 only", view.Steps)
 	}
 }
 
@@ -103,8 +110,20 @@ func TestEveryConnectedCallFailsBeforeConnect(t *testing.T) {
 	if _, err := h.Diagnose(ctx); err == nil {
 		t.Errorf("Diagnose without a connection must fail")
 	}
+	if err := h.DiagnoseStream(ctx, func(hostapi.DiagnoseProgress) {}); err == nil {
+		t.Errorf("DiagnoseStream without a connection must fail")
+	}
 	if err := h.Run(ctx, hostapi.RunRequest{Mode: hostapi.ModeInstall}, nopSink{}); err == nil {
 		t.Errorf("Run without a connection must fail")
+	}
+}
+
+// Die Abschnittsliste liegt zweimal vor: in diag fuer den Strom und in
+// hostapi fuer die Oberflaeche. Weichen sie ab, meldet die Oberflaeche einen
+// Abschnitt nie als fertig.
+func TestDiagnoseSectionsMatch(t *testing.T) {
+	if !reflect.DeepEqual(diag.Sections, hostapi.DiagnoseSections) {
+		t.Fatalf("diag.Sections = %v, hostapi.DiagnoseSections = %v", diag.Sections, hostapi.DiagnoseSections)
 	}
 }
 

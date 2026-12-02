@@ -4,7 +4,9 @@
     "tick_interval_s": 10,
     "settling_seconds": 60,
     "balance_max_age_s": 30,
-    "publish_allowed_prefixes": ["wallbox/", "waermepumpe/", "outstation/apsystems_dach/"]
+    "publish_allowed_prefixes": ["wallbox/", "waermepumpe/", "outstation/apsystems_dach/", "plug/"],
+    "latitude": 48.1,
+    "longitude": 11.6
   },
   "rules": [
     {
@@ -29,7 +31,19 @@
         {"type": "entity_value", "entity_id": "bank_soc", "topic": "bank/soc", "comparison": "below", "value": 10, "hold_seconds": 30}
       ],
       "actions": [
-        {"type": "publish", "topic": "waermepumpe/mode/set", "payload_source": "constant", "payload": "OFF"}
+        {"type": "publish", "topic": "waermepumpe/mode/set", "entity_id": "waermepumpe_mode", "payload_source": "constant", "payload": "OFF"}
+      ]
+    },
+    {
+      "id": "regel_pv_ueberschuss_wp_an",
+      "name": "PV-Überschuss, WP an",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "conditions": [
+        {"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 1000, "hysteresis": 200, "hold_seconds": 300}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "waermepumpe/mode/set", "entity_id": "waermepumpe_mode", "payload_source": "constant", "payload": "ON"}
       ]
     },
     {
@@ -57,6 +71,112 @@
       "actions": [
         {"type": "publish", "topic": "wallbox/current/set", "payload_source": "constant", "payload": "16"}
       ]
+    },
+    {
+      "id": "regel_balkon_gelernt_aus",
+      "name": "Balkonsteckdose zur üblichen Zeit aus",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "switch_time:plug_balkon:off:0:2230", "kind": "switch_time", "at": 20},
+      "conditions": [
+        {"type": "time_window", "weekdays": [],
+         "start": {"learned": "device/plug_balkon/usual_off", "min": "21:30", "max": "23:30", "fallback": "22:30"},
+         "end": {"learned": "device/plug_balkon/usual_off", "min": "21:30", "max": "23:30", "fallback": "22:30", "offset": 5}}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "plug/balkon/output/set", "payload_source": "constant", "payload": "OFF"}
+      ]
+    },
+    {
+      "id": "regel_entfeuchter_laufzeit",
+      "name": "Entfeuchter nach üblicher Laufzeit aus",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "runtime:plug_entfeuchter", "kind": "runtime", "at": 20},
+      "conditions": [
+        {"type": "entity_value", "entity_id": "plug_entfeuchter_steckdose", "topic": "plug/entfeuchter/output", "comparison": "equals", "text": "ON",
+         "hold_seconds": {"learned": "device/plug_entfeuchter/usual_runtime_s", "min": 1200, "max": 2100, "fallback": 1800}}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "plug/entfeuchter/output/set", "payload_source": "constant", "payload": "OFF"}
+      ]
+    },
+    {
+      "id": "regel_entfeuchter_folgt_keller",
+      "name": "Entfeuchter mit dem Kellerrelais aus",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "coupling:relais_keller:off:plug_entfeuchter:off", "kind": "coupling", "at": 20},
+      "conditions": [
+        {"type": "entity_value", "entity_id": "relais_keller_switch_1", "topic": "relais/keller/1/output", "comparison": "equals", "text": "OFF", "hold_seconds": 60}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "plug/entfeuchter/output/set", "entity_id": "plug_entfeuchter_steckdose", "payload_source": "constant", "payload": "OFF"}
+      ]
+    },
+    {
+      "id": "regel_wp_haus_ruhig",
+      "name": "Wärmepumpe aus, wenn das Haus ruhig ist",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "away_standby:waermepumpe", "kind": "away_standby", "at": 20},
+      "conditions": [
+        {"type": "learned_state", "learned": "site/house_state", "equals": "quiet", "fallback": "active", "max_age_s": 7200, "hold_seconds": 1800}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "waermepumpe/mode/set", "payload_source": "constant", "payload": "OFF"}
+      ]
+    },
+    {
+      "id": "regel_wasch_ueberschuss_an",
+      "name": "Waschmaschine an bei Überschuss",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "threshold:regel_wasch_ueberschuss_an", "kind": "threshold", "at": 20},
+      "conditions": [
+        {"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 1000, "hysteresis": 100, "hold_seconds": 30}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "plug/waschmaschine/output/set", "entity_id": "waschmaschine_steckdose", "payload_source": "constant", "payload": "ON"}
+      ]
+    },
+    {
+      "id": "regel_wasch_ueberschuss_aus",
+      "name": "Waschmaschine aus, wenn der Überschuss fehlt",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "coupling:relais_keller:on:waschmaschine:on", "kind": "coupling", "at": 20},
+      "conditions": [
+        {"type": "balance_threshold", "field": "grid_export", "comparison": "below", "threshold": 500, "hysteresis": 100, "hold_seconds": 60}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "plug/waschmaschine/output/set", "entity_id": "waschmaschine_steckdose", "payload_source": "constant", "payload": "OFF"}
+      ]
+    },
+    {
+      "id": "regel_wp_ueberschuss_hoch",
+      "name": "WP an bei sehr hohem Überschuss",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "learned_from": {"suggestion": "temp_limit:demo_waiting", "kind": "temp_limit", "at": 2},
+      "conditions": [
+        {"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 3000, "hysteresis": 200, "hold_seconds": 300}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "waermepumpe/mode/set", "entity_id": "waermepumpe_mode", "payload_source": "constant", "payload": "ON"}
+      ]
+    },
+    {
+      "id": "regel_einspeisung_entfeuchter",
+      "name": "Entfeuchter an bei viel Einspeisung",
+      "enabled": true,
+      "cooldown_seconds": 600,
+      "conditions": [
+        {"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 2600, "hysteresis": 100, "hold_seconds": 60}
+      ],
+      "actions": [
+        {"type": "publish", "topic": "plug/entfeuchter/output/set", "payload_source": "constant", "payload": "ON"}
+      ]
     }
   ],
   "scenarios": [
@@ -64,6 +184,7 @@
       "id": "nulleinspeisung",
       "name": "Nulleinspeisung",
       "enabled": true,
+      "learned_from": {"suggestion": "regulator:nulleinspeisung", "kind": "regulator", "at": 20},
       "template": "zero_feed",
       "history_enabled": true,
       "when": { "conditions": [ { "type": "sun_window", "from": "sunrise", "to": "sunset" } ] },
@@ -81,6 +202,64 @@
         }
       },
       "on_end": { "actions": [ { "type": "publish", "topic": "outstation/apsystems_dach/max_power_limit_w/set", "payload_source": "constant", "payload": "800" } ] }
+    },
+    {
+      "id": "szene_trockner_ueberschuss",
+      "name": "Trockner bei Überschuss",
+      "enabled": true,
+      "learned_from": {"suggestion": "surplus:waeschetrockner", "kind": "surplus_window", "at": 20},
+      "template": "surplus_switch",
+      "when": {
+        "conditions": [
+          {"type": "learned_value", "learned": "site/pv_reserve_w", "comparison": "above", "threshold": 3000, "fallback": 0, "hysteresis": 100, "max_age_s": 1800, "hold_seconds": 120}
+        ]
+      },
+      "on_start": {"actions": []},
+      "while": {
+        "mode": "hold",
+        "actions": [{"type": "publish", "topic": "plug/waeschetrockner/output/set", "entity_id": "waeschetrockner_steckdose", "payload_source": "constant", "payload": "ON"}],
+        "repeat_seconds": 60
+      },
+      "on_end": {"actions": [{"type": "publish", "topic": "plug/waeschetrockner/output/set", "entity_id": "waeschetrockner_steckdose", "payload_source": "constant", "payload": "OFF"}]},
+      "max_duration_s": 7200
+    },
+    {
+      "id": "nulleinspeisung_last",
+      "name": "Nulleinspeisung, Basis letzter Wert",
+      "enabled": true,
+      "template": "zero_feed",
+      "history_enabled": true,
+      "when": {
+        "conditions": [
+          {
+            "type": "sun_window",
+            "from": "sunrise",
+            "to": "sunset"
+          }
+        ]
+      },
+      "while": {
+        "mode": "regulate",
+        "regulator": {
+          "output": {
+            "topic": "outstation/apsystems_dach/max_power_limit_last_w/set",
+            "min": 50,
+            "max": 800,
+            "step": 10,
+            "decimals": 0
+          },
+          "direction": "producer",
+          "target_w": 30,
+          "deadband_w": 20,
+          "gain": 0.8,
+          "base": {
+            "source": "last"
+          },
+          "fallback": {
+            "payload": "800"
+          }
+        }
+      }
     }
   ]
 }

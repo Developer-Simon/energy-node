@@ -96,6 +96,48 @@ type Settings struct {
 	// oder "off". Leer heisst "always", siehe normalizeSettings.
 	EnergyStatsRecording string `json:"energy_stats_recording"`
 
+	// ChainSuggestionsDisabled und ChainLearningDisabled schalten die
+	// lernenden Messketten-Funktionen ab (Kachel Lernfunktionen). Invertiert
+	// benannt wie HistoryExchangeDisabled: der Nullwert heisst an.
+	ChainSuggestionsDisabled bool `json:"chain_suggestions_disabled"`
+	ChainLearningDisabled    bool `json:"chain_learning_disabled"`
+
+	// Lernfunktionen der Automationen. AutomationPatternsDisabled schaltet das
+	// Muster-Lernen ab (invertiert benannt wie oben). LearningExcludedDevices
+	// nimmt Geraete vom Lernen aus, LearningProfileDays sagt, wie viele
+	// Tagesprofile bleiben (0 heisst LearningProfileDaysDefault). Quittiert
+	// sind die Funktionen, deren Hinweis der Nutzer bestaetigt hat. Unbekannte
+	// Schluessel bleiben stehen, damit ein Downgrade keine Quittung verliert.
+	// LearningLevel waehlt die Lernstufe, leer heisst "auto".
+	AutomationPatternsDisabled bool `json:"automation_patterns_disabled"`
+	// AutomationHabitsDisabled, AutomationReliabilityDisabled und
+	// AutomationEnergyDisabled schalten die Gruppen unter dem Muster-Lernen
+	// getrennt ab (invertiert benannt wie oben). Ohne Muster-Lernen laufen sie
+	// nicht, egal wie sie stehen.
+	AutomationHabitsDisabled      bool `json:"automation_habits_disabled"`
+	AutomationReliabilityDisabled bool `json:"automation_reliability_disabled"`
+	AutomationEnergyDisabled      bool `json:"automation_energy_disabled"`
+	// LearningSeasonYearDisabled hält die saisonalen Daten (den Himmelsraster
+	// der PV) nur so lange wie die Tagesprofile statt ein ganzes Jahr.
+	// Invertiert benannt, damit fehlend „ganzes Jahr“ heisst.
+	LearningSeasonYearDisabled bool     `json:"learning_season_year_disabled"`
+	LearningExcludedDevices    []string `json:"learning_excluded_devices"`
+	LearningProfileDays        int      `json:"learning_profile_days"`
+	LearningAcknowledged       []string `json:"learning_acknowledged"`
+	LearningLevel              string   `json:"learning_level"`
+	// LearningMinutesMode, LearningMinutesLocation und LearningMinutesDays
+	// steuern die Minutenaufzeichnung. Modus auto folgt dem Lernen, Ort auto
+	// folgt der Lage (Laufwerk, wenn eingerichtet, sonst RAM). Leer heisst auto.
+	LearningMinutesMode     string `json:"learning_minutes_mode"`
+	LearningMinutesLocation string `json:"learning_minutes_location"`
+	LearningMinutesDays     int    `json:"learning_minutes_days"`
+	// LearningHAReconcileDisabled schaltet den Abgleich mit Home Assistant ab.
+	// Invertiert benannt, damit fehlend „an“ heisst. Wirkt nur mit gekoppeltem Companion.
+	LearningHAReconcileDisabled bool `json:"learning_ha_reconcile_disabled"`
+	// AutomationOutdoorEntity ist die unique_id der Aussentemperatur-Entitaet
+	// fuers Saisonlernen. Leer heisst: keine Temperatur wird gesammelt.
+	AutomationOutdoorEntity string `json:"automation_outdoor_entity"`
+
 	// ChangelogHistory sagt, wie viele Bundle-Versionen die Versionsseite
 	// aus dem Changelog laedt: "recent" (5), "extended" (20) oder "all".
 	// Leer heisst "recent", siehe normalizeSettings.
@@ -124,6 +166,11 @@ type Settings struct {
 	DashboardSubtitle       string `json:"dashboard_subtitle"`
 	DashboardTitleHidden    bool   `json:"dashboard_title_hidden"`
 	DashboardSubtitleHidden bool   `json:"dashboard_subtitle_hidden"`
+
+	// PerformanceTargetPct ist das Budget der Eigenmessung in Prozent der
+	// Gesamtlast (siehe internal/performance). 0 heisst Standard je
+	// Kernzahl, siehe performance.DefaultTarget.
+	PerformanceTargetPct int `json:"performance_target_pct"`
 }
 
 // DefaultDashboardTitle steht in der Kopfzeile, solange DashboardTitle leer
@@ -170,6 +217,18 @@ const (
 	EnergyStatsRecordingPauseWithCompanion = "pause_with_companion"
 	EnergyStatsRecordingOff                = "off"
 
+	// LearningProfileDaysDefault gilt, wenn LearningProfileDays 0 ist. Die
+	// Grenzen spiegeln das Schema (learning_profile_days).
+	LearningProfileDaysDefault        = 56
+	LearningProfileDaysMin            = 14
+	LearningProfileDaysMax            = 365
+	LearningLevelAuto                 = "auto"
+	LearningMinutesAuto               = "auto"
+	LearningMinutesPauseWithCompanion = "pause_with_companion"
+	LearningMinutesDaysDefault        = 60
+	LearningMinutesDaysMin            = 1
+	LearningMinutesDaysMax            = 365
+
 	ChangelogHistoryRecent   = "recent"
 	ChangelogHistoryExtended = "extended"
 	ChangelogHistoryAll      = "all"
@@ -184,10 +243,14 @@ type EnergyConfig struct {
 	Groups     map[string]energy.Group    `json:"groups,omitempty"`
 	// Hidden is omitempty for the same reason: an empty set is not written.
 	Hidden []string `json:"hidden,omitempty"`
+	// Chains and RoleNeeded are omitempty too: without them the file stays
+	// byte-identical.
+	Chains     map[string]energy.Chain `json:"chains,omitempty"`
+	RoleNeeded []string                `json:"role_needed,omitempty"`
 }
 
 func (c EnergyConfig) Model() energy.Model {
-	return energy.Model{Categories: c.Categories, Groups: c.Groups}
+	return energy.Model{Categories: c.Categories, Groups: c.Groups, Chains: c.Chains}
 }
 
 type Layout struct {
@@ -391,6 +454,9 @@ type DeviceMapLayers struct {
 	Energy  bool `json:"energy"`
 	Balance bool `json:"balance"`
 	Data    bool `json:"data"`
+	// Losses is optional in the file: omitted while false, so files written
+	// before the layer existed stay byte-identical.
+	Losses bool `json:"losses,omitempty"`
 }
 
 func DefaultDeviceMapLayers() DeviceMapLayers {
@@ -490,6 +556,10 @@ type MQTTConfig struct {
 	// "custom_sauna") das Anbieten per HA-Discovery ab. Ein fehlender
 	// Schluessel bedeutet an.
 	EnergySensors map[string]bool `json:"energy_sensors,omitempty"`
+	// PublishChainSensors schaltet die Messketten-Sensoren (Wirkungsgrad,
+	// Verlust, Verlustenergie je Kette) bei der HA-Discovery an. Default aus,
+	// ein fehlender Schluessel bedeutet aus.
+	PublishChainSensors bool `json:"publish_chain_sensors,omitempty"`
 	// SimulationActive ist der Sollzustand des globalen simulation_active-
 	// Broadcasts, den das Dashboard retained an
 	// outstation/<node>/settings/simulation_active/set schickt. Default false.
@@ -594,7 +664,21 @@ func Default() Settings {
 		HistoryViews:                 []HistoryView{},
 		EnergyStatsRecording:         EnergyStatsRecordingAlways,
 		ChangelogHistory:             ChangelogHistoryRecent,
+		LearningExcludedDevices:      []string{},
+		LearningProfileDays:          LearningProfileDaysDefault,
+		LearningAcknowledged:         []string{},
+		LearningLevel:                LearningLevelAuto,
+		LearningMinutesMode:          LearningMinutesAuto,
+		LearningMinutesLocation:      LearningMinutesAuto,
+		LearningMinutesDays:          LearningMinutesDaysDefault,
 	}
+}
+
+// LearningFeatures liefert die Schluessel der heute bekannten Lernfunktionen
+// in fester Reihenfolge. Nur diese Schluessel gelten als bekannt, andere
+// Quittungen bleiben beim Normalisieren trotzdem erhalten.
+func LearningFeatures() []string {
+	return []string{"chain_suggestions", "chain_learning", "auto_patterns"}
 }
 
 func DefaultMQTT() MQTTConfig {
@@ -756,9 +840,16 @@ func (s *Store) ReadSettingsRevision(revision string) (json.RawMessage, error) {
 	return s.readRevisionLocked("settings", revision)
 }
 
-func (s *Store) RestoreSettings(revision string) (Settings, error) {
+// SettingsRevisionValue returns a revision normalized and validated, without
+// changing the stored settings. The restore path compares it with the current
+// settings before it writes.
+func (s *Store) SettingsRevisionValue(revision string) (Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.settingsRevisionLocked(revision)
+}
+
+func (s *Store) settingsRevisionLocked(revision string) (Settings, error) {
 	data, err := s.readRevisionLocked("settings", revision)
 	if err != nil {
 		return Settings{}, err
@@ -769,6 +860,16 @@ func (s *Store) RestoreSettings(revision string) (Settings, error) {
 	}
 	value = normalizeSettings(value)
 	if err := validateSettings(value); err != nil {
+		return Settings{}, err
+	}
+	return value, nil
+}
+
+func (s *Store) RestoreSettings(revision string) (Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	value, err := s.settingsRevisionLocked(revision)
+	if err != nil {
 		return Settings{}, err
 	}
 	if err := s.saveJSONLocked("settings.json", value); err != nil {
@@ -888,6 +989,18 @@ func cloneEnergyConfig(value EnergyConfig) EnergyConfig {
 	}
 	value.Assignments = assignments
 	value.Hidden = cloneStrings(value.Hidden)
+	value.RoleNeeded = cloneStrings(value.RoleNeeded)
+	if value.Chains != nil {
+		chains := make(map[string]energy.Chain, len(value.Chains))
+		for id, chain := range value.Chains {
+			chain.Points = cloneStrings(chain.Points)
+			if chain.Tolerances != nil {
+				chain.Tolerances = append([]energy.ChainTolerance{}, chain.Tolerances...)
+			}
+			chains[id] = chain
+		}
+		value.Chains = chains
+	}
 	if value.Categories != nil {
 		categories := make(map[string]energy.Category, len(value.Categories))
 		for id, category := range value.Categories {
@@ -2029,6 +2142,26 @@ func normalizeSettings(value Settings) Settings {
 	if value.ChangelogHistory == "" {
 		value.ChangelogHistory = ChangelogHistoryRecent
 	}
+	if value.LearningProfileDays == 0 {
+		value.LearningProfileDays = LearningProfileDaysDefault
+	}
+	if value.LearningLevel == "" {
+		value.LearningLevel = LearningLevelAuto
+	}
+	if value.LearningMinutesMode == "" {
+		value.LearningMinutesMode = LearningMinutesAuto
+	}
+	if value.LearningMinutesLocation == "" {
+		value.LearningMinutesLocation = LearningMinutesAuto
+	}
+	if value.LearningMinutesDays == 0 {
+		value.LearningMinutesDays = LearningMinutesDaysDefault
+	}
+	if value.LearningExcludedDevices == nil {
+		value.LearningExcludedDevices = []string{}
+	}
+	value.LearningAcknowledged = uniqueStrings(value.LearningAcknowledged)
+	value.AutomationOutdoorEntity = strings.TrimSpace(value.AutomationOutdoorEntity)
 	value.DashboardTitle = strings.TrimSpace(value.DashboardTitle)
 	value.DashboardSubtitle = strings.TrimSpace(value.DashboardSubtitle)
 	if value.HistoryExtraEntities == nil {
@@ -2053,6 +2186,20 @@ func normalizeSettings(value Settings) Settings {
 	return value
 }
 
+// uniqueStrings keeps the first occurrence of every entry and never returns nil.
+func uniqueStrings(values []string) []string {
+	seen := make(map[string]bool, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	return out
+}
+
 func normalizeEnergy(value EnergyConfig) EnergyConfig {
 	if value.Assignments == nil {
 		value.Assignments = map[string]energy.Assignment{}
@@ -2069,6 +2216,15 @@ func normalizeEnergy(value EnergyConfig) EnergyConfig {
 		assignments[id] = assignment
 	}
 	value.Assignments = assignments
+	// A reference point of a measurement chain has no role of its own: its
+	// power is already in the counting point. Scale and invert stay. A
+	// reference point without an entry gets one, so the heuristic does not
+	// classify it again.
+	for id := range value.Model().ReferencePoints() {
+		assignment := value.Assignments[id]
+		assignment.Role = ""
+		value.Assignments[id] = assignment
+	}
 	// An entry with a stored role is shown by its role, so it never stays
 	// hidden. Sorted and unique, so the file does not depend on request order.
 	hidden := make([]string, 0, len(value.Hidden))
@@ -2084,6 +2240,27 @@ func normalizeEnergy(value EnergyConfig) EnergyConfig {
 		hidden = nil
 	}
 	value.Hidden = hidden
+	// Only the entities that still need a role: no entry with a role, not
+	// hidden, not a chain point. Sorted and unique, like Hidden.
+	chainPoints := map[string]bool{}
+	for _, chain := range value.Chains {
+		for _, point := range chain.Points {
+			chainPoints[point] = true
+		}
+	}
+	needed := make([]string, 0, len(value.RoleNeeded))
+	for _, id := range value.RoleNeeded {
+		if id == "" || value.Assignments[id].Role != "" || slices.Contains(value.Hidden, id) || chainPoints[id] {
+			continue
+		}
+		needed = append(needed, id)
+	}
+	slices.Sort(needed)
+	needed = slices.Compact(needed)
+	if len(needed) == 0 {
+		needed = nil
+	}
+	value.RoleNeeded = needed
 	if len(value.Categories) == 0 {
 		value.Categories = nil
 	} else {
@@ -2235,7 +2412,7 @@ func energyRejected(name, text string, params map[string]any) error {
 // membership, cycles and nested group roles. Member roles need the
 // registry and are checked in internal/httpapi (energy.ValidateMemberRoles).
 func validateEnergyModel(value EnergyConfig) error {
-	for _, ids := range [][]string{mapKeys(value.Categories), mapKeys(value.Groups)} {
+	for _, ids := range [][]string{mapKeys(value.Categories), mapKeys(value.Groups), mapKeys(value.Chains)} {
 		for _, id := range ids {
 			if !energyIDPattern.MatchString(id) {
 				return energyRejected("id_invalid", fmt.Sprintf("energy: invalid id %q", id), map[string]any{"id": id})
@@ -2259,6 +2436,9 @@ func validateEnergyModel(value EnergyConfig) error {
 		if err := checkRole(assignment.Role); err != nil {
 			return err
 		}
+	}
+	if err := validateChains(value.Chains); err != nil {
+		return err
 	}
 	memberOf := map[string]string{}
 	for _, id := range mapKeys(value.Groups) {
@@ -2320,6 +2500,61 @@ func validateEnergyModel(value EnergyConfig) error {
 		}
 	}
 	return nil
+}
+
+// validateChains checks each measurement chain: a name, at least two
+// measuring points, no entity in two chains or twice in one, a counting
+// point among the points, a known direction and valid tolerances.
+func validateChains(chains map[string]energy.Chain) error {
+	owner := map[string]string{}
+	for _, id := range mapKeys(chains) {
+		chain := chains[id]
+		if strings.TrimSpace(chain.Label) == "" {
+			return energyRejected("chain_label_missing", fmt.Sprintf("energy: chain %q has no label", id), map[string]any{"chain": chain.Label})
+		}
+		if len(chain.Points) < 2 {
+			return energyRejected("chain_too_few_points", fmt.Sprintf("energy: chain %q has fewer than two points", chain.Label), map[string]any{"chain": chain.Label})
+		}
+		for _, point := range chain.Points {
+			if _, taken := owner[point]; taken {
+				return energyRejected("chain_point_taken", fmt.Sprintf("energy: %q is in two chains", point), map[string]any{"chain": chain.Label, "entity": point})
+			}
+			owner[point] = id
+		}
+		counted := false
+		for _, point := range chain.Points {
+			if point == chain.Counting {
+				counted = true
+			}
+		}
+		if !counted {
+			return energyRejected("chain_counting_invalid", fmt.Sprintf("energy: chain %q counts %q, which is no point of it", chain.Label, chain.Counting), map[string]any{"chain": chain.Label})
+		}
+		switch chain.Direction {
+		case "", energy.ChainDirectionAuto, energy.ChainDirectionReversed, energy.ChainDirectionFixedDown, energy.ChainDirectionFixedUp:
+		default:
+			return energyRejected("chain_direction_invalid", fmt.Sprintf("energy: chain %q has direction %q", chain.Label, chain.Direction), map[string]any{"chain": chain.Label})
+		}
+		for _, tolerance := range chain.Tolerances {
+			if !validChainTolerance(chain.Points, tolerance) {
+				return energyRejected("chain_tolerance_invalid", fmt.Sprintf("energy: chain %q has an invalid tolerance between %q and %q", chain.Label, tolerance.A, tolerance.B), map[string]any{"chain": chain.Label})
+			}
+		}
+	}
+	return nil
+}
+
+// validChainTolerance reports whether a tolerance names two adjacent points of
+// the chain, sets W or Pct and sets no negative value.
+func validChainTolerance(points []string, t energy.ChainTolerance) bool {
+	i, j := slices.Index(points, t.A), slices.Index(points, t.B)
+	if i < 0 || j < 0 || (i-j != 1 && j-i != 1) {
+		return false
+	}
+	if t.W == nil && t.Pct == nil {
+		return false
+	}
+	return (t.W == nil || *t.W >= 0) && (t.Pct == nil || *t.Pct >= 0)
 }
 
 // mapKeys returns the keys sorted, so the first reported error does not

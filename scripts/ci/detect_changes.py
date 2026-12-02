@@ -20,6 +20,7 @@ AREAS: tuple[str, ...] = (
     "installer_go",
     "installer_cross",
     "installer_webui",
+    "installer_macos",
     "python",
     "shell",
     "bootstrap",
@@ -38,6 +39,7 @@ FORCE_ALL = re.compile(r"^\.github/workflows/(?!pages\.yml$)|^scripts/ci/")
 # 29, 30: Das Dashboard bindet installer/webui per replace ein.
 # 29, 32: Der Installer bindet ./webui ein, daher Cross-Compile bei Go-Code in webui.
 # 36, 38: bootstrap_container.sh baut das Bundle über scripts/build/make_bundle.sh.
+# macOS: internal/media und internal/host tragen den Medien-Modus, den nur der macOS-Job mit dem echten Imager prüft.
 # 21: Die bisherige Dashboard-Breite ist ein sicherer Rückfall für Dateien wie Caddyfile und Service-Units.
 # 19: energy-node-updater.sh löste bisher den Shell-Job nicht aus, obwohl dieser shellcheck und test_updater*.sh darauf laufen lässt.
 RULES: list[tuple[re.Pattern, frozenset[str]]] = [
@@ -79,6 +81,8 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
      frozenset({"dashboard_go", "dashboard_js", "dashboard_smoke"})),
     # 15
     (re.compile(r"^dashboard/.*_test\.go$"), frozenset({"dashboard_go"})),
+    # Smoke-Laeufe: der Waechtertest scripts/tests/test_smoke_runs.py laeuft mit python.
+    (re.compile(r"^dashboard/test/smoke/smoke\.sh$"), frozenset({"dashboard_smoke", "python"})),
     # 16
     (re.compile(r"^dashboard/test/smoke/|^demo/"), frozenset({"dashboard_smoke"})),
     # 17
@@ -122,6 +126,12 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
      frozenset({"installer_webui", "installer_go", "installer_cross", "dashboard_go"})),
     # 30
     (re.compile(r"^installer/webui/"), frozenset({"installer_webui", "installer_go", "dashboard_go"})),
+    # macOS: wie 31 bis 33, dazu der macOS-Job. Muss davor greifen.
+    (re.compile(r"^installer/internal/(media|host)/.*_test\.go$"),
+     frozenset({"installer_go", "installer_macos"})),
+    (re.compile(r"^installer/internal/(media|host)/.*\.go$"),
+     frozenset({"installer_go", "installer_cross", "installer_macos"})),
+    (re.compile(r"^installer/internal/(media|host)/"), frozenset({"installer_go", "installer_macos"})),
     # 31
     (re.compile(r"^installer/.*_test\.go$"), frozenset({"installer_go"})),
     # 32

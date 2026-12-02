@@ -26,6 +26,18 @@ const switchSource = fs.readFileSync(
   path.join(here, '..', 'internal', 'webui', 'static', 'js', 'devicemap-switch.js'),
   'utf8',
 );
+const modelSource = fs.readFileSync(
+  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'devicemap-model.js'),
+  'utf8',
+);
+const chainSuggestSource = fs.readFileSync(
+  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'energy-chain-suggest.js'),
+  'utf8',
+);
+const chainsSource = fs.readFileSync(
+  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'energy-chains.js'),
+  'utf8',
+);
 
 function createEnergyPanel({ fetchImpl, basePath, url } = {}) {
   // A real origin gives jsdom a localStorage; the default about:blank has none.
@@ -38,10 +50,18 @@ function createEnergyPanel({ fetchImpl, basePath, url } = {}) {
   installI18n(dom.window);
   vm.runInContext(pickerSource, context);
   vm.runInContext(switchSource, context);
+  vm.runInContext(modelSource, context);
+  vm.runInContext(chainsSource, context);
+  vm.runInContext(chainSuggestSource, context);
   vm.runInContext(subDevicesSource, context);
   vm.runInContext(scriptSource, context);
   const component = factories.energyRolesPanel();
   const stores = attachStores(component);
+  // No real timers in the tests: the suggestion timer is stubbed, a test that
+  // checks it replaces the stubs itself.
+  component._setInterval = () => 0;
+  component._clearInterval = () => {};
+  component.$refs = {};
   return { component, window: dom.window, stores };
 }
 
@@ -967,4 +987,930 @@ test('categories overview is empty without sub-devices', async () => {
   const { component } = createEnergyPanel({ fetchImpl: stubFetch() });
   await component.load();
   assert.deepEqual(plain(component.subDeviceEntries), []);
+});
+
+// Measurement chains: the chain endpoints answer with the saved energy
+// config, the page takes chains, role_needed and the roles of the rows the
+// chain touched from that answer.
+const chainDevices = [{
+  name: 'Wechselrichter',
+  entities: [
+    { unique_id: 'pv_power', name: 'PV Leistung', object_id: 'pv_power', unit_of_measurement: 'W' },
+    { unique_id: 'socket_power', name: 'Steckdose', object_id: 'socket_power', unit_of_measurement: 'W' },
+    { unique_id: 'extra_power', name: 'Zusatz', object_id: 'extra_power', unit_of_measurement: 'W' },
+  ],
+}];
+
+const savedAfterAdd = {
+  assignments: {
+    pv_power: { role: '' },
+    socket_power: { role: 'load' },
+    extra_power: { role: '' },
+  },
+  chains: { neue_messkette: { label: 'Neue Messkette', points: ['socket_power', 'pv_power'], counting: 'socket_power' } },
+  role_needed: [],
+};
+
+function chainFetch({ calls = [], saved = {}, chainOk = true, snapshotChains = [] } = {}) {
+  return async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith('/api/v1/auth/session')) return jsonResponse({ edit_energy: true, csrf_token: 't' });
+    if (url.endsWith('/api/v1/devices')) return jsonResponse(chainDevices);
+    if (url.endsWith('/api/v1/energy/roles') && options.method === 'PATCH') return jsonResponse({});
+    if (url.endsWith('/api/v1/energy/roles')) return jsonResponse(rolesResponse);
+    if (url.startsWith('/api/v1/energy/chains')) {
+      return chainOk ? jsonResponse(saved) : jsonResponse({ message: 'refused' }, false);
+    }
+    if (url.endsWith('/api/v1/energy')) return jsonResponse({ ...energyResponse, chains: snapshotChains });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+}
+
+const chainWriteCalls = calls => calls.filter(call => ['POST', 'PUT', 'DELETE'].includes(call.options.method));
+const plainJSON = value => JSON.parse(JSON.stringify(value));
+
+test('addChain posts the picked points in selection order and takes the saved chains and roles', async () => {
+  const calls = [];
+  const { component, window } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: savedAfterAdd }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.openPicker = async () => ['socket_power', 'pv_power'];
+  await component.addChain();
+  const post = chainWriteCalls(calls)[0];
+  assert.equal(post.options.method, 'POST');
+  assert.equal(post.url, '/api/v1/energy/chains');
+  assert.equal(post.options.headers['X-CSRF-Token'], 't');
+  assert.deepEqual(JSON.parse(post.options.body), {
+    label: window.I18n.t('energy.chains.default_name'),
+    points: ['socket_power', 'pv_power'],
+    counting: 'socket_power',
+  });
+  assert.deepEqual(plainJSON(component.chains), savedAfterAdd.chains);
+  assert.equal(component.assignments.socket_power.role, 'load');
+  assert.equal(component.assignments.pv_power.role, '', 'the old role of a point is replaced by the saved one');
+});
+
+test('addChain keeps an unsaved draft on another row', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch({ saved: savedAfterAdd }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.assignments.extra_power.role = 'load';
+  component.openPicker = async () => ['socket_power', 'pv_power'];
+  await component.addChain();
+  assert.equal(component.assignments.extra_power.role, 'load');
+});
+
+test('a refused chain call changes nothing and shows a toast', async () => {
+  const { component, stores } = createEnergyPanel({ fetchImpl: chainFetch({ chainOk: false }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.openPicker = async () => ['socket_power', 'pv_power'];
+  await component.addChain();
+  assert.deepEqual(plainJSON(component.chains), {});
+  assert.equal(component.assignments.pv_power.role, 'pv');
+  assert.equal(stores.toasts.criticals.length, 1);
+});
+
+test('addChain does nothing without edit rights or with fewer than two points', async () => {
+  const calls = [];
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: savedAfterAdd }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  let pickerOpened = 0;
+  component.openPicker = async () => { pickerOpened += 1; return ['pv_power']; };
+  await component.addChain();
+  assert.equal(chainWriteCalls(calls).length, 0);
+  component.canEdit = false;
+  await component.addChain();
+  assert.equal(pickerOpened, 1, 'without edit rights the picker does not open');
+});
+
+test('sectionMeta counts the measurement chains', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: chainFetch() });
+  await component.load();
+  window.I18n.tn = (key, n, params) => `${key}|${n}|${params.n}`;
+  component.chains = { a: {}, b: {} };
+  assert.equal(component.sectionMeta('chains'), 'energy.section.chains_meta|2|2');
+  component.chains = {};
+  assert.equal(component.sectionMeta('chains'), 'energy.section.chains_meta|0|0');
+});
+
+test('live chain values load with at least one chain, even with the chains section closed, every five seconds', async () => {
+  const calls = [];
+  const { component, window } = createEnergyPanel({
+    fetchImpl: chainFetch({ calls, snapshotChains: [{ id: 'm', label: 'Balkon', segments: [] }] }),
+  });
+  component.$nextTick = fn => fn();
+  component.init();
+  await component.load();
+  let now = 100000;
+  component._now = () => now;
+  const liveLoads = () => calls.filter(call => call.url === '/api/v1/energy').length;
+  const fireRegistryUpdated = async () => {
+    window.dispatchEvent(new window.CustomEvent('registry-updated', { detail: {} }));
+    await new Promise(resolve => setImmediate(resolve));
+  };
+
+  component.openSection = 'chains';
+  let before = liveLoads();
+  await fireRegistryUpdated();
+  assert.equal(liveLoads(), before, 'no chains, nothing to load');
+
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.openSection = 'roles';
+  before = liveLoads();
+  await fireRegistryUpdated();
+  assert.equal(liveLoads(), before + 1, 'a closed chains section still loads, its findings belong to the notices');
+  assert.deepEqual(Object.keys(component.chainStates), ['m']);
+
+  now += 5000;
+  component.openSection = 'chains';
+  before = liveLoads();
+  await fireRegistryUpdated();
+  assert.equal(liveLoads(), before + 1);
+  assert.deepEqual(Object.keys(component.chainStates), ['m']);
+
+  now += 1000;
+  before = liveLoads();
+  await fireRegistryUpdated();
+  assert.equal(liveLoads(), before, 'within five seconds nothing loads');
+
+  now += 5000;
+  before = liveLoads();
+  await fireRegistryUpdated();
+  assert.equal(liveLoads(), before + 1);
+});
+
+test('removing the last but one point asks first and then deletes the chain', async () => {
+  const calls = [];
+  const { component, stores } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+
+  stores.modal.answer = false;
+  await component.removeChainPoint('m', 'socket_power');
+  assert.equal(stores.modal.calls.length, 1);
+  assert.equal(chainWriteCalls(calls).length, 0, 'a refused question writes nothing');
+
+  stores.modal.answer = true;
+  await component.removeChainPoint('m', 'socket_power');
+  const del = chainWriteCalls(calls)[0];
+  assert.equal(del.options.method, 'DELETE');
+  assert.equal(del.url, '/api/v1/energy/chains/m');
+  assert.deepEqual(plainJSON(component.chains), {});
+});
+
+test('insert, remove, counting and rename save the changed chain with PUT', async () => {
+  const calls = [];
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.openPicker = async () => ['extra_power'];
+  await component.insertChainPoint('m', 1);
+
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power', 'extra_power'], counting: 'pv_power' } };
+  await component.removeChainPoint('m', 'pv_power');
+
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  await component.setChainCounting('m', 'socket_power');
+
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'socket_power' } };
+  await component.renameChain('m', 'Neuer Name');
+
+  const puts = chainWriteCalls(calls).filter(call => call.options.method === 'PUT');
+  assert.equal(puts.length, 4);
+  assert.ok(puts.every(call => call.url === '/api/v1/energy/chains/m'));
+  assert.deepEqual(JSON.parse(puts[0].options.body), { label: 'Balkon', points: ['pv_power', 'extra_power', 'socket_power'], counting: 'pv_power', direction: '' });
+  assert.deepEqual(JSON.parse(puts[1].options.body), { label: 'Balkon', points: ['socket_power', 'extra_power'], counting: 'socket_power', direction: '' });
+  assert.equal(JSON.parse(puts[2].options.body).counting, 'socket_power');
+  assert.equal(JSON.parse(puts[3].options.body).label, 'Neuer Name');
+});
+
+test('dismissRoleNeeded clears the entry through PATCH', async () => {
+  const calls = [];
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch({ calls }) });
+  await component.load();
+  component.roleNeeded = ['socket_power', 'pv_power'];
+  await component.dismissRoleNeeded('socket_power');
+  const patch = calls.find(call => call.options.method === 'PATCH');
+  assert.equal(patch.url, '/api/v1/energy/roles');
+  assert.deepEqual(JSON.parse(patch.options.body), { role_needed: { socket_power: false } });
+  assert.deepEqual(component.roleNeeded, ['pv_power']);
+});
+
+test('chainHintOf names the chain of a point, isChainReference marks the non counting ones, openChain opens the section', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  assert.deepEqual(plainJSON(component.chainHintOf('socket_power')), { id: 'm', label: 'Balkon', counting: 'pv_power' });
+  assert.equal(component.chainHintOf('extra_power'), null);
+  assert.equal(component.isChainReference('socket_power'), true);
+  assert.equal(component.isChainReference('pv_power'), false);
+  component.$nextTick = fn => fn();
+  component.openChain('m');
+  assert.equal(component.openSection, 'chains');
+  assert.equal(component.flashChain, 'm');
+});
+
+test('a chain direction change saves with PUT, one picked point gets a message', async () => {
+  const calls = [];
+  const { component, stores, window } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  await component.setChainDirection('m', 'fixed_up');
+  const put = chainWriteCalls(calls)[0];
+  assert.equal(put.options.method, 'PUT');
+  assert.equal(JSON.parse(put.options.body).direction, 'fixed_up');
+
+  component.openPicker = async () => ['extra_power'];
+  await component.addChain();
+  assert.equal(stores.toasts.last(), window.I18n.t('energy.chains.pick_two'));
+});
+
+test('chain path, point value and loss read the labels and the live state', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.chainStates = {
+    m: {
+      points: [
+        { entity_id: 'pv_power', has_value: true, value: 1500 },
+        { entity_id: 'socket_power', has_value: false, value: 0 },
+      ],
+      segments: [{ from: 'socket_power', to: 'pv_power', available: true, loss_w: 9, efficiency: 0.97 }],
+    },
+  };
+  assert.equal(component.chainPathOf(component.chains.m), 'Wechselrichter / PV Leistung → Wechselrichter / Steckdose');
+  assert.equal(component.chainLabelOf('pv_power'), 'Wechselrichter / PV Leistung');
+  assert.equal(component.chainPointValue('m', 'pv_power'), '1,5 kW');
+  assert.equal(component.chainPointValue('m', 'socket_power'), '–');
+  assert.equal(component.chainLossText('m', 0), '−9 W · 97 %', 'matched in either flow direction');
+  assert.equal(component.chainLossText('m', 1), '–');
+});
+
+test('applyChainResponse leaves the role rows alone when the answer has no assignments', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  await component.load();
+  const chain = { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' };
+  component.applyChainResponse({ chains: { m: chain }, role_needed: [] }, ['pv_power']);
+  assert.equal(component.assignments.pv_power.role, 'pv');
+  assert.deepEqual(plainJSON(component.chains), { m: chain });
+});
+
+test('a refused rename puts the saved label back into the name input', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: chainFetch({ chainOk: false }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  window.document.body.innerHTML = '<div data-chain-id="m"><input class="energy-groups-name" value="Balkon"></div>';
+  const input = window.document.querySelector('.energy-groups-name');
+  input.value = 'Neuer Name';
+  await component.renameChain('m', 'Neuer Name');
+  assert.equal(input.value, 'Balkon');
+  assert.equal(component.chains.m.label, 'Balkon');
+});
+
+test('a refused direction change takes the choice back', async () => {
+  const fetchImpl = async url => {
+    if (String(url).startsWith('/api/v1/energy/chains')) return { ok: false, status: 409, json: async () => ({ error: 'nein' }) };
+    return chainFetch({ calls: [], saved: { assignments: {}, chains: {}, role_needed: [] } })(url);
+  };
+  const { component } = createEnergyPanel({ fetchImpl });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power', direction: 'auto' } };
+  await component.setChainDirection('m', 'fixed_up');
+  assert.equal(component.chains.m.direction, 'auto');
+});
+
+test('the chain value helpers give x-roll the raw numbers and dashes keep them empty', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch({ calls: [], saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  await component.load();
+  component.chains = { m: { label: 'B', points: ['a', 'b'], counting: 'a' } };
+  component.chainStates = { m: { points: [{ entity_id: 'a', has_value: true, value: 900 }, { entity_id: 'b', has_value: false }], segments: [{ from: 'a', to: 'b', available: true, loss_w: 9, efficiency: 0.97 }] } };
+  assert.equal(component.chainPointRaw('m', 'a'), 900);
+  assert.equal(component.chainPointRaw('m', 'b'), '');
+  assert.equal(component.chainLossRaw('m', 0), 9);
+  assert.equal(component.chainLossPowerText('m', 0), '−9 W');
+  assert.equal(component.chainEfficiencyText('m', 0), '97 %');
+  assert.equal(Math.round(component.chainEfficiencyRaw('m', 0)), 97);
+  component.chainStates = {};
+  assert.equal(component.chainLossRaw('m', 0), '');
+  assert.equal(component.chainEfficiencyText('m', 0), '');
+});
+
+test('a chain request from the map opens the chain once the page has loaded', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: chainFetch({ calls: [], saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  window.__energyChainRequest__ = 'm';
+  await component.load();
+  assert.equal(component.flashChain, 'm');
+  assert.equal(component.isSectionOpen('chains'), true);
+  assert.equal(window.__energyChainRequest__, null);
+});
+
+const findingSince = '2026-11-06T10:00:00Z';
+const driftFinding = {
+  kind: 'drift', chain_id: 'm', chain_label: 'Balkon', since: findingSince, from: 'pv_power', to: 'socket_power',
+  suggestion: { entity_id: 'socket_power', invert: true },
+};
+
+test('a chain finding is listed in the notices and goes away with the next live state', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [driftFinding] } };
+  assert.equal(component.findingNotices.length, 1);
+  assert.ok(component.findingNotices[0].items[0].text.startsWith('Balkon: Der Verlust'), component.findingNotices[0].text);
+  assert.equal(component.findingNotices[0].items[0].canApply, true);
+  assert.equal(component.hasEfficiencyTab, false, 'no efficiency tab in this page');
+
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [] } };
+  assert.deepEqual(plainJSON(component.findingNotices), []);
+});
+
+test('applying a suggestion only fills the draft, focuses the row and saves nothing', async () => {
+  const calls = [];
+  const { component, stores, window } = createEnergyPanel({ fetchImpl: chainFetch({ calls }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [driftFinding] } };
+  const before = calls.length;
+  component.applyFinding(component.findingNotices[0].items[0]);
+  assert.equal(component.assignments.socket_power.invert, true, 'the invert flips');
+  assert.equal(component.flash.socket_power, true, 'the row is focused');
+  assert.equal(stores.toasts.last(), window.I18n.t('energy.chains.draft_applied'));
+  assert.deepEqual(chainWriteCalls(calls.slice(before)), [], 'nothing is written');
+  assert.equal(calls.slice(before).filter(call => call.options.method && call.options.method !== 'GET').length, 0);
+});
+
+test('applying a scale suggestion multiplies the scale and only with edit rights', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  component.$nextTick = fn => fn();
+  await component.load();
+  const scaleFinding = { kind: 'unit', chain_id: 'm', chain_label: 'Balkon', since: findingSince, from: 'pv_power', to: 'socket_power', suggestion: { entity_id: 'pv_power', scale_factor: 0.001 } };
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [scaleFinding] } };
+  component.assignments.pv_power.scale = 1000;
+  component.applyFinding({ finding: scaleFinding, canApply: true });
+  assert.equal(component.assignments.pv_power.scale, 1);
+
+  component.canEdit = false;
+  component.applyFinding({ finding: scaleFinding, canApply: false });
+  assert.equal(component.assignments.pv_power.scale, 1, 'without edit rights nothing changes');
+});
+
+test('an energy draft from the map is applied once the page has loaded, not saved', async () => {
+  const calls = [];
+  const { component, window, stores } = createEnergyPanel({ fetchImpl: chainFetch({ calls }) });
+  component.$nextTick = fn => fn();
+  window.__energyDraftRequest__ = { entity_id: 'socket_power', invert: true };
+  await component.load();
+  assert.equal(component.assignments.socket_power.invert, true);
+  assert.equal(window.__energyDraftRequest__, null);
+  assert.equal(stores.toasts.last(), window.I18n.t('energy.chains.draft_applied'));
+  assert.deepEqual(chainWriteCalls(calls), []);
+});
+
+test('an energy draft event applies to the loaded rows and ignores a draft for an unknown entity', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: chainFetch() });
+  component.$nextTick = fn => fn();
+  component.init();
+  await component.load();
+  window.dispatchEvent(new window.CustomEvent('energy-apply-draft', { detail: { entity_id: 'socket_power', invert: true } }));
+  assert.equal(component.assignments.socket_power.invert, true);
+  window.dispatchEvent(new window.CustomEvent('energy-apply-draft', { detail: { entity_id: 'missing_power', invert: true } }));
+  assert.equal(component.assignments.missing_power, undefined);
+});
+
+test('the efficiency link exists only when the efficiency tab is on the page and opens it', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: chainFetch() });
+  await component.load();
+  assert.equal(component.hasEfficiencyTab, false);
+  window.document.body.innerHTML = '<button role="tab" aria-controls="efficiency-panel"></button>';
+  assert.equal(component.hasEfficiencyTab, true);
+  const seen = [];
+  window.addEventListener('dashboard-open-panel', event => seen.push(event.detail));
+  component.openEfficiency();
+  assert.deepEqual(plainJSON(seen), [{ panel: 'efficiency-panel' }]);
+});
+
+test('a finding tile title is the chain label and the short kind title', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: chainFetch() });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [driftFinding] } };
+  assert.equal(component.findingNotices[0].title, `Balkon · ${window.I18n.t('diagnostics.rule.chain_drift.title')}`);
+});
+
+test('finding details are closed by default and the toggle opens and closes them', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [driftFinding] } };
+  const key = component.findingNotices[0].key;
+  assert.equal(component.isFindingOpen(key), false, 'closed by default');
+  component.toggleFinding(key);
+  assert.equal(component.isFindingOpen(key), true, 'the toggle opens it');
+  component.toggleFinding(key);
+  assert.equal(component.isFindingOpen(key), false, 'the toggle closes it again');
+});
+
+test('an open finding tile stays open after a live refresh with the same key', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [driftFinding] } };
+  const key = component.findingNotices[0].key;
+  component.toggleFinding(key);
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [{ ...driftFinding }] } };
+  assert.equal(component.findingNotices[0].key, key);
+  assert.equal(component.isFindingOpen(key), true, 'the refresh keeps the open state');
+});
+
+test('the apply button of a finding tile needs edit rights and a suggestion', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [driftFinding] } };
+  assert.equal(component.findingNotices[0].items[0].canApply, true);
+  component.canEdit = false;
+  assert.equal(component.findingNotices[0].items[0].canApply, false, 'without edit rights no apply button');
+});
+
+test('several findings of one chain share one tile whose details list each finding with its own apply button', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: chainFetch() });
+  component.$nextTick = fn => fn();
+  await component.load();
+  const sign = { kind: 'sign', chain_id: 'm', chain_label: 'Balkon', since: findingSince, from: 'pv_power', to: 'socket_power', suggestion: null };
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  component.chainStates = { m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [driftFinding, sign] } };
+  assert.equal(component.findingNotices.length, 1, 'one tile for the chain');
+  const [group] = component.findingNotices;
+  assert.equal(group.title, window.I18n.t('chains.finding.group_title', { chain: 'Balkon', n: 2 }));
+  assert.equal(group.items.length, 2);
+  assert.deepEqual(plainJSON(group.items.map(item => item.finding.kind)), ['sign', 'drift'], 'the server order of the kinds');
+  assert.equal(group.items[0].canApply, false, 'no suggestion, no apply button');
+  assert.equal(group.items[1].canApply, true, 'the drift suggestion has its own apply button');
+  component.toggleFinding(group.key);
+  assert.equal(component.isFindingOpen(group.key), true);
+});
+
+test('findings of two chains give two tiles', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chainStates = {
+    m: { id: 'm', label: 'Balkon', points: [], segments: [], findings: [driftFinding] },
+    n: { id: 'n', label: 'Dach', points: [], segments: [], findings: [{ ...driftFinding, chain_id: 'n', chain_label: 'Dach' }] },
+  };
+  assert.deepEqual(plainJSON(component.findingNotices.map(group => group.key)), ['m', 'n']);
+});
+
+test('the energy template shows the monitoring line in place of the notices and the finding tiles', () => {
+  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'energy.html'), 'utf8');
+  assert.ok(html.includes('class="energy-monitoring-line"'), 'the summary line is rendered');
+  assert.ok(html.includes('x-text="monitoringLine.text"'), 'the line reads its text');
+  assert.ok(html.includes('x-on:click="openMonitoring()"'), 'the button opens the monitoring page');
+  assert.ok(!html.includes('class="energy-notices"'), 'the notices strip is gone');
+  assert.ok(!html.includes('class="energy-chain-findings"'), 'the finding tiles are gone');
+});
+
+const monitoringFetch = (notices, urls = []) => async url => {
+  urls.push(url);
+  if (url === '/api/v1/monitoring') return jsonResponse({notices, new_count: 0});
+  if (url === '/api/v1/auth/session') return jsonResponse({edit_energy: true});
+  if (url === '/api/v1/devices') return jsonResponse(devicesResponse);
+  if (url === '/api/v1/energy/roles') return jsonResponse(rolesResponse);
+  if (url === '/api/v1/energy') return jsonResponse(energyResponse);
+  return jsonResponse({});
+};
+
+test('the summary line counts energy and chain notices and the unacknowledged ones as new', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: monitoringFetch([
+    { id: 'a', source: 'energy', ack: null },
+    { id: 'b', source: 'chain', ack: null },
+    { id: 'c', source: 'energy', ack: '2026-11-20T10:00:00Z' },
+    { id: 'd', source: 'learn', ack: null },
+  ]) });
+  window.document.body.innerHTML = '<button id="tab-monitoring" type="button"></button>';
+  component.$nextTick = fn => fn();
+  await component.load();
+  await new Promise(resolve => setImmediate(resolve));
+  const line = component.monitoringLine;
+  assert.equal(line.visible, true);
+  assert.equal(line.count, 3);
+  assert.equal(line.text, '3 Meldungen zur Energie');
+  assert.equal(line.newText, '2 neu');
+});
+
+test('without energy notices the summary line stays calm with the quiet text', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: monitoringFetch([{ id: 'x', source: 'learn', ack: null }]) });
+  window.document.body.innerHTML = '<button id="tab-monitoring" type="button"></button>';
+  component.$nextTick = fn => fn();
+  await component.load();
+  await new Promise(resolve => setImmediate(resolve));
+  const line = component.monitoringLine;
+  assert.equal(line.visible, true);
+  assert.equal(line.count, 0);
+  assert.equal(line.text, 'Keine offenen Meldungen zur Energie');
+  assert.equal(line.newText, '');
+});
+
+test('without the monitoring tab the summary line stays hidden and nothing is asked', async () => {
+  const urls = [];
+  const { component, window } = createEnergyPanel({ fetchImpl: monitoringFetch([], urls) });
+  window.document.body.innerHTML = '';
+  component.$nextTick = fn => fn();
+  await component.load();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(component.monitoringLine.visible, false);
+  assert.equal(urls.includes('/api/v1/monitoring'), false);
+});
+
+test('monitoring-goto focuses the rows and opens the chain, or keeps the request until the page has loaded', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: monitoringFetch([]) });
+  component.$nextTick = fn => fn();
+  component.init();
+  await component.load();
+  const focused = [];
+  const opened = [];
+  component.focusRows = ids => focused.push(ids);
+  component.openChain = id => opened.push(id);
+  window.dispatchEvent(new window.CustomEvent('monitoring-goto', { detail: { panel: 'energy-panel', focus: ['a'], chain: 'm' } }));
+  assert.deepEqual(plainJSON(focused), [['a']]);
+  assert.deepEqual(plainJSON(opened), ['m']);
+
+  component.loading = true;
+  window.dispatchEvent(new window.CustomEvent('monitoring-goto', { detail: { panel: 'energy-panel', focus: ['b'], chain: 'n' } }));
+  assert.deepEqual(plainJSON(focused), [['a']], 'a request during the load waits for load()');
+  assert.deepEqual(plainJSON(window.__energyFocusRequest__), ['b']);
+  assert.equal(window.__energyChainRequest__, 'n');
+});
+
+test('a monitoring jump left in the window flags is applied by load() and then cleared', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: monitoringFetch([]) });
+  component.$nextTick = fn => fn();
+  const focused = [];
+  const opened = [];
+  component.focusRows = ids => focused.push(ids);
+  component.openChain = id => opened.push(id);
+  window.__energyFocusRequest__ = ['a'];
+  window.__energyChainRequest__ = 'm';
+  await component.load();
+  assert.deepEqual(plainJSON(focused), [['a']]);
+  assert.deepEqual(plainJSON(opened), ['m']);
+  assert.equal(window.__energyFocusRequest__, null);
+  assert.equal(window.__energyChainRequest__, null);
+});
+
+test('a jump on a mounted page runs once: the event takes the flags, a later load() does not repeat it', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: monitoringFetch([]) });
+  component.$nextTick = fn => fn();
+  component.init();
+  await component.load();
+  const focused = [];
+  const opened = [];
+  component.focusRows = ids => focused.push(ids);
+  component.openChain = id => opened.push(id);
+  window.__energyFocusRequest__ = ['a'];
+  window.__energyChainRequest__ = 'm';
+  window.dispatchEvent(new window.CustomEvent('monitoring-goto', { detail: { panel: 'energy-panel', focus: ['a'], chain: 'm' } }));
+  assert.equal(focused.length, 1);
+  assert.equal(opened.length, 1);
+  assert.equal(window.__energyFocusRequest__, null);
+  assert.equal(window.__energyChainRequest__, null);
+  await component.load();
+  assert.equal(focused.length, 1, 'load() does not run the focus again');
+  assert.equal(opened.length, 1, 'load() does not open the chain again');
+});
+
+test('monitoring-changed counts the summary line again', async () => {
+  const notices = [{ id: 'a', source: 'energy', ack: null }];
+  const { component, window } = createEnergyPanel({ fetchImpl: monitoringFetch(notices) });
+  window.document.body.innerHTML = '<button id="tab-monitoring" type="button"></button>';
+  component.$nextTick = fn => fn();
+  component.init();
+  await component.load();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(component.monitoringLine.count, 1);
+  notices.push({ id: 'b', source: 'chain', ack: null });
+  window.dispatchEvent(new window.CustomEvent('monitoring-changed'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(component.monitoringLine.count, 2);
+  assert.equal(component.monitoringLine.newText, '2 neu');
+});
+
+test('the open button of the summary line sends the monitoring filter for energy', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: monitoringFetch([]) });
+  let detail = null;
+  window.addEventListener('monitoring-open', event => { detail = event.detail; });
+  component.openMonitoring();
+  assert.deepEqual(plainJSON(detail), { filter: 'energy' });
+});
+
+test('a collapsed finding tile has no vertical padding in its fold, the open tile gets it', () => {
+  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'manager.css'), 'utf8');
+  const rule = selector => {
+    const start = css.indexOf(`${selector} {`);
+    assert.ok(start >= 0, `${selector} exists`);
+    return css.slice(start, css.indexOf('}', start));
+  };
+  const closed = rule('.energy-chain-finding-inner');
+  assert.ok(/padding: 0 1rem 0 2\.5rem/.test(closed), closed);
+  assert.ok(!/padding-(top|bottom)/.test(closed), 'no vertical padding while closed');
+  const open = rule('.energy-chain-finding.is-open .energy-chain-finding-inner');
+  assert.ok(/padding-top: \.25rem/.test(open) && /padding-bottom: 1rem/.test(open), open);
+});
+
+// Chain suggestions: the server lists pairs of metering points that look like
+// one measurement chain. The page shows them above the chain cards, a dismiss
+// is stored at once, an accept opens the dialog and saves through the chain
+// endpoints only after it is confirmed.
+const suggestion = {
+  a: 'pv_power', b: 'socket_power', device_a: 'inverter', device_b: 'inverter',
+  r: 0.976, days: 5, minutes: 900, mean_a_w: 400, mean_b_w: 380, edge: false,
+};
+const suggestDevices = chainDevices.map(device => ({ ...device, id: 'inverter' }));
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+function suggestFetch({ calls = [], suggestions = [suggestion], dismissOk = true, saved = { assignments: {}, chains: {}, role_needed: [] } } = {}) {
+  const base = chainFetch({ calls, saved });
+  return async (url, options = {}) => {
+    if (url.startsWith('/api/v1/energy/chain-suggestions')) {
+      calls.push({ url, options });
+      if (url.endsWith('/dismiss')) return dismissOk ? { ok: true, status: 204, json: async () => ({}) } : jsonResponse({ message: 'refused' }, false);
+      return jsonResponse({ suggestions });
+    }
+    if (url.endsWith('/api/v1/devices')) return jsonResponse(suggestDevices);
+    return base(url, options);
+  };
+}
+
+test('the chains section loads the suggestions on open and the meta counts them', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch() });
+  await component.load();
+  component.setOpenSection('chains');
+  await flush();
+  assert.equal(component.chainSuggestions.length, 1);
+  assert.match(component.sectionMeta('chains'), /· 1 Vorschlag$/);
+});
+
+test('a suggestion text names the two points and the evidence rounds the correlation', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch() });
+  await component.load();
+  assert.match(component.chainSuggestionText(suggestion), /misst vermutlich/);
+  assert.equal(component.chainSuggestionEvidence(suggestion), '98 % Übereinstimmung an 5 Tagen');
+});
+
+test('dismiss posts the pair, removes the suggestion and changes no chain', async () => {
+  const calls = [];
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch({ calls }) });
+  await component.load();
+  component.setOpenSection('chains');
+  await flush();
+  await component.dismissChainSuggestion(component.chainSuggestions[0]);
+  const post = calls.find(call => call.url === '/api/v1/energy/chain-suggestions/dismiss');
+  assert.equal(post.options.method, 'POST');
+  assert.deepEqual(JSON.parse(post.options.body), { a: 'pv_power', b: 'socket_power' });
+  assert.deepEqual(component.chainSuggestions, []);
+  assert.deepEqual(chainWriteCalls(calls).filter(call => call.url.startsWith('/api/v1/energy/chains')), []);
+});
+
+test('a refused dismiss keeps the suggestion and shows the message', async () => {
+  const { component, stores } = createEnergyPanel({ fetchImpl: suggestFetch({ dismissOk: false }) });
+  await component.load();
+  component.setOpenSection('chains');
+  await flush();
+  await component.dismissChainSuggestion(component.chainSuggestions[0]);
+  assert.equal(component.chainSuggestions.length, 1);
+  assert.equal(stores.toasts.last(), 'refused');
+});
+
+test('without edit rights a suggestion only shows, dismiss and accept do nothing', async () => {
+  const calls = [];
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch({ calls }) });
+  await component.load();
+  component.setOpenSection('chains');
+  await flush();
+  component.canEdit = false;
+  await component.dismissChainSuggestion(component.chainSuggestions[0]);
+  component.acceptChainSuggestion(component.chainSuggestions[0]);
+  assert.equal(calls.filter(call => call.url.includes('/dismiss')).length, 0);
+  assert.equal(component.chainSuggest, null);
+  assert.equal(component.chainSuggestions.length, 1);
+});
+
+test('accept opens the dialog with A upstream, the swap flips it and cancel closes it', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch() });
+  await component.load();
+  component.acceptChainSuggestion(suggestion);
+  assert.equal(component.chainSuggest.upstream, 'pv_power');
+  assert.equal(component.chainSuggest.downstream, 'socket_power');
+  assert.equal(component.chainSuggest.label, 'Wechselrichter', 'label is the device name of B');
+  component.chainSuggestSwap();
+  assert.equal(component.chainSuggest.upstream, 'socket_power');
+  component.chainSuggestCancel();
+  assert.equal(component.chainSuggest, null);
+});
+
+test('a chain point finds the icon of its device, without a device the icon stays empty', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch() });
+  await component.load();
+  assert.equal(component.entities.find(row => row.id === 'pv_power').deviceId, 'inverter');
+  component.iconCatalogue = [{ name: 'other', markup: '<path d="other"/>' }, { name: 'pv', markup: '<path d="pv"/>' }];
+  component.devicesList = component.devicesList.map(device => ({ ...device, icon: 'pv' }));
+  assert.equal(component.chainSuggestIcon('pv_power'), '<path d="pv"/>');
+  component.devicesList = component.devicesList.map(device => ({ ...device, icon: '' }));
+  assert.equal(component.chainSuggestIcon('pv_power'), '', 'no icon name gives no catalogue fallback');
+  assert.equal(component.chainSuggestIcon('nowhere'), '');
+});
+
+test('confirming a pair of free points posts a new chain and closes the dialog', async () => {
+  const calls = [];
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch({ calls }) });
+  await component.load();
+  component.acceptChainSuggestion(suggestion);
+  component.chainSuggest.label = 'Balkon';
+  await component.chainSuggestSave();
+  const post = chainWriteCalls(calls)[0];
+  assert.equal(post.url, '/api/v1/energy/chains');
+  assert.equal(post.options.method, 'POST');
+  assert.deepEqual(JSON.parse(post.options.body), { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' });
+  assert.equal(component.chainSuggest, null);
+});
+
+test('an empty name falls back to the default chain name', async () => {
+  const calls = [];
+  const { component, window } = createEnergyPanel({ fetchImpl: suggestFetch({ calls }) });
+  await component.load();
+  component.acceptChainSuggestion(suggestion);
+  component.chainSuggest.label = '  ';
+  await component.chainSuggestSave();
+  assert.equal(JSON.parse(chainWriteCalls(calls)[0].options.body).label, window.I18n.t('energy.chains.default_name'));
+});
+
+test('a suggestion for a point of a chain extends that chain with a PUT', async () => {
+  const calls = [];
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch({ calls }) });
+  await component.load();
+  component.chains = { k1: { label: 'Balkon', points: ['pv_power', 'extra_power'], counting: 'pv_power' } };
+  component.acceptChainSuggestion({ ...suggestion, chain_id: 'k1' });
+  assert.equal(component.chainSuggest.chainId, 'k1');
+  await component.chainSuggestSave();
+  const put = chainWriteCalls(calls)[0];
+  assert.equal(put.options.method, 'PUT');
+  assert.equal(put.url, '/api/v1/energy/chains/k1');
+  assert.deepEqual(JSON.parse(put.options.body).points, ['pv_power', 'socket_power', 'extra_power']);
+});
+
+test('two points in different chains give the conflict toast and send nothing', async () => {
+  const calls = [];
+  const { component, stores, window } = createEnergyPanel({ fetchImpl: suggestFetch({ calls }) });
+  await component.load();
+  component.chains = {
+    k1: { label: 'A', points: ['pv_power', 'extra_power'], counting: 'pv_power' },
+    k2: { label: 'B', points: ['socket_power', 'extra_power'], counting: 'socket_power' },
+  };
+  component.acceptChainSuggestion(suggestion);
+  await component.chainSuggestSave();
+  assert.equal(chainWriteCalls(calls).length, 0);
+  assert.equal(stores.toasts.last(), window.I18n.t('energy.chains.map_conflict'));
+  assert.equal(component.chainSuggest, null);
+});
+
+test('the suggestions refresh every five minutes while the chains section is open', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch() });
+  await component.load();
+  const timers = [];
+  const cleared = [];
+  component._setInterval = (fn, ms) => { timers.push(ms); return 7; };
+  component._clearInterval = id => cleared.push(id);
+  component.setOpenSection('chains');
+  assert.deepEqual(timers, [5 * 60 * 1000]);
+  component.setOpenSection('roles');
+  assert.ok(cleared.includes(7), 'closing the section stops the timer');
+});
+
+test('the template shows the suggestions only with a list, the buttons only with edit rights, and mounts the shared dialog', () => {
+  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'energy.html'), 'utf8');
+  assert.ok(html.includes('<template x-if="chainSuggestions.length">'));
+  assert.ok(html.includes('data-tour="energy-chain-suggest"'));
+  assert.ok(html.includes('<template x-if="canEdit">'), 'accept and dismiss need edit rights');
+  assert.ok(html.includes('{{template "chain-suggest-dialog"}}'));
+  assert.ok(html.includes('{{define "chain-suggest-dialog"}}'));
+  assert.ok(html.includes('x-ref="chainSuggestDialog"'));
+  assert.ok(html.includes('chainSuggestSaving'), 'the confirm buttons are disabled while a save runs');
+});
+
+test('destroy clears the suggestion timer', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch() });
+  await component.load();
+  const cleared = [];
+  component._setInterval = () => 9;
+  component._clearInterval = id => cleared.push(id);
+  component.setOpenSection('chains');
+  component.destroy();
+  assert.deepEqual(cleared.slice(-1), [9]);
+  assert.equal(component._chainSuggestTimer, null);
+});
+
+test('the suggestion timer reads only while the energy tab is shown', async () => {
+  const calls = [];
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch({ calls }) });
+  await component.load();
+  let tick = null;
+  component._setInterval = (fn) => { tick = fn; return 3; };
+  component.setOpenSection('chains');
+  await flush();
+  const readsBefore = calls.filter(call => call.url.startsWith('/api/v1/energy/chain-suggestions')).length;
+  component.$el = { classList: { contains: () => false } };
+  tick();
+  await flush();
+  assert.equal(calls.filter(call => call.url.startsWith('/api/v1/energy/chain-suggestions')).length, readsBefore, 'hidden tab: no read');
+  component.$el = { classList: { contains: name => name === 'active' } };
+  tick();
+  await flush();
+  assert.equal(calls.filter(call => call.url.startsWith('/api/v1/energy/chain-suggestions')).length, readsBefore + 1, 'shown tab: one read');
+});
+
+test('a second confirm while a save runs sends one request only', async () => {
+  const calls = [];
+  const { component } = createEnergyPanel({ fetchImpl: suggestFetch({ calls }) });
+  await component.load();
+  component.acceptChainSuggestion(suggestion);
+  component.chainSuggest.label = 'Balkon';
+  await Promise.all([component.chainSuggestSave(), component.chainSuggestSave()]);
+  assert.equal(chainWriteCalls(calls).length, 1);
+  assert.equal(component.chainSuggestSaving, false);
+});
+
+// The Energie tab dot follows the open suggestions: accept and dismiss announce it.
+test('dismissing a suggestion announces the change to the energy tab dot', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: suggestFetch() });
+  await component.load();
+  component.setOpenSection('chains');
+  await flush();
+  let announced = 0;
+  window.addEventListener('energy-chain-suggestions-changed', () => { announced += 1; });
+  await component.dismissChainSuggestion(component.chainSuggestions[0]);
+  assert.equal(announced, 1);
+});
+
+test('a refused dismiss does not announce a change', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: suggestFetch({ dismissOk: false }) });
+  await component.load();
+  component.setOpenSection('chains');
+  await flush();
+  let announced = 0;
+  window.addEventListener('energy-chain-suggestions-changed', () => { announced += 1; });
+  await component.dismissChainSuggestion(component.chainSuggestions[0]);
+  assert.equal(announced, 0);
+});
+
+test('confirming an accepted suggestion announces the change to the energy tab dot', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: suggestFetch() });
+  await component.load();
+  component.setOpenSection('chains');
+  await flush();
+  let announced = 0;
+  window.addEventListener('energy-chain-suggestions-changed', () => { announced += 1; });
+  component.acceptChainSuggestion(suggestion);
+  component.chainSuggest.label = 'Balkon';
+  await component.chainSuggestSave();
+  assert.equal(announced, 1);
+});
+
+test('the suggestions load on init while the chains section is closed and the change event reloads them', async () => {
+  const calls = [];
+  const { component, window } = createEnergyPanel({ fetchImpl: suggestFetch({ calls }) });
+  await component.load();
+  assert.equal(component.isSectionOpen('chains'), false);
+  component.init();
+  await flush();
+  assert.equal(component.chainSuggestions.length, 1);
+  const before = calls.filter(call => call.url.startsWith('/api/v1/energy/chain-suggestions')).length;
+  window.dispatchEvent(new window.CustomEvent('energy-chain-suggestions-changed'));
+  await flush();
+  const after = calls.filter(call => call.url.startsWith('/api/v1/energy/chain-suggestions')).length;
+  assert.equal(after, before + 1, 'the event triggers one reload');
+});
+
+test('the chains heading shows the suggestion dot', () => {
+  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'energy.html'), 'utf8');
+  const headingStart = html.indexOf('id="energy-acc-chains-toggle"');
+  const headingEnd = html.indexOf('</button>', headingStart);
+  const heading = html.slice(headingStart, headingEnd);
+  assert.ok(heading.includes('class="efficiency-tab-dot"') && heading.includes('x-show="chainSuggestions.length > 0"'), 'dot shows with open suggestions');
+  assert.ok(heading.includes('{{t "nav.suggestions_open"}}'), 'the dot has a visually hidden label');
 });

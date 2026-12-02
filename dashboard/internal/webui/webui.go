@@ -165,7 +165,7 @@ func buildOverviewTemplate(lang string) *template.Template {
 	for name, fn := range translator.FuncMap(lang) {
 		funcs[name] = fn
 	}
-	return template.Must(template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/lang-pill.html", "templates/overview.html", "templates/devices.html", "templates/device-tile.html", "templates/config.html", "templates/revisions.html", "templates/energy.html", "templates/layout-editor.html", "templates/devicemap.html", "templates/settings.html", "templates/automations.html", "templates/automations-rule.html", "templates/automations-rows.html", "templates/automations-scenario.html", "templates/automations-assistant.html", "templates/tiny-tuya.html", "templates/mqtt.html", "templates/tailscale.html", "templates/versions.html", "templates/users.html", "templates/settings-stepper.html", "templates/checklist.html", "templates/highlight-details.html", "templates/diagnostics.html", "templates/stats.html"))
+	return template.Must(template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/lang-pill.html", "templates/overview.html", "templates/devices.html", "templates/device-tile.html", "templates/config.html", "templates/revisions.html", "templates/energy.html", "templates/layout-editor.html", "templates/devicemap.html", "templates/settings.html", "templates/settings-subpages.html", "templates/automations.html", "templates/automations-rule.html", "templates/automations-rows.html", "templates/automations-scenario.html", "templates/automations-assistant.html", "templates/automations-finding.html", "templates/tiny-tuya.html", "templates/mqtt.html", "templates/tailscale.html", "templates/versions.html", "templates/users.html", "templates/settings-stepper.html", "templates/checklist.html", "templates/highlight-details.html", "templates/diagnostics.html", "templates/network.html", "templates/stats.html", "templates/efficiency.html", "templates/monitoring.html"))
 }
 
 var overviewSets = newTemplateSets(buildOverviewTemplate)
@@ -641,11 +641,11 @@ func defaultLayout(devices []registry.DeviceView) settings.Layout {
 var energyCardScripts = map[string][]string{
 	"energy_band":    {"/static/js/energy-band.js?v=2"},
 	"energy_ring":    {"/static/js/energy-ring.js?v=2"},
-	"energy_board":   {"/static/js/energy-board.js?v=2"},
+	"energy_board":   {"/static/js/energy-board.js?v=3"},
 	"energy_day":     {"/static/js/energy-day.js?v=3"},
 	"energy_schema":  {"/static/js/energy-schema.js?v=2"},
-	"energy_status":  {"/static/js/energy-status.js?v=1"},
-	"energy_stats":   {"/static/js-deps/apexcharts.min.js", "/static/js/energy-stats-model.js?v=4", "/static/js/energy-stats-card.js?v=5"},
+	"energy_status":  {"/static/js/energy-status.js?v=2"},
+	"energy_stats":   {"/static/js-deps/apexcharts.min.js", "/static/js/energy-stats-model.js?v=5", "/static/js/energy-stats-card.js?v=5"},
 	"battery_status": {"/static/js/battery-status.js?v=2"},
 	"history_view":   {"/static/js-deps/apexcharts.min.js", "/static/js/history-chart.js?v=5", "/static/js/history-view-card.js?v=2"},
 }
@@ -759,6 +759,8 @@ var panelViewRole = map[string]string{
 	"devices":              auth.RoleViewDevices,
 	"history":              auth.RoleViewHistory,
 	"stats":                auth.RoleViewStats,
+	"efficiency":           auth.RoleViewEfficiency,
+	"monitoring":           auth.RoleViewMonitoring,
 	"diagnostics":          auth.RoleViewDiagnostics,
 	"config":               auth.RoleViewConfig,
 	"energy":               auth.RoleViewEnergy,
@@ -774,8 +776,8 @@ var panelViewRole = map[string]string{
 // initialPanel waehlt den Reiter, der beim Laden aktiv ist: Uebersicht, wenn
 // erlaubt, sonst der erste erlaubte Reiter in fester Reihenfolge, zuletzt die
 // Einstellungen. config, energy und devicemap gibt es nur mit Manager,
-// automations nur mit installiertem Dienst.
-func initialPanel(can map[string]bool, manager, automationsInstalled bool) string {
+// automations nur mit installiertem Dienst, efficiency nur mit Messketten.
+func initialPanel(can map[string]bool, manager, automationsInstalled, hasChains bool) string {
 	if can[auth.RoleViewOverview] {
 		return "overview-panel"
 	}
@@ -786,9 +788,11 @@ func initialPanel(can map[string]bool, manager, automationsInstalled bool) strin
 		{"devices-panel", auth.RoleViewDevices, true},
 		{"history-panel", auth.RoleViewHistory, true},
 		{"stats-panel", auth.RoleViewStats, true},
+		{"efficiency-panel", auth.RoleViewEfficiency, manager && hasChains},
 		{"config-panel", auth.RoleViewConfig, manager},
 		{"energy-panel", auth.RoleViewEnergy, manager},
 		{"devicemap-panel", auth.RoleViewDeviceMap, manager},
+		{"monitoring-panel", auth.RoleViewMonitoring, true},
 		{"diagnostics-panel", auth.RoleViewDiagnostics, manager},
 		{"automations-panel", auth.RoleViewAutomations, automationsInstalled},
 	}
@@ -815,14 +819,53 @@ func templateNameForRequest(r *http.Request) (name string, ok bool) {
 		return "device-card-fragment", true
 	case "panel":
 		switch panel := r.URL.Query().Get("panel"); panel {
-		case "devices", "history", "stats", "diagnostics", "config", "energy", "devicemap", "settings", "automations", "layout-editor":
+		case "devices", "history", "stats", "efficiency", "monitoring", "diagnostics", "config", "energy", "devicemap", "settings", "automations", "layout-editor":
 			return panel, true
 		default:
 			return "", false
 		}
+	case "settings-page":
+		page := r.URL.Query().Get("page")
+		if !settingsSubpagePages[page] {
+			return "", false
+		}
+		return "settings-sub-" + page, true
 	default:
 		return "base", true
 	}
+}
+
+// settingsSubpagePages nennt die Unterseiten der Einstellungen, die als eigene
+// Fragmente (fragment=settings-page&page=...) geladen werden.
+var settingsSubpagePages = map[string]bool{
+	"mqtt": true, "tailscale": true, "tiny-tuya": true, "versions": true,
+	"users": true, "checklist": true, "backup": true, "system": true,
+	"storage": true, "network": true, "performance": true,
+}
+
+// settingsSubpageAllowed sagt, ob eine Unterseite der Einstellungen für diesen
+// Abruf existiert. Ein Dienst muss installiert sein, Benutzer braucht ein
+// Konto mit Benutzerverwaltung oder ein eigenes, Sicherung ein Export- oder
+// Importrecht, Leistung das Recht view_diagnostics. Alle übrigen Seiten sind
+// immer erlaubt.
+func settingsSubpageAllowed(page string, installed map[string]bool, can map[string]bool, backupSee map[string]bool, canManageUsers, hasUser, hasOwnAccount bool) bool {
+	switch page {
+	case "tailscale":
+		return installed["tailscale"]
+	case "tiny-tuya":
+		return installed["tuya"]
+	case "users":
+		return canManageUsers || hasUser
+	case "backup":
+		return backupSee[auth.RoleBackupExport] || backupSee[auth.RoleBackupImport]
+	case "storage":
+		return can[auth.RoleStorageManage]
+	case "network":
+		return can[auth.RoleNetwork]
+	case "performance":
+		return can[auth.RoleViewDiagnostics]
+	}
+	return true
 }
 
 func OverviewWithDeviceFilter(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store) http.HandlerFunc {
@@ -836,13 +879,16 @@ func OverviewWithDeviceFilter(reg *registry.Registry, configs *config.Manager, s
 // callers that don't care (e.g. Overview/OverviewWithDeviceFilter above,
 // and every existing test) can keep passing nil.
 func OverviewWithDeviceFilterAndEngine(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, installedServices map[string]bool) http.HandlerFunc {
-	return OverviewWithOnboarding(reg, configs, store, ignored, engine, installedServices, nil)
+	return OverviewWithOnboarding(reg, configs, store, ignored, engine, installedServices, nil, nil)
 }
 
 // OverviewWithOnboarding is OverviewWithDeviceFilterAndEngine plus setupPending,
 // which reports whether the installation's initial setup is still open. While
 // it is, a guest sees the guest note above the overview. nil means no note.
-func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, installedServices map[string]bool, setupPending func() bool) http.HandlerFunc {
+// exampleActive reports whether the example is running (example.Active). It
+// shows the example note to accounts with mqtt_config, also during the setup.
+// nil means no example note.
+func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, installedServices map[string]bool, setupPending func() bool, exampleActive func() bool) http.HandlerFunc {
 	resolver := energy.NewResolver(nil)
 	var resolverMu sync.Mutex
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -996,14 +1042,32 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 		for key, value := range installedServices {
 			resolvedInstalledServices[key] = value
 		}
+		// Eine Unterseite der Einstellungen ohne ihr Recht oder ihren Dienst
+		// gibt es nicht. Ihr Abruf braucht keine Daten (wie "settings").
+		if page, isSubpage := strings.CutPrefix(templateName, "settings-sub-"); isSubpage && !settingsSubpageAllowed(page, resolvedInstalledServices, can, backupSee, canManageUsers, hasUser, hasOwnAccount) {
+			http.NotFound(w, r)
+			return
+		}
 		setNumberSettings(settings.Settings{NumberFormat: numberFormat, NumberGrouping: numberGrouping})
-		initial := initialPanel(can, manager, resolvedInstalledServices["automation"])
+		// Messketten bestimmen, ob der Reiter Effizienz da ist. Ohne Store
+		// (Tests, Instanz ohne Einstellungen) gibt es keine Ketten.
+		hasChains := false
+		if store != nil {
+			if value, err := store.LoadEnergy(); err == nil {
+				hasChains = len(value.Chains) > 0
+			}
+		}
+		initial := initialPanel(can, manager, resolvedInstalledServices["automation"], hasChains)
 		if noViewAccess {
 			initial = "no-access-panel"
 		}
 		// Der Gast-Hinweis steht serverseitig im Seitenkopf, solange die
 		// Ersteinrichtung offen ist. Gäste sehen die Anlage sonst leer.
 		onboardingGuestNote := hasUser && user.Guest && setupPending != nil && setupPending()
+		// Der Beispiel-Hinweis steht, solange die Simulation laeuft, auch
+		// waehrend der Ersteinrichtung. Er braucht das Recht mqtt_config, weil
+		// er die Simulation abschaltet.
+		exampleNote := exampleActive != nil && can[auth.RoleMQTTConfig] && exampleActive()
 		view := map[string]any{
 			"BasePath":           basepath.From(r),
 			"Manager":            manager,
@@ -1011,6 +1075,7 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 			"BackupSee":          backupSee,
 			"BackupBlocked":      backupBlocked,
 			"InitialPanel":       initial,
+			"HasChains":          hasChains,
 			"NoViewAccess":       noViewAccess,
 			"CanEditLayout":      canEditLayout,
 			"CanManageUsers":     canManageUsers,
@@ -1030,6 +1095,7 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 			"Masthead":           masthead,
 
 			"OnboardingGuestNote":   onboardingGuestNote,
+			"ExampleNote":           exampleNote,
 			"NumberFormat":          numberFormat,
 			"NumberGrouping":        numberGrouping,
 			"FlatpickrLocaleScript": flatpickrLocaleScript(lang),

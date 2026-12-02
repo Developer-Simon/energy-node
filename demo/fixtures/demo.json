@@ -392,6 +392,28 @@
     }
   },
   {
+    "topic": "homeassistant/switch/waermepumpe/mode/config",
+    "payload": {
+      "name": "Mode",
+      "unique_id": "waermepumpe_mode",
+      "state_topic": "waermepumpe/mode",
+      "command_topic": "waermepumpe/mode/set",
+      "payload_on": "ON",
+      "payload_off": "OFF",
+      "state_on": "ON",
+      "state_off": "OFF",
+      "availability_topic": "waermepumpe/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "waermepumpe"
+        ],
+        "name": "Heat Pump"
+      }
+    }
+  },
+  {
     "topic": "zaehler/netz/online",
     "payload": "true"
   },
@@ -504,6 +526,39 @@
     "payload": {
       "id": 0,
       "apower": 350,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/garage/power/config",
+    "payload": {
+      "name": "Power",
+      "unique_id": "garage_power",
+      "state_topic": "garage/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "garage/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "garage"
+        ],
+        "via_device": "energy_node",
+        "name": "Garage Socket"
+      }
+    }
+  },
+  {
+    "topic": "garage/online",
+    "payload": "true"
+  },
+  {
+    "topic": "garage/status",
+    "payload": {
+      "id": 0,
+      "apower": 680,
       "source": "smoke"
     }
   },
@@ -792,6 +847,72 @@
     }
   },
   {
+    "topic": "homeassistant/sensor/plug_werkstatt/power/config",
+    "payload": {
+      "name": "Power",
+      "unique_id": "plug_werkstatt_power",
+      "state_topic": "plug/werkstatt/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "plug/werkstatt/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "plug_werkstatt"
+        ],
+        "via_device": "energy_node",
+        "name": "Plug Workshop"
+      }
+    }
+  },
+  {
+    "topic": "plug/werkstatt/online",
+    "payload": "true"
+  },
+  {
+    "topic": "plug/werkstatt/status",
+    "payload": {
+      "id": 0,
+      "apower": 400,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/plug_garage/power/config",
+    "payload": {
+      "name": "Power",
+      "unique_id": "plug_garage_power",
+      "state_topic": "plug/garage/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "plug/garage/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "plug_garage"
+        ],
+        "via_device": "energy_node",
+        "name": "Plug Garage"
+      }
+    }
+  },
+  {
+    "topic": "plug/garage/online",
+    "payload": "true"
+  },
+  {
+    "topic": "plug/garage/status",
+    "payload": {
+      "id": 0,
+      "apower": 700,
+      "source": "smoke"
+    }
+  },
+  {
     "topic": "plug/entfeuchter/online",
     "payload": "true"
   },
@@ -805,6 +926,66 @@
   },
   {
     "topic": "plug/entfeuchter/output",
+    "payload": "OFF"
+  },
+  {
+    "topic": "homeassistant/switch/waschmaschine/steckdose/config",
+    "payload": {
+      "name": "Socket",
+      "unique_id": "waschmaschine_steckdose",
+      "state_topic": "plug/waschmaschine/output",
+      "command_topic": "plug/waschmaschine/output/set",
+      "payload_on": "ON",
+      "payload_off": "OFF",
+      "state_on": "ON",
+      "state_off": "OFF",
+      "availability_topic": "plug/waschmaschine/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "waschmaschine"
+        ],
+        "via_device": "energy_node",
+        "name": "Washing Machine"
+      }
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/waschmaschine/power/config",
+    "payload": {
+      "name": "Power",
+      "unique_id": "waschmaschine_power",
+      "state_topic": "plug/waschmaschine/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "plug/waschmaschine/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "waschmaschine"
+        ],
+        "via_device": "energy_node",
+        "name": "Washing Machine"
+      }
+    }
+  },
+  {
+    "topic": "plug/waschmaschine/online",
+    "payload": "true"
+  },
+  {
+    "topic": "plug/waschmaschine/status",
+    "payload": {
+      "id": 0,
+      "apower": 0,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "plug/waschmaschine/output",
     "payload": "OFF"
   },
   {
@@ -1755,5 +1936,273 @@
         ]
       }
     }
+  },
+  {
+    "topic": "homeassistant/sensor/speicher_plug/power/config",
+    "payload": {
+      "name": "Power",
+      "unique_id": "speicher_plug_power",
+      "state_topic": "plug/speicher/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "plug/speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "speicher_plug"
+        ],
+        "via_device": "energy_node",
+        "name": "Plug Storage"
+      }
+    }
+  },
+  {
+    "topic": "plug/speicher/online",
+    "payload": "true"
+  },
+  {
+    "topic": "plug/speicher/status",
+    "payload": {
+      "id": 0,
+      "apower": 320,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/speicher_umrichter/power/config",
+    "payload": {
+      "name": "AC power",
+      "unique_id": "speicher_umrichter_power",
+      "state_topic": "umrichter/speicher/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "umrichter/speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "speicher_umrichter"
+        ],
+        "name": "Storage Inverter"
+      }
+    }
+  },
+  {
+    "topic": "umrichter/speicher/online",
+    "payload": "true"
+  },
+  {
+    "topic": "umrichter/speicher/status",
+    "payload": {
+      "id": 0,
+      "apower": 307,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/speicher_akku/power/config",
+    "payload": {
+      "name": "Battery DC power",
+      "unique_id": "speicher_akku_power",
+      "state_topic": "speicher/akku/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "speicher/akku/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "speicher_akku"
+        ],
+        "name": "Storage Battery"
+      }
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/speicher_akku/soc/config",
+    "payload": {
+      "name": "State of charge",
+      "unique_id": "speicher_akku_soc",
+      "state_topic": "speicher/akku/soc",
+      "unit_of_measurement": "%",
+      "device_class": "battery",
+      "availability_topic": "speicher/akku/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "speicher_akku"
+        ],
+        "name": "Storage Battery"
+      }
+    }
+  },
+  {
+    "topic": "speicher/akku/online",
+    "payload": "true"
+  },
+  {
+    "topic": "speicher/akku/status",
+    "payload": {
+      "id": 0,
+      "apower": 286,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "speicher/akku/soc",
+    "payload": "58"
+  },
+  {
+    "topic": "homeassistant/sensor/aussensensor/temperature/config",
+    "payload": {
+      "name": "Aussentemperatur",
+      "unique_id": "aussentemperatur",
+      "device": {
+        "name": "Aussensensor",
+        "identifiers": ["aussensensor"],
+        "via_device": "energy_node"
+      },
+      "state_topic": "outstation/aussensensor/temperature",
+      "availability_topic": "outstation/aussensensor/status/online",
+      "payload_available": "1",
+      "payload_not_available": "0",
+      "unit_of_measurement": "°C",
+      "device_class": "temperature",
+      "state_class": "measurement",
+      "enabled_by_default": true
+    }
+  },
+  {
+    "topic": "outstation/aussensensor/temperature",
+    "payload": "7.9"
+  },
+  {
+    "topic": "outstation/aussensensor/status/online",
+    "payload": "1"
+  },
+  {
+    "topic": "homeassistant/switch/waeschetrockner/steckdose/config",
+    "payload": {
+      "name": "Socket",
+      "unique_id": "waeschetrockner_steckdose",
+      "state_topic": "plug/waeschetrockner/output",
+      "command_topic": "plug/waeschetrockner/output/set",
+      "payload_on": "ON",
+      "payload_off": "OFF",
+      "state_on": "ON",
+      "state_off": "OFF",
+      "availability_topic": "plug/waeschetrockner/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "waeschetrockner"
+        ],
+        "via_device": "energy_node",
+        "name": "Clothes Dryer"
+      }
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/waeschetrockner/power/config",
+    "payload": {
+      "name": "Power",
+      "unique_id": "waeschetrockner_power",
+      "state_topic": "plug/waeschetrockner/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "plug/waeschetrockner/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "waeschetrockner"
+        ],
+        "via_device": "energy_node",
+        "name": "Clothes Dryer"
+      }
+    }
+  },
+  {
+    "topic": "plug/waeschetrockner/online",
+    "payload": "true"
+  },
+  {
+    "topic": "plug/waeschetrockner/status",
+    "payload": {
+      "id": 0,
+      "apower": 0,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "plug/waeschetrockner/output",
+    "payload": "OFF"
+  },
+  {
+    "topic": "homeassistant/switch/spuelmaschine/steckdose/config",
+    "payload": {
+      "name": "Socket",
+      "unique_id": "spuelmaschine_steckdose",
+      "state_topic": "plug/spuelmaschine/output",
+      "command_topic": "plug/spuelmaschine/output/set",
+      "payload_on": "ON",
+      "payload_off": "OFF",
+      "state_on": "ON",
+      "state_off": "OFF",
+      "availability_topic": "plug/spuelmaschine/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "spuelmaschine"
+        ],
+        "via_device": "energy_node",
+        "name": "Dishwasher"
+      }
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/spuelmaschine/power/config",
+    "payload": {
+      "name": "Power",
+      "unique_id": "spuelmaschine_power",
+      "state_topic": "plug/spuelmaschine/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "plug/spuelmaschine/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "spuelmaschine"
+        ],
+        "via_device": "energy_node",
+        "name": "Dishwasher"
+      }
+    }
+  },
+  {
+    "topic": "plug/spuelmaschine/online",
+    "payload": "true"
+  },
+  {
+    "topic": "plug/spuelmaschine/status",
+    "payload": {
+      "id": 0,
+      "apower": 0,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "plug/spuelmaschine/output",
+    "payload": "OFF"
   }
 ]

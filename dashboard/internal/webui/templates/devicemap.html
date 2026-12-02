@@ -53,7 +53,7 @@
                 <div class="devicemap-panel-entity-head"><span class="devicemap-panel-entity-name" x-text="row.name"></span><span class="devicemap-panel-entity-value" x-text="row.valueText"></span></div>
                 <div class="devicemap-panel-consequence" x-show="row.consequence" x-text="row.consequence"></div>
                 <div class="devicemap-panel-entity-id" x-show="row.unit !== 'switch'" x-text="row.id"></div>
-                <label class="devicemap-panel-field">{{t "devicemap.panel.role"}}
+                <label class="devicemap-panel-field" x-show="!row.chainReference">{{t "devicemap.panel.role"}}
                   <select x-on:change="setDraft(row.id, 'role', $event.target.value)" x-bind:disabled="!canEditEnergy">
                     <optgroup label="{{t "devicemap.panel.optgroup.standard"}}">
                       <option value="" x-bind:selected="!row.assignment.role">{{t "energy.roles.no_role"}}</option>
@@ -70,6 +70,7 @@
                     </template>
                   </select>
                 </label>
+                <div class="devicemap-panel-source" x-show="row.chainReference"><span x-text="$t('energy.chains.reference_hint', {chain: row.chainReference})"></span></div>
                 <template x-if="row.unit === 'switch' && row.assignment.role === 'switch' && row.channels > 1">
                   <label class="devicemap-panel-field">{{t "devicemap.panel.channel"}}
                     <select x-on:change="setDraft(row.id, 'channel', $event.target.value)" x-bind:disabled="!canEditEnergy">
@@ -183,6 +184,12 @@
             </button>
           </div>
           <p class="devicemap-popover-text" x-show="popover.text" x-text="popover.text"></p>
+          <template x-if="popover.suggest && canEdit">
+            <div class="devicemap-chain-suggest-actions">
+              <button type="button" class="primary" x-on:click="acceptChainSuggest()">{{t "energy.chains.suggest.accept"}}</button>
+              <button type="button" x-on:click="dismissChainSuggest()">{{t "energy.chains.suggest.dismiss"}}</button>
+            </div>
+          </template>
           <dl x-show="popover.rows.length">
             <template x-for="(row, index) in popover.rows" x-bind:key="index">
               <div class="devicemap-popover-row"><dt x-text="row[0]"></dt>
@@ -242,6 +249,32 @@
                   </div>
                 </div>
               </div>
+              <template x-if="popover.edge.chainForm">
+                <div class="category-field">
+                  <span class="category-field-label">{{t "devicemap.edge.chain_label"}}</span>
+                  <template x-if="popover.edge.chainForm.link">
+                    <div class="devicemap-edge-chain-status">
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chain"></use></svg>
+                      <span class="devicemap-edge-chain-text"><span x-text="$t('devicemap.edge.chain_linked', {chain: popover.edge.chainForm.link.label})"></span><small x-text="popover.edge.chainForm.link.path"></small></span>
+                      <button type="button" class="pill-button" x-on:click="openEdgeChain()">{{t "devicemap.edge.chain_open"}}</button>
+                    </div>
+                  </template>
+                  <div x-show="canEditEnergy && !popover.edge.chainForm.link" class="devicemap-edge-chain">
+                    <label class="devicemap-panel-field"><span x-text="popover.edge.parentName"></span>
+                      <select x-on:change="popover.edge.chainForm.sourceEntity = $event.target.value">
+                        <template x-for="item in popover.edge.chainForm.source" x-bind:key="item.id"><option x-bind:value="item.id" x-text="item.name" x-bind:selected="item.id === popover.edge.chainForm.sourceEntity"></option></template>
+                      </select>
+                    </label>
+                    <label class="devicemap-panel-field"><span x-text="popover.edge.childName"></span>
+                      <select x-on:change="popover.edge.chainForm.targetEntity = $event.target.value">
+                        <template x-for="item in popover.edge.chainForm.target" x-bind:key="item.id"><option x-bind:value="item.id" x-text="item.name" x-bind:selected="item.id === popover.edge.chainForm.targetEntity"></option></template>
+                      </select>
+                    </label>
+                    <button type="button" class="pill-button" x-on:click="saveEdgeChain()">{{t "devicemap.edge.chain_save"}}</button>
+                  </div>
+                  <div x-show="!canEditEnergy && !popover.edge.chainForm.link"><span x-text="popover.edge.chainForm.chainLabel || $t('devicemap.edge.chain_none')"></span></div>
+                </div>
+              </template>
             </div>
           </template>
           <div class="devicemap-edge-actions" x-show="popover.edge && !popover.edge.membership && !popover.edge.subDevice">
@@ -305,6 +338,9 @@
         <button class="devicemap-layer-button" data-tour="devicemap-layer-balance" type="button" title="{{t "devicemap.layer.balance"}}" data-layer="balance" x-bind:aria-pressed="view.layers.balance" x-on:click="toggleLayer('balance')" x-bind:disabled="loading">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l7 4M7 12h6M7 18l7-4"/><circle cx="5" cy="6" r="1.8"/><circle cx="5" cy="12" r="1.8"/><circle cx="5" cy="18" r="1.8"/><circle cx="17" cy="12" r="4"/></g></svg><span class="devicemap-chip-text">{{t "devicemap.layer.balance"}}</span>
         </button>
+        <button class="devicemap-layer-button" data-tour="devicemap-layer-losses" type="button" title="{{t "devicemap.layer.losses"}}" data-layer="losses" x-bind:aria-pressed="view.layers.losses" x-on:click="toggleLayer('losses')" x-bind:disabled="loading">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chain"></use></svg><span class="devicemap-chip-text">{{t "devicemap.layer.losses"}}</span>
+        </button>
         </div>
         <span class="devicemap-toolbar-separator" aria-hidden="true"></span>
         <div class="devicemap-view-menu-anchor" x-on:click.outside="viewMenuOpen = false">
@@ -335,7 +371,7 @@
                 </button>
               </div>
             </div>
-            <div class="devicemap-view-menu-legend" x-show="view.layers.energy || view.layers.data || switchLegendVisible()" aria-label="{{t "devicemap.legend.aria"}}">
+            <div class="devicemap-view-menu-legend" x-show="view.layers.energy || view.layers.data || switchLegendVisible() || chainWarnVisible()" aria-label="{{t "devicemap.legend.aria"}}">
               <span class="devicemap-panel-eyebrow">{{t "devicemap.view_menu.legend"}}</span>
               <div class="devicemap-legend">
                 <span x-show="view.layers.energy"><i style="border-color: var(--flow-pv)"></i>{{t "devicemap.legend.pv"}}</span>
@@ -343,6 +379,8 @@
                 <span x-show="view.layers.energy"><i style="border-color: var(--flow-load)"></i>{{t "devicemap.legend.load"}}</span>
                 <span x-show="view.layers.energy"><i style="border-color: var(--flow-rest)"></i>{{t "devicemap.legend.sum"}}</span>
                 <span x-show="view.layers.energy"><i class="dashed" style="border-color: var(--warn-line)"></i>{{t "devicemap.legend.heuristic"}}</span>
+                <span x-show="view.layers.losses"><i class="dashed" style="border-color: var(--warn-line)"></i>{{t "devicemap.legend.losses"}}</span>
+                <span x-show="chainWarnVisible()"><span class="devicemap-chain-warning" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-warning"></use></svg></span>{{t "devicemap.legend.chain_warning"}}</span>
                 <span x-show="view.layers.energy && Object.keys(savedCategories).length"><i class="devicemap-cat-line"></i>{{t "devicemap.legend.category"}}</span>
                 <span x-show="view.layers.energy && Object.keys(savedGroups).length"><i class="dashed devicemap-group-line"></i>{{t "devicemap.legend.group"}}</span>
                 <span x-show="view.layers.data"><i class="dashed" style="border-color: var(--info-line)"></i>{{t "devicemap.legend.data"}}</span>
@@ -401,6 +439,30 @@
             </button>
           </header>
           <div class="devicemap-panel-body">
+            <div class="devicemap-chain-findings" x-show="panelView.findings && panelView.findings.length">
+              <template x-for="item in panelView.findings" x-bind:key="item.key">
+                <article class="energy-chain-finding devicemap-chain-finding" x-bind:class="{ 'is-open': isFindingOpen(item.key) }">
+                  <div class="energy-chain-finding-head">
+                    <button type="button" class="energy-chain-finding-toggle" x-bind:aria-expanded="isFindingOpen(item.key) ? 'true' : 'false'" x-bind:aria-controls="item.domId" x-on:click="toggleFinding(item.key)">
+                      <svg class="energy-chain-finding-icon" aria-hidden="true"><use href="#ico-warning"></use></svg>
+                      <span class="energy-chain-finding-title" x-text="item.title"></span>
+                      <svg class="energy-chain-finding-chevron" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+                    </button>
+                    <template x-if="item.link"><button type="button" class="energy-chain-finding-link" aria-label="{{t "chains.open_efficiency"}}" title="{{t "chains.open_efficiency"}}" x-on:click="openEfficiencyTab()"><svg aria-hidden="true"><use href="#ico-chain"></use></svg></button></template>
+                  </div>
+                  <div class="energy-chain-finding-fold" x-bind:id="item.domId" x-bind:inert="!isFindingOpen(item.key)">
+                    <div class="energy-chain-finding-inner">
+                      <template x-for="detail in item.items" x-bind:key="detail.key">
+                        <div class="energy-chain-finding-item">
+                          <p class="energy-chain-finding-text" x-text="detail.text"></p>
+                          <p class="energy-chain-finding-suggestion" x-show="detail.suggestion" x-text="detail.suggestion"></p>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                </article>
+              </template>
+            </div>
             <p class="devicemap-panel-empty" x-show="panelView.empty === 'no_values'">{{t "devicemap.panel.empty.no_values"}}</p>
             <p class="devicemap-panel-empty" x-show="panelView.empty === 'no_power'">{{t "devicemap.panel.empty.no_power"}}</p>
             <template x-for="row in panelView.rows" x-bind:key="row.id">
@@ -570,6 +632,7 @@
       </form>
     </template>
   </dialog>
+  {{template "chain-suggest-dialog"}}
   {{template "device-picker"}}
   {{template "revisions" .}}
 </section>

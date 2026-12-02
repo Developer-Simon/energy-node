@@ -48,6 +48,18 @@
 .auto-live-band { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--accent-line) 25%, transparent) 5px 8px); }
 .auto-live-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent-line); }
 .auto-live-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: .84rem; color: var(--text-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Lernwert-Strahl: von der unteren zur oberen Grenze, die Marke am aktuellen Wert. Mit Ersatzwert gedaempft. */
+.auto-live.is-learned .auto-figure-label .automation-icon { width: .85rem; height: .85rem; color: var(--accent-soft); }
+.auto-live-bar.is-tone-learned .auto-live-fill { background: color-mix(in srgb, var(--accent-line) 32%, transparent); }
+.auto-live-bar.is-tone-learned-fallback .auto-live-fill { background: color-mix(in srgb, var(--text-faint) 18%, transparent); }
+.auto-live-bar.is-tone-learned .auto-live-mark, .auto-live-bar.is-tone-learned-fallback .auto-live-mark { width: 3px; margin-left: -1.5px; background: var(--accent); }
+.auto-live-bar.is-tone-learned-fallback .auto-live-mark { background: var(--text-muted); }
+.auto-live-bar.is-tone-learned .auto-live-label span:last-child, .auto-live-bar.is-tone-learned-fallback .auto-live-label span:last-child { font-weight: 500; color: var(--text); }
+.auto-live-year { display: grid; gap: 4px; margin-top: 6px; min-width: 0; }
+.auto-live-year-plot { display: block; width: 100%; height: 24px; border-radius: 6px; overflow: hidden; }
+.auto-live-year-band { fill: var(--accent-bg); }
+.auto-live-year-line { fill: none; stroke: var(--text-muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.auto-live-year-text { margin: 0; font-size: .78rem; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) { .auto-live-fill { transition: none; } }
 
 /* Schaltflaechen im Kopf der Regel: Testen geistert, Bearbeiten hat einen Rahmen. */
@@ -392,10 +404,57 @@ html:has(#automations-panel.active) { scrollbar-gutter: stable; }
 .auto-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .6rem .9rem; align-items: start; }
 .auto-field { display: grid; gap: .3rem; align-content: start; min-width: 0; }
 .auto-field-wide { grid-column: 1 / -1; }
+/* Zahl-Stepper und Einheiten-Select nebeneinander, damit das Feld nicht hoeher wird als die Nachbarn. */
+.auto-field-pair { display: flex; gap: .4rem; align-items: stretch; min-width: 0; }
+.auto-field .auto-field-pair > .auto-stepper { flex: 1 1 auto; min-width: 0; }
+.auto-field .auto-field-pair > select { flex: 0 0 auto; width: auto; height: 40px; }
 .auto-field-head { display: flex; align-items: center; gap: .3rem; min-height: 1.35rem; }
 .auto-field > .auto-field-label { display: flex; align-items: center; min-height: 1.35rem; }
 .auto-field-label { font-size: .8rem; color: var(--text-muted); }
 .auto-field input, .auto-field select { width: 100%; min-width: 0; }
+/* --- Lernwerte (auto-lv-*). Eigenes Praefix: auto-learn-* gehoert dem Vorschlagsband und dem Befund-Popover. --- */
+/* Editor: im Satz das Feld oder die Pille mit dem Lernwert, daneben der Umschalter wie ueber/unter. */
+.auto-lv-control { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.auto-lv-fixed { display: inline-flex; min-width: 0; }
+.auto-lv-pill { display: inline-flex; align-items: center; gap: 6px; height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-bg); color: var(--text-strong); font-size: .92rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.auto-lv-pill .automation-icon, .auto-lv-mode .automation-icon, .auto-lv-chip .automation-icon { width: .95rem; height: .95rem; color: var(--accent-soft); }
+.auto-lv-mode .auto-segment-tab { padding: .4rem .7rem; font-size: .84rem; white-space: nowrap; }
+.auto-lv-mode .auto-segment-tab[aria-checked="false"] .automation-icon { color: inherit; }
+/* Panel unter der Zeile: das Feld nimmt dann die ganze Breite, das Panel bricht in eine eigene Zeile um. */
+.auto-field:has(> .auto-lv-panel.is-open) { flex: 1 1 100%; grid-column: 1 / -1; }
+.auto-lv-panel { flex: 1 1 100%; box-sizing: border-box; display: grid; gap: 12px; min-width: 0; margin-top: 2px; padding: 12px 14px; border-radius: 12px; background: var(--sunken); }
+.auto-lv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.auto-field .auto-lv-select { width: auto; max-width: 100%; min-width: 0; height: 36px; padding: 0 .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text-strong); font: inherit; font-size: .88rem; }
+.auto-lv-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.auto-lv-origin { min-width: 0; font-size: .8rem; color: var(--text-muted); }
+.auto-lv-bounds { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
+.auto-lv-bound { display: grid; gap: 5px; min-width: 0; }
+.auto-lv-label { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
+.auto-field .auto-lv-bound input[type="time"] { width: 8.5rem; height: 36px; border: 1px solid var(--border-soft); background: var(--panel); }
+.auto-lv-bound .auto-stepper { background: var(--panel); }
+.auto-lv-help { margin: 0; font-size: .78rem; color: var(--text-muted); }
+/* Einblenden des Panels: kurz und von oben, wie es aus der Zeile kommt. */
+.auto-lv-enter { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+.auto-lv-enter-start { opacity: 0; transform: translateY(-4px); }
+.auto-lv-enter-end { opacity: 1; transform: none; }
+/* Hauszustand: Ist-Zustand mit Lernstand, darunter die Ersatzwahl. */
+.auto-lv-state { flex: 1 1 100%; grid-column: 1 / -1; box-sizing: border-box; display: grid; gap: 10px; min-width: 0; padding: 12px 14px; border-radius: 12px; background: var(--sunken); }
+.auto-lv-state-now { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .88rem; color: var(--text); }
+.auto-lv-state-now .automation-icon { width: 1rem; height: 1rem; color: var(--accent-soft); }
+.auto-lv-state.is-met .auto-lv-state-now { color: var(--ok); font-weight: 600; }
+.auto-lv-state.is-none .auto-lv-state-now, .auto-lv-state.is-stale .auto-lv-state-now { color: var(--text-muted); }
+.auto-lv-state.is-none .auto-lv-state-now .automation-icon, .auto-lv-state.is-stale .auto-lv-state-now .automation-icon { color: var(--text-faint); }
+.auto-lv-state-fallback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* Regelkarte: Chip mit Name und Wert, darunter die Herkunft. Der Strahl steht oben bei den Live-Balken. */
+.auto-lv { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.auto-lv-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; padding: 3px 10px 3px 8px; border: 1px solid var(--accent-line); border-radius: 999px; background: var(--accent-bg); font-size: .8rem; color: var(--text); }
+.auto-lv-chip-name { min-width: 0; overflow-wrap: anywhere; }
+.auto-lv-chip-value { color: var(--text-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.auto-lv.is-fallback .auto-lv-chip { border-style: dashed; background: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .auto-lv-enter { transition: opacity 120ms ease; }
+  .auto-lv-enter-start { transform: none; }
+}
 .auto-edit-foot { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding-top: .8rem; border-top: 1px solid var(--border-soft); }
 
 /* --- Karten der Bedingungen und weiche Felder (Entwurf Teil 2): Kopf mit Ton-Kachel,
@@ -429,31 +488,6 @@ html:has(#automations-panel.active) { scrollbar-gutter: stable; }
 .auto-tile-icon.is-tone-info { background: color-mix(in srgb, var(--info) 16%, transparent); color: var(--info); }
 .auto-tile-icon .automation-icon { width: 1.05rem; height: 1.05rem; }
 
-.auto-input { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; padding: 0 .75rem; border: 1px solid transparent; border-radius: 10px; background: var(--panel-alt); color: var(--text-strong); font: inherit; font-size: .92rem; font-variant-numeric: tabular-nums; }
-.auto-input::placeholder { color: var(--text-faint); opacity: 1; }
-.auto-input:focus { outline: none; border-color: var(--accent-line); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
-.auto-input::-webkit-outer-spin-button, .auto-input::-webkit-inner-spin-button { margin: 0; -webkit-appearance: none; }
-.auto-input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
-
-/* Wie der .stepper in settings-controls.css: Rahmen außen, Trennlinien um das Zahlenfeld, Tasten ohne Rahmen. */
-.auto-stepper { box-sizing: border-box; display: flex; align-items: stretch; height: 40px; min-width: 9.5rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--sunken); overflow: hidden; }
-/* Zahl und Einheit stehen auf einer Grundlinie, die kleinere Einheit beginnt
-   also an der Unterkante der Ziffern. Ziffern haben keine Unterlaenge, mit
-   der normalen Zeilenhoehe sitzen sie deshalb knapp 1 px zu hoch. Das
-   padding-top im Feld darunter gleicht das aus (gemessen im Dialog). */
-.auto-stepper-field { flex: 1; min-width: 4.5rem; display: flex; align-items: baseline; justify-content: center; gap: .25rem; padding: 0 .35rem; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
-/* field-sizing macht das Eingabefeld so breit wie die Zahl. Zahl und Einheit
-   bleiben als Paar in der Mitte und wachsen nach beiden Seiten. Ohne
-   Unterstuetzung bleibt es bei 5ch und rechtsbuendig. */
-.auto-stepper-field .auto-input { flex: 0 1 auto; width: auto; field-sizing: content; min-width: 1ch; max-width: 100%; height: 100%; padding: .12em 0 0; border-radius: 0; background: transparent; text-align: center; }
-@supports not (field-sizing: content) { .auto-stepper-field .auto-input { width: 5ch; text-align: right; } }
-.auto-stepper-field .auto-input-unit { position: static; transform: none; flex: none; margin-left: 2px; }
-.auto-stepper-field:focus-within { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
-.auto-stepper-field .auto-input:focus { box-shadow: none; border-color: transparent; }
-.auto-input-unit { position: absolute; top: 50%; right: .7rem; transform: translateY(-50%); font-size: .78rem; color: var(--text-muted); pointer-events: none; }
-.auto-stepper-btn { flex: none; width: 2.25rem; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 1.1rem; cursor: pointer; }
-.auto-stepper-btn:hover { color: var(--text-strong); }
-.auto-stepper-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .auto-cond { display: grid; gap: .5rem; margin-bottom: .6rem; }
 /* Felder einer Reihe stehen unten buendig, auch wenn ein Label umbricht. */
 .auto-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; gap: .7rem; }
@@ -554,7 +588,7 @@ html:has(#automations-panel.active) { scrollbar-gutter: stable; }
 .auto-assist-option.is-selected { border-color: var(--accent-line); }
 .auto-assist-option.is-off { opacity: .55; cursor: not-allowed; }
 .auto-assist-option input { accent-color: var(--accent); }
-.auto-assist-option-text { display: grid; flex: 1 1 auto; min-width: 0; }
+.auto-assist-option-text { display: grid; gap: .15rem; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 .auto-assist-option .auto-assist-reason { flex-basis: 100%; }
 .auto-assist-cards { gap: .5rem; }
 .auto-assist-card { display: grid; justify-items: start; gap: .25rem; padding: .8rem .9rem; border: 1px solid var(--border-soft); border-radius: 14px; background: var(--panel-alt); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -657,6 +691,10 @@ label.settings-toggle.auto-assist-check .settings-toggle-track { flex: none; wid
   .auto-rule[data-mode="edit"] .auto-card-head { display: contents; }
   .auto-rule[data-mode="edit"] .auto-card-head > .auto-tile-icon { grid-column: 1; grid-row: 1; background: transparent; }
   .auto-rule[data-mode="edit"] .auto-card > .auto-fields { grid-column: 2; grid-row: 1; min-width: 0; }
+  /* Mit Lernwert-Panel oder Hauszustand wird die Zeile hoch: Icon und Loeschen bleiben an der ersten Zeile. */
+  .auto-rule[data-mode="edit"] .auto-card:has(.auto-lv-panel.is-open, .auto-lv-state) { align-items: start; }
+  .auto-rule[data-mode="edit"] .auto-card:has(.auto-lv-panel.is-open, .auto-lv-state) > .auto-card-head > .auto-tile-icon,
+  .auto-rule[data-mode="edit"] .auto-card:has(.auto-lv-panel.is-open, .auto-lv-state) .auto-card-actions { margin-top: 3px; }
   .auto-rule[data-mode="edit"] .auto-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .auto-rule[data-mode="edit"] .auto-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 0 auto; }
   /* Aktion "Aus Messwert": Gerät, Messfelder und Quellwahl in einer umbrechenden Zeile wie die Satzzeilen. Die inneren Gruppen geben ihre Felder an die Zeile ab, die Quellwahl steht am Ende. */
@@ -885,3 +923,271 @@ label.settings-toggle.auto-assist-check .settings-toggle-track { flex: none; wid
 }
 .auto-scale-svg:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: 8px; }
 .auto-assist-now, .auto-assist-fit { margin: 0; font-size: .86rem; color: var(--text-muted); }
+
+/* Messkette in einer Bedingung: Kette und Signal in einer Zeile, darunter
+   die Felder des Signals wie bei der Bilanzbedingung. */
+.auto-chain-head { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; min-width: 0; }
+.auto-chain-pick { flex: 0 1 16rem; }
+.auto-chain-signal-field { flex: 1 1 auto; min-width: 0; }
+.auto-chain-signal { flex-wrap: wrap; max-width: 100%; }
+.auto-chain-points { display: flex; flex-wrap: wrap; gap: .3rem; }
+.auto-chain-note { font-size: .78rem; color: var(--text-muted); }
+.auto-chain-once { min-height: 2rem; }
+.auto-chain-once .settings-toggle { flex: none; }
+.auto-chain-once .auto-flow-label { min-width: 0; color: var(--text); }
+
+/* --- Befunde: Marke an der Regel, Popover und Ist-Soll-Grafik (automation-evidence.js) --- */
+.auto-learn-mark { box-sizing: border-box; display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn); cursor: pointer; transition: transform 120ms var(--ease-out), box-shadow 150ms ease; }
+.auto-learn-mark .automation-icon { width: 1rem; height: 1rem; }
+.auto-learn-mark.is-info { border-color: var(--info-line); background: var(--info-bg); color: var(--info); }
+.auto-learn-mark.is-bad { border-color: var(--bad-line); background: var(--bad-bg); color: var(--bad); }
+.auto-learn-mark.is-open { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 28%, transparent); }
+.auto-learn-mark:active { transform: scale(.97); }
+.auto-learn-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Mobil: der zugeklappte Kopf bekommt mit Marke eine vierte Rasterspalte neben dem Schalter */
+@media (max-width: 899.98px) {
+  .auto-learn-mark { width: 28px; height: 28px; }
+  .automation-rule-head.has-finding,
+  .automation-rule-head.is-collapsed.has-finding { grid-template-columns: 34px minmax(0, 1fr) auto auto; }
+  .automation-rule-head > .auto-learn-mark { grid-column: 3; grid-row: 1; }
+  .automation-rule-head.has-finding > label.settings-toggle { grid-column: 4; grid-row: 1; }
+}
+
+.auto-learn-pop { position: fixed; z-index: 60; box-sizing: border-box; padding: .85rem .95rem .9rem; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid var(--border-soft); box-shadow: 0 12px 32px rgba(0, 0, 0, .28);
+  animation: auto-learn-pop-in 160ms var(--ease-out) backwards; }
+@keyframes auto-learn-pop-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+/* Austritt per x-transition:leave: Klasse mit der Dauer, Endzustand schrumpft und blendet aus.
+   Der Einlauf oben fuellt nicht vor, sonst hielte er den Endwert gegen den Austritt. */
+.auto-learn-pop-leave { transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out); }
+.auto-learn-pop-out { opacity: 0; transform: scale(.96); }
+@keyframes auto-learn-fade { from { opacity: 0; } to { opacity: 1; } }
+.auto-learn-pop-head { display: flex; gap: .5rem; align-items: flex-start; padding-right: 1.6rem; }
+.auto-learn-pop-head h4 { margin: 0; flex: 1; min-width: 0; font-size: .95rem; line-height: 1.2rem; color: var(--text-strong); }
+.auto-learn-pop-head .automation-icon { flex: none; width: 1.05rem; height: 1.05rem; margin-top: .075rem; }
+.auto-learn-pop-head .automation-icon.is-warn { color: var(--warn); }
+.auto-learn-pop-head .automation-icon.is-info { color: var(--info); }
+.auto-learn-pop-head .automation-icon.is-bad { color: var(--bad); }
+.auto-learn-pop-close { position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); cursor: pointer; }
+.auto-learn-pop-close .automation-icon { width: .85rem; height: .85rem; }
+.auto-learn-pop-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.auto-learn-pop-text { margin: .35rem 0 0; font-size: .88rem; line-height: 1.45; }
+.auto-learn-pop-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .75rem; }
+.auto-learn-pop .auto-btn-text { padding: 7px 11px; }
+.auto-learn-pop .auto-learn-fix.is-primary { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-line); }
+.auto-learn-pop-actions .auto-learn-ignore { margin-left: auto; }
+
+/* Ist-Soll-Grafik: Spuren als SVG, Beschriftung als HTML */
+.auto-learn-evidence { margin: .7rem 0 .15rem; }
+.auto-learn-is { display: grid; gap: .3rem; transform-origin: left center; }
+.auto-learn-lane { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: .5rem; align-items: center; }
+.auto-learn-lane-label { font-size: .72rem; font-weight: 600; color: var(--text-muted); }
+.auto-learn-scale-bar { margin: .6rem 0 .25rem; font-size: .78rem; font-weight: 600; color: var(--text); }
+.auto-learn-scale-bar:first-child { margin-top: 0; }
+.auto-learn-lane.is-soll .auto-learn-lane-label { color: var(--accent-line); }
+.auto-learn-lane-svg { display: block; width: 100%; height: 16px; background: var(--sunken); border-radius: 5px; }
+.auto-learn-lane-svg .auto-learn-ist { fill: var(--flow-rest); }
+.auto-learn-lane-svg .auto-learn-bar { fill: var(--flow-rest); }
+.auto-learn-lane-svg .auto-learn-soft { opacity: .35; }
+/* Hilfslinien liegen hinter den Balken: 1 px, sehr zurueckhaltend */
+.auto-learn-lane-svg .auto-learn-grid { stroke: var(--text-faint); stroke-opacity: .35; stroke-width: 1; }
+.auto-learn-lane-svg .auto-learn-soll { fill: var(--accent); }
+.auto-learn-lane-svg line { stroke-width: 2; }
+.auto-learn-lane-svg .auto-learn-mark-soll { stroke: var(--accent); }
+.auto-learn-lane-svg .auto-learn-mark-wide { stroke-width: 3; }
+.auto-learn-lane-svg .auto-learn-mark-threshold { stroke: var(--text-strong); }
+.auto-learn-lane-svg .auto-learn-curve { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.auto-learn-lane-svg .auto-learn-curve.auto-learn-ist { stroke: var(--flow-rest); }
+.auto-learn-lane-svg .auto-learn-clear { fill: none; stroke: var(--accent); stroke-opacity: .45; stroke-width: 1.5; stroke-linejoin: round; }
+.auto-learn-lane-svg .auto-learn-best { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.auto-learn-lane-svg .auto-learn-throttled { fill: var(--accent-bg); stroke: none; }
+/* Kurven: Ist und Soll in einem Koordinatensystem, so hoch wie zwei Spuren samt Abstand */
+.auto-learn-plot { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: .5rem; align-items: stretch; }
+.auto-learn-plot-legend { display: flex; flex-direction: column; justify-content: center; gap: .35rem; }
+.auto-learn-plot-key { font-size: .72rem; font-weight: 600; line-height: 1; color: var(--text-muted); }
+.auto-learn-plot-key.is-soll { color: var(--accent-line); }
+.auto-learn-plot-area { position: relative; min-width: 0; height: 40px; background: var(--sunken); border-radius: 5px; }
+.auto-learn-plot-svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.auto-learn-plot-svg .auto-learn-grid { stroke: var(--text-faint); stroke-opacity: .35; stroke-width: 1; }
+.auto-learn-plot-svg .auto-learn-curve.auto-learn-ist { fill: none; stroke: var(--flow-rest); stroke-width: 2; stroke-linejoin: round; }
+.auto-learn-plot-svg .auto-learn-soll-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.auto-learn-plot-svg .auto-learn-clear { fill: none; stroke: var(--accent); stroke-opacity: .45; stroke-width: 1.5; stroke-linejoin: round; }
+.auto-learn-plot-svg .auto-learn-best { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.auto-learn-plot-svg .auto-learn-throttled { fill: var(--accent-bg); stroke: none; }
+.auto-learn-axis { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: .5rem; }
+/* Spuren und Achse teilen die Spalte, deshalb bleiben die Ticks auf den Balken. */
+.auto-learn-labelled { --auto-learn-label-w: 4.2rem; }
+.auto-learn-labelled .auto-learn-lane,
+.auto-learn-labelled .auto-learn-axis { grid-template-columns: var(--auto-learn-label-w) minmax(0, 1fr); }
+.auto-learn-axis-track { position: relative; height: 1.1rem; min-width: 0; }
+.auto-learn-ticks { position: absolute; top: 0; left: 0; width: 100%; height: 5px; overflow: visible; }
+.auto-learn-ticks line { stroke: var(--text-faint); stroke-width: 1; }
+.auto-learn-ticks .is-minor { stroke-opacity: .6; }
+.auto-learn-axis-label { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; font-size: .68rem; line-height: 1; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.auto-learn-axis-label.is-start { transform: none; }
+.auto-learn-axis-label.is-end { transform: translateX(-100%); }
+.auto-learn-chips { display: flex; flex-wrap: wrap; gap: .3rem; min-width: 0; }
+.auto-learn-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .76rem; padding: .08rem .5rem; border-radius: 999px;
+  background: var(--panel-alt); border: 1px solid var(--border-soft); color: var(--text); }
+.auto-learn-target { justify-self: start; margin-left: calc(2.2rem + .5rem); padding: .15rem .6rem; border-radius: 8px; font-size: .8rem; font-weight: 600;
+  color: var(--text-strong); background: var(--accent-bg); border: 1px solid var(--accent-line); }
+.auto-learn-target.is-missing { color: var(--bad); background: transparent; border: 1px dashed var(--bad-line); }
+/* Einlauf beim Oeffnen eines Belegs. Die Klasse is-enter setzt AutomationEvidence.mount
+   nur beim ersten Einfuegen, Aktualisierungen laufen deshalb nicht erneut ab. Ist vor Soll,
+   Soll folgt mit 60 ms Versatz. Nur transform, opacity und clip-path, ohne Schleife. */
+.auto-learn-evidence.is-enter .auto-learn-is { animation: auto-learn-chart-in 200ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.auto-learn-evidence.is-enter .auto-learn-shape-scale .auto-learn-lane-svg .auto-learn-ist { transform-box: fill-box; transform-origin: left center; animation: auto-learn-bar-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.auto-learn-evidence.is-enter .auto-learn-shape-scale .auto-learn-lane-svg .auto-learn-soll { transform-box: fill-box; transform-origin: left center; animation: auto-learn-bar-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: calc(var(--i, 0) * 40ms + 60ms); }
+.auto-learn-evidence.is-enter .auto-learn-shape-events .auto-learn-lane.is-soll .auto-learn-lane-svg { animation: auto-learn-trace 240ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both; }
+.auto-learn-evidence.is-enter .auto-learn-plot-svg.is-soll { animation: auto-learn-trace 240ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both; }
+/* Die Einlauf-Keyframes setzen nur den Startwert. Der Endwert ist der Ruhewert des Elements
+   (der Soll-Balken hat eigene Deckkraft .35), sonst blinkt er beim Ende der Animation auf. */
+@keyframes auto-learn-bar-in { from { opacity: 0; transform: scaleX(0.02); } }
+@keyframes auto-learn-trace { from { opacity: 0; clip-path: inset(0 100% 0 0 round 5px); } to { clip-path: inset(0 0 0 0 round 5px); } }
+@keyframes auto-learn-chart-in { from { opacity: 0; transform: scale(.985); } }
+@keyframes auto-learn-chart-fade { from { opacity: 0; } }
+/* Ausschnitt oder ganzer Tag der Tagesgrafik */
+.auto-learn-zoom { box-sizing: border-box; display: flex; justify-content: flex-end; margin: .1rem 0 0; }
+.auto-learn-zoom-btn { box-sizing: border-box; padding: .2rem .5rem; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: .74rem; line-height: 1.2; cursor: pointer;
+  transition: transform 120ms var(--ease-out), background-color 120ms ease, color 120ms ease; }
+.auto-learn-zoom-btn:active { transform: scale(.97); }
+.auto-learn-zoom-btn[aria-pressed="true"] { color: var(--text-strong); background: var(--panel-alt); }
+.auto-learn-zoom-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .auto-learn-zoom-btn:hover { color: var(--text-strong); background: var(--panel-alt); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-learn-mark { transition: none; }
+  .auto-learn-mark:active { transform: none; }
+  .auto-learn-pop { animation-name: auto-learn-fade; }
+  .auto-learn-pop-leave { transition: opacity 160ms ease; }
+  .auto-learn-pop-out { transform: none; }
+  /* Reduzierte Bewegung: nur ein kurzes Einblenden per opacity, ohne Verschiebung */
+  .auto-learn-evidence.is-enter .auto-learn-is,
+  .auto-learn-evidence.is-enter .auto-learn-shape-scale .auto-learn-lane-svg .auto-learn-ist,
+  .auto-learn-evidence.is-enter .auto-learn-shape-scale .auto-learn-lane-svg .auto-learn-soll,
+  .auto-learn-evidence.is-enter .auto-learn-shape-events .auto-learn-lane.is-soll .auto-learn-lane-svg,
+  .auto-learn-evidence.is-enter .auto-learn-plot-svg.is-soll { animation: auto-learn-chart-fade 200ms ease-out both; animation-delay: 0ms; }
+  .auto-learn-zoom-btn { transition: none; }
+  .auto-learn-zoom-btn:active { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .auto-learn-pop { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* Vorschlagsband oberhalb der Regeln: Kacheln, aufgeklappte Karte, Hinweis mit Rueckgaengig */
+.auto-learn-band { box-sizing: border-box; margin: .4rem 0 1rem; }
+.auto-learn-band-head { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .5rem; }
+.auto-learn-band-title { margin: 0; font-size: .82rem; font-weight: 600; color: var(--text-muted); letter-spacing: .01em; }
+.auto-learn-band-count { font-size: .78rem; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.auto-learn-band-empty { box-sizing: border-box; display: flex; gap: .6rem; align-items: center; margin: 0; padding: .7rem .9rem;
+  border: 1px dashed var(--border-soft); border-radius: var(--radius-md); color: var(--text-muted); font-size: .88rem; }
+.auto-learn-band-empty .automation-icon { flex: none; color: var(--text-faint); }
+
+.auto-learn-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: .5rem; }
+.auto-learn-tiles.is-all { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.auto-learn-tile { box-sizing: border-box; display: grid; gap: 2px; min-width: 0; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: var(--panel); border: 1px solid var(--border-soft); border-radius: var(--radius-md); padding: .6rem .75rem;
+  transition: transform 120ms var(--ease-out), border-color 150ms ease, background-color 150ms ease; }
+.auto-learn-tile-title { color: var(--text-strong); font-weight: 600; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.auto-learn-tile-line { font-size: .8rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.auto-learn-tile:active, .auto-learn-more:active { transform: scale(.97); }
+.auto-learn-tile:focus-visible, .auto-learn-more:focus-visible, .auto-learn-hint-undo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* button-Praefix und :not(:disabled), damit der globale button:hover-Stil nicht gewinnt */
+@media (hover: hover) and (pointer: fine) { button.auto-learn-tile:hover:not(:disabled) { border-color: var(--border); background: var(--panel); color: inherit; } }
+button.auto-learn-tile[aria-expanded="true"]:not(:disabled) { background: var(--accent-bg); }
+.auto-learn-group { justify-self: start; font-size: .7rem; font-weight: 600; letter-spacing: .02em; color: var(--text-faint); }
+.auto-learn-group.is-habit { color: var(--accent-line); }
+.auto-learn-group.is-reliability { color: var(--warn); }
+.auto-learn-group.is-check { color: var(--info); }
+.auto-learn-group.is-energy { color: var(--flow-pv); }
+.auto-learn-more { box-sizing: border-box; font: inherit; font-size: .88rem; font-weight: 600; color: var(--text-muted); cursor: pointer; background: transparent;
+  border: 1px dashed var(--border); border-radius: var(--radius-md); padding: 0 1rem; min-width: 3.2rem;
+  transition: transform 120ms var(--ease-out); }
+.auto-learn-tiles.is-all .auto-learn-more { grid-column: 1 / -1; padding: .45rem; }
+
+/* Aufklappen: Hoehe ueber grid-template-rows, unterbrechbar */
+.auto-learn-detail { display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows 240ms var(--ease-out), opacity 240ms var(--ease-out); }
+.auto-learn-detail.is-open { grid-template-rows: 1fr; opacity: 1; }
+/* Polster fuer Schatten und Spitze, sonst schneidet overflow sie ab */
+.auto-learn-detail-clip { overflow: hidden; min-height: 0; padding: 0 6px 10px; margin: 0 -6px -10px; }
+/* Die Karte haengt an ihrer Kachel: neutraler Rand, weicher Schatten, Spitze zur Kachelmitte */
+.auto-learn-card { box-sizing: border-box; position: relative; margin-top: 12px; background: var(--panel); border: 1px solid var(--border-soft); border-radius: var(--radius-md); padding: .9rem 1rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 6px 18px rgba(0, 0, 0, .07); }
+.auto-learn-card::before { content: ""; position: absolute; top: -7px; left: var(--auto-learn-caret, 2rem); width: 12px; height: 12px;
+  background: var(--panel); border-left: 1px solid var(--border-soft); border-top: 1px solid var(--border-soft); border-top-left-radius: 2px;
+  transform: translateX(-50%) rotate(45deg); transition: left 240ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .auto-learn-card::before { transition: none; } }
+.auto-learn-card-tags { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; }
+.auto-learn-card-device { font-size: .82rem; color: var(--text-muted); flex: 1 1 8rem; min-width: 0; }
+.auto-learn-season { font-size: .74rem; color: var(--text-muted); border: 1px dashed var(--border); border-radius: 999px; padding: .1rem .55rem; white-space: nowrap; }
+.auto-learn-card-title { margin: .45rem 0 0; font-size: 1.02rem; line-height: 1.25; letter-spacing: -.005em; color: var(--text-strong); }
+.auto-learn-card-text { margin: .3rem 0 0; font-size: .86rem; line-height: 1.45; color: var(--text-muted); }
+/* Soll-Spur der aufgeklappten Karte: erscheint 120 ms nach dem Aufklappen, 280 ms, einmal.
+   is-enter setzt die Karte beim Aufklappen und nimmt es nach 400 ms wieder weg. */
+.auto-learn-card.is-enter .auto-learn-plot-svg.is-soll { animation: auto-learn-trace 280ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both; }
+.auto-learn-card.is-enter .auto-learn-shape-events .auto-learn-lane.is-soll .auto-learn-lane-svg { animation: auto-learn-trace 280ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both; }
+/* Erklaerung von Ist und Soll: Info-Knopf oben rechts an der Grafik, der Tooltip schwebt darunter.
+   Nur opacity und transform animieren. Hover oeffnet mit 150 ms Verzoegerung, Tipp und Fokus sofort. */
+.auto-learn-evidence { position: relative; }
+.auto-learn-tip-wrap { box-sizing: border-box; position: absolute; top: .15rem; right: .15rem; z-index: 3; }
+.auto-learn-tip-btn { box-sizing: border-box; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; color: var(--text-faint); cursor: pointer; transition: transform 120ms var(--ease-out); }
+.auto-learn-tip-btn:active { transform: scale(.97); }
+.auto-learn-tip-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .auto-learn-tip-btn:hover { color: var(--text-muted); } }
+.auto-learn-tip { box-sizing: border-box; display: block; position: absolute; top: calc(100% + .3rem); right: 0; width: max-content;
+  max-width: min(18rem, calc(100vw - 3rem)); padding: .5rem .65rem; border: 1px solid var(--border-soft); border-radius: 8px; background: var(--panel);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .16); color: var(--text-muted); font-size: .75rem; line-height: 1.4; text-align: left; white-space: normal;
+  opacity: 0; transform: scale(.96) translateY(2px); transform-origin: top right; visibility: hidden; pointer-events: none;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 0s linear 150ms; }
+.auto-learn-tip::before { content: ""; position: absolute; left: 0; right: 0; top: -.4rem; height: .4rem; }
+.auto-learn-tip-btn:focus-visible + .auto-learn-tip,
+.auto-learn-tip.is-open { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 0s; }
+@media (hover: hover) and (pointer: fine) {
+  .auto-learn-tip-wrap:hover > .auto-learn-tip { opacity: 1; transform: none; visibility: visible; pointer-events: auto;
+    transition: opacity 150ms var(--ease-out) 150ms, transform 150ms var(--ease-out) 150ms, visibility 0s 150ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auto-learn-tip-btn { transition: none; }
+  .auto-learn-tip-btn:active { transform: none; }
+  .auto-learn-tip { transform: none; transition: opacity 150ms ease, visibility 0s linear 150ms; }
+  .auto-learn-tip-btn:focus-visible + .auto-learn-tip,
+  .auto-learn-tip.is-open { transform: none; transition: opacity 150ms ease, visibility 0s; }
+}
+.auto-learn-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem 1rem; margin: .7rem 0 .2rem; font-size: .88rem; }
+.auto-learn-facts > div { display: flex; justify-content: space-between; gap: .5rem; min-width: 0; }
+.auto-learn-facts dt { color: var(--text-muted); }
+.auto-learn-facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.auto-learn-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .75rem; }
+.auto-learn-actions .auto-btn-text.is-primary { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-line); }
+.auto-learn-actions .auto-learn-push { margin-left: auto; }
+
+/* Rueckgaengig: steigt von unten ein, 220 ms */
+.auto-learn-hint { box-sizing: border-box; display: none; align-items: center; gap: .8rem; margin: .6rem 0 0; padding: .45rem .45rem .45rem 1rem;
+  border-radius: 999px; background: var(--text-strong); color: var(--bg); font-size: .88rem; }
+.auto-learn-hint.is-on { display: flex; animation: auto-learn-rise 220ms var(--ease-out) both; }
+.auto-learn-hint > span { flex: 1; min-width: 0; }
+.auto-learn-hint-undo { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: .3rem .85rem; background: var(--bg); color: var(--text-strong); cursor: pointer; }
+@keyframes auto-learn-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 640px) {
+  .auto-learn-tiles, .auto-learn-tiles.is-all { grid-template-columns: minmax(0, 1fr); }
+  .auto-learn-more { padding: .5rem; }
+}
+@media (max-width: 480px) {
+  .auto-learn-facts { grid-template-columns: minmax(0, 1fr); }
+  .auto-learn-actions .auto-learn-push { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-learn-tile, .auto-learn-more { transition: none; }
+  .auto-learn-tile:active, .auto-learn-more:active { transform: none; }
+  .auto-learn-detail { transition: opacity 240ms var(--ease-out); }
+  .auto-learn-hint.is-on { animation-name: auto-learn-fade; }
+  /* Reduzierte Bewegung: die Soll-Spur nur blenden, ohne Maske */
+  .auto-learn-card.is-enter .auto-learn-plot-svg.is-soll { animation: auto-learn-chart-fade 280ms ease-out 120ms both; }
+  .auto-learn-card.is-enter .auto-learn-shape-events .auto-learn-lane.is-soll .auto-learn-lane-svg { animation: auto-learn-chart-fade 280ms ease-out 120ms both; }
+}

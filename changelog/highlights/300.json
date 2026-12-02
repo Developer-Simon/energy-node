@@ -1,0 +1,9 @@
+{
+  "de": {
+    "*": "Monitoring prüft, was übernommene Vorschläge bringen, Regeln melden einen Saisonwechsel"
+  },
+  "en": {
+    "*": "Monitoring checks the results of adopted suggestions and rules report a season drift"
+  },
+  "folded_into": 283
+}

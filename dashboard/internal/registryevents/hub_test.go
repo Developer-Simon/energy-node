@@ -337,3 +337,46 @@ func TestSelectBautTeilJeAuswahl(t *testing.T) {
 		t.Errorf("A im Leerlauf = %v, want a:2:2 (ModeIdle)", got)
 	}
 }
+
+func TestHubSubscribers(t *testing.T) {
+	f := newFixture(4)
+	if got := f.hub.Subscribers(); got != 0 {
+		t.Fatalf("Subscribers() ohne Abonnenten = %d, want 0", got)
+	}
+	_, _, cancel1 := f.hub.Subscribe(nil)
+	_, _, cancel2 := f.hub.Subscribe(nil)
+	if got := f.hub.Subscribers(); got != 2 {
+		t.Fatalf("Subscribers() mit zwei Abonnenten = %d, want 2", got)
+	}
+	cancel1()
+	if got := f.hub.Subscribers(); got != 1 {
+		t.Fatalf("Subscribers() nach einem cancel = %d, want 1", got)
+	}
+	cancel2()
+	if got := f.hub.Subscribers(); got != 0 {
+		t.Fatalf("Subscribers() nach beiden cancel = %d, want 0", got)
+	}
+}
+
+func TestHubReportsRefreshDuration(t *testing.T) {
+	a := &fakeTopic{name: "a"}
+	var head atomic.Uint64
+	hub := NewHub(1, head.Load, []Topic{a.topic()}, []string{"a"},
+		func() time.Duration { return time.Hour })
+
+	var calls []time.Duration
+	hub.SetRefreshObserver(func(d time.Duration) { calls = append(calls, d) })
+
+	_, _, cancel := hub.Subscribe(nil)
+	defer cancel()
+	calls = nil
+
+	hub.poll()
+
+	if len(calls) != 1 {
+		t.Fatalf("refresh observer calls = %d, want 1", len(calls))
+	}
+	if calls[0] < 0 {
+		t.Fatalf("refresh duration = %v, want >= 0", calls[0])
+	}
+}

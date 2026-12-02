@@ -14,6 +14,8 @@
       adminPassword: '',
       showMqtt: false,
       showAdmin: false,
+      hotspotPassword: '',
+      showHotspot: false,
       targetUser: '',
       targetBase: '',
       busy: false,
@@ -36,6 +38,11 @@
           ]);
           shared.manifest = results[0];
           shared.selection = results[1];
+          // Erstinstallation: die allererste Auswahl stammt aus der Vorgabe des
+          // Manifests. Spaetere Ladevorgaenge aendern das nicht mehr.
+          if (shared.firstInstall === undefined) {
+            shared.firstInstall = results[1].source === 'manifest-default';
+          }
           this.manifest = results[0];
           this.steps = Object.assign({}, results[1].steps);
           window.Services.dropUnmet(this.manifest, this.steps);
@@ -51,6 +58,7 @@
             this.steps = Object.assign({}, kept.steps);
             this.mqttPassword = kept.mqttPassword;
             this.adminPassword = kept.adminPassword;
+            this.hotspotPassword = kept.hotspotPassword || '';
           }
         } catch (err) {
           this.shell.fail(err);
@@ -59,25 +67,59 @@
         }
       },
 
-      get rows() {
-        return this.manifest ? window.Services.toggles(this.manifest, { steps: this.steps }, this.shell) : [];
+      // Die Module der Konfiguration (services, tuning, example), null ohne Manifest.
+      get mods() {
+        return this.manifest ? window.Services.modules(this.manifest, { steps: this.steps }, this.shell) : null;
       },
 
-      toggle(row) {
-        var next = !row.on;
-        var steps = this.steps;
-        row.ids.forEach(function (id) { steps[id] = next; });
-        window.Services.dropUnmet(this.manifest, steps);
+      // Der Hinweis je Gruppe: das zuletzt angetippte Modul, sonst die Vorgabe.
+      hintId: {
+        services: window.Services.DEFAULT_HINT.services,
+        tuning: window.Services.DEFAULT_HINT.tuning,
       },
 
-      toggleChip(chip) {
-        this.steps[chip.id] = !chip.on;
+      toggleModule(mod) {
+        this.steps[mod.id] = !mod.on;
         window.Services.dropUnmet(this.manifest, this.steps);
+        this.showHint(mod);
+      },
+
+      showHint(mod) {
+        if (mod.group === 'services') {
+          this.hintId.services = mod.id;
+        } else if (mod.group === 'tuning') {
+          this.hintId.tuning = mod.id;
+        }
+      },
+
+      get hintText() {
+        var mods = this.mods;
+        var pick = function (list, id) {
+          var found = list.filter(function (mod) { return mod.id === id; })[0] || list[0];
+          return found ? found.hint : '';
+        };
+        if (!mods) {
+          return { services: '', tuning: '' };
+        }
+        return {
+          services: pick(mods.services, this.hintId.services),
+          tuning: pick(mods.tuning, this.hintId.tuning),
+        };
+      },
+
+      // Leer heisst "der Node erzeugt eins". Sonst gilt die Regel des Helpers:
+      // 8 bis 63 druckbare ASCII-Zeichen oder genau 64 Hex-Ziffern.
+      get hotspotPasswordValid() {
+        var value = this.hotspotPassword;
+        if (value === '' || /^[0-9a-fA-F]{64}$/.test(value)) {
+          return true;
+        }
+        return value.length >= 8 && value.length <= 63 && /^[\x20-\x7e]+$/.test(value);
       },
 
       get canStart() {
         return !this.busy && !!this.manifest && !!this.mqttUser && !!this.mqttPassword &&
-          !!this.adminPassword && !!this.targetUser && !!this.targetBase;
+          !!this.adminPassword && !!this.targetUser && !!this.targetBase && this.hotspotPasswordValid;
       },
 
       get canApply() {
@@ -96,6 +138,7 @@
           mqttUser: this.mqttUser,
           mqttPassword: this.mqttPassword,
           adminPassword: this.adminPassword,
+          hotspotPassword: this.hotspotPassword,
           targetUser: this.targetUser,
           targetBase: this.targetBase,
         };

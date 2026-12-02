@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,8 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/basepath"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/diagnostics"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/onboarding"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
@@ -48,6 +51,9 @@ func TestOverviewRendersManagerControls(t *testing.T) {
 	settingsRecorder := httptest.NewRecorder()
 	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(settingsRecorder, httptest.NewRequest("GET", "/?fragment=panel&panel=settings", nil))
 	body += settingsRecorder.Body.String()
+	storageRecorder := httptest.NewRecorder()
+	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(storageRecorder, httptest.NewRequest("GET", "/?fragment=settings-page&page=storage", nil))
+	body += storageRecorder.Body.String()
 	markers := []string{
 		"Energie", "Aktualität", "Quelle", "energy-panel", "energy-roles", "dashboard.js",
 		"Energie-Verläufe", "history-state", "history-series-picker", "historyPanel", "tab-history", "history-panel", "energy-history-chart", "history-aggregate", "history-range", "toggleSeries", "/static/js/history.js", "/static/js-deps/htmx.min.js", "/static/js-deps/alpine.min.js", "/static/js/dashboard.js",
@@ -56,11 +62,11 @@ func TestOverviewRendersManagerControls(t *testing.T) {
 		"id=\"devices-live\"", "hx-get=\"/?fragment=devices-live\"",
 		"id=\"runtime-status\"", "runtimeStatusPanel", "data-runtime-status-enabled=\"true\"", "data-status-bar-items=\"mqtt,storage,uptime,version\"", "aria-live=\"polite\"",
 		"device-detail", "device-modal-warning", "discovery-diagnostics", "discovery_errors", "duplicateIDs", "discovery-error",
-		"Konfiguration", "Einstellungen", "Diagnose", "license-footer", "(0BSD)", "(MIT, Copyright Caleb Porzio)", "ApexCharts 4.7.0", "(MIT, Copyright ApexCharts)", "ApexCharts-Lizenz", "v2.0.6/LICENSE", "v3.14.9/README.md", "configPanel", "x-model=\"selectedName\"", "reloadService()", "show-runtime-status", "showRuntimeStatus", "role=\"switch\"", "settings-toggle-track", "id=\"config-panel\"", "id=\"energy-panel\"", "data-panel-script=\"/static/js/revisions.js?v=4,/static/js/schema-form.js?v=2,/static/js/config-status.js?v=4,/static/js/config.page.js?v=11\"", "data-panel-script=\"/static/js-deps/cytoscape.min.js,/static/js/revisions.js?v=4,/static/js/devicemap-model.js?v=14,/static/js/devicemap-subdevices.js?v=1,/static/js/devicemap-graph.js?v=9,/static/js/devicemap-wiring.js?v=3,/static/js/devicemap-dataflow.js?v=5,/static/js/devicemap-node-svg.js?v=7,/static/js/devicemap-labels.js?v=4,/static/js/energy-plant.js?v=6,/static/js/device-picker.js?v=2,/static/js/devicemap-switch.js?v=2,/static/js/energy.page.js?v=13\"", "data-panel-css=\"/static/css/manager.css?v=48\"",
+		"Konfiguration", "Einstellungen", "Diagnose", "license-footer", "(0BSD)", "(MIT, Copyright Caleb Porzio)", "ApexCharts 4.7.0", "(MIT, Copyright ApexCharts)", "ApexCharts-Lizenz", "v2.0.6/LICENSE", "v3.14.9/README.md", "configPanel", "x-model=\"selectedName\"", "reloadService()", "show-runtime-status", "showRuntimeStatus", "role=\"switch\"", "settings-toggle-track", "id=\"config-panel\"", "id=\"energy-panel\"", "data-panel-script=\"/static/js/revisions.js?v=4,/static/js/schema-form.js?v=2,/static/js/config-status.js?v=4,/static/js/config.page.js?v=11\"", "data-panel-script=\"/static/js-deps/cytoscape.min.js,/static/js/revisions.js?v=4,/static/js/devicemap-model.js?v=16,/static/js/devicemap-subdevices.js?v=1,/static/js/energy-chains.js?v=2,/static/js/energy-chain-suggest.js?v=2,/static/js/devicemap-graph.js?v=12,/static/js/devicemap-wiring.js?v=3,/static/js/devicemap-dataflow.js?v=5,/static/js/devicemap-node-svg.js?v=7,/static/js/devicemap-labels.js?v=6,/static/js/energy-plant.js?v=7,/static/js/device-picker.js?v=2,/static/js/devicemap-switch.js?v=2,/static/js/energy.page.js?v=19\"", "data-panel-css=\"/static/css/manager.css?v=54\"",
 		"schema-form", "revision-preview", "config-presets-error",
 		"config-actionbar-dock", "initActionBar()", "actionStatusText", "expandActions()", "id=\"config-form-save\"", "x-on:input=\"formDirty = true\"", "config-json", "resetEditor()", "id=\"config-save\"", "config-meta",
 		"revision-diff", "revisionPanel(revisionConfig())", "setRevisionView('diff')",
-		"diagnosticsPanel", "diagnostics-health-heading", "sortedHealthScores", "diagnostics-health-status", "sort('entity_id')", "settingsPanel", "x-model.number=\"healthScoreThreshold\"", "item.entity_id || '-'", "storage-health-heading", "Speicherzustand", "Geschätzte Restlaufzeit", "loadStorageHealth()",
+		"diagnosticsPanel", "diagnostics-health-heading", "sortedHealthScores", "diagnostics-health-status", "sort('entity_id')", "settingsPanel", "item.entity_id || '-'", "storage-health-heading", "Speicherzustand", "Geschätzte Restlaufzeit", "loadStorageHealth()",
 		"settings-wide-panels", "Tabs ohne Breitendeckelung", "widePanelOptions", "wide-panels-select", "initChoices()",
 		"settings-status-bar-items", "Angaben im Systemstatus", "statusBarItemOptions", "status-bar-items-select",
 	}
@@ -69,7 +75,7 @@ func TestOverviewRendersManagerControls(t *testing.T) {
 			t.Fatalf("page does not contain %q", marker)
 		}
 	}
-	if strings.Index(body, ">Einstellungen</button>") < strings.Index(body, ">Diagnose</button>") {
+	if strings.Index(body, `id="tab-settings"`) < strings.Index(body, `id="tab-diagnostics"`) {
 		t.Fatal("Einstellungen tab is not last in the navigation")
 	}
 	if strings.Index(body, "/static/js/dashboard.js") > strings.Index(body, "/static/js-deps/alpine.min.js") {
@@ -152,8 +158,8 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 		}
 	}
 	for path, script := range map[string]string{
-		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history-export.js?v=2,/static/js/energy-model.js?v=4,/static/js/history-chart.js?v=5,/static/js/history.js?v=21",
-		"settings-panel": "/static/js-deps/choices.min.js,/static/js/revisions.js?v=4,/static/js/schema-form.js?v=2,/static/js/settings-masonry.js?v=2,/static/js/settings.page.js?v=31,/static/js/onboarding-checklist.js?v=4,/static/js/mqtt.page.js?v=12,/static/js/tailscale.page.js?v=6,/static/js/versions.page.js?v=10,/static/js/systemconfig.page.js?v=5,/static/js/users-model.js?v=2,/static/js/users.page.js?v=5,/static/js/backup.page.js?v=3",
+		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history-export.js?v=2,/static/js/energy-model.js?v=5,/static/js/history-chart.js?v=5,/static/js/history.js?v=21",
+		"settings-panel": "/static/js-deps/choices.min.js,/static/js/revisions.js?v=4,/static/js/schema-form.js?v=2,/static/js/settings-masonry.js?v=2,/static/js/device-picker.js?v=2,/static/js/learning-settings.js?v=5,/static/js/settings-field.js?v=1,/static/js/settings.page.js?v=45",
 	} {
 		if !strings.Contains(body, `id="`+path+`"`) {
 			t.Fatalf("page is missing %s", path)
@@ -162,7 +168,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 			t.Fatalf("%s does not declare lazy script %q", path, script)
 		}
 	}
-	if !strings.Contains(body, `data-panel-css="/static/css/choices.min.css,/static/css/choices.css?v=2,/static/css/manager.css?v=48,/static/css/settings-controls.css?v=20,/static/css/backup.css?v=2"`) {
+	if !strings.Contains(body, `data-panel-css="/static/css/choices.min.css,/static/css/choices.css?v=2,/static/css/manager.css?v=54,/static/css/settings-controls.css?v=22,/static/css/learning-settings.css?v=3"`) {
 		t.Fatal("settings-panel does not declare lazy choices.css + manager.css + settings-controls.css")
 	}
 	if strings.Contains(body, `<link rel="stylesheet" href="/static/css/choices.min.css"`) {
@@ -233,7 +239,7 @@ func TestOverviewRendersTinyTuyaSettingsWorkflow(t *testing.T) {
 	body := recorder.Body.String()
 	settingsRecorder := httptest.NewRecorder()
 	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(settingsRecorder, httptest.NewRequest("GET", "/?fragment=panel&panel=settings", nil))
-	body += settingsRecorder.Body.String()
+	body += settingsRecorder.Body.String() + settingsSubpageHTML(t, nil)
 	for _, marker := range []string{
 		"/static/js/settings.page.js", "tinyTuyaPanel", "https://iot.tuya.com", "https://github.com/jasonacox/tinytuya", "https://pypi.org/project/tinytuya/", "Create Cloud Project", "Link Devices by App Account", "Access Secret", "Local Key", "Rohe Statusantwort", "Technische Toolausgabe", "saveCredentials",
 	} {
@@ -259,7 +265,7 @@ func TestOverviewRendersTailscaleSettingsWorkflow(t *testing.T) {
 	body := recorder.Body.String()
 	settingsRecorder := httptest.NewRecorder()
 	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(settingsRecorder, httptest.NewRequest("GET", "/?fragment=panel&panel=settings", nil))
-	body += settingsRecorder.Body.String()
+	body += settingsRecorder.Body.String() + settingsSubpageHTML(t, nil)
 	for _, marker := range []string{
 		"/static/js/tailscale.page.js", "tailscalePanel", "Voraussetzungen prüfen", "Anmeldung starten", "Ergebnis prüfen", "Aktiv ist reiner Gerätezugang", "knowhow/tailscale-setup.md", "Kein Auth-Key nötig",
 	} {
@@ -376,19 +382,23 @@ func TestEnergyPanelConsolidatesSaveIntoStickyBar(t *testing.T) {
 }
 
 // The settings sit in an accordion, so a long role list stays reachable; the
-// conditional warnings are hoisted out so collapsing never hides one.
-func TestEnergyPanelHoistsNoticesAboveCollapsibleInterpretation(t *testing.T) {
+// summary line for the monitoring page sits above it and is never collapsed.
+// The old notices strip and finding tiles are gone: the monitoring page shows them.
+func TestEnergyPanelShowsMonitoringLineAboveCollapsibleInterpretation(t *testing.T) {
 	body := renderEnergyPanel(t)
-	notices := strings.Index(body, `class="energy-notices"`)
+	line := strings.Index(body, `class="energy-monitoring-line"`)
 	interpretation := strings.Index(body, `data-energy-section="interpretation"`)
-	if notices < 0 {
-		t.Fatalf("energy panel is missing the hoisted notices strip: %s", body)
+	if line < 0 {
+		t.Fatalf("energy panel is missing the monitoring summary line: %s", body)
 	}
 	if interpretation < 0 {
 		t.Fatalf("interpretation is not an accordion section: %s", body)
 	}
-	if notices > interpretation {
-		t.Fatal("notices strip must render before the collapsible accordion")
+	if line > interpretation {
+		t.Fatal("monitoring summary line must render before the collapsible accordion")
+	}
+	if strings.Contains(body, `class="energy-notices"`) {
+		t.Fatal("energy panel must not render the notices strip any more")
 	}
 }
 
@@ -737,9 +747,9 @@ func TestOverviewRendersSelectedEnergyGraphicCards(t *testing.T) {
 // "overview-live".
 func TestOverviewOnlyLoadsSelectedEnergyGraphicScripts(t *testing.T) {
 	allScripts := []string{
-		"/static/js/energy-model.js?v=4",
-		"/static/js/energy-band.js?v=2", "/static/js/energy-ring.js?v=2", "/static/js/energy-board.js?v=2",
-		"/static/js/energy-day.js?v=3", "/static/js/energy-schema.js?v=2", "/static/js/energy-status.js?v=1",
+		"/static/js/energy-model.js?v=5",
+		"/static/js/energy-band.js?v=2", "/static/js/energy-ring.js?v=2", "/static/js/energy-board.js?v=3",
+		"/static/js/energy-day.js?v=3", "/static/js/energy-schema.js?v=2", "/static/js/energy-status.js?v=2",
 	}
 
 	t.Run("default layout loads none of the six card scripts", func(t *testing.T) {
@@ -759,10 +769,10 @@ func TestOverviewOnlyLoadsSelectedEnergyGraphicScripts(t *testing.T) {
 	}{
 		{"energy_band", "/static/js/energy-band.js?v=2"},
 		{"energy_ring", "/static/js/energy-ring.js?v=2"},
-		{"energy_board", "/static/js/energy-board.js?v=2"},
+		{"energy_board", "/static/js/energy-board.js?v=3"},
 		{"energy_day", "/static/js/energy-day.js?v=3"},
 		{"energy_schema", "/static/js/energy-schema.js?v=2"},
-		{"energy_status", "/static/js/energy-status.js?v=1"},
+		{"energy_status", "/static/js/energy-status.js?v=2"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.itemType, func(t *testing.T) {
@@ -776,14 +786,14 @@ func TestOverviewOnlyLoadsSelectedEnergyGraphicScripts(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			Overview(registry.New(), nil, store).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
 			body := recorder.Body.String()
-			if !strings.Contains(body, `<script src="/static/js/energy-model.js?v=4"`) {
+			if !strings.Contains(body, `<script src="/static/js/energy-model.js?v=5"`) {
 				t.Fatalf("%s: page does not load the shared energy-model.js", testCase.itemType)
 			}
 			if !strings.Contains(body, `<script src="`+testCase.script+`"`) {
 				t.Fatalf("%s: page does not load %q", testCase.itemType, testCase.script)
 			}
 			for _, script := range allScripts {
-				if script == testCase.script || script == "/static/js/energy-model.js?v=4" {
+				if script == testCase.script || script == "/static/js/energy-model.js?v=5" {
 					continue
 				}
 				if strings.Contains(body, `<script src="`+script+`"`) {
@@ -807,7 +817,7 @@ func TestOverviewOnlyLoadsSelectedEnergyGraphicScripts(t *testing.T) {
 		if strings.Contains(body, `<script src="/static/js/energy-band.js?v=2"`) {
 			t.Fatal("invisible energy_band item still loaded energy-band.js")
 		}
-		if strings.Contains(body, `<script src="/static/js/energy-model.js?v=4"`) {
+		if strings.Contains(body, `<script src="/static/js/energy-model.js?v=5"`) {
 			t.Fatal("invisible energy_band item still loaded energy-model.js")
 		}
 	})
@@ -1131,12 +1141,12 @@ func TestOverviewPrefixesEveryURLBehindAForwardedPrefix(t *testing.T) {
 	body := renderWithBasePath(t, Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())), "/node/")
 	for _, marker := range []string{
 		`<html lang="de" data-base-path="/node" data-theme="mint">`,
-		`href="/node/static/css/base.css?v=49"`,
+		`href="/node/static/css/base.css?v=55"`,
 		`href="/node/static/img/favicon.svg"`,
 		`<script src="/node/static/js/dashboard.js`,
 		`<script src="/node/static/js-deps/alpine.min.js"`,
 		`data-panel-src="/node/?fragment=panel&panel=devices"`,
-		`data-panel-css="/node/static/css/choices.min.css,/node/static/css/choices.css?v=2,/node/static/css/manager.css?v=48,/node/static/css/settings-controls.css?v=20,/node/static/css/backup.css?v=2"`,
+		`data-panel-css="/node/static/css/choices.min.css,/node/static/css/choices.css?v=2,/node/static/css/manager.css?v=54,/node/static/css/settings-controls.css?v=22,/node/static/css/learning-settings.css?v=3"`,
 	} {
 		if !strings.Contains(body, marker) {
 			t.Fatalf("proxied page does not contain %q", marker)
@@ -1385,11 +1395,11 @@ func TestAutomationsPanelLoadsTheScenarioModules(t *testing.T) {
 	}
 	line := body[panel+start+len(attr):]
 	line = line[:strings.Index(line, `"`)]
-	scenario := strings.Index(line, "automations-scenario.js?v=4")
+	scenario := strings.Index(line, "automations-scenario.js?v=6")
 	chart := strings.Index(line, "automations-chart.js?v=4")
 	page := strings.Index(line, "automations.page.js?v=")
-	wizard := strings.Index(line, "automation-wizard.js?v=4")
-	templates := strings.Index(line, "automation-templates.js?v=4")
+	wizard := strings.Index(line, "automation-wizard.js?v=7")
+	templates := strings.Index(line, "automation-templates.js?v=11")
 	sheet := strings.Index(line, "automation-sheet.js?v=1")
 	if scenario < 0 || chart < 0 || page < 0 || wizard < 0 || templates < 0 || sheet < 0 {
 		t.Fatalf("Szenario- oder Assistenten-Module fehlen in der Skriptliste: %s", line)
@@ -1665,7 +1675,7 @@ func TestDeviceMapPanelRendersTheRolePanel(t *testing.T) {
 }
 
 func TestSettingsPanelEmbedsRevisionPartial(t *testing.T) {
-	body := renderPanel(t, "settings")
+	body := renderPanel(t, "settings") + settingsSubpageHTML(t, nil)
 	// Nur der allgemeine Einstellungsbereich nutzt die geteilte Revisions-
 	// komponente. MQTT und Bridge bekommen bewusst keine; die Systemkonfiguration
 	// (config.json) hat serverseitig keine /revisions-, /revisions/{name}- und
@@ -1735,7 +1745,7 @@ func renderIndexForTest(t *testing.T) string {
 	body := recorder.Body.String()
 
 	// Alle Panels hinzufuegen
-	for _, panel := range []string{"config", "energy", "history", "devices", "diagnostics", "settings"} {
+	for _, panel := range []string{"config", "energy", "efficiency", "history", "devices", "diagnostics", "settings"} {
 		panelRecorder := httptest.NewRecorder()
 		handler.ServeHTTP(panelRecorder, httptest.NewRequest("GET", "/?fragment=panel&panel="+panel, nil))
 		if panelRecorder.Code == 200 {
@@ -1749,13 +1759,13 @@ func TestApexChartsIsOnlyLoadedLazily(t *testing.T) {
 	body := renderIndexForTest(t)
 	// Eager geladen waere die Bibliothek auf jedem Seitenaufruf dabei -
 	// auf einem Pi mit ARMv6 ist das genau die Art Ballast, die die
-	// Invariante in AGENTS.md ausschliesst. Erlaubt sind genau zwei
-	// lazy Listen: Verlauf und Statistik, jeweils als erster Eintrag.
-	if strings.Count(body, "/static/js-deps/apexcharts.min.js") != 2 {
-		t.Fatalf("apexcharts.min.js must appear exactly twice, once in the history and once in the stats panel's lazy script list")
+	// Invariante in AGENTS.md ausschliesst. Erlaubt sind genau drei
+	// lazy Listen: Verlauf, Statistik und Effizienz, jeweils als erster Eintrag.
+	if strings.Count(body, "/static/js-deps/apexcharts.min.js") != 3 {
+		t.Fatalf("apexcharts.min.js must appear exactly three times, once each in the history, stats and efficiency lazy script list")
 	}
-	if strings.Count(body, `data-panel-script="/static/js-deps/apexcharts.min.js,`) != 2 {
-		t.Fatal("apexcharts.min.js must be the first lazy script of the history and the stats panel")
+	if strings.Count(body, `data-panel-script="/static/js-deps/apexcharts.min.js,`) != 3 {
+		t.Fatal("apexcharts.min.js must be the first lazy script of the history, stats and efficiency panels")
 	}
 	if !strings.Contains(body, `<script src="/static/js-deps/apexcharts.min.js"`) {
 		return // korrekt: es darf kein eager <script>-Tag geben
@@ -1771,7 +1781,7 @@ func TestStatsPanelRenders(t *testing.T) {
 	}
 	full := httptest.NewRecorder()
 	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(full, httptest.NewRequest("GET", "/", nil))
-	if !strings.Contains(full.Body.String(), `id="tab-stats"`) || !strings.Contains(full.Body.String(), `energy-stats-model.js?v=4`) {
+	if !strings.Contains(full.Body.String(), `id="tab-stats"`) || !strings.Contains(full.Body.String(), `energy-stats-model.js?v=5`) {
 		t.Fatal("Tab oder Panel Statistik fehlt")
 	}
 }
@@ -3046,7 +3056,7 @@ func TestSettingsPanelRendersTheVersionsPage(t *testing.T) {
 	}
 	panel := httptest.NewRecorder()
 	newHandler().ServeHTTP(panel, httptest.NewRequest("GET", "/?fragment=panel&panel=settings", nil))
-	body := panel.Body.String()
+	body := panel.Body.String() + settingsSubpageHTML(t, nil)
 	for _, marker := range []string{
 		`aria-controls="settings-versions"`, `versionsPanel()`, "Installiertes Paket",
 		"checkForUpdates()", "Nach Updates suchen",
@@ -3059,10 +3069,9 @@ func TestSettingsPanelRendersTheVersionsPage(t *testing.T) {
 		t.Fatal("the System panel shows no versions any more: they live on the Versionen page")
 	}
 
-	page := httptest.NewRecorder()
-	newHandler().ServeHTTP(page, httptest.NewRequest("GET", "/", nil))
-	if !strings.Contains(page.Body.String(), "/static/js/versions.page.js?v=10") {
-		t.Fatal("base.html must lazy-load versions.page.js with the settings panel")
+	// versions.page.js laedt die Unterseite Versionen, nicht mehr die Panel-Liste.
+	if !strings.Contains(body, `data-subpage-script="/static/js/versions.page.js?v=11"`) {
+		t.Fatal("die Unterseite Versionen muss versions.page.js lazy laden")
 	}
 }
 
@@ -3572,7 +3581,7 @@ func TestScenarioStepperFieldsShareOneRow(t *testing.T) {
 		t.Fatal("Totband fehlt im auto-fields-Container von Ziel")
 	}
 	end := block(
-		"<div class=\"auto-fields\">\n          <div class=\"auto-field\" x-data=\"{ get stepTarget() { return { get v() { return maxDurationMinutes",
+		"<div class=\"auto-fields\">\n          <div class=\"auto-field\" x-data=\"{ get stepTarget() { return { get v() { return maxDurationValue",
 		"<div x-data=\"scenarioRows(scenario, 'on_end', null)\">",
 	)
 	if n := strings.Count(end, `class="auto-field"`); n != 3 {
@@ -3723,7 +3732,7 @@ func TestScenarioNumericFieldsUseSteppers(t *testing.T) {
 	for _, want := range []string{
 		`stepKey: 'target_w'`,
 		`stepKey: 'deadband_w'`,
-		`stepKey: 'v', stepOpts: { min: 1, max: 1440, step: 1 }`,
+		`stepKey: 'v', get stepOpts() { return maxDurationUnit(scenario) === 's' ? { min: 10, max: 86400, step: 10 } : { min: 1, max: 1440, step: 1 } }`,
 		`stepKey: 'v', stepOpts: { min: 0, max: 1440, step: 1, fallback: 0 }`,
 	} {
 		if !strings.Contains(source, want) {
@@ -3805,7 +3814,7 @@ func TestSettingsUsersPageForOwnAccountAndManagers(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/?fragment=panel&panel=settings", nil)
 		req = req.WithContext(auth.WithUser(req.Context(), user))
 		Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(rec, req)
-		return rec.Body.String()
+		return rec.Body.String() + settingsSubpageHTML(t, &user)
 	}
 
 	// Ohne user_management: Reiter und Kontokarte, aber keine Verwaltung.
@@ -3965,7 +3974,7 @@ func TestInitialPanelFollowsViewPermissions(t *testing.T) {
 		{"nothing allowed falls back", allowed(), true, true, "settings-panel"},
 	}
 	for _, tc := range cases {
-		if got := initialPanel(tc.can, tc.manager, tc.automation); got != tc.want {
+		if got := initialPanel(tc.can, tc.manager, tc.automation, false); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -3986,6 +3995,111 @@ func TestTabsFollowViewPermissions(t *testing.T) {
 		if strings.Contains(body, gone) {
 			t.Fatalf("view_stats-Nutzer: %s darf nicht erscheinen", gone)
 		}
+	}
+}
+
+func efficiencyUserRequest(t *testing.T, path string, roles ...string) *http.Request {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	return req.WithContext(auth.WithUser(req.Context(), auth.User{Username: "u", Roles: roles}))
+}
+
+// Ein Konto mit Kette, Manager-Deployment: Store mit einer gespeicherten Kette.
+func efficiencyStoreWithChain(t *testing.T) *settings.Store {
+	t.Helper()
+	store := settings.NewStore(t.TempDir())
+	if err := store.SaveEnergy(settings.EnergyConfig{Chains: map[string]energy.Chain{
+		"plug": {Label: "Steckdose", Points: []string{"plug_ac", "plug_dc"}, Counting: "plug_ac"},
+	}}); err != nil {
+		t.Fatalf("save chain: %v", err)
+	}
+	return store
+}
+
+// Die Reihenfolge der Reiter: Statistik, Effizienz, Device-Map, danach der Rest
+// des Manager-Blocks. Die Device-Map sitzt nur mit view_device_map und Manager.
+func TestEfficiencyTabOrderStatsEfficiencyDeviceMap(t *testing.T) {
+	rec := httptest.NewRecorder()
+	Overview(registry.New(), config.NewManager(t.TempDir()), efficiencyStoreWithChain(t)).
+		ServeHTTP(rec, efficiencyUserRequest(t, "/", auth.RoleViewStats, auth.RoleViewEfficiency, auth.RoleViewDeviceMap, auth.RoleViewConfig, auth.RoleViewOverview))
+	body := rec.Body.String()
+	order := []string{`id="tab-stats"`, `id="tab-efficiency"`, `id="tab-devicemap"`, `id="tab-config"`}
+	last := -1
+	for _, marker := range order {
+		at := strings.Index(body, marker)
+		if at < 0 {
+			t.Fatalf("Reihenfolge: %s fehlt", marker)
+		}
+		if at <= last {
+			t.Fatalf("Reihenfolge: %s steht nicht hinter dem Vorgaenger", marker)
+		}
+		last = at
+	}
+
+	without := httptest.NewRecorder()
+	Overview(registry.New(), config.NewManager(t.TempDir()), efficiencyStoreWithChain(t)).
+		ServeHTTP(without, efficiencyUserRequest(t, "/", auth.RoleViewEfficiency, auth.RoleViewOverview))
+	if strings.Contains(without.Body.String(), `id="tab-devicemap"`) {
+		t.Fatalf("ohne view_device_map darf tab-devicemap nicht erscheinen")
+	}
+}
+
+func TestEfficiencyTabRendersForRightAndManager(t *testing.T) {
+	handler := func(store *settings.Store) http.HandlerFunc {
+		return Overview(registry.New(), config.NewManager(t.TempDir()), store)
+	}
+	rec := httptest.NewRecorder()
+	handler(efficiencyStoreWithChain(t)).ServeHTTP(rec, efficiencyUserRequest(t, "/", auth.RoleViewEfficiency, auth.RoleViewOverview))
+	body := rec.Body.String()
+	for _, want := range []string{`id="tab-efficiency"`, `id="efficiency-panel"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("view_efficiency + Manager: %s fehlt", want)
+		}
+	}
+
+	without := httptest.NewRecorder()
+	handler(efficiencyStoreWithChain(t)).ServeHTTP(without, efficiencyUserRequest(t, "/", auth.RoleViewOverview))
+	for _, gone := range []string{`id="tab-efficiency"`, `id="efficiency-panel"`} {
+		if strings.Contains(without.Body.String(), gone) {
+			t.Fatalf("ohne view_efficiency darf %s nicht erscheinen", gone)
+		}
+	}
+
+	noManager := httptest.NewRecorder()
+	Overview(registry.New(), nil, nil).ServeHTTP(noManager, efficiencyUserRequest(t, "/", auth.RoleViewEfficiency, auth.RoleViewOverview))
+	for _, gone := range []string{`id="tab-efficiency"`, `id="efficiency-panel"`} {
+		if strings.Contains(noManager.Body.String(), gone) {
+			t.Fatalf("ohne Manager darf %s nicht erscheinen", gone)
+		}
+	}
+
+	denied := httptest.NewRecorder()
+	handler(efficiencyStoreWithChain(t)).ServeHTTP(denied, efficiencyUserRequest(t, "/?fragment=panel&panel=efficiency", auth.RoleViewOverview))
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("Fragment ohne Recht: got status %d, want 403", denied.Code)
+	}
+}
+
+func TestHasChainsAttribute(t *testing.T) {
+	empty := httptest.NewRecorder()
+	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(empty, httptest.NewRequest(http.MethodGet, "/", nil))
+	if !strings.Contains(empty.Body.String(), `data-has-chains="false"`) {
+		t.Fatal("ohne Ketten muss data-has-chains=\"false\" stehen")
+	}
+	with := httptest.NewRecorder()
+	Overview(registry.New(), config.NewManager(t.TempDir()), efficiencyStoreWithChain(t)).ServeHTTP(with, httptest.NewRequest(http.MethodGet, "/", nil))
+	if !strings.Contains(with.Body.String(), `data-has-chains="true"`) {
+		t.Fatal("mit Ketten muss data-has-chains=\"true\" stehen")
+	}
+}
+
+func TestInitialPanelEfficiency(t *testing.T) {
+	can := map[string]bool{auth.RoleViewEfficiency: true}
+	if got := initialPanel(can, true, false, true); got != "efficiency-panel" {
+		t.Fatalf("nur view_efficiency, Manager, Ketten: got %q, want efficiency-panel", got)
+	}
+	if got := initialPanel(can, true, false, false); got != "settings-panel" {
+		t.Fatalf("ohne Ketten: got %q, want settings-panel", got)
 	}
 }
 
@@ -4268,7 +4382,7 @@ func TestSettingsChecklistRendersForGuestAndAdmin(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("settings panel for %q got status %d", user.Username, rec.Code)
 		}
-		return rec.Body.String()
+		return rec.Body.String() + settingsSubpageHTML(t, &user)
 	}
 	for _, user := range []auth.User{
 		{Username: "g", Guest: true, Roles: []string{auth.RoleViewOverview}},
@@ -4294,7 +4408,7 @@ func TestSettingsChecklistRendersForGuestAndAdmin(t *testing.T) {
 func TestGuestNoteVisibleUntilComplete(t *testing.T) {
 	reg := registry.New()
 	render := func(user auth.User, pending func() bool) string {
-		handler := OverviewWithOnboarding(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), nil, pending)
+		handler := OverviewWithOnboarding(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), nil, pending, nil)
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req = req.WithContext(auth.WithUser(req.Context(), user))
 		rec := httptest.NewRecorder()
@@ -4319,6 +4433,68 @@ func TestGuestNoteVisibleUntilComplete(t *testing.T) {
 	}
 	if body := render(guest, nil); strings.Contains(body, `class="ob-guest-note"`) {
 		t.Fatal("guest note shown without a setup source")
+	}
+}
+
+// renderExampleNote renders the overview for user with a example.json note in
+// a temp data dir. simulated sets the global simulation switch, pending is the
+// setup source. It returns the page body.
+func renderExampleNote(t *testing.T, user auth.User, pending func() bool, simulated bool) string {
+	t.Helper()
+	reg := registry.New()
+	dataDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dataDir, example.NoteFileName), []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := settings.NewStore(t.TempDir())
+	mqtt, err := store.LoadMQTT()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mqtt.SimulationActive = simulated
+	if err := store.SaveMQTT(mqtt); err != nil {
+		t.Fatal(err)
+	}
+	exampleActive := func() bool { return example.Active(dataDir, store) }
+	handler := OverviewWithOnboarding(reg, config.NewManager(t.TempDir()), store, nil, diagnostics.NewEngine(reg, nil), nil, pending, exampleActive)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req = req.WithContext(auth.WithUser(req.Context(), user))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec.Body.String()
+}
+
+// TestExampleNoteShownAfterSetup checks the example note: it shows for an
+// account with mqtt_config while the example runs and the setup is complete.
+func TestExampleNoteShownAfterSetup(t *testing.T) {
+	admin := auth.User{Username: "admin", Roles: auth.AllRoles()}
+	done := func() bool { return false }
+	if body := renderExampleNote(t, admin, done, true); !strings.Contains(body, "data-example-note") || !strings.Contains(body, `class="example-note-btn is-primary" data-example-off`) {
+		t.Fatal("example note missing after setup while the simulation runs")
+	}
+	if body := renderExampleNote(t, admin, done, false); strings.Contains(body, "data-example-note") {
+		t.Fatal("example note shown while the simulation is off")
+	}
+}
+
+// TestExampleNoteShownDuringSetup checks that the example note also shows while
+// the initial setup is still open, so the setup step has a target.
+func TestExampleNoteShownDuringSetup(t *testing.T) {
+	admin := auth.User{Username: "admin", Roles: auth.AllRoles()}
+	open := func() bool { return true }
+	if body := renderExampleNote(t, admin, open, true); !strings.Contains(body, "data-example-note") {
+		t.Fatal("example note missing during the initial setup while the simulation runs")
+	}
+}
+
+// TestExampleNoteHiddenWithoutPermission checks that an account without
+// mqtt_config does not get the example note, since it could not switch the
+// simulation off.
+func TestExampleNoteHiddenWithoutPermission(t *testing.T) {
+	viewer := auth.User{Username: "viewer", Roles: []string{auth.RoleViewOverview}}
+	done := func() bool { return false }
+	if body := renderExampleNote(t, viewer, done, true); strings.Contains(body, "data-example-note") {
+		t.Fatal("example note shown without mqtt_config")
 	}
 }
 
@@ -4350,6 +4526,7 @@ func TestSetupStepTargetsCarryDataTourOnce(t *testing.T) {
 		}
 		body.WriteString(recorder.Body.String())
 	}
+	body.WriteString(settingsSubpageHTML(t, &admin))
 	markup := body.String()
 
 	for _, step := range onboarding.Catalog(installed) {
@@ -4368,6 +4545,75 @@ func TestSetupStepTargetsCarryDataTourOnce(t *testing.T) {
 		if n := strings.Count(markup, want); n != 1 {
 			t.Errorf("%s: %d Treffer für %s, erwartet 1", step.ID, n, want)
 		}
+	}
+}
+
+// Die Messketten-Bedingung: die Kachel traegt den Tour-Anker, Meldung und
+// Messwert sind je ein x-if-Block mit einem Wurzelelement, und der Schalter
+// "Einmal je Meldung" ist ein settings-toggle-Label.
+func TestChainConditionMarkup(t *testing.T) {
+	tpl, err := os.ReadFile("templates/automations-rows.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(tpl)
+	for _, want := range []string{
+		`x-bind:data-tour="type.key === 'chain' ? 'auto-chain-tile' : null"`,
+		`<template x-if="condition.type === 'chain_finding'">`,
+		`<template x-if="condition.type === 'chain_value'">`,
+		`{{define "auto-chain-head"}}`,
+		`x-model="condition.once"`,
+		// Optionen aus x-for kommen nach x-model: ohne selected zeigt die
+		// Auswahl die erste Option statt des gespeicherten Werts.
+		`x-bind:selected="option.id === condition.chain_id"`,
+		`x-bind:selected="option.key === condition.kind"`,
+		`class="auto-segment auto-chain-signal" role="radiogroup"`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("Messkette: %q fehlt in automations-rows.html", want)
+		}
+	}
+	start := strings.Index(src, `<template x-if="condition.type === 'chain_finding'">`)
+	end := strings.Index(src, `<template x-if="condition.type === 'chain_value'">`)
+	if start < 0 || end < start {
+		t.Fatal("Messkette: Reihenfolge der Meldungs-Karte fehlt")
+	}
+	card := src[start:end]
+	at := strings.Index(card, `<label class="settings-toggle">`)
+	if at < 0 {
+		t.Fatal("Messkette: der Schalter Einmal je Meldung ist kein settings-toggle-Label")
+	}
+	// Das Label enthaelt nur Eingabe und Spur, der Text steht daneben. Text im
+	// Label bricht die feste Breite des Schalters.
+	label := card[at : at+strings.Index(card[at:], `</label>`)]
+	if strings.Contains(label, `automations.chain.once"}}`) {
+		t.Fatal("Messkette: der Text des Schalters steht im settings-toggle-Label")
+	}
+}
+
+// Die Vergleichsauswahl der Messwert-Bedingung zeigt nur ueber und unter: der
+// Dienst kennt fuer Messwerte keine Gleichheit. Die Schaltflaechen fuer
+// gleich, ungleich und veraltet stehen im Zweig "all" des gemeinsamen Vergleichs.
+func TestChainValueComparisonOffersOnlyAboveAndBelow(t *testing.T) {
+	tpl, err := os.ReadFile("templates/automations-rows.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(tpl)
+	define := strings.Index(src, `{{define "auto-comparison"}}`)
+	allBranch := strings.Index(src[define:], `{{if eq . "all"}}`)
+	for _, extra := range []string{`setComparison(condition, 'equals')`, `setComparison(condition, 'not_equals')`, `setComparison(condition, 'stale')`} {
+		at := strings.Index(src[define:], extra)
+		if at < 0 {
+			t.Fatalf("Vergleich: %q fehlt im gemeinsamen Vergleich", extra)
+		}
+		if at < allBranch {
+			t.Fatalf("Vergleich: %q liegt nicht im Zweig all", extra)
+		}
+	}
+	chainValue := strings.Index(src, `<template x-if="condition.type === 'chain_value'">`)
+	if chainValue < 0 || !strings.Contains(src[chainValue:chainValue+1200], `{{template "auto-comparison" "balance"}}`) {
+		t.Fatal("Vergleich: der Messwert nutzt nicht den Vergleich ohne Gleichheit")
 	}
 }
 
@@ -4400,28 +4646,78 @@ func TestBackupAssetsAreRegisteredOnTheShell(t *testing.T) {
 	if !strings.Contains(page, `id="ico-backup"`) {
 		t.Fatal("das Sprite der Shell enthaelt ico-backup nicht")
 	}
-	if strings.Contains(page, `id="ico-drive"`) {
-		t.Fatal("das Sprite enthaelt ico-drive, Laufwerke gehoeren zum zweiten Teilauftrag")
+	if !strings.Contains(page, `id="ico-drive"`) {
+		t.Fatal("das Sprite der Shell enthaelt ico-drive nicht")
 	}
-	if !strings.Contains(page, "static/css/backup.css?v=2") {
-		t.Fatal("backup.css ist nicht als Panel-Stylesheet der Einstellungen eingetragen")
+	// Speicher nutzt die Klassen bs-primary und bs-flow aus backup.css, also muss
+	// backup.css vor storage.css mitladen, auch wenn Backup nie geoeffnet wurde.
+	if !strings.Contains(renderPanel(t, "settings"), `data-subpage-css="/static/css/backup.css?v=2,/static/css/storage.css?v=2"`) {
+		t.Fatal("backup.css und storage.css sind nicht in dieser Reihenfolge Stylesheets der Unterseite Speicher")
 	}
-	if !strings.Contains(page, "static/js/settings.page.js?v=31") {
-		t.Fatal("settings.page.js ist nicht auf v=31 hochgezaehlt")
+	if !strings.Contains(renderPanel(t, "settings"), `data-subpage-css="/static/css/backup.css?v=2"`) {
+		t.Fatal("backup.css ist nicht als Stylesheet der Unterseite Backup eingetragen")
+	}
+	if !strings.Contains(page, "static/js/settings.page.js?v=45") {
+		t.Fatal("settings.page.js ist nicht auf v=44 hochgezaehlt")
 	}
 }
 
-func TestSettingsPageListKnowsBackupButNotStorage(t *testing.T) {
+func TestSettingsPageListKnowsBackupAndStorage(t *testing.T) {
 	data, err := os.ReadFile("static/js/settings.page.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "'checklist', 'backup'];") {
-		t.Fatal("SETTINGS_PAGES enthaelt backup nicht")
+	if !strings.Contains(string(data), "'checklist', 'backup', 'storage', 'performance'];") {
+		t.Fatal("SETTINGS_PAGES enthaelt backup, storage oder performance nicht")
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if strings.Contains(line, "const SETTINGS_PAGES") && strings.Contains(line, "'storage'") {
-			t.Fatal("SETTINGS_PAGES enthaelt storage, das gehoert zum zweiten Teilauftrag")
+}
+
+func TestSettingsSubpagePerformanceNeedsDiagnostics(t *testing.T) {
+	handler := Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()))
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, viewPermissionRequest("/?fragment=settings-page&page=performance", auth.RoleViewStats))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("settings-page performance ohne view_diagnostics muss 404 liefern, war %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, viewPermissionRequest("/?fragment=settings-page&page=performance", auth.RoleViewDiagnostics))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("settings-page performance mit view_diagnostics muss rendern, war %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`id="settings-performance"`, `x-data="pfPage()"`, `data-tour="performance-budget"`, `data-tour="performance-measure"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("settings-page performance lacks %s", want)
+		}
+	}
+	if strings.Contains(body, "pf-draft") || strings.Contains(body, "pf-stepper") {
+		t.Fatal("settings-page performance zeigt Entwurf oder den Stepper der spaeteren Teilauftraege")
+	}
+	// Die Lernstufe ist ein Entwurf, die Stufen haben ihre Gitterreihe und die Empfehlung ist ein Punkt am Knopf mit dem Satz als Titel.
+	for _, want := range []string{`pf-steps pf-steps-levels`, `pf-step-level`, `pf-step-dot`, `learningSuggestText()`, `class="pf-pill"`, `learningChanged()`, `learningSuggest()`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("settings-page performance lacks learning level markup %s", want)
+		}
+	}
+	for _, gone := range []string{"pf-learning-top", "pf-learning-toggle", "learningSaving", "pf-lmeter", "learningMeter", "learning.adopt", "pickLearning(learningSuggest())", "pf-step-tag", "performance.ui.learning.suggested"} {
+		if strings.Contains(body, gone) {
+			t.Fatalf("settings-page performance still renders %s", gone)
+		}
+	}
+
+	for _, tc := range []struct {
+		role string
+		want bool
+	}{{auth.RoleViewStats, false}, {auth.RoleViewDiagnostics, true}} {
+		rec = httptest.NewRecorder()
+		handler.ServeHTTP(rec, viewPermissionRequest("/?fragment=panel&panel=settings", tc.role))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("settings panel mit %s got status %d", tc.role, rec.Code)
+		}
+		if got := strings.Contains(rec.Body.String(), `aria-controls="settings-performance"`); got != tc.want {
+			t.Fatalf("Reiter Leistung mit %s: sichtbar %v, want %v", tc.role, got, tc.want)
 		}
 	}
 }
@@ -4442,11 +4738,87 @@ func TestBackupStylesheetLeavesOutDraftAndStorageRules(t *testing.T) {
 	}
 }
 
+func TestNetworkAssetsAreRegisteredAndLeaveOutTheDraft(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).
+		ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+	page := recorder.Body.String()
+	if !strings.Contains(page, `id="ico-wifi-off"`) {
+		t.Fatal("die Shell enthaelt ico-wifi-off nicht")
+	}
+	settingsPanel := renderPanel(t, "settings")
+	for _, want := range []string{`data-subpage-css="/static/css/network.css?v=2"`, `data-subpage-script="/static/js/network.page.js?v=2"`} {
+		if !strings.Contains(settingsPanel, want) {
+			t.Fatalf("die Einstellungen enthalten %q nicht", want)
+		}
+	}
+	for _, file := range []string{"static/css/network.css", "static/js/network.page.js"} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "NUR ENTWURF") || strings.Contains(string(data), "nw-draft") {
+			t.Fatalf("%s enthaelt den Entwurfsblock", file)
+		}
+	}
+}
+
+func TestPanelPlaceholdersCarrySkeletons(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+	if recorder.Code != 200 {
+		t.Fatalf("got status %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+	panels := []struct {
+		id      string
+		markers []string
+	}{
+		{"history-panel", []string{"sk-chart", "sk-chips"}},
+		{"stats-panel", []string{"sk-bars", "sk-list"}},
+		{"diagnostics-panel", []string{"sk-seg", "sk-list"}},
+		{"config-panel", []string{"sk-list", "sk-form"}},
+		{"energy-panel", []string{"sk-acc"}},
+		{"devicemap-panel", []string{"sk-graph"}},
+		{"automations-panel", []string{"sk-entry sk-spark", "sk-acc"}},
+		{"settings-panel", []string{"sk-form", "sk-line"}},
+		{"devices-panel", []string{"sk-chips", "sk-shell"}},
+		{"efficiency-panel", []string{"sk-chart", "sk-list"}},
+		{"monitoring-panel", []string{"sk-chart", "sk-list"}},
+	}
+	for _, panel := range panels {
+		marker := `id="` + panel.id + `"`
+		sections := 0
+		for offset := 0; ; {
+			start := strings.Index(body[offset:], marker)
+			if start < 0 {
+				break
+			}
+			start += offset
+			end := strings.Index(body[start:], "</section>")
+			if end < 0 {
+				t.Fatalf("%s hat kein schliessendes </section>", panel.id)
+			}
+			section := body[start : start+end]
+			sections++
+			for _, want := range append(panel.markers, `aria-busy="true"`, `class="sk-layer" aria-hidden="true"`, `panel-loading visually-hidden`) {
+				if !strings.Contains(section, want) {
+					t.Errorf("%s (Vorkommen %d) enthaelt %q nicht", panel.id, sections, want)
+				}
+			}
+			offset = start + end
+		}
+		if sections == 0 {
+			t.Errorf("%s fehlt in der Startseite", panel.id)
+		}
+	}
+}
+
 func TestSettingsBackupPageIsShownWithHintWhenWithheld(t *testing.T) {
 	body := func(user auth.User, withheld []string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/?fragment=panel&panel=settings", nil)
+		req := httptest.NewRequest(http.MethodGet, "/?fragment=settings-page&page=backup", nil)
 		ctx := auth.WithUser(req.Context(), user)
 		if withheld != nil {
 			ctx = auth.WithWithheld(ctx, withheld)
@@ -4481,5 +4853,245 @@ func TestSettingsBackupPageIsShownWithHintWhenWithheld(t *testing.T) {
 	none := body(auth.User{Username: "u", Roles: []string{auth.RoleViewOverview}}, nil)
 	if strings.Contains(none, `id="settings-backup"`) {
 		t.Fatal("Backup ohne Recht darf nicht erscheinen")
+	}
+}
+
+func TestTemplateNameForSettingsSubpage(t *testing.T) {
+	tests := []struct {
+		target string
+		want   string
+		ok     bool
+	}{
+		{"/?fragment=settings-page&page=mqtt", "settings-sub-mqtt", true},
+		{"/?fragment=settings-page&page=backup", "settings-sub-backup", true},
+		{"/?fragment=settings-page&page=storage", "settings-sub-storage", true},
+		{"/?fragment=settings-page&page=network", "settings-sub-network", true},
+		{"/?fragment=settings-page&page=performance", "settings-sub-performance", true},
+		{"/?fragment=settings-page&page=evil", "", false},
+		{"/?fragment=settings-page&page=", "", false},
+		{"/?fragment=settings-page", "", false},
+	}
+	for _, tc := range tests {
+		got, ok := templateNameForRequest(httptest.NewRequest(http.MethodGet, tc.target, nil))
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("%s: got (%q, %v), want (%q, %v)", tc.target, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestSettingsSubpageAllowed(t *testing.T) {
+	roles := func(keys ...string) map[string]bool {
+		m := map[string]bool{}
+		for _, key := range keys {
+			m[key] = true
+		}
+		return m
+	}
+	installedAll := roles("tailscale", "tuya")
+	none := map[string]bool{}
+	tests := []struct {
+		name           string
+		page           string
+		installed      map[string]bool
+		can            map[string]bool
+		canManageUsers bool
+		hasUser        bool
+		hasOwnAccount  bool
+		want           bool
+	}{
+		{"mqtt always allowed", "mqtt", none, none, false, false, false, true},
+		{"versions always allowed", "versions", none, none, false, false, false, true},
+		{"checklist always allowed", "checklist", none, none, false, false, false, true},
+		{"system always allowed", "system", none, none, false, false, false, true},
+		{"tailscale installed", "tailscale", installedAll, none, false, false, false, true},
+		{"tailscale not installed", "tailscale", roles("tuya"), none, false, false, false, false},
+		{"tiny-tuya installed", "tiny-tuya", installedAll, none, false, false, false, true},
+		{"tiny-tuya not installed", "tiny-tuya", roles("tailscale"), none, false, false, false, false},
+		{"users with user management", "users", none, none, true, false, false, true},
+		{"users with a user", "users", none, none, false, true, false, true},
+		{"users without user", "users", none, none, false, false, false, false},
+		{"backup with export", "backup", none, roles("backup_export"), false, true, false, true},
+		{"backup with import", "backup", none, roles("backup_import"), false, true, false, true},
+		{"backup without right", "backup", none, roles("backup_secrets"), false, true, false, false},
+		{"performance with view_diagnostics", "performance", none, roles("view_diagnostics"), false, true, false, true},
+		{"performance without view_diagnostics", "performance", none, roles("view_stats"), false, true, false, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := settingsSubpageAllowed(tc.page, tc.installed, tc.can, tc.can, tc.canManageUsers, tc.hasUser, tc.hasOwnAccount)
+			if got != tc.want {
+				t.Fatalf("settingsSubpageAllowed(%q) = %v, want %v", tc.page, got, tc.want)
+			}
+		})
+	}
+}
+
+// settingsSubpageHTML rendert alle Unterseiten der Einstellungen, die der Abruf
+// fuer diesen Nutzer erlaubt (404 heisst: nicht erlaubt), und gibt sie
+// hintereinander zurueck. user nil heisst: kein Konto im Context.
+func settingsSubpageHTML(t *testing.T, user *auth.User) string {
+	t.Helper()
+	handler := Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()))
+	var out strings.Builder
+	for _, page := range []string{"mqtt", "tailscale", "tiny-tuya", "versions", "users", "checklist", "backup", "system", "storage", "network", "performance"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/?fragment=settings-page&page="+page, nil)
+		if user != nil {
+			req = req.WithContext(auth.WithUser(req.Context(), *user))
+		}
+		handler.ServeHTTP(rec, req)
+		switch rec.Code {
+		case http.StatusOK:
+			out.WriteString(rec.Body.String())
+		case http.StatusNotFound:
+		default:
+			t.Fatalf("settings page %s got status %d", page, rec.Code)
+		}
+	}
+	return out.String()
+}
+
+func TestSettingsSubpageFragmentRenders(t *testing.T) {
+	for _, page := range []string{"mqtt", "versions", "checklist", "system"} {
+		rec := httptest.NewRecorder()
+		Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(rec, httptest.NewRequest("GET", "/?fragment=settings-page&page="+page, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("settings-page %s got status %d", page, rec.Code)
+		}
+		switch page {
+		case "mqtt":
+			if !strings.Contains(rec.Body.String(), `id="settings-mqtt"`) {
+				t.Fatal("settings-page mqtt lacks id=settings-mqtt")
+			}
+		case "system":
+			if !strings.Contains(rec.Body.String(), `id="settings-system"`) {
+				t.Fatal("settings-page system lacks id=settings-system")
+			}
+		}
+	}
+}
+
+func TestSettingsPanelHasSubpagePlaceholders(t *testing.T) {
+	body := renderPanel(t, "settings")
+	// Ohne Konto sind users nicht erlaubt, alle anderen Seiten schon (Dienste
+	// sind standardmaessig installiert).
+	for _, page := range []string{"mqtt", "tailscale", "tiny-tuya", "versions", "checklist", "backup", "system", "storage", "network", "performance"} {
+		if !strings.Contains(body, `id="settings-sub-`+page+`"`) {
+			t.Fatalf("settings panel lacks the placeholder settings-sub-%s", page)
+		}
+		if !strings.Contains(body, `data-subpage-src="/?fragment=settings-page&page=`+page+`"`) {
+			t.Fatalf("placeholder settings-sub-%s lacks data-subpage-src", page)
+		}
+	}
+	if strings.Count(body, "sk-form") < 7 {
+		t.Fatal("placeholders carry too few sk-form skeleton cards")
+	}
+	if strings.Contains(body, `id="settings-sub-users"`) {
+		t.Fatal("ohne Konto darf kein Benutzer-Platzhalter stehen")
+	}
+	if strings.Contains(body, `x-data="mqttPanel()"`) || strings.Contains(body, `x-data="backupPage()"`) {
+		t.Fatal("das Einstellungs-Fragment rendert die Unterseiten noch selbst")
+	}
+}
+
+func TestSettingsSubpageBackupForbiddenWithoutRight(t *testing.T) {
+	handler := Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()))
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, viewPermissionRequest("/?fragment=settings-page&page=backup", auth.RoleViewStats))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("settings-page backup ohne Exportrecht muss 404 liefern, war %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, viewPermissionRequest("/?fragment=settings-page&page=backup", auth.RoleBackupExport))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("settings-page backup mit backup_export muss rendern, war %d", rec.Code)
+	}
+}
+
+// Reiter und Panel Monitoring hängen am Recht view_monitoring, nicht am Manager.
+func TestMonitoringTabAndPanelFollowTheRight(t *testing.T) {
+	rec := httptest.NewRecorder()
+	Overview(registry.New(), nil, nil).ServeHTTP(rec, efficiencyUserRequest(t, "/", auth.RoleViewMonitoring, auth.RoleViewOverview))
+	for _, want := range []string{`id="tab-monitoring"`, `id="monitoring-panel"`, `data-tour="monitoring-tab"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("view_monitoring: %s fehlt", want)
+		}
+	}
+
+	without := httptest.NewRecorder()
+	Overview(registry.New(), nil, nil).ServeHTTP(without, efficiencyUserRequest(t, "/", auth.RoleViewOverview))
+	for _, gone := range []string{`id="tab-monitoring"`, `id="monitoring-panel"`} {
+		if strings.Contains(without.Body.String(), gone) {
+			t.Fatalf("ohne view_monitoring darf %s nicht erscheinen", gone)
+		}
+	}
+}
+
+func TestMonitoringFragmentNeedsTheRight(t *testing.T) {
+	denied := httptest.NewRecorder()
+	Overview(registry.New(), nil, nil).ServeHTTP(denied, efficiencyUserRequest(t, "/?fragment=panel&panel=monitoring", auth.RoleViewOverview))
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("Fragment ohne Recht: got status %d, want 403", denied.Code)
+	}
+
+	granted := httptest.NewRecorder()
+	Overview(registry.New(), nil, nil).ServeHTTP(granted, efficiencyUserRequest(t, "/?fragment=panel&panel=monitoring", auth.RoleViewMonitoring))
+	if granted.Code != http.StatusOK {
+		t.Fatalf("Fragment mit view_monitoring: got status %d, want 200", granted.Code)
+	}
+	if !strings.Contains(granted.Body.String(), `class="monitoring-bar"`) {
+		t.Fatal("Fragment mit view_monitoring muss die Monitoring-Leiste enthalten")
+	}
+}
+
+func TestInitialPanelMonitoringOnly(t *testing.T) {
+	can := map[string]bool{auth.RoleViewMonitoring: true}
+	if got := initialPanel(can, false, false, false); got != "monitoring-panel" {
+		t.Fatalf("nur view_monitoring: got %q, want monitoring-panel", got)
+	}
+}
+
+// Szenario-Karten zeigen Befunde wie Regeln: Marke und Popover kommen aus derselben
+// Vorlage, die Szenario-Karte prueft ihre eigene Id und hat keine Tour-Ziele.
+func TestScenarioCardsShareTheFindingMark(t *testing.T) {
+	scenario, err := fs.ReadFile(templateFS, "templates/automations-scenario.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule, err := fs.ReadFile(templateFS, "templates/automations-rule.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	partial, err := fs.ReadFile(templateFS, "templates/automations-finding.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(scenario), `{{template "automations-finding" (dict "key" "scenario" "tour" "")}}`); got != 2 {
+		t.Fatalf("Szenario-Karte: %d Befundmarken, erwartet 2 (Zeile und offener Kopf)", got)
+	}
+	if !strings.Contains(string(scenario), "'has-finding': !!findingFor(scenario.id)") {
+		t.Fatal("Szenario-Karte: die Zeile traegt keine has-finding-Klasse")
+	}
+	if !strings.Contains(string(rule), `{{template "automations-finding" (dict "key" "rule" "tour" "rule")}}`) {
+		t.Fatal("Regelkarte: die gemeinsame Befundmarke fehlt")
+	}
+	if strings.Contains(string(rule), "findingFor(rule.id)?.severity") {
+		t.Fatal("Regelkarte: die Befundmarke steht noch inline")
+	}
+	// Die Vorlage kennt keine Regel-Variable, nur den Schluessel der Aufrufstelle.
+	if strings.Contains(string(partial), "rule.id") || strings.Contains(string(partial), "scenario.id") {
+		t.Fatal("Befundmarke: die Vorlage nennt eine feste Variable statt {{.key}}")
+	}
+	for _, want := range []string{
+		`findingFor({{.key}}.id)`,
+		`{{if eq .tour "rule"}}x-bind:data-tour="findingFor({{.key}}.id)?.kind === 'effect' ? 'rule-effect' : 'rule-finding-mark'"{{end}}`,
+		`{{if eq .tour "rule"}}data-tour="rule-finding-pop"{{end}}`,
+		`x-on:click.outside="if (!$event.target.closest('.ob-dock')) closeFinding()"`,
+	} {
+		if !strings.Contains(string(partial), want) {
+			t.Fatalf("Befundmarke: %q fehlt in automations-finding.html", want)
+		}
 	}
 }

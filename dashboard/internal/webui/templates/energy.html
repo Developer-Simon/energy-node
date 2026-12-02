@@ -1,4 +1,4 @@
-{{define "energy-role-row"}}<div class="energy-role-row" x-bind:data-entity-id="entity.id" x-on:click="onRowClick(entity.id)"x-bind:class="{ 'is-assigned': assignments[entity.id].role, 'is-flash': flash[entity.id] }" x-bind:style="`--row-index: ${index}`"><label x-bind:for="`energy-role-${entity.id}`" x-text="entity.label"></label><select class="energy-role" x-bind:disabled="!canEdit" x-bind:id="`energy-role-${entity.id}`" x-model="assignments[entity.id].role" x-init="$nextTick(() => $el.value = assignments[entity.id].role)"><option value="">{{t "energy.roles.no_role"}}</option><template x-for="option in roleOptionsFor(entity.unit)" x-bind:key="option.value"><option x-bind:value="option.value" x-text="option.label"></option></template><template x-if="entity.unit !== '%' && entity.unit !== 'switch' && customRoleOptions().length"><optgroup label="{{t "energy.roles.custom_group"}}"><template x-for="option in customRoleOptions()" x-bind:key="option.value"><option x-bind:value="option.value" x-text="option.label"></option></template></optgroup></template></select><label class="energy-role-channel" x-show="showChannelField(entity.id)" x-cloak>{{t "energy.page.channel"}} <input class="energy-channel" x-bind:disabled="!canEdit" type="number" min="1" max="16" step="1" x-model.number="assignments[entity.id].channel"></label><input class="energy-scale" x-bind:disabled="!canEdit" type="number" min="0.01" step="0.01" title="{{t "energy.roles.scale_title"}}" x-model.number="assignments[entity.id].scale" x-show="!isSocRow(entity.id) && !isSwitchRow(entity.id)"><label x-show="!isSocRow(entity.id) && !isSwitchRow(entity.id)"><input class="energy-invert" x-bind:disabled="!canEdit" type="checkbox" x-model="assignments[entity.id].invert"> {{t "energy.roles.invert_label"}}</label><label class="energy-role-capacity" x-show="isSocRow(entity.id)" x-cloak>{{t "energy.roles.capacity_label"}} <input class="energy-capacity" x-bind:disabled="!canEdit" type="number" min="0" step="0.1" title="{{t "energy.roles.capacity_title"}}" x-model.number="assignments[entity.id].capacity_kwh"> kWh</label><button type="button" class="energy-role-hide-toggle" x-show="canHide(entity.id)" x-on:click="toggleHidden(entity.id)" x-text="isHidden(entity.id) ? $t('energy.roles.show') : $t('energy.roles.hide')" x-bind:title="isHidden(entity.id) ? $t('energy.roles.show_title') : $t('energy.roles.hide_title')"></button></div>{{end}}
+{{define "energy-role-row"}}<div class="energy-role-row" x-bind:data-entity-id="entity.id" x-on:click="onRowClick(entity.id)"x-bind:class="{ 'is-assigned': assignments[entity.id].role, 'is-flash': flash[entity.id] }" x-bind:style="`--row-index: ${index}`"><label x-bind:for="`energy-role-${entity.id}`" x-text="entity.label"></label><select class="energy-role" x-show="!isChainReference(entity.id)" x-bind:disabled="!canEdit" x-bind:id="`energy-role-${entity.id}`" x-model="assignments[entity.id].role" x-init="$nextTick(() => $el.value = assignments[entity.id].role)"><option value="">{{t "energy.roles.no_role"}}</option><template x-for="option in roleOptionsFor(entity.unit)" x-bind:key="option.value"><option x-bind:value="option.value" x-text="option.label"></option></template><template x-if="entity.unit !== '%' && entity.unit !== 'switch' && customRoleOptions().length"><optgroup label="{{t "energy.roles.custom_group"}}"><template x-for="option in customRoleOptions()" x-bind:key="option.value"><option x-bind:value="option.value" x-text="option.label"></option></template></optgroup></template></select><button type="button" class="energy-chain-role-hint" x-show="isChainReference(entity.id)" x-on:click.stop="openChain((chainHintOf(entity.id) || {}).id)" x-text="$t('energy.chains.reference_hint', {chain: (chainHintOf(entity.id) || {}).label || ''})"></button><label class="energy-role-channel" x-show="showChannelField(entity.id)" x-cloak>{{t "energy.page.channel"}} <input class="energy-channel" x-bind:disabled="!canEdit" type="number" min="1" max="16" step="1" x-model.number="assignments[entity.id].channel"></label><input class="energy-scale" x-bind:disabled="!canEdit" type="number" min="0.001" step="0.001" title="{{t "energy.roles.scale_title"}}" x-model.number="assignments[entity.id].scale" x-show="!isSocRow(entity.id) && !isSwitchRow(entity.id)"><label x-show="!isSocRow(entity.id) && !isSwitchRow(entity.id)"><input class="energy-invert" x-bind:disabled="!canEdit" type="checkbox" x-model="assignments[entity.id].invert"> {{t "energy.roles.invert_label"}}</label><label class="energy-role-capacity" x-show="isSocRow(entity.id)" x-cloak>{{t "energy.roles.capacity_label"}} <input class="energy-capacity" x-bind:disabled="!canEdit" type="number" min="0" step="0.1" title="{{t "energy.roles.capacity_title"}}" x-model.number="assignments[entity.id].capacity_kwh"> kWh</label><button type="button" class="energy-role-hide-toggle" x-show="canHide(entity.id)" x-on:click="toggleHidden(entity.id)" x-text="isHidden(entity.id) ? $t('energy.roles.show') : $t('energy.roles.hide')" x-bind:title="isHidden(entity.id) ? $t('energy.roles.show_title') : $t('energy.roles.hide_title')"></button></div>{{end}}
 {{define "energy"}}
 <section id="energy-panel" class="panel" role="tabpanel" aria-labelledby="tab-energy" x-bind:class="{ active: activePanel === 'energy-panel' }" x-show="activePanel === 'energy-panel'" x-data="energyRolesPanel()" x-init="load()">
   <h2 class="energy-title">{{t "energy.roles.title"}}
@@ -8,22 +8,11 @@
     </span>
   </h2>
 
-  <div class="energy-notices" role="region" aria-label="{{t "energy.roles.notices.label"}}">
-    <p class="energy-notice" role="status" x-cloak x-show="showMeasuredWarning" x-transition.opacity>
-      <svg class="energy-notice-icon" aria-hidden="true"><use href="#ico-warning"></use></svg>
-      <span class="energy-notice-body">{{t "energy.roles.notices.measured_warning"}}</span>
-    </p>
-    <p class="energy-notice" role="status" x-cloak x-show="showSocCapacityWarning" x-transition.opacity>
-      <svg class="energy-notice-icon" aria-hidden="true"><use href="#ico-warning"></use></svg>
-      <span class="energy-notice-body" x-text="socCapacityWarning"></span>
-    </p>
-    <div class="energy-notice energy-unassigned" x-show="unassignedCount > 0" x-cloak x-transition.opacity>
-      <svg class="energy-notice-icon" aria-hidden="true"><use href="#ico-info"></use></svg>
-      <div class="energy-notice-body">
-        <p><strong x-text="unassignedCount"></strong> {{t "energy.roles.unassigned_notice"}}</p>
-        <ul><template x-for="entity in unassigned" x-bind:key="entity.entity_id"><li x-text="`${entity.name || entity.entity_id}: ${Math.round(entity.value)} ${entity.unit}`"></li></template></ul>
-      </div>
-    </div>
+  <div class="energy-monitoring-line" role="status" x-cloak x-show="monitoringLine.visible" x-bind:class="{ 'is-calm': monitoringLine.count === 0 }">
+    <svg class="energy-monitoring-line-icon" aria-hidden="true"><use x-bind:href="monitoringLine.count ? '#ico-bell' : '#ico-check'"></use></svg>
+    <span class="energy-monitoring-line-text" x-text="monitoringLine.text"></span>
+    <span class="energy-monitoring-line-new" x-show="monitoringLine.newText" x-text="monitoringLine.newText"></span>
+    <button type="button" class="pill-button energy-monitoring-line-open" x-on:click="openMonitoring()">{{t "monitoring.energy_line.open"}}</button>
   </div>
 
   <section class="energy-plant" data-tour="energy-plant" aria-labelledby="energy-plant-title" x-data="energyPlantView()" x-init="load()">
@@ -116,12 +105,13 @@
       <div class="energy-acc-body" id="energy-acc-roles" role="region" aria-labelledby="energy-acc-roles-toggle" x-show="isSectionOpen('roles')" x-cloak>
       {{if .Energy.Roles}}
       <dl class="energy-role-summary">{{range .Energy.Roles}}<div>
-        {{/* i18n-keys: energy.role_label.pv, energy.role_label.battery_charge, energy.role_label.battery_discharge, energy.role_label.grid_import, energy.role_label.grid_export, energy.role_label.load, energy.role_label.wallbox, energy.role_label.heat_pump, energy.role_label.battery_soc, energy.role_sign.generation, energy.role_sign.charging, energy.role_sign.discharging, energy.role_sign.grid_import, energy.role_sign.feed_in, energy.role_sign.consumption, energy.role_sign.state_of_charge, energy.role_sign.raw */}}
+        {{/* i18n-keys: energy.roles.quality.substitute, energy.flow.substitute, energy.role_label.pv, energy.role_label.battery_charge, energy.role_label.battery_discharge, energy.role_label.grid_import, energy.role_label.grid_export, energy.role_label.load, energy.role_label.wallbox, energy.role_label.heat_pump, energy.role_label.battery_soc, energy.role_sign.generation, energy.role_sign.charging, energy.role_sign.discharging, energy.role_sign.grid_import, energy.role_sign.feed_in, energy.role_sign.consumption, energy.role_sign.state_of_charge, energy.role_sign.raw */}}
         <dt title="{{if .SignKey}}{{t .SignKey}}{{else}}{{.Sign}}{{end}}">{{if .LabelKey}}{{t .LabelKey}}{{else}}{{.Label}}{{end}}</dt>
         <dd>{{formatNumber .Value 0}} {{.Unit}}</dd>
         <ul class="energy-state-row">
           {{if eq .Quality "invalid"}}<li class="energy-state-chip is-bad"><svg><use href="#ico-warning"></use></svg>{{t "energy.roles.quality.invalid"}}</li>
           {{else if or (eq .Freshness "stale") (eq .Quality "stale")}}<li class="energy-state-chip is-warn"><svg><use href="#ico-clock"></use></svg>{{t "energy.roles.quality.stale"}}</li>
+          {{else if eq .Quality "substitute"}}<li class="energy-state-chip is-warn"><svg><use href="#ico-info"></use></svg>{{t "energy.roles.quality.substitute"}}</li>
           {{else}}<li class="energy-state-chip is-ok"><svg><use href="#ico-check"></use></svg>{{t "energy.roles.quality.fresh"}}</li>{{end}}
           {{if eq .Source "live"}}<li class="energy-state-chip is-ok"><svg><use href="#ico-flash"></use></svg>{{t "energy.roles.source.live"}}</li>
           {{else if eq .Source "mixed"}}<li class="energy-state-chip is-muted"><svg><use href="#ico-layers"></use></svg>{{t "energy.roles.source.mixed"}}</li>
@@ -134,6 +124,7 @@
         <div class="energy-legend-grid">
           <span class="energy-state-chip is-ok"><svg><use href="#ico-check"></use></svg></span><span>{{t "energy.roles.quality.fresh"}}</span><span>{{t "energy.roles.legend.fresh_desc"}}</span>
           <span class="energy-state-chip is-warn"><svg><use href="#ico-clock"></use></svg></span><span>{{t "energy.roles.quality.stale"}}</span><span>{{t "energy.roles.legend.stale_desc"}}</span>
+          <span class="energy-state-chip is-warn"><svg><use href="#ico-info"></use></svg></span><span>{{t "energy.roles.quality.substitute"}}</span><span>{{t "energy.flow.substitute"}}</span>
           <span class="energy-state-chip is-bad"><svg><use href="#ico-warning"></use></svg></span><span>{{t "energy.roles.quality.invalid"}}</span><span>{{t "energy.roles.legend.invalid_desc"}}</span>
           <span class="energy-state-chip is-ok"><svg><use href="#ico-flash"></use></svg></span><span>{{t "energy.roles.source.live"}}</span><span>{{t "energy.roles.legend.live_desc"}}</span>
           <span class="energy-state-chip is-muted"><svg><use href="#ico-history"></use></svg></span><span>{{t "energy.roles.source.restored"}}</span><span>{{t "energy.roles.legend.restored_desc"}}</span>
@@ -220,6 +211,82 @@
         <button type="button" class="pill-button energy-groups-add" x-bind:disabled="!canEdit" x-on:click="addCategory()"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-plus"></use></svg>{{t "energy.categories.add"}}</button>
       </div>
     </section>
+    <section class="energy-acc" data-energy-section="chains" data-tour="energy-chains" x-bind:data-open="isSectionOpen('chains') ? 'true' : 'false'">
+      <h3 class="energy-acc-heading"><button type="button" class="energy-acc-toggle" id="energy-acc-chains-toggle" data-tour="energy-chains-toggle" aria-controls="energy-acc-chains" x-bind:aria-expanded="isSectionOpen('chains') ? 'true' : 'false'" x-on:click="toggleSection('chains', $event)"><span class="energy-acc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#ico-chain"></use></svg></span><span class="energy-acc-title">{{t "energy.chains.title"}}</span><span class="efficiency-tab-dot" aria-hidden="true" x-show="chainSuggestions.length > 0"></span><span class="visually-hidden" x-show="chainSuggestions.length > 0">{{t "nav.suggestions_open"}}</span><span class="energy-acc-meta" x-text="sectionMeta('chains')"></span><svg class="energy-acc-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chevron"></use></svg></button></h3>
+      <div class="energy-acc-body" id="energy-acc-chains" role="region" aria-labelledby="energy-acc-chains-toggle" x-show="isSectionOpen('chains')" x-cloak>
+        <p class="energy-sub-hint">{{t "energy.chains.intro"}}</p>
+        <template x-if="chainSuggestions.length">
+          <div class="energy-chain-suggest" data-tour="energy-chain-suggest">
+            <h4 class="energy-chain-suggest-title">{{t "energy.chains.suggest.title"}}</h4>
+            <div class="energy-chain-suggest-list">
+              <template x-for="suggestion in chainSuggestions" x-bind:key="suggestion.a + '|' + suggestion.b">
+                <div class="energy-chain-suggest-card">
+                  <span class="energy-chain-suggest-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#ico-chain"></use></svg></span>
+                  <div class="energy-chain-suggest-text">
+                    <p class="energy-chain-suggest-line" x-text="chainSuggestionText(suggestion)"></p>
+                    <small class="energy-chain-suggest-evidence" x-text="chainSuggestionEvidence(suggestion)"></small>
+                  </div>
+                  <template x-if="canEdit">
+                    <div class="energy-chain-suggest-actions">
+                      <button type="button" class="primary" x-on:click="acceptChainSuggestion(suggestion)">{{t "energy.chains.suggest.accept"}}</button>
+                      <button type="button" x-on:click="dismissChainSuggestion(suggestion)">{{t "energy.chains.suggest.dismiss"}}</button>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+        <p class="energy-groups-empty" x-show="!Object.keys(chains).length">{{t "energy.chains.empty"}}</p>
+        <div class="energy-card-grid energy-chain-grid">
+          <template x-for="(chain, id) in chains" x-bind:key="id">
+            <div class="energy-groups-card energy-chain-card" x-bind:data-chain-id="id" x-bind:class="{ 'is-flash': flashChain === id }">
+              <div class="energy-groups-head">
+                <span class="energy-groups-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#ico-chain"></use></svg></span>
+                <input class="energy-groups-name" type="text" aria-label="{{t "energy.chains.name_label"}}" x-bind:disabled="!canEdit" x-bind:value="chain.label" x-on:change="renameChain(id, $event.target.value)">
+                <div class="energy-chain-direction" x-on:click.outside="chainDirectionMenu === id && closeChainDirectionMenu()" x-on:keydown="onChainDirectionKey($event, id)">
+                  <button type="button" class="energy-chain-direction-trigger" aria-haspopup="listbox" aria-label="{{t "energy.chains.direction_label"}}" x-bind:aria-expanded="chainDirectionMenu === id ? 'true' : 'false'" x-bind:disabled="!canEdit" x-on:click="toggleChainDirectionMenu(id, $event.currentTarget)"><span x-text="chainDirectionTitle(chain)"></span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chevron"></use></svg></button>
+                  <ul class="energy-chain-direction-menu" role="listbox" aria-label="{{t "energy.chains.direction_label"}}" x-bind:data-open="chainDirectionMenu === id ? 'true' : 'false'" x-bind:data-side="chainDirectionSide">
+                    <template x-for="option in chainDirectionOptions()" x-bind:key="option.value">
+                      <li role="option" tabindex="-1" x-bind:data-value="option.value" x-bind:aria-selected="(chain.direction || 'auto') === option.value ? 'true' : 'false'" x-on:click="chooseChainDirection(id, option.value, $event.currentTarget)"><span class="energy-chain-direction-text"><span x-text="option.title"></span><small x-text="option.desc"></small></span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-check"></use></svg></li>
+                    </template>
+                  </ul>
+                </div>
+                <button type="button" class="icon-button danger" x-bind:disabled="!canEdit" x-on:click="removeChain(id)" title="{{t "energy.chains.remove"}}" aria-label="{{t "energy.chains.remove"}}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#ico-trash"></use></svg>
+                </button>
+              </div>
+              <button type="button" class="energy-chain-summary" x-bind:aria-expanded="chainOpen[id] ? 'true' : 'false'" x-on:click="chainOpen[id] = !chainOpen[id]">
+                <span class="energy-chain-summary-text"><span class="energy-chain-summary-name" x-text="chain.label"></span><small x-text="chainPathOf(chain)"></small></span>
+                <svg class="energy-chain-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chevron"></use></svg>
+              </button>
+              <div class="energy-chain-body" x-bind:class="{ 'is-open': chainOpen[id] }">
+                <div class="energy-chain">
+                  <template x-for="(point, index) in chain.points" x-bind:key="point">
+                    <div class="energy-chain-step">
+                      <div class="energy-chain-node" x-bind:class="{ 'is-main': chain.counting === point }">
+                        <div class="energy-chain-top"><span class="energy-chain-title" x-bind:title="chainLabelOf(point)" x-text="chainLabelOf(point)"></span><span class="energy-chain-badge" x-show="chain.counting === point">{{t "energy.chains.counting"}}</span></div>
+                        <span class="energy-chain-val" x-roll data-roll-format="chainPower" x-bind:data-roll-value="chainPointRaw(id, point)" x-text="chainPointValue(id, point)"></span>
+                        <div class="energy-chain-ctl">
+                          <label class="energy-chain-radio"><input type="radio" x-bind:name="`chain-count-${id}`" x-bind:value="point" x-bind:checked="chain.counting === point" x-bind:disabled="!canEdit" x-on:change="setChainCounting(id, point)"> {{t "energy.chains.counting"}}</label>
+                          <button type="button" class="energy-chain-x" x-show="canEdit" x-on:click="removeChainPoint(id, point)" x-bind:title="$t('energy.chains.remove_point', {name: chainLabelOf(point)})" x-bind:aria-label="$t('energy.chains.remove_point', {name: chainLabelOf(point)})"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-close"></use></svg></button>
+                        </div>
+                      </div>
+                      <div class="energy-chain-link" x-bind:class="{ 'is-tail': index === chain.points.length - 1 }" x-show="index < chain.points.length - 1 || canEdit">
+                        <span class="energy-chain-line"></span>
+                        <span class="energy-chain-loss" x-show="index < chain.points.length - 1"><span x-roll data-roll-format="chainLoss" x-bind:data-roll-value="chainLossRaw(id, index)" x-text="chainLossPowerText(id, index)"></span><span x-show="chainEfficiencyText(id, index)"> · <span x-roll data-roll-format="chainEfficiency" x-bind:data-roll-value="chainEfficiencyRaw(id, index)" x-text="chainEfficiencyText(id, index)"></span></span></span>
+                        <button type="button" class="energy-chain-insert" x-show="canEdit" x-on:click="insertChainPoint(id, index + 1)" aria-label="{{t "energy.chains.insert"}}" title="{{t "energy.chains.insert"}}">+</button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+        <button type="button" class="pill-button energy-groups-add" x-bind:disabled="!canEdit" x-on:click="addChain()"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-plus"></use></svg>{{t "energy.chains.add"}}</button>
+      </div>
+    </section>
     <section class="energy-acc" data-energy-section="subdevices" x-bind:data-open="isSectionOpen('subdevices') ? 'true' : 'false'">
       <h3 class="energy-acc-heading"><button type="button" class="energy-acc-toggle" id="energy-acc-subdevices-toggle" aria-controls="energy-acc-subdevices" x-bind:aria-expanded="isSectionOpen('subdevices') ? 'true' : 'false'" x-on:click="toggleSection('subdevices', $event)"><span class="energy-acc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#ico-layers"></use></svg></span><span class="energy-acc-title">{{t "energy.subdevices.title"}}</span><span class="energy-acc-meta" x-text="sectionMeta('subdevices')"></span><svg class="energy-acc-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chevron"></use></svg></button></h3>
       <div class="energy-acc-body" id="energy-acc-subdevices" role="region" aria-labelledby="energy-acc-subdevices-toggle" x-show="isSectionOpen('subdevices')" x-cloak>
@@ -266,7 +333,80 @@
     </template>
   </dialog>
 
+  {{template "chain-suggest-dialog"}}
   {{template "device-picker"}}
   {{template "revisions" .}}
 </section>
 {{end}}
+
+{{define "chain-suggest-dialog"}}{{/*
+  Dialog of a chain suggestion, also used by the device map. The host
+  Alpine component must provide:
+  - state chainSuggest: {upstream, downstream, label, chainId, suggestion} or null
+  - state chainSuggestSaving, canEdit and chains (the saved chains by id)
+  - methods chainSuggestName(id), chainSuggestIcon(id), chainPointValue(chainId, id),
+    chainSuggestSwap(), chainSuggestSave(), chainSuggestCancel()
+  The view comes from EnergyChainSuggest.modalView. The x-ref "chainSuggestDialog"
+  is set here, the host does not need its own.
+  Closing the dialog sets chainSuggest back to null.
+*/}}
+<dialog class="app-modal energy-chain-suggest-modal" x-ref="chainSuggestDialog" aria-labelledby="energy-chain-suggest-title" x-on:close="chainSuggest = null">
+  <template x-if="chainSuggest">
+    <div class="energy-chain-suggest-body" x-data="{ get v() { return window.EnergyChainSuggest.modalView(chainSuggest, $data) } }">
+      <div class="energy-chain-suggest-head">
+        <h2 class="app-modal-title" id="energy-chain-suggest-title" x-text="v.title"></h2>
+      </div>
+
+      <div class="energy-chain-suggest-proof" x-show="v.percent">
+        <span class="energy-chain-suggest-proof-num" x-text="v.percent"></span>
+        <span class="energy-chain-suggest-proof-text"><strong>{{t "energy.chains.suggest.match"}}</strong><small x-text="v.daysText"></small></span>
+      </div>
+
+      <div class="energy-chain-suggest-chain">
+        <template x-for="node in v.nodes" x-bind:key="node.id">
+          <div class="energy-chain-suggest-step" x-bind:class="{ 'is-last': node.last }">
+            <div class="energy-chain-suggest-node" x-bind:class="{ 'is-new': node.isNew, 'is-context': v.extend && !node.inPair }">
+              <span class="energy-chain-suggest-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false" x-show="node.iconMarkup" x-html="node.iconMarkup"></svg>
+                <svg viewBox="0 0 24 24" focusable="false" x-show="!node.iconMarkup"><use href="#ico-flash"></use></svg>
+              </span>
+              <span class="energy-chain-suggest-copy">
+                <span class="energy-chain-suggest-eyebrow" x-show="node.eyebrow" x-text="node.eyebrow"></span>
+                <span class="energy-chain-suggest-label" x-text="node.name" x-bind:title="node.name"></span>
+              </span>
+              <span class="energy-chain-suggest-value" x-text="node.valueText"></span>
+            </div>
+            <div class="energy-chain-suggest-link" x-show="!node.last" x-bind:class="{ 'has-flip': node.index === v.pairLink }">
+              <span class="energy-chain-suggest-rail" aria-hidden="true"></span>
+              <button type="button" class="energy-chain-suggest-flip" x-show="node.index === v.pairLink" x-bind:disabled="!canEdit" x-on:click="chainSuggestSwap()" aria-label="{{t "energy.chains.suggest.swap"}}" title="{{t "energy.chains.suggest.swap"}}">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-refresh"></use></svg>
+              </button>
+            </div>
+          </div>
+        </template>
+      </div>
+      <p class="energy-chain-suggest-caption">{{t "energy.chains.suggest.hint"}}</p>
+      <p class="energy-chain-suggest-warn" x-show="v.extend && !v.fits">{{t "energy.chains.suggest.conflict"}}</p>
+      <p class="energy-chain-suggest-edge" x-show="v.edge">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-info"></use></svg>
+        <span>{{t "energy.chains.suggest.edge"}}</span>
+      </p>
+
+      <label class="devicemap-panel-field energy-chain-suggest-field" x-show="!v.extend">
+        <span class="devicemap-panel-field-label">{{t "energy.chains.name_label"}}</span>
+        <input type="text" x-bind:disabled="!canEdit" x-model="chainSuggest.label">
+      </label>
+      <p class="energy-chain-suggest-join" x-show="v.extend">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chain"></use></svg>
+        <span>{{t "energy.chains.suggest.joins"}} <strong x-text="v.chainLabel"></strong></span>
+      </p>
+
+      <div class="app-modal-actions">
+        <button type="button" autofocus x-on:click="chainSuggestCancel()">{{t "common.cancel"}}</button>
+        <button type="button" class="primary" x-bind:disabled="!canEdit || chainSuggestSaving || !v.fits" x-show="!v.extend" x-on:click="chainSuggestSave()">{{t "energy.chains.suggest.create"}}</button>
+        <button type="button" class="primary" x-bind:disabled="!canEdit || chainSuggestSaving || !v.fits" x-show="v.extend" x-on:click="chainSuggestSave()">{{t "energy.chains.suggest.extend"}}</button>
+      </div>
+    </div>
+  </template>
+</dialog>{{end}}
+

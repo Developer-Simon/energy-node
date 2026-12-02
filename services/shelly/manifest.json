@@ -1,6 +1,6 @@
 {
   "service_id": "shelly",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "unit": "shelly-rpc.service",
   "bootstrap_step": "83",
   "schema": "config.schema.json",
@@ -10,5 +10,6 @@
     "diagnostic_poll_multiplier",
     "http_timeout_s"
   ],
-  "kind": "device"
+  "kind": "device",
+  "poll_floor_s": 2
 }

@@ -89,15 +89,49 @@ env_prepare_devices() {
       cp "$f" "$WORK/devices/$name" || return 1
     done
   done
+  env_stamp_demo_learned || return 1
   echo "Konfigurationen: $(find "$WORK/devices" -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ')"
+  env_write_manifests || return 1
+}
 
-  # Je Konfiguration ein Dienst-Manifest neben config.json, wie es der Installer
-  # unter manifests/ ablegt. Nur fuer die dort genannten Dienste beobachtet das
-  # Dashboard outstation/<id>/settings/status.
+# Setzt in der Arbeitskopie der Regeln learned_from.at von Tagen auf einen Zeitpunkt:
+# die Fixture nennt die Zahl der Tage seit der Annahme (unter 1000), die Demo rechnet
+# jede davon ab jetzt zurueck. Die Fixture bleibt unberuehrt.
+env_stamp_demo_learned() {
+  local f="$WORK/devices/automation_rules.json"
+  [[ -f "$f" ]] || return 0
+  python3 - "$f" <<'PY'
+import json, pathlib, sys, time
+path = pathlib.Path(sys.argv[1])
+doc = json.loads(path.read_text(encoding="utf-8"))
+now = int(time.time())
+changed = False
+for rule in doc.get("rules", []) + doc.get("scenarios", []):
+    lf = rule.get("learned_from")
+    if isinstance(lf, dict) and isinstance(lf.get("at"), int) and 0 <= lf["at"] < 1000:
+        lf["at"] = now - lf["at"] * 86400
+        changed = True
+if changed:
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PY
+}
+
+# Je Konfiguration ein Dienst-Manifest neben config.json, wie es der Installer
+# unter manifests/ ablegt. Nur fuer die dort genannten Dienste beobachtet das
+# Dashboard outstation/<id>/settings/status.
+# Die Demo braucht fuer alle fuenf Messdienste eine Zeile auf der Leistungsseite,
+# auch ohne Konfiguration. ENERGY_NODE_PERFORMANCE_FAKE=1 setzt nur demo/demo.sh.
+env_write_manifests() {
   mkdir -p "$WORK/manifests" || return 1
-  python3 - "$WORK/devices" "$WORK/manifests" <<'PY' || return 1
+  # Die Config der Dienste verlangt fuer jeden Abschnitt in config.json ein Manifest.
+  # Der Modus example braucht deshalb dieselben Manifeste wie die Demo mit Leistungsfake.
+  local fake="${ENERGY_NODE_PERFORMANCE_FAKE:-0}"
+  [[ "${EXAMPLE_SERVICES:-0}" == "1" ]] && fake=1
+  python3 - "$WORK/devices" "$WORK/manifests" "$REPO_DIR" "$fake" <<'PY' || return 1
 import json, pathlib, sys
-devices, manifests = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+devices, manifests, repo = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+fake = sys.argv[4] == "1"
+ids = set()
 for path in devices.glob("*.json"):
     name = path.stem
     if name.endswith(".schema"):
@@ -105,9 +139,38 @@ for path in devices.glob("*.json"):
     # Spiegel von config.ServiceIDForConfig (internal/config/config.go).
     service_id = "automation" if name == "automation_rules" else (name[:-len("_devices")] if name.endswith("_devices") else "")
     if service_id:
-        (manifests / f"{service_id}.json").write_text(json.dumps({"service_id": service_id}) + "\n", encoding="utf-8")
+        ids.add(service_id)
+if fake:
+    ids.update(["trucki", "apsystems", "tuya"])
+# Verzeichnis unter services/, wo es nicht die Dienst-ID ist.
+SERVICE_DIRS = {"apsystems": "apsystems_ez1", "tuya": "tuya_mqtt"}
+for service_id in sorted(ids):
+    entry = {"service_id": service_id}
+    # unit und poll_floor_s aus dem echten Dienst-Manifest, damit die Demo dieselben Zahlen zeigt.
+    real = repo / "services" / SERVICE_DIRS.get(service_id, service_id) / "manifest.json"
+    if real.is_file():
+        data = json.loads(real.read_text(encoding="utf-8"))
+        # Die Datei heisst nach der service_id des Manifests selbst.
+        entry["service_id"] = data.get("service_id", service_id)
+        for key in ("unit", "poll_floor_s"):
+            if key in data:
+                entry[key] = data[key]
+    (manifests / f"{service_id}.json").write_text(json.dumps(entry) + "\n", encoding="utf-8")
 PY
   echo "Dienste: $(find "$WORK/manifests" -maxdepth 1 -type f -printf '%f\n' | sed 's/\.json$//' | sort | tr '\n' ' ')"
+}
+
+# Haengt das Beispiel-Set an die kopierten Konfigurationen an (example_apply.py apply)
+# und erzeugt danach die Dienst-Manifeste neu, weil das Set auch Dienste einfuehrt,
+# deren Konfiguration vorher fehlte (apsystems).
+env_apply_example() {
+  python3 "$REPO_DIR/scripts/bootstrap/lib/example_apply.py" apply \
+    "$REPO_DIR/scripts/bootstrap/lib/example.json" "$WORK/devices" "$WORK/data" || {
+    echo "FEHLER: Beispiel-Set konnte nicht angelegt werden" >&2
+    return 1
+  }
+  env_write_manifests || return 1
+  echo "Beispiel-Set: angelegt"
 }
 
 # Kopiert $SEED_DATA/*.json nach $WORK/data. Vorhandene Dateien bleiben.
@@ -120,6 +183,24 @@ env_seed_data() {
     [[ -e "$WORK/data/$(basename "$f")" ]] || cp "$f" "$WORK/data/" || return 1
   done
   echo "Seed-Daten: $(find "$WORK/data" -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ')"
+}
+
+# Laufwerke fuer Demo und Smoke-Test: die Liste der Fixture statt lsblk, ein
+# Verzeichnis statt /mnt. Der Speicherhelfer ist der Fake (JOURNAL=1), echte
+# Datentraeger sieht die Node in diesen Laeufen nicht.
+env_prepare_storage() {
+  mkdir -p "$WORK/storage/mount" || return 1
+  cp "$FIXTURES/storage-drives.json" "$WORK/storage/drives.json" || return 1
+  # Jeder Start beginnt mit dem Demo-Stick sdb am Helfer, ohne Fehler im Reiter Speicher.
+  rm -rf "$WORK/storage/plugged.json" "$WORK/storage/disks" || return 1
+  # Die Einrichtung eines frueheren Laufs faellt mit weg. env_write_config schreibt die
+  # config.json bei jedem Start neu, ohne paths.runtime_dir, und der Fake-Stick ist
+  # zurueckgesetzt. Bliebe storage.json stehen, waehlt das Dashboard ein Laufwerk, das es
+  # nicht ueberwachen kann, und der Reiter zeigt dauerhaft "Wird geprueft".
+  rm -f "$WORK/data/storage.json" "$WORK/data/storage-pending.json" || return 1
+  if [[ -L "$WORK/data/runtime" && "$(readlink "$WORK/data/runtime")" == "$WORK/storage/mount/"* ]]; then
+    rm -f "$WORK/data/runtime" || return 1
+  fi
 }
 
 # Installer-Zustand aus der Fixture, wenn INSTALLED=1 und noch keiner da ist.
@@ -288,6 +369,24 @@ env_start_dashboard() {
     if [[ "${INSTALLED:-0}" == "1" || "${PACKAGE:-0}" == "1" ]]; then
       export ENERGY_NODE_INSTALLER_STATE_DIR="$WORK/installer-state"
     fi
+    if [[ "${INSTALLED:-0}" == "1" ]]; then
+      export ENERGY_NODE_DPKG_STATUS="$FIXTURES/system/dpkg-status"
+      export ENERGY_NODE_OS_RELEASE="$FIXTURES/system/os-release"
+      export ENERGY_NODE_DEBIAN_VERSION="$FIXTURES/system/debian_version"
+      export ENERGY_NODE_KERNEL_RELEASE="$FIXTURES/system/kernel-release"
+    fi
+    # Laufwerke: Liste und Einhängepunkt im Demo-Verzeichnis, der Fake des Helfers
+    # schreibt dorthin und legt die gestagte Konfiguration in die Konfigdatei.
+    export ENERGY_NODE_STORAGE_DEMO="$WORK/storage"
+    export FAKE_STORAGE_MOUNT="$WORK/storage/mount"
+    export FAKE_STAGED_CONFIG="$WORK/data/energy-node.config.staged.json"
+    export FAKE_APP_CONFIG_TARGET="$WORK/config.json"
+    # Der Helfer legt bei einem Neustart diese Datei ab, demo/demo.sh startet dann das Dashboard neu.
+    export FAKE_RESTART_REQUEST="$WORK/restart-request"
+    # Leistung: erfundene Messwerte, wenn der Aufrufer PERFORMANCE_FAKE=1 setzt (Smoke-Lauf haupt).
+    if [[ "${PERFORMANCE_FAKE:-0}" == "1" ]]; then
+      export ENERGY_NODE_PERFORMANCE_FAKE=1
+    fi
     exec "$bin" --config "$WORK/config.json"
   ) > "$WORK/dashboard.log" 2>&1 &
   DASHBOARD_PID=$!
@@ -344,7 +443,9 @@ env_start_console() {
     args+=(--system-state "$WORK/fake-system.json" --system-events "$WORK/fake-system-events.jsonl"
            --journal-epoch "$WORK/journal-epoch")
   fi
-  args+=(--highlights-repo "$REPO_DIR")
+  args+=(--storage-dir "$WORK/storage" --performance-state "$WORK/fake-performance.json"
+         --automation-rules "$WORK/devices/automation_rules.json" --data-dir "$WORK/data"
+         --highlights-repo "$REPO_DIR")
   python3 "$FAKES/fake_console.py" "${args[@]}" \
     > "$WORK/fake-console.log" 2>&1 &
   local pid=$!
@@ -353,4 +454,22 @@ env_start_console() {
   if ! kill -0 "$pid" 2>/dev/null; then
     echo "Warnung: Fake-Konsole ist nicht gestartet (Log: $WORK/fake-console.log)" >&2
   fi
+}
+
+# Startet im Modus example die Dienste Shelly und AP Systems EZ1 gegen den Demo-Broker
+# (Logs: $WORK/shelly.log, $WORK/apsystems.log). Sie veroeffentlichen Discovery und
+# simulierte Werte fuer die Beispiel-Geraete, sobald das Dashboard die Simulation
+# retained auf outstation/energy_node/settings/simulation_active/set legt.
+# Setzt SHELLY_PID und APSYSTEMS_PID. Die venv liefert paho, requests und APsystemsEZ1.
+env_start_example_services() {
+  local py="$REPO_DIR/.venv/bin/python3"
+  [[ -x "$py" ]] || py="python3"
+  "$py" "$REPO_DIR/services/shelly/shelly_rpc_mqtt.py" --config "$WORK/config.json" \
+    > "$WORK/shelly.log" 2>&1 &
+  SHELLY_PID=$!
+  env_track "$SHELLY_PID"
+  "$py" "$REPO_DIR/services/apsystems_ez1/apsystems_ez1_mqtt.py" --config "$WORK/config.json" \
+    > "$WORK/apsystems.log" 2>&1 &
+  APSYSTEMS_PID=$!
+  env_track "$APSYSTEMS_PID"
 }

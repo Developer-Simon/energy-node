@@ -89,6 +89,7 @@
     const fallback = actuator || measured || entities[0] || {};
     const entry = {
       id: fallback.unique_id || device.id,
+      deviceId: device.id,
       deviceName: device.name,
       entity: actuator || null,
       live: liveText(measured || actuator),
@@ -127,12 +128,42 @@
         if (!isSwitch(entity)) continue;
         result.push({
           id: entity.unique_id,
+          deviceId: device.id,
           deviceName: device.name,
           entity,
           live: liveText(entity),
           disabled: disabledText(entity, regulatedTopics),
         });
       }
+    }
+    return result;
+  }
+
+  // Messketten aus dem Snapshot. Der erste Messpunkt ist der Plug: sein Schalter am
+  // selben Gerät schaltet die Last, sein Messwert ist plugPower. Die Punkte auf anderen
+  // Geräten sind watchPoints, die der Watchdog beobachtet.
+  function chainEntries(snapshot, devices, switches) {
+    const result = [];
+    for (const chain of (snapshot && snapshot.chains) || []) {
+      const points = chain.points || [];
+      const first = points[0] || {};
+      const device = devices.find((item) => item.id === first.device_id) || null;
+      const entities = (device && device.entities) || [];
+      const ownSwitch = entities.find((entity) => isSwitch(entity)) || null;
+      const plugSwitch = ownSwitch ? ownSwitch.unique_id : '';
+      const switchEntry = plugSwitch ? switches.find((item) => item.id === plugSwitch) : null;
+      const plugPower = entities.find((entity) => entity.unique_id === first.entity_id) || null;
+      let disabled = t('automations.assistant.unavailable.chain_switch');
+      if (plugSwitch) disabled = (switchEntry && switchEntry.disabled) || '';
+      result.push({
+        id: chain.id,
+        deviceName: chain.label || chain.id,
+        live: points.map((point) => point.label || point.entity_id).join(' → '),
+        disabled,
+        plugSwitch,
+        plugPower,
+        watchPoints: points.filter((point) => point.device_id !== first.device_id),
+      });
     }
     return result;
   }
@@ -274,6 +305,7 @@
       inverters: inverterEntries(devices, index, regulatedTopics),
       wallboxes,
       switches,
+      chains: chainEntries(snapshot, devices, switches),
       heatPumps,
       gridTargets: gridTargetEntries(heatPumps, wallboxes),
       batteries: batteryEntries(devices, index),
@@ -284,6 +316,8 @@
         || INPUT_CLASSES.includes(entity.device_class)),
       socAvailable: hasOwn(values, 'battery_soc'),
       hasLocation: isNumber(settings.latitude) && isNumber(settings.longitude),
+      // Kleinster Abstand fuer Befehle (Dienst-Standard 30 s), Untergrenze fuer Haltezeit und Sperre.
+      publishMinInterval: isNumber(settings.publish_min_interval_s) ? settings.publish_min_interval_s : 30,
       regulatedTopics,
       usedIds: [
         ...((document && document.rules) || []).map((rule) => rule.id),
@@ -308,6 +342,21 @@
     if (filter === 'inverter') return ctx.inverters;
     if (filter === 'wallbox') return ctx.wallboxes;
     if (filter === 'switch') return ctx.switches;
+    // Schalter mit Zustandsmeldung: ohne Zustandsthema kann eine Regel den Zustand nicht lesen.
+    if (filter === 'switch_state') {
+      return (ctx.switches || []).map((item) => ({
+        ...item,
+        disabled: item.disabled || (hasText(item.entity.state_topic) ? '' : t('automations.assistant.unavailable.switch_state')),
+      }));
+    }
+    if (filter === 'chain') return ctx.chains || [];
+    // Der Watchdog braucht Messpunkte auf anderen Geräten als den Plug.
+    if (filter === 'chain_watchdog') {
+      return (ctx.chains || []).map((item) => ({
+        ...item,
+        disabled: item.disabled || (item.watchPoints.length ? '' : t('automations.assistant.unavailable.chain_device')),
+      }));
+    }
     if (filter === 'heat_pump') return ctx.heatPumps;
     if (filter === 'battery') return ctx.batteries;
     if (filter === 'rod') return ctx.rods;
@@ -369,6 +418,7 @@
   }
 
   // Verfuegbarkeit einer Vorlage aus den Geraetelisten und dem Akkusignal.
+  // i18n-keys: automations.assistant.unavailable.chain, automations.assistant.unavailable.chain_watchdog
   function templateAvailability(template, ctx) {
     const requires = template.requires || {};
     let reason = '';
@@ -441,8 +491,11 @@
         const usable = new Set(list.filter((item) => !item.disabled).map((item) => item.id));
         return (Array.isArray(step.default) ? step.default : []).filter((id) => usable.has(id));
       }
-      case 'presets':
-        return step.default !== undefined ? step.default : (options[0] || {}).id;
+      case 'presets': {
+        // Der Standard darf eine Funktion der Antworten sein, etwa aus gelernten Werten.
+        const value = typeof step.default === 'function' ? step.default(ctx, answers) : step.default;
+        return value !== undefined ? value : (options[0] || {}).id;
+      }
       case 'number':
         return step.default !== undefined ? step.default : step.min;
       case 'time': {
@@ -503,6 +556,8 @@
       case 'devices':
         return Array.isArray(answer) && answer.length > 0;
       case 'time':
+        // Einzelne Uhrzeit (single): nur der Beginn zählt, das Ende setzt die Vorlage.
+        if (step.single) return !!answer && TIME_PATTERN.test(answer.from);
         return !!answer && TIME_PATTERN.test(answer.from) && TIME_PATTERN.test(answer.to)
           && answer.from !== answer.to;
       default:

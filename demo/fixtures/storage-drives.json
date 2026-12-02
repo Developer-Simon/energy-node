@@ -1,0 +1,18 @@
+[
+  {
+    "kname": "sdb",
+    "name": "SanDisk Ultra",
+    "uuid": "",
+    "fstype": "exfat",
+    "transport": "usb",
+    "size": 64424509440,
+    "used": 12884901888,
+    "ready": false,
+    "needs_format": true,
+    "contents": "storage.contents.foreign",
+    "disk": "sdb",
+    "disk_size": 64424509440,
+    "label": "",
+    "whole": false
+  }
+]

@@ -1,5 +1,5 @@
 {{define "automations-rule"}}
-            <div class="automation-rule-head" x-bind:class="{ 'is-collapsed': !expanded[rule.id], 'is-editing': editing[rule.id] }" x-on:click="expanded[rule.id] || toggleExpanded(rule)">
+            <div class="automation-rule-head" x-bind:class="{ 'is-collapsed': !expanded[rule.id], 'is-editing': editing[rule.id], 'has-finding': !!findingFor(rule.id) }" x-on:click="expanded[rule.id] || toggleExpanded(rule)">
               <button class="auto-tile is-accent auto-collapse" type="button" x-on:click.stop="toggleExpanded(rule)"
                       x-bind:aria-expanded="Boolean(expanded[rule.id])"
                       x-bind:title="expanded[rule.id] ? $t('automations.rule.expand_button.tooltip_collapse') : $t('automations.rule.expand_button.tooltip_expand')"
@@ -27,6 +27,8 @@
                   <span x-text="ruleShortStatus(rule).label"></span>
                 </span>
               </span>
+
+              {{template "automations-finding" (dict "key" "rule" "tour" "rule")}}
 
               <span class="auto-rule-edit-status" x-show="editing[rule.id]" x-text="ruleEditStatus(rule)"></span>
               <button class="auto-btn-text is-ghost" type="button" x-show="canEditAutomations && expanded[rule.id] && !editing[rule.id]" x-on:click="testRule(rule)"
@@ -69,16 +71,27 @@
               <template x-if="liveBars(rule).length">
                 <div class="auto-live-list">
                   <template x-for="bar in liveBars(rule)" x-bind:key="bar.index">
-                    <div class="auto-live">
-                      <span class="auto-figure-label" x-text="$t('automations.rule.live.caption', {field: bar.title})"></span>
-                      <div class="auto-live-bar" x-bind:class="'is-tone-' + bar.tone" role="img" x-bind:aria-label="$t('automations.rule.live.aria_label')">
+                    <div class="auto-live" x-bind:class="{ 'is-learned': bar.learned }">
+                      <span class="auto-figure-label">
+                        <svg class="automation-icon" aria-hidden="true" x-show="bar.learned"><use href="#ico-learning"></use></svg>
+                        <span x-text="bar.caption || $t('automations.rule.live.caption', {field: bar.title})"></span>
+                      </span>
+                      <div class="auto-live-bar" x-bind:class="'is-tone-' + bar.tone" role="img" x-bind:aria-label="bar.label || $t('automations.rule.live.aria_label')">
                         <i class="auto-live-fill" x-bind:style="{ width: (bar.fraction * 100) + '%' }"></i>
                         <i class="auto-live-band" x-show="bar.band" x-bind:style="bar.band ? { left: (bar.band.left * 100) + '%', width: (bar.band.width * 100) + '%' } : {}"></i>
                         <i class="auto-live-mark" x-bind:style="{ left: (bar.mark * 100) + '%' }"></i>
                         <span class="auto-live-label">
                           <span x-text="bar.valueText"></span>
                           <span x-show="bar.thresholdText" x-text="$t('automations.rule.live.threshold', {value: bar.thresholdText})"></span>
+                          <span x-show="bar.rangeText" x-text="bar.rangeText"></span>
                         </span>
+                      </div>
+                      <div class="auto-live-year" x-show="bar.year">
+                        <svg class="auto-live-year-plot" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                          <rect class="auto-live-year-band" x="0" y="0" width="100" height="24"></rect>
+                          <polyline class="auto-live-year-line" x-bind:points="bar.year ? bar.year.points : ''"></polyline>
+                        </svg>
+                        <p class="auto-live-year-text" x-text="bar.year ? bar.year.text : ''"></p>
                       </div>
                     </div>
                   </template>
@@ -216,7 +229,7 @@
                   </section>
 
                   <div class="auto-rule-foot">
-                    <button class="auto-btn-text is-danger" type="button" x-show="canEditAutomations" x-on:click="removeRule(rule.id)">
+                    <button class="auto-btn-text is-danger" type="button" data-tour="rule-delete" x-show="canEditAutomations" x-on:click="removeRule(rule.id)">
                       <svg class="automation-icon"><use href="#ico-trash"></use></svg>
                       <span>{{t "automations.rule.footer.delete"}}</span>
                     </button>
@@ -324,7 +337,7 @@
                       <svg class="automation-icon"><use href="#ico-play"></use></svg>
                       <span>{{t "automations.rule.test_button"}}</span>
                     </button>
-                    <button class="auto-btn-text is-ghost is-danger is-icon" type="button" x-show="canEditAutomations" x-on:click="removeRule(rule.id)"
+                    <button class="auto-btn-text is-ghost is-danger is-icon" type="button" data-tour="rule-delete" x-show="canEditAutomations" x-on:click="removeRule(rule.id)"
                             x-bind:aria-label="$t('automations.rule.footer.delete')" x-bind:title="$t('automations.rule.footer.delete')">
                       <svg class="automation-icon"><use href="#ico-trash"></use></svg>
                     </button>

@@ -43,6 +43,11 @@ TRANSLATIONS_DIR = Path("changelog/highlights")
 RELEASE_FILE = re.compile(r"^v(?P<major>\d+)\.\d+\.\d+$")
 ARCHIVE_FILE = re.compile(r"^archive-v(?P<major>\d+)$")
 DEFAULT_KEY = "*"
+# Ein Folge-PR eines Features, das im selben Release erscheint, zeigt per
+# {"folded_into": <PR>} auf das Haupt-Highlight. Er bleibt im Changelog, ist
+# aber kein Highlight mehr (make_changelog_json.fold_highlights) und braucht
+# keine Tour. Tour und Details stehen am Haupt-Highlight.
+FOLDED_KEY = "folded_into"
 
 BLOCK_HEAD = re.compile(r"^\s*Highlights \((?P<lang>[a-z]{2})\):\s*$")
 BLOCK_LINE = re.compile(r"^\s*-\s+(?P<text>.*\S)\s*$")
@@ -235,6 +240,43 @@ def validate_texts(translations, targets):
                 problems.extend(_text_problems(f"#{pr} {lang} {key}: ", lang, key, texts[key], targets))
         if "doc_title" in entry:
             problems.append(f"#{pr} doc_title: replaced by en, move the text there")
+    return problems
+
+
+def folded_into(translations, pr):
+    """PR-Nummer des Haupt-Highlights, in das pr gefaltet ist, sonst None."""
+    target = translations.get(pr, {}).get(FOLDED_KEY)
+    return target if isinstance(target, int) and not isinstance(target, bool) else None
+
+
+def validate_folds(translations):
+    """Eine Meldung je kaputtem "folded_into". Das Ziel muss eine Highlight-Datei
+    haben und darf nicht selbst gefaltet sein. Ein gefaltetes Highlight hat
+    weder Tour noch Details, die gehoeren an das Ziel."""
+    problems = []
+    for pr in sorted(translations):
+        entry = translations[pr]
+        if FOLDED_KEY not in entry:
+            continue
+        target = folded_into(translations, pr)
+        prefix = f"#{pr} {FOLDED_KEY}: "
+        if target is None:
+            problems.append(prefix + "must be a PR number")
+            continue
+        if target == pr:
+            problems.append(prefix + "cannot point at itself")
+            continue
+        if target not in translations:
+            problems.append(prefix + f"#{target} has no highlight file")
+            continue
+        main = folded_into(translations, target)
+        if main is not None:
+            problems.append(prefix + f"#{target} is folded itself, point at #{main}")
+            continue
+        if "tour" in entry:
+            problems.append(f"#{pr} tour: a folded highlight has no tour, move it to #{target}")
+        if "details" in entry:
+            problems.append(f"#{pr} details: a folded highlight has no details, move them to #{target}")
     return problems
 
 

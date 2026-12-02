@@ -407,3 +407,158 @@ test('panel rows carry their sub-device, and only power rows offer one', () => {
   assert.equal(byId.soc.subDevice, null);
   assert.equal(byId.soc.canAddSub, false);
 });
+
+// A chain point as the snapshot carries it (ChainPointState), counting false unless set.
+const chainPoint = (entity_id, device_id, value, extra = {}) => ({ entity_id, device_id, label: entity_id, value, has_value: true, freshness: 'fresh', counting: false, ...extra });
+const chainSnapshot = (role, points, extra = {}) => ({ entities: [entity('A', 'plug', 'battery', 300)], chains: [
+  { id: 'balkon', label: 'Balkonspeicher', role, counting: 'plug', direction: 'auto', points, segments: [], ...extra },
+] });
+
+test('deviceEnergy shows a reference point as a display value only', () => {
+  const model = loadModel();
+  const energy = model.deviceEnergy(chainSnapshot('battery', [chainPoint('plug', 'A', 300, { counting: true }), chainPoint('ac', 'B', 290)]));
+  assert.equal(energy.get('B').power, 290);
+  assert.deepEqual(plain(energy.get('B').roles), []);
+  assert.deepEqual(plain(energy.get('B').byRole), {});
+  assert.equal(energy.get('B').primaryRole, null);
+  assert.equal(energy.get('A').power, 300);
+  assert.deepEqual(plain(energy.get('A').roles), ['battery']);
+  assert.deepEqual(plain(energy.get('A').byRole), { battery: 300 });
+});
+
+test('deviceEnergy does not add two points of a chain on one device', () => {
+  const model = loadModel();
+  const twoOnB = model.deviceEnergy(chainSnapshot('battery', [
+    chainPoint('plug', 'A', 300, { counting: true }), chainPoint('ac', 'B', 290), chainPoint('dc', 'B', 260),
+  ]));
+  assert.equal(twoOnB.get('B').power, 290, 'the point nearer to the counting point wins');
+  const sameDevice = model.deviceEnergy(chainSnapshot('battery', [
+    chainPoint('plug', 'A', 300, { counting: true }), chainPoint('other', 'A', 280),
+  ]));
+  assert.equal(sameDevice.get('A').power, 300, 'the counting device keeps the value from the entities');
+});
+
+test('deviceEnergy skips stale or valueless reference points', () => {
+  const model = loadModel();
+  const energy = model.deviceEnergy(chainSnapshot('battery', [
+    chainPoint('plug', 'A', 300, { counting: true }),
+    chainPoint('old', 'B', 290, { freshness: 'stale' }),
+    chainPoint('empty', 'C', 0, { has_value: false, freshness: 'missing' }),
+  ]));
+  assert.equal(energy.has('B'), false);
+  assert.equal(energy.has('C'), false);
+});
+
+test('deviceEnergy keeps a device value when a chain has no role', () => {
+  const model = loadModel();
+  const energy = model.deviceEnergy(chainSnapshot('', [chainPoint('plug', 'A', 300, { counting: true }), chainPoint('ac', 'B', 290)]));
+  assert.equal(energy.get('B').power, 290, 'without a role the value counts as toward the device');
+  assert.deepEqual(plain(energy.get('B').roles), []);
+});
+
+test('panelRows marks a chain reference', () => {
+  const model = loadModel();
+  const device = {id: 'B', entities: [
+    {unique_id: 'ac', name: 'Speicher AC', unit_of_measurement: 'W', value: '290'},
+    {unique_id: 'x', name: 'Sonstiges', unit_of_measurement: 'W', value: '1'},
+  ]};
+  const chains = [{ id: 'balkon', label: 'Balkonspeicher', role: 'battery', counting: 'plug', direction: 'auto', segments: [],
+    points: [chainPoint('plug', 'A', 300, { counting: true }), chainPoint('ac', 'B', 290)] }];
+  const view = model.panelRows({device, snapshot: {entities: []}, saved: {}, drafts: {}, chains});
+  const reference = view.rows.find(row => row.id === 'ac');
+  assert.equal(reference.chainReference, 'Balkonspeicher');
+  assert.equal(reference.name, 'Speicher AC');
+  assert.equal(reference.valueText, '290 W');
+  assert.equal(reference.assignment.role, '');
+  assert.equal(view.rows.find(row => row.id === 'x').chainReference, '');
+});
+
+test('a substituted counting point is marked on the node and on its edge, its reference point stays live', () => {
+  const model = loadModel();
+  const snapshot = {
+    entities: [{ entity_id: 'plug_p', device_id: 'plug', value: 412, unit: 'W', role: { role: 'battery', source: 'override' } }],
+    chains: [{ substitute_from: 'inv_p', role: 'battery', points: [
+      { entity_id: 'plug_p', device_id: 'plug', counting: true, has_value: true, value: 425, freshness: 'stale' },
+      { entity_id: 'inv_p', device_id: 'inv', counting: false, has_value: true, value: 412, freshness: 'fresh' },
+    ] }],
+  };
+  const energy = model.deviceEnergy(snapshot);
+  const plug = energy.get('plug');
+  assert.ok(model.nodeValueText({}, plug).startsWith('≈ '));
+  assert.ok(model.substituteNote(plug, id => `Gerät ${id}`).includes('Gerät inv'));
+  const spec = model.ringSpec(plug, 'down', true);
+  assert.deepEqual([...spec.segments], ['flow-substitute']);
+  assert.equal(spec.dashed, true);
+  const flow = model.edgeFlow('plug', energy, new Map());
+  assert.equal(flow.substitute, true);
+  assert.equal(model.flowLabel(flow).includes('≈'), true);
+  assert.equal(model.flowColorToken(flow, plug), 'flow-substitute');
+  assert.equal(model.nodeValueText({ entities: [{ value: 1, unit_of_measurement: 'W' }] }, energy.get('inv')), model.formatPower(412), 'live, not the device list');
+  assert.equal(model.substituteNote(energy.get('inv'), id => id), '');
+});
+
+test('segmentLosses adds the segments of one device pair', () => {
+  const model = loadModel();
+  const chains = [
+    { id: 'balkon', label: 'Balkon', points: [chainPoint('pa1', 'A', 0, { counting: true }), chainPoint('pb1', 'B', 0)], segments: [{ from: 'pa1', to: 'pb1', available: true, loss_w: 9 }] },
+    // Direction does not matter: the second chain runs from B to A.
+    { id: 'speicher', label: 'Speicher', points: [chainPoint('pb2', 'B', 0, { counting: true }), chainPoint('pa2', 'A', 0)], segments: [{ from: 'pb2', to: 'pa2', available: true, loss_w: 3 }] },
+  ];
+  assert.deepEqual(plain(model.segmentLosses(chains)), [{ a: 'A', b: 'B', lossW: 12 }]);
+});
+
+test('segmentLosses skips segments inside a device and unavailable ones', () => {
+  const model = loadModel();
+  const chains = [
+    { id: 'x', label: 'X', points: [chainPoint('c1', 'C', 0, { counting: true }), chainPoint('c2', 'C', 0), chainPoint('d1', 'D', 0)], segments: [
+      { from: 'c1', to: 'c2', available: true, loss_w: 5 },
+      { from: 'c2', to: 'd1', available: false, loss_w: 0 },
+    ] },
+  ];
+  assert.deepEqual(plain(model.segmentLosses(chains)), []);
+});
+
+test('segmentLosses tolerates a snapshot without chains', () => {
+  const model = loadModel();
+  assert.deepEqual(plain(model.segmentLosses(undefined)), []);
+});
+
+const finding = (kind, from, to) => ({ kind, chain_id: 'c', chain_label: 'C', since: '2026-11-01T00:00:00Z', from, ...(to ? { to } : {}) });
+
+test('chainFindings marks all involved devices once', () => {
+  const model = loadModel();
+  const drift = { id: 'balkon', label: 'Balkon', segments: [], points: [chainPoint('pa', 'A', 0), chainPoint('pb', 'B', 0)], findings: [finding('drift', 'pa', 'pb')] };
+  const result = model.chainFindings([drift]);
+  assert.deepEqual([...result.byDevice.keys()].sort(), ['A', 'B']);
+  assert.equal(result.byDevice.get('A')[0].finding.kind, 'drift');
+  assert.equal(result.byDevice.get('B')[0].chain.id, 'balkon');
+  assert.deepEqual(plain(result.pairs), [{ a: 'A', b: 'B' }]);
+});
+
+test('chainFindings names one device and no pair for a frozen value or a section inside a device', () => {
+  const model = loadModel();
+  const frozen = { id: 'pv', label: 'PV', segments: [], points: [chainPoint('p1', 'A', 0)], findings: [finding('frozen', 'p1')] };
+  const inside = { id: 'x', label: 'X', segments: [], points: [chainPoint('c1', 'C', 0), chainPoint('c2', 'C', 0)], findings: [finding('drift', 'c1', 'c2')] };
+  const result = model.chainFindings([frozen, inside]);
+  assert.deepEqual([...result.byDevice.keys()], ['A', 'C']);
+  assert.deepEqual(plain(result.pairs), []);
+});
+
+test('chainFindings keeps every finding of one device and one pair once', () => {
+  const model = loadModel();
+  const chain = { id: 'b', label: 'B', segments: [], points: [chainPoint('pa', 'A', 0), chainPoint('pb', 'B', 0)], findings: [finding('drift', 'pa', 'pb'), finding('sign', 'pb', 'pa')] };
+  const other = { id: 'o', label: 'O', segments: [], points: [chainPoint('qa', 'B', 0), chainPoint('qb', 'A', 0)], findings: [finding('frozen', 'qa')] };
+  const result = model.chainFindings([chain, other]);
+  assert.equal(result.byDevice.get('A').length, 2);
+  assert.equal(result.byDevice.get('B').length, 3);
+  assert.deepEqual(plain(result.pairs), [{ a: 'A', b: 'B' }]);
+});
+
+test('chainFindings is empty without chains or findings', () => {
+  const model = loadModel();
+  for (const chains of [undefined, [], [{ id: 'x', points: [chainPoint('p', 'A', 0)] }]]) {
+    const result = model.chainFindings(chains);
+    assert.equal(result.byDevice.size, 0);
+    assert.deepEqual(plain(result.pairs), []);
+  }
+});

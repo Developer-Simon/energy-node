@@ -21,8 +21,9 @@ from console_system_ui import system_html
 from fake_console import Log, Tab
 from fake_journal_helper import (ACTION_RESULTS, DEFAULT_STATE, EMPTY_KEYS, HELPER_MODES, JOURNAL_MODES,
                                  KEYS, journal_mode, load_state)
+from fake_network import env_of, paths_for
 
-ACTIONS = ("journal", "inject", "helper", "actions")
+ACTIONS = ("journal", "inject", "helper", "actions", "network")
 ACTION_LABELS = {"read-journal": "Log lesen", "restart-dashboard": "Dashboard-Neustart", "reboot": "Neustart",
                  "poweroff": "Ausschalten", "apply-bridge-config": "Bridge-Konfiguration anwenden",
                  "apply-app-config": "App-Konfiguration anwenden", "restart-mosquitto": "Mosquitto-Neustart",
@@ -33,6 +34,10 @@ MAX_MESSAGE = 500
 PRIORITIES = {"error": 3, "info": 6}
 HELPER_TEXT = {"denied": "Helper verweigert", "hang": "Helper hängt", "fail": "Helper fehlerhaft"}
 RECENT_SIZE = 5
+NETWORK_SWITCHES = (("lan", "Netzwerkkabel gesteckt", "Netzwerkkabel gezogen"),
+                    ("wifi", "WLAN-Modul vorhanden", "WLAN-Modul entfernt"),
+                    ("password_ok", "WLAN nimmt Passwörter an", "WLAN lehnt Passwörter ab"),
+                    ("werkstatt", "FritzBox Werkstatt erreichbar", "FritzBox Werkstatt nicht mehr erreichbar"))
 
 
 def _choice(body: dict, name: str, options) -> str:
@@ -128,6 +133,19 @@ class SystemTab(Tab):
                 mode = _choice(body, "mode", HELPER_MODES)
                 state["helper"] = mode
                 text = f"Helper-Antwort {mode}"
+            elif action == "network":
+                env = env_of(state["network"])
+                texts = []
+                for name, on_text, off_text in NETWORK_SWITCHES:
+                    if name in body:
+                        if not isinstance(body[name], bool):
+                            raise ValueError(f"{name} ist ungültig")
+                        env[name] = body[name]
+                        texts.append(on_text if body[name] else off_text)
+                if not texts:
+                    raise ValueError("Schalter fehlt")
+                state["network"] = env
+                text = ", ".join(texts)
             else:
                 result = _choice(body, "result", ACTION_RESULTS)
                 state["actions"] = result
@@ -135,6 +153,15 @@ class SystemTab(Tab):
             self._write(state)
             self._log.add("system", text)
         return self.state()
+
+    def _forget_switch(self) -> None:
+        """Drops the last simulated WLAN switch and the saved links, so a reset starts clean."""
+        _, progress, links = paths_for(self._state_path)
+        for path in (progress, links):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def pump_events(self) -> None:
         """Liest neue vollstaendige Zeilen der Ereignisdatei und protokolliert sie."""
@@ -181,6 +208,7 @@ class SystemTab(Tab):
             "journal": {key: journal_mode(state, key) for key in sorted(KEYS)},
             "helper": state["helper"],
             "actions": state["actions"],
+            "network": env_of(state["network"]),
             "injected": len(state["inject"]),
             "recent": recent,
         }
@@ -188,6 +216,7 @@ class SystemTab(Tab):
     def reset(self) -> None:
         with self._lock:
             self._write(copy.deepcopy(DEFAULT_STATE))
+            self._forget_switch()
 
     def summary(self) -> dict:
         state = load_state(self._state_path)

@@ -66,6 +66,30 @@
 
   const phase = (name) => t(`automations.assistant.summary.phase.${name}`);
 
+  // Einschaltschwelle aus der gelernten Betriebsleistung: op_power_w plus 100 W, auf 100 W aufgerundet.
+  // Ohne Lernwert null, dann bleibt der feste Standard der Vorlage.
+  const learnedStartW = (entries, ctx, deviceId) => {
+    const entry = (entries || []).find((item) => item.id === deviceId);
+    const learned = ctx.learned;
+    if (!entry || !entry.deviceId || !learned || typeof learned.get !== 'function') return null;
+    const power = learned.get(`device/${entry.deviceId}/op_power_w`);
+    return typeof power === 'number' && Number.isFinite(power) ? Math.ceil((power + 100) / 100) * 100 : null;
+  };
+
+  // Einschaltbedingung bei Ueberschuss: Einspeisung oder, bei Quelle Reserve, die PV-Reserve.
+  const startCondition = (source, threshold, holdSeconds) => (source === 'reserve'
+    ? {
+      type: 'learned_value', learned: 'site/pv_reserve_w', comparison: 'above', threshold, fallback: 0,
+      hysteresis: 100, max_age_s: 1800, hold_seconds: holdSeconds,
+    }
+    : B('grid_export', 'above', threshold, holdSeconds));
+
+  // Quelle der Ueberschuss-Vorlagen: Einspeisung oder PV-Reserve.
+  const sourceStep = {
+    id: 'source', type: 'tiles', default: 'export',
+    options: [{ id: 'export' }, { id: 'reserve' }],
+  };
+
   // ---------------------------------------------------------------- Ueberschuss in die Wallbox
 
   const surplusWallbox = {
@@ -85,10 +109,11 @@
       },
       { id: 'soc', type: 'number', min: 10, max: 90, step: 5, default: 40, when: (answers) => answers.mode === 'battery' },
       {
-        id: 'start', type: 'presets', step: 100, default: 1400, effect: 'starts',
+        id: 'start', type: 'presets', step: 100, default: (ctx, answers) => learnedStartW(ctx.wallboxes, ctx, answers.device) ?? 1400, effect: 'starts',
         options: [{ id: 1400 }, { id: 2000 }, { id: 3000 }],
         scale: { min: 0, max: 6000, step: 100, ticks: 1000, grow: true, fill: 'above', unit: 'W' },
       },
+      sourceStep,
       {
         id: 'extras', type: 'multi',
         options: [
@@ -107,7 +132,7 @@
       const plug = entry.plugEntity;
       const switchEntity = entry.switchEntity;
 
-      const when = [B('grid_export', 'above', answers.start, 180)];
+      const when = [startCondition(answers.source, answers.start, 180)];
       if (answers.extras.connected && plug) {
         when.push({
           type: 'entity_value', topic: plug.state_topic, entity_id: plug.unique_id,
@@ -153,7 +178,9 @@
       const rows = [
         {
           label: phase('when'),
-          text: t('automations.assistant.summary.wallbox.when', { minutes: 3, start: num(answers.start) }),
+          text: answers.source === 'reserve'
+            ? t('automations.assistant.summary.wallbox.when_reserve', { minutes: 3, start: num(answers.start) })
+            : t('automations.assistant.summary.wallbox.when', { minutes: 3, start: num(answers.start) }),
           step: 'start',
         },
       ];
@@ -350,10 +377,11 @@
     steps: [
       { id: 'device', type: 'device', filter: 'switch' },
       {
-        id: 'on', type: 'presets', step: 100, default: 1500, effect: 'starts',
+        id: 'on', type: 'presets', step: 100, default: (ctx, answers) => learnedStartW(ctx.switches, ctx, answers.device) ?? 1500, effect: 'starts',
         options: [{ id: 1000 }, { id: 1500 }, { id: 2500 }],
         scale: { min: 0, max: 6000, step: 100, ticks: 1000, grow: true, fill: 'above', unit: 'W' },
       },
+      sourceStep,
       {
         id: 'off', type: 'tiles', default: 'import',
         options: [
@@ -379,7 +407,7 @@
       const entity = requireEntity(entry);
       const repeat = !!answers.extras.repeat;
 
-      const when = [B('grid_export', 'above', answers.on, 120)];
+      const when = [startCondition(answers.source, answers.on, 120)];
       if (answers.extras.weekdays) {
         when.push({
           type: 'time_window', start: '00:00', end: '00:00', weekdays: weekdaysOf(answers.extras.weekdays_value),
@@ -413,7 +441,9 @@
     summary(answers) {
       const rows = [{
         label: phase('when'),
-        text: t('automations.assistant.summary.switch.when', { minutes: 2, value: num(answers.on) }),
+        text: answers.source === 'reserve'
+          ? t('automations.assistant.summary.switch.when_reserve', { minutes: 2, value: num(answers.on) })
+          : t('automations.assistant.summary.switch.when', { minutes: 2, value: num(answers.on) }),
         step: 'on',
       }];
       if (answers.extras.weekdays) {
@@ -1537,8 +1567,646 @@
     },
   };
 
+  // ---------------------------------------------------------------- Messkette: Watchdog und Standby
+
+  // Ende des Zeitfensters: eine Stunde nach der Uhrzeit, über Mitternacht hinweg.
+  const hourAfter = (time) => {
+    const [hours, minutes] = time.split(':').map(Number);
+    const total = (hours * 60 + minutes + 60) % (24 * 60);
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+  };
+
+  // Kette aus ctx.chains und ihr Schalter am ersten Messpunkt, vorgewählt im Schalter-Schritt.
+  const chainSwitch = (ctx, answers) => {
+    const entry = (ctx.chains || []).find((item) => item.id === answers.chain);
+    return entry ? entry.plugSwitch : '';
+  };
+
+  // Messwert der Last am Plug. Fehlt er, kann keine Bedingung gebaut werden.
+  const requirePlugPower = (entry) => {
+    if (!entry.plugPower) throw new Error(`automation template: no plug reading for ${entry.id}`);
+    return entry.plugPower;
+  };
+
+  // Mitteilung vor dem Ausschalten, dieselbe Form wie in den übrigen Vorlagen.
+  // i18n-keys: automations.templates.chain_watchdog.notice.title, automations.templates.chain_watchdog.notice.message
+  const chainNotice = (templateId) => ({
+    type: 'notification',
+    severity: 'info',
+    title: t(`automations.templates.${templateId}.notice.title`),
+    message: t(`automations.templates.${templateId}.notice.message`),
+  });
+
+  // Der Plug hängt an einer Messkette: friert ein Messpunkt auf anderen Geräten ein, während
+  // der Plug Last zieht, schaltet der Plug kurz aus und wieder ein. Einmal je Meldung.
+  const chainWatchdog = {
+    id: 'chain_watchdog',
+    category: 'switching',
+    icon: 'ico-chain',
+    requires: { devices: 'chain_watchdog' },
+    steps: [
+      { id: 'chain', type: 'device', filter: 'chain_watchdog' },
+      { id: 'switch', type: 'device', filter: 'switch', first: chainSwitch, default: chainSwitch },
+      { id: 'minutes', type: 'number', min: 15, max: 120, step: 5, default: 15 },
+      { id: 'load', type: 'number', min: 5, max: 500, step: 5, default: 20 },
+      { id: 'pause', type: 'number', min: 10, max: 300, step: 10, default: 30 },
+      { id: 'again', type: 'number', min: 1, max: 24, step: 1, default: 6 },
+      {
+        id: 'extras', type: 'multi',
+        options: [{ id: 'notify', default: false }, { id: 'history', default: true }],
+      },
+    ],
+    build(answers, ctx) {
+      const entry = requireEntry(ctx.chains, answers.chain);
+      if (!entry.watchPoints.length) throw new Error(`automation template: no watched point for ${entry.id}`);
+      const plug = requirePlugPower(entry);
+      const entity = requireEntity(requireEntry(ctx.switches, answers.switch));
+      const onStart = answers.extras.notify ? [chainNotice('chain_watchdog')] : [];
+      const scenario = {
+        id: uniqueId('chain_watchdog', ctx.usedIds),
+        name: t('automations.templates.chain_watchdog.title'),
+        enabled: true,
+        template: 'chain_watchdog',
+        history_enabled: !!answers.extras.history,
+        when: {
+          conditions: [
+            {
+              type: 'chain_finding', chain_id: entry.id, kind: 'frozen',
+              points: entry.watchPoints.map((point) => point.entity_id),
+              min_age_s: answers.minutes * 60, once: true,
+            },
+            {
+              type: 'entity_value', topic: plug.state_topic, entity_id: plug.unique_id,
+              value_template: plug.value_template || '', comparison: 'above', value: answers.load, hold_seconds: 0,
+            },
+          ],
+        },
+        on_start: { actions: [...onStart, Sw(entity, false)] },
+        on_end: { actions: [Sw(entity, true)] },
+        while: { mode: 'none' },
+        max_duration_s: answers.pause,
+        cooldown_s: answers.again * 3600,
+      };
+      return { kind: 'scenario', entry: scenario };
+    },
+    summary(answers, ctx) {
+      requireEntry(ctx.chains, answers.chain);
+      const rows = [{
+        label: phase('when'),
+        text: t('automations.assistant.summary.chain_watchdog.when', { minutes: num(answers.minutes), load: num(answers.load) }),
+        step: 'minutes',
+      }];
+      if (answers.extras.notify) {
+        rows.push({ label: phase('start'), text: t('automations.assistant.summary.chain_watchdog.notify'), step: 'extras' });
+      }
+      rows.push({
+        label: phase('then'),
+        text: t('automations.assistant.summary.chain_watchdog.then', { pause: num(answers.pause) }),
+        step: 'pause',
+      });
+      rows.push({
+        label: phase('end'),
+        text: t('automations.assistant.summary.chain_watchdog.again', { hours: num(answers.again) }),
+        step: 'again',
+      });
+      return rows;
+    },
+  };
+
+  // Die Kette zieht lange nur Standby: der Plug schaltet ab. Zurück ein geht es zu einer
+  // Uhrzeit (Szenario mit Zeitfenster) oder nur von Hand (Regel ohne Rückschaltung).
+  const chainStandby = {
+    id: 'chain_standby',
+    category: 'switching',
+    icon: 'ico-chain',
+    requires: { devices: 'chain' },
+    steps: [
+      { id: 'chain', type: 'device', filter: 'chain' },
+      { id: 'switch', type: 'device', filter: 'switch', first: chainSwitch, default: chainSwitch },
+      {
+        id: 'limit', type: 'presets', step: 5, default: 10,
+        options: [{ id: 5 }, { id: 10 }, { id: 20 }],
+        scale: { min: 0, max: 100, step: 5, ticks: 20, fill: 'above', unit: 'W' },
+      },
+      { id: 'hours', type: 'number', min: 1, max: 24, step: 1, default: 2 },
+      {
+        id: 'back', type: 'tiles', default: 'time',
+        options: [{ id: 'time' }, { id: 'manual' }],
+      },
+      {
+        id: 'at', type: 'time', single: true, when: (answers) => answers.back === 'time',
+        default: { from: '07:00', to: '08:00', days: ALL_DAYS },
+      },
+      { id: 'extras', type: 'multi', options: [{ id: 'history', default: true }] },
+    ],
+    build(answers, ctx) {
+      const entry = requireEntry(ctx.chains, answers.chain);
+      const entity = requireEntity(requireEntry(ctx.switches, answers.switch));
+      const history = !!answers.extras.history;
+      const condition = {
+        type: 'chain_value', chain_id: entry.id, field: 'standby_w', comparison: 'above',
+        value: answers.limit, hold_seconds: answers.hours * 3600,
+      };
+      if (answers.back === 'manual') {
+        const rule = {
+          id: uniqueId('chain_standby', ctx.usedIds),
+          name: t('automations.templates.chain_standby.title'),
+          enabled: true,
+          cooldown_seconds: 3600,
+          history_enabled: history,
+          conditions: [condition],
+          actions: [Sw(entity, false)],
+        };
+        return { kind: 'rule', entry: rule };
+      }
+      const scenario = {
+        id: uniqueId('chain_standby', ctx.usedIds),
+        name: t('automations.templates.chain_standby.title'),
+        enabled: true,
+        template: 'chain_standby',
+        history_enabled: history,
+        when: { conditions: [condition] },
+        until: {
+          conditions: [{
+            type: 'time_window', start: answers.at.from, end: hourAfter(answers.at.from),
+            weekdays: weekdaysOf(answers.at.days),
+          }],
+        },
+        on_start: { actions: [Sw(entity, false)] },
+        on_end: { actions: [Sw(entity, true)] },
+        while: { mode: 'none' },
+      };
+      return { kind: 'scenario', entry: scenario };
+    },
+    summary(answers, ctx) {
+      requireEntry(ctx.chains, answers.chain);
+      const rows = [
+        {
+          label: phase('when'),
+          text: t('automations.assistant.summary.chain_standby.when', { hours: num(answers.hours), value: num(answers.limit) }),
+          step: 'limit',
+        },
+        { label: phase('then'), text: t('automations.assistant.summary.chain_standby.then'), step: 'switch' },
+      ];
+      if (answers.back === 'time') {
+        rows.push({
+          label: phase('end'),
+          text: t('automations.assistant.summary.chain_standby.end', { time: answers.at.from }),
+          step: 'at',
+        });
+      } else {
+        rows.push({ label: phase('end'), text: t('automations.assistant.summary.chain_standby.manual'), step: 'back' });
+      }
+      return rows;
+    },
+  };
+
+  // ---------------------------------------------------------------- Schalter zu einer Uhrzeit
+
+  // Uhrzeit plus Minuten, ueber Mitternacht hinweg (auch rueckwaerts).
+  const clockAfter = (time, minutes) => {
+    const [hours, mins] = time.split(':').map(Number);
+    const total = ((hours * 60 + mins + minutes) % (24 * 60) + 24 * 60) % (24 * 60);
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+  };
+
+  // Lernschluessel der Vorlage, nur wenn die Vorbelegung einen nennt und der
+  // Schritt Quelle nicht auf fest steht. Ohne Schluessel gilt der feste Wert.
+  const learnedKey = (answers) => (answers.learned && answers.source !== 'fixed' ? answers.learned : null);
+
+  // Sonnenbezug des Zeitpunkts: sunrise oder sunset, sonst null (feste Uhrzeit).
+  const sunAnchor = (answers) => (answers.anchor === 'sunrise' || answers.anchor === 'sunset' ? answers.anchor : null);
+  // Abstand zum Sonnenereignis in Minuten, auf den Bereich begrenzt, den die Regelpruefung kennt (bis 240).
+  const sunOffset = (answers) => (Number.isInteger(answers.offset_min)
+    ? Math.min(235, Math.max(-240, answers.offset_min))
+    : 0);
+
+  const timePoint = {
+    id: 'time_point',
+    category: 'time',
+    icon: 'ico-clock',
+    requires: { devices: 'switch' },
+    steps: [
+      { id: 'device', type: 'device', filter: 'switch' },
+      {
+        id: 'action', type: 'tiles', default: 'on',
+        options: [{ id: 'on' }, { id: 'off' }],
+      },
+      {
+        id: 'anchor', type: 'tiles', default: 'clock',
+        options: [
+          { id: 'clock' },
+          { id: 'sunrise', unavailable: sunUnavailable },
+          { id: 'sunset', unavailable: sunUnavailable },
+        ],
+      },
+      { id: 'time', type: 'time', single: true, default: { from: '07:00', to: '07:05', days: ALL_DAYS } },
+      {
+        id: 'source', type: 'tiles', default: 'learned',
+        options: [{ id: 'fixed' }, { id: 'learned' }],
+        when: (answers) => Boolean(answers.learned) && !sunAnchor(answers),
+      },
+    ],
+    build(answers, ctx) {
+      const entry = requireEntry(ctx.switches, answers.device);
+      const entity = requireEntity(entry);
+      const from = answers.time.from;
+      const anchor = sunAnchor(answers);
+      const learned = anchor ? null : learnedKey(answers);
+      // Der gelernte Beginn liegt eine Stunde vor und nach dem Vorschlag, das Ende ist fuenf Minuten nach dem Beginn.
+      const start = learned
+        ? { learned, min: clockAfter(from, -60), max: clockAfter(from, 60), fallback: from }
+        : from;
+      const end = learned ? { ...start, offset: 5 } : clockAfter(from, 5);
+      const weekdays = weekdaysOf(answers.time.days);
+      // Mit Sonnenbezug ist das Fenster fuenf Minuten lang, ab dem Abstand zum Ereignis.
+      const condition = anchor
+        ? {
+          type: 'sun_window',
+          from: anchor,
+          from_offset_min: sunOffset(answers),
+          to: anchor,
+          to_offset_min: sunOffset(answers) + 5,
+          weekdays,
+        }
+        : { type: 'time_window', start, end, weekdays };
+      const rule = {
+        id: uniqueId('time_point', ctx.usedIds),
+        name: t('automations.templates.time_point.title'),
+        enabled: true,
+        cooldown_seconds: Math.max(600, ctx.publishMinInterval),
+        conditions: [condition],
+        actions: [Sw(entity, answers.action === 'on')],
+      };
+      return { kind: 'rule', entry: rule };
+    },
+    summary(answers) {
+      const anchor = sunAnchor(answers);
+      const learned = anchor ? null : learnedKey(answers);
+      const offset = sunOffset(answers);
+      const whenRow = anchor
+        ? {
+          label: phase('when'),
+          text: t(offset < 0 ? 'automations.assistant.summary.point.sun_before' : 'automations.assistant.summary.point.sun_after', {
+            minutes: Math.abs(offset), event: t(`automations.sun_event.${anchor}`),
+          }),
+          step: 'anchor',
+        }
+        : {
+          label: phase('when'),
+          text: learned
+            ? t('automations.assistant.summary.learned.time', { time: answers.time.from })
+            : t('automations.assistant.summary.point.when', { time: answers.time.from }),
+          step: learned ? 'source' : 'time',
+        };
+      return [
+        whenRow,
+        {
+          label: phase('when'),
+          text: t('automations.assistant.summary.switch.days', { days: daysText(answers.time.days) }),
+          step: 'time',
+        },
+        {
+          label: phase('then'),
+          text: t(answers.action === 'on'
+            ? 'automations.assistant.summary.switch.start_on'
+            : 'automations.assistant.summary.switch.end_off'),
+          step: 'action',
+        },
+      ];
+    },
+  };
+
+  // ---------------------------------------------------------------- Laufzeit begrenzen
+
+  const runtimeOff = {
+    id: 'runtime_off',
+    category: 'switching',
+    icon: 'ico-switch',
+    requires: { devices: 'switch_state' },
+    steps: [
+      { id: 'device', type: 'device', filter: 'switch_state' },
+      {
+        id: 'minutes', type: 'number', min: 10, max: 600, step: 5, default: 60,
+      },
+      {
+        id: 'source', type: 'tiles', default: 'learned',
+        options: [{ id: 'fixed' }, { id: 'learned' }],
+        when: (answers) => Boolean(answers.learned),
+      },
+    ],
+    build(answers, ctx) {
+      const entry = requireEntry(ctx.switches, answers.device);
+      const entity = requireEntity(entry);
+      const learned = learnedKey(answers);
+      // Die gelernte Laufzeit liegt zwischen der Haelfte und dem Dreifachen des ueblichen Laufs.
+      // Der Versatz bringt den Ersatzwert wieder auf die gewaehlten Minuten.
+      const offset = answers.offset_s || 0;
+      const usual = answers.minutes * 60 - offset;
+      const rule = {
+        id: uniqueId('runtime_off', ctx.usedIds),
+        name: t('automations.templates.runtime_off.title'),
+        enabled: true,
+        cooldown_seconds: Math.max(60, ctx.publishMinInterval),
+        conditions: [{
+          type: 'entity_value', topic: entity.state_topic, entity_id: entity.unique_id,
+          value_template: entity.value_template || '', comparison: 'equals', text: entity.payload_on,
+          hold_seconds: learned
+            ? { learned, min: 0.5 * usual, max: 3 * usual, fallback: usual, offset }
+            : answers.minutes * 60,
+        }],
+        actions: [Sw(entity, false)],
+      };
+      return { kind: 'rule', entry: rule };
+    },
+    summary(answers) {
+      const learned = learnedKey(answers);
+      return [
+        {
+          label: phase('when'),
+          text: learned
+            ? t('automations.assistant.summary.learned.runtime', { minutes: num(answers.minutes) })
+            : t('automations.assistant.summary.runtime.when', { minutes: num(answers.minutes) }),
+          step: learned ? 'source' : 'minutes',
+        },
+        { label: phase('then'), text: t('automations.assistant.summary.switch.end_off'), step: 'device' },
+      ];
+    },
+  };
+
+  // ---------------------------------------------------------------- Aus, wenn das Haus ruhig ist
+
+  // Der Hauszustand gilt als ruhig nach 30 Minuten, ein Lernwert darf hoechstens 2 Stunden alt sein.
+  const QUIET_HOLD_S = 1800;
+
+  const quietOff = {
+    id: 'quiet_off',
+    category: 'switching',
+    icon: 'ico-switch',
+    requires: { devices: 'switch_state' },
+    steps: [
+      { id: 'device', type: 'device', filter: 'switch_state' },
+    ],
+    build(answers, ctx) {
+      const entry = requireEntry(ctx.switches, answers.device);
+      const entity = requireEntity(entry);
+      const rule = {
+        id: uniqueId('quiet_off', ctx.usedIds),
+        name: t('automations.templates.quiet_off.title'),
+        enabled: true,
+        cooldown_seconds: Math.max(600, ctx.publishMinInterval),
+        conditions: [
+          {
+            type: 'learned_state', learned: 'site/house_state', equals: 'quiet', fallback: 'active',
+            max_age_s: 7200, hold_seconds: QUIET_HOLD_S,
+          },
+          {
+            type: 'entity_value', topic: entity.state_topic, entity_id: entity.unique_id,
+            value_template: entity.value_template || '', comparison: 'equals', text: entity.payload_on, hold_seconds: ctx.publishMinInterval,
+          },
+        ],
+        actions: [Sw(entity, false)],
+      };
+      return { kind: 'rule', entry: rule };
+    },
+    summary() {
+      return [
+        {
+          label: phase('when'),
+          text: t('automations.assistant.summary.quiet.when', { minutes: num(QUIET_HOLD_S / 60) }),
+          step: 'device',
+        },
+        { label: phase('then'), text: t('automations.assistant.summary.switch.end_off'), step: 'device' },
+      ];
+    },
+  };
+
+  // ---------------------------------------------------------------- Schalter folgt Schalter
+
+  const followSwitch = {
+    id: 'follow_switch',
+    category: 'switching',
+    icon: 'ico-switch',
+    requires: { devices: 'switch_state' },
+    steps: [
+      { id: 'source', type: 'device', filter: 'switch_state' },
+      {
+        id: 'source_on', type: 'tiles', default: 'on',
+        options: [{ id: 'on' }, { id: 'off' }],
+      },
+      { id: 'target', type: 'device', filter: 'switch' },
+      {
+        id: 'target_on', type: 'tiles', default: 'on',
+        options: [{ id: 'on' }, { id: 'off' }],
+      },
+    ],
+    build(answers, ctx) {
+      const source = requireEntity(requireEntry(ctx.switches, answers.source));
+      const target = requireEntity(requireEntry(ctx.switches, answers.target));
+      const rule = {
+        id: uniqueId('follow_switch', ctx.usedIds),
+        name: t('automations.templates.follow_switch.title'),
+        enabled: true,
+        cooldown_seconds: Math.max(60, ctx.publishMinInterval),
+        conditions: [{
+          type: 'entity_value', topic: source.state_topic, entity_id: source.unique_id,
+          value_template: source.value_template || '', comparison: 'equals',
+          text: answers.source_on === 'on' ? source.payload_on : source.payload_off, hold_seconds: ctx.publishMinInterval,
+        }],
+        actions: [Sw(target, answers.target_on === 'on')],
+      };
+      return { kind: 'rule', entry: rule };
+    },
+    summary(answers, ctx) {
+      const source = requireEntry(ctx.switches, answers.source);
+      const target = requireEntry(ctx.switches, answers.target);
+      const sourceOn = answers.source_on === 'on';
+      const targetOn = answers.target_on === 'on';
+      return [
+        {
+          label: phase('when'),
+          text: t(sourceOn ? 'automations.assistant.summary.follow.when_on' : 'automations.assistant.summary.follow.when_off', { name: source.deviceName }),
+          step: 'source_on',
+        },
+        {
+          label: phase('then'),
+          text: t(targetOn ? 'automations.assistant.summary.follow.then_on' : 'automations.assistant.summary.follow.then_off', { name: target.deviceName }),
+          step: 'target_on',
+        },
+      ];
+    },
+  };
+
+  // ---------------------------------------------------------------- Nachts aus
+
+  // Feste Nacht ohne Lernwerte und Abstand der gelernten Grenzen dazu, in Minuten.
+  const NIGHT_FIXED = { start: '23:00', end: '06:00' };
+  const NIGHT_LEARNED_MIN = 60;
+  const CLOCK_TEXT = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+  // Die Nacht folgt den Lernwerten nur, wenn Nachtruhe und Tagesbeginn beide gelernt sind.
+  const nightLearned = (ctx) => {
+    const learned = ctx.learned;
+    if (!learned || typeof learned.get !== 'function') return false;
+    return ['site/night_rest', 'site/day_start'].every((key) => CLOCK_TEXT.test(learned.get(key) || ''));
+  };
+  // Gelernte Grenze mit Spielraum von einer Stunde nach beiden Seiten um die feste Uhrzeit.
+  const nightRef = (key, fixed) => ({
+    learned: key, min: clockAfter(fixed, -NIGHT_LEARNED_MIN), max: clockAfter(fixed, NIGHT_LEARNED_MIN), fallback: fixed,
+  });
+
+  const nightOff = {
+    id: 'night_off',
+    category: 'time',
+    icon: 'ico-clock',
+    requires: { devices: 'switch' },
+    steps: [
+      { id: 'device', type: 'device', filter: 'switch' },
+    ],
+    build(answers, ctx) {
+      const entry = requireEntry(ctx.switches, answers.device);
+      const entity = requireEntity(entry);
+      const bounds = nightLearned(ctx)
+        ? { start: nightRef('site/night_rest', NIGHT_FIXED.start), end: nightRef('site/day_start', NIGHT_FIXED.end) }
+        : NIGHT_FIXED;
+      const rule = {
+        id: uniqueId('night_off', ctx.usedIds),
+        name: t('automations.templates.night_off.title'),
+        enabled: true,
+        cooldown_seconds: Math.max(600, ctx.publishMinInterval),
+        conditions: [{ type: 'time_window', start: bounds.start, end: bounds.end, weekdays: [] }],
+        actions: [Sw(entity, false)],
+      };
+      return { kind: 'rule', entry: rule };
+    },
+    summary(answers, ctx) {
+      return [
+        {
+          label: phase('when'),
+          text: nightLearned(ctx)
+            ? t('automations.assistant.summary.night.learned')
+            : t('automations.assistant.summary.night.fixed', { start: NIGHT_FIXED.start, end: NIGHT_FIXED.end }),
+          step: 'device',
+        },
+        { label: phase('then'), text: t('automations.assistant.summary.switch.end_off'), step: 'device' },
+      ];
+    },
+  };
+
+  // ---------------------------------------------------------------- Start in den Ueberschuss verschieben
+
+  // Ende des Zeitfensters: die Regel startet ab Beginn bis zur spaetesten Startzeit.
+  const shiftStart = {
+    id: 'shift_start',
+    category: 'time',
+    icon: 'ico-clock',
+    requires: { devices: 'switch' },
+    steps: [
+      { id: 'device', type: 'device', filter: 'switch' },
+      {
+        id: 'on_w', type: 'presets', step: 100, default: (ctx, answers) => learnedStartW(ctx.switches, ctx, answers.device) ?? 1500, effect: 'starts',
+        options: [{ id: 1000 }, { id: 1500 }, { id: 2500 }],
+        scale: { min: 0, max: 6000, step: 100, ticks: 1000, grow: true, fill: 'above', unit: 'W' },
+      },
+      { id: 'latest', type: 'time', single: true, default: { from: '18:00', to: '18:05', days: ALL_DAYS } },
+    ],
+    build(answers, ctx) {
+      const entry = requireEntry(ctx.switches, answers.device);
+      const entity = requireEntity(entry);
+      const latest = answers.latest.from;
+      // Der Zyklusbedarf kommt aus dem Lernwert, ohne Lernwert gilt der Ersatz von 1000 Wh.
+      const cycle = { learned: `device/${entry.deviceId}/cycle_wh`, min: 100, max: 6000, fallback: 1000 };
+      // Ein Szenario: Start nur im Fenster bis zur spaetesten Zeit bei Ueberschuss. Das Ende
+      // schaltet nichts ab (on_end leer), das Geraet beendet den Zyklus selbst. Ein Netzbezug
+      // beendet nur das Szenario, und cooldown_s verhindert einen zweiten Start am selben Tag.
+      const scenario = {
+        id: uniqueId('shift_start', ctx.usedIds),
+        name: t('automations.templates.shift_start.title'),
+        enabled: true,
+        template: 'shift_start',
+        when: {
+          conditions: [
+            { type: 'learned_value', learned: 'site/surplus_left_wh', comparison: 'above', threshold: cycle, fallback: 0 },
+            B('grid_export', 'above', answers.on_w, 120),
+            { type: 'time_window', start: '00:00', end: latest, weekdays: [] },
+          ],
+        },
+        until: { conditions: [B('grid_import', 'above', 300, 600)] },
+        max_duration_s: 14400,
+        cooldown_s: 86400,
+        on_start: { actions: [Sw(entity, true)] },
+        on_end: { actions: [] },
+        while: { mode: 'none' },
+      };
+      return { kind: 'scenario', entry: scenario };
+    },
+    summary(answers) {
+      return [
+        {
+          label: phase('when'),
+          text: t('automations.assistant.summary.shift.when', { minutes: 2, value: num(answers.on_w) }),
+          step: 'on_w',
+        },
+        { label: phase('when'), text: t('automations.assistant.summary.shift.surplus'), step: 'device' },
+        { label: phase('run'), text: t('automations.assistant.summary.shift.run', { time: answers.latest.from }), step: 'latest' },
+        { label: phase('then'), text: t('automations.assistant.summary.shift.limit'), step: 'latest' },
+        { label: phase('end'), text: t('automations.assistant.summary.shift.end'), step: 'device' },
+      ];
+    },
+  };
+
+  // ---------------------------------------------------------------- Gerät nach vollem Akku
+
+  // Mindestlaufzeit in Sekunden je Stufe. Die Tabelle nach Rolle liegt in Go, hier bleibt die Stufe wählbar.
+  const MIN_RUN_S = { none: 0, short: 180, standard: 300, long: 600 };
+
+  const afterBatteryFull = {
+    id: 'after_battery_full',
+    category: 'switching',
+    icon: 'ico-switch',
+    requires: { devices: 'switch', soc: true },
+    steps: [
+      { id: 'device', type: 'device', filter: 'switch' },
+      {
+        id: 'min_run_s', type: 'tiles', default: 'standard',
+        options: [{ id: 'none' }, { id: 'short' }, { id: 'standard' }, { id: 'long' }],
+      },
+    ],
+    build(answers, ctx) {
+      const entry = requireEntry(ctx.switches, answers.device);
+      const entity = requireEntity(entry);
+      const scenario = {
+        id: uniqueId('after_battery_full', ctx.usedIds),
+        name: t('automations.templates.after_battery_full.title'),
+        enabled: true,
+        template: 'after_battery_full',
+        when: { conditions: [B('battery_soc', 'above', 96, 0), B('grid_export', 'above', 100, 120)] },
+        until: { conditions: [B('grid_import', 'above', 100, 120)] },
+        min_run_s: MIN_RUN_S[answers.min_run_s],
+        on_start: { actions: [Sw(entity, true)] },
+        on_end: { actions: [Sw(entity, false)] },
+        while: { mode: 'none' },
+      };
+      return { kind: 'scenario', entry: scenario };
+    },
+    summary(answers) {
+      return [
+        { label: phase('when'), text: t('automations.assistant.summary.full.when', { soc: 96, value: 100 }), step: 'device' },
+        {
+          label: phase('run'),
+          text: t('automations.assistant.summary.full.run', { min: num(MIN_RUN_S[answers.min_run_s]) }),
+          step: 'min_run_s',
+        },
+        { label: phase('until'), text: t('automations.assistant.summary.full.until', { value: num(100), minutes: 2 }), step: 'device' },
+        { label: phase('end'), text: t('automations.assistant.summary.full.end'), step: 'device' },
+      ];
+    },
+  };
+
   window.__automationTemplates = {
-    TEMPLATES: [zeroFeed, surplusWallbox, surplusSwitch, batteryWarn, timeSwitch, heatPump, tariff, batteryFullMonthly, inverterSilent, wallboxLowTariff, gridCap, gridSignal, pvMissing, heatingRod],
+    TEMPLATES: [zeroFeed, surplusWallbox, surplusSwitch, batteryWarn, timeSwitch, heatPump, tariff, batteryFullMonthly, inverterSilent, wallboxLowTariff, gridCap, gridSignal, pvMissing, heatingRod, chainWatchdog, chainStandby, timePoint, runtimeOff, quietOff, followSwitch, nightOff, shiftStart, afterBatteryFull],
     chargeFit,
   };
 })();

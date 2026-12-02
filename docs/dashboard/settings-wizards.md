@@ -4,12 +4,12 @@ title: "Settings: Tailscale & TinyTuya"
 
 # Settings: Tailscale & TinyTuya
 
+![Tailscale wizard](../images/dashboard-settings-tailscale.png)
+
 The tabs **Tailscale** and **TinyTuya** under *Settings*. Each only appears
 when the matching service is installed on the node.
 
 ## Tailscale
-
-![Tailscale wizard](../images/dashboard-settings-tailscale.png)
 
 The wizard has three steps: check the prerequisites, start the login, check the
 result. It reports whether Tailscale is installed and whether `tailscaled` is

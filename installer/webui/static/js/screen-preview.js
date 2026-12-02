@@ -108,6 +108,30 @@
       return rows;
     },
 
+    // applyRestart: die Neustarte von "Auswahl anwenden" (apply_steps des
+    // Plans). Schritt 65 laedt das Dashboard neu, damit es die Auswahl
+    // uebernimmt. Jeder andere Schritt startet, wenn er in der Auswahl an ist,
+    // sonst stoppt er.
+    applyRestart: function (plan, manifest, selection, shell) {
+      var CONFIG_STEP = '65';
+      var byId = {};
+      ((manifest && manifest.steps) || []).forEach(function (step) { byId[step.id] = step; });
+      var on = (selection && selection.steps) || {};
+      var rows = [];
+      ((plan && plan.apply_steps) || []).forEach(function (id) {
+        if (id === CONFIG_STEP) {
+          rows.push({ unit: window.Services.DASHBOARD_UNIT, reason: shell.t('preview.restart.reason.config') });
+          return;
+        }
+        var entry = byId[id];
+        if (!entry || !entry.unit) {
+          return;
+        }
+        rows.push({ unit: entry.unit, reason: shell.t(on[id] === true ? 'preview.restart.reason.start' : 'preview.restart.reason.stop') });
+      });
+      return rows;
+    },
+
     kept: function (plan, manifest, shell) {
       var serviceIds = ((manifest && manifest.steps) || []).filter(function (s) { return s.service_id; }).map(function (s) { return s.id; });
       return ((plan && plan.steps) || [])
@@ -242,32 +266,57 @@
       },
 
       get restart() {
-        return this.plan && this.manifest ? PreviewModel.restart(this.plan, this.manifest, this.shell, this.restartAll) : [];
+        if (!this.plan || !this.manifest) {
+          return [];
+        }
+        return this.applyOffered
+          ? PreviewModel.applyRestart(this.plan, this.manifest, this.selection, this.shell)
+          : PreviewModel.restart(this.plan, this.manifest, this.shell, this.restartAll);
+      },
+
+      // "Auswahl anwenden" ersetzt "Aktualisieren", sobald der Plan Schritte
+      // dafuer nennt (apply_steps): die Auswahl weicht von der installierten ab.
+      // applyOffered bleibt auch waehrend des Laufs an, damit der Knopf und die
+      // Neustartliste nicht zurueckspringen. canApplySelection ist nur der Schutz.
+      get applyOffered() {
+        return !!(this.plan && this.plan.apply_steps && this.plan.apply_steps.length);
+      },
+
+      get canApplySelection() {
+        return this.applyOffered && !this.busy;
       },
 
       get keepNames() {
         return this.plan && this.manifest ? PreviewModel.kept(this.plan, this.manifest, this.shell) : '';
       },
 
-      get serviceParts() {
+      // Die Module der Vorschau (Vorlage Aktualisieren): services wie in der
+      // Konfiguration, tuning nur die verfuegbaren. isNew: nicht in der Auswahl
+      // des Knotens (ein neuer Dienst im Paket). Null ohne Manifest oder Auswahl.
+      get mods() {
         if (!this.manifest || !this.selection) {
-          return [];
+          return null;
         }
-        var parts = [];
-        // Schritt 15 nennt die ausstehenden Systempakete erst auf Abfrage.
+        var mods = window.Services.modules(this.manifest, this.selection, this.shell);
+        var mark = function (mod) {
+          mod.isNew = mod.known === false;
+          return mod;
+        };
+        return {
+          services: mods.services.map(mark),
+          tuning: mods.tuning.filter(function (mod) { return mod.available === true; }).map(mark),
+        };
+      },
+
+      // Die Zeile unter der Feinabstimmung: nur, wenn Systempakete (Schritt 15)
+      // dort steht. Sie nennt die ausstehenden Pakete erst auf Abfrage.
+      get updatesLine() {
+        var mods = this.mods;
+        if (!mods || !mods.tuning.some(function (mod) { return mod.id === '15'; })) {
+          return null;
+        }
         var updates = this.updatesPart();
-        window.Services.toggles(this.manifest, this.selection, this.shell).forEach(function (row) {
-          var own = row.key === 'step-15';
-          parts.push({
-            key: row.key, type: 'svc', cls: 'svc' + (row.on ? '' : ' off'),
-            name: row.name, on: row.on, isNew: row.kind !== 'devices' && !row.known, chips: null,
-            detail: own ? updates.detail : '', check: own && updates.check,
-          });
-          if (row.chips) {
-            parts.push({ key: row.key + '-chips', type: 'chips', cls: 'chips', chips: row.chips });
-          }
-        });
-        return parts;
+        return updates.detail || updates.check ? updates : null;
       },
 
       updatesPart() {
@@ -324,6 +373,23 @@
           var response = await window.Api.post('/api/run', body);
           this.shell.shared.selectionAtEntry = null;
           this.shell.startRun(response, { mode: 'redeploy' });
+        } catch (err) {
+          this.shell.fail(err);
+        } finally {
+          this.busy = false;
+        }
+      },
+
+      async applySelection() {
+        if (!this.canApplySelection) {
+          return;
+        }
+        this.busy = true;
+        this.shell.error = null;
+        try {
+          var response = await window.Api.post('/api/run', { mode: 'apply-selection' });
+          this.shell.shared.selectionAtEntry = null;
+          this.shell.startRun(response, { mode: 'apply-selection', steps: this.plan.apply_steps });
         } catch (err) {
           this.shell.fail(err);
         } finally {

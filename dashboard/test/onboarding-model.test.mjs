@@ -345,7 +345,7 @@ test('a normal explore run has no intro, from an item or without from', () => {
   assert.equal(m.buildSteps({ mode: 'explore', explore, seen: {}, ctx: ctx() })[0].newsIntro, undefined);
 });
 
-test('an unmet step keeps its place and gets the hint behind its text', () => {
+test('an unmet step keeps its place and carries the hint as hiddenNote', () => {
   const m = load();
   const explore = [{ version: '0.12.0', current: true, items: [{ id: 'h1', title: 'H', text: '', steps: [
     { title: 'A', text: 'Erster Text.', target: 'a' },
@@ -355,6 +355,19 @@ test('an unmet step keeps its place and gets the hint behind its text', () => {
   assert.equal(steps.length, 2);
   assert.equal(steps[0].text, 'Erster Text.');
   assert.equal(steps[1].unmet, true);
-  assert.equal(steps[1].text, 'Zweiter Text. Noch nicht sichtbar, nur mit gekoppeltem Home Assistant.');
+  assert.equal(steps[1].text, 'Zweiter Text.');
+  assert.equal(steps[1].hiddenNote, 'Nur mit gekoppeltem Home Assistant.');
   assert.equal(steps[1].eyebrow, 'Neu in 0.12 · 2 von 2');
+});
+
+test('a step carries its unavailable reason as hiddenNote', () => {
+  const m = load();
+  const explore = [{ version: '0.12.0', current: true, items: [{ id: 'h1', title: 'H', text: '', steps: [
+    { title: 'A', text: 'Text.', target: 'a', unavailable: 'Erscheint, sobald es eine Messkette gibt' },
+    { title: 'B', text: 'Text.', target: 'b' },
+  ] }] }];
+  const steps = m.buildSteps({ mode: 'explore', from: null, explore, seen: {}, status: {}, ctx: ctx() });
+  assert.equal(steps[0].hiddenNote, 'Erscheint, sobald es eine Messkette gibt');
+  assert.equal(steps[0].text, 'Text.');
+  assert.equal(steps[1].hiddenNote, '');
 });

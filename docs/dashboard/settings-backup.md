@@ -36,7 +36,7 @@ choose. Each area can be switched on or off.
 | Users | Accounts and roles from `users.json`. Password hashes are only included with credentials | On |
 | Credentials | Credential files for MQTT, the bridge and TinyTuya, and the password hashes of the users | Off |
 | Statistics | Monthly energy statistics | On |
-| Automation history | The history of the automation engine | On |
+| Automation history | The history of the automation engine and the learning data: suggestions, rule check, season memory, PV model, forecast, cycles, monitoring acknowledgements, see [What the backup contains](automations-learning-results.md#what-the-backup-contains). Minute values are not included | On |
 | Battery state | The state files of the battery state of charge devices | Off |
 
 Credentials are only written when the Credentials area is chosen and the
@@ -51,6 +51,10 @@ records the trigger, the creation time in UTC, the areas, and whether the
 archive has credentials or a password. The archive ID combines the UTC time and
 the trigger, for example `20261108-030000-auto`. An unprotected archive is
 stored as `<id>.tar.gz`, an encrypted one as `<id>.tar.gz.enc`.
+
+When a second drive is set up, the archives go to its `backups` folder
+instead, see [Additional drive](../operating/storage.md). When the drive is
+removed, the archives move back to the system drive.
 
 The system drive can be switched off in the backup settings. Then the node has
 no location for archives, manual backups stop with the error
@@ -145,8 +149,8 @@ The result shows one of these outcomes:
 
 To roll back, install the older version first, then restore the archive from
 before the update, the one with the trigger `update`. Two facts matter for this
-order. An older dashboard refuses a `users.json` of version 6, which this
-version writes, and an archive from a newer version is refused with the message
+order. An older dashboard refuses a `users.json` of a newer version than its
+own, and an archive from a newer version is refused with the message
 that it comes from a newer version.
 
 ## For operators

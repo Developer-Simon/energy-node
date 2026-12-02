@@ -292,3 +292,10 @@ def test_validate_reports_a_component_without_english(tmp_path, capsys):
     write_translation(repo, 140, {"de": {"*": "Zeigt"}, "en": {"dashboard": "Shows"}})
     assert ht.main(["validate", "--repo", str(repo)]) == 1
     assert capsys.readouterr().out == '#140 en: no text for Installer v0.4.1 "show the translated highlights"\n'
+
+
+def test_validate_reports_a_broken_fold(tmp_path, capsys):
+    repo = make_repo(tmp_path)
+    write_translation(repo, 140, {"de": {"*": "Zeigt die übersetzten Highlights"}, "en": EN, "folded_into": 999})
+    assert ht.main(["validate", "--repo", str(repo)]) == 1
+    assert "#140 folded_into: #999 has no highlight file" in capsys.readouterr().out

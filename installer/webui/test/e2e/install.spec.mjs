@@ -74,7 +74,7 @@ test('der Sprachumschalter wechselt jeden Text samt Fehlerklartext und bleibt ge
   await page.locator('.lang-i', { hasText: 'EN' }).click();
   await page.locator('.card-h', { hasText: en['connect.access.heading'] }).waitFor();
   assert.equal(await page.locator('.bar-title').textContent(), en['app.title.install']);
-  assert.equal(await page.locator('.mode-i').first().textContent(), en['entry.install']);
+  assert.equal(await page.locator('.mode-i', { hasText: en['entry.install'] }).textContent(), en['entry.install']);
 
   await page.getByLabel(en['field.address'], { exact: true }).fill('energy-node.local');
   await page.getByLabel(en['field.user'], { exact: true }).fill('pi');
@@ -117,22 +117,23 @@ test('die Diagnose repariert genau den ausgefallenen Dienst (Kriterium 6)', () =
   const { page, context } = await openPage(browser, host.url);
   await page.locator('.mode-i', { hasText: 'Diagnose' }).click();
   assert.equal(await page.locator('.bar-title').textContent(), 'Diagnose');
-  // /api/diagnose kuenstlich verzoegern, bevor ueberhaupt verbunden wird -
+  // /api/diagnose/stream kuenstlich verzoegern, bevor ueberhaupt verbunden wird -
   // sonst ist der allererste, durch afterConnect() ausgeloeste Aufruf schon
-  // durch, bevor sich pruefen liesse, ob das Banner erscheint (Regression:
-  // siehe navigate() in app.js).
-  await page.route('**/api/diagnose', async (route) => {
+  // durch, bevor sich pruefen liesse, ob die Skeleton-Zeilen erscheinen
+  // (Regression: siehe navigate() in app.js).
+  await page.route('**/api/diagnose/stream', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     await route.continue();
   });
   await connect(page, { trusted: true });
   await page.locator('.app[data-screen="diagnose"]').waitFor();
-  await page.locator('.alert--progress', { hasText: 'Diagnose läuft' }).waitFor({ timeout: 500 });
-  await page.locator('.alert--progress').waitFor({ state: 'detached' });
+  // Solange der Stream aussteht, zeigt die Diagnose Skeleton-Zeilen statt eines Banners.
+  await page.locator('.app[data-screen="diagnose"] .sk-row').first().waitFor({ timeout: 500 });
+  await page.locator('.app[data-screen="diagnose"] .sk-row').first().waitFor({ state: 'detached' });
 
   await page.locator('.app[data-screen="diagnose"] .fail').waitFor();
   assert.equal(await page.locator('.fail .code').textContent(), 'failed');
-  await page.getByRole('button', { name: 'Schritt 11 · Shelly erneut ausführen' }).click();
+  await page.getByRole('button', { name: 'Schritt 13 · Shelly erneut ausführen' }).click();
 
   await page.locator('.app[data-screen="result"] .hero p').waitFor({ timeout: 20000 });
   assert.match(await page.locator('.hero p').textContent(), /^Shelly erneut ausgeführt · 0:0\d gebraucht$/);
@@ -147,10 +148,10 @@ test('mit gewaehltem Shelly-Webhook zeigt die Diagnose Port und Hinweis', () => 
   await connect(page, { trusted: true });
   await page.locator('.app[data-screen="precheck"] .chk').first().waitFor();
   await page.getByRole('button', { name: 'Weiter', exact: true }).click();
-  await page.locator('.app[data-screen="configure"] .tog').first().waitFor();
-  const webhook = page.getByRole('switch', { name: 'Shelly-Wake-Webhook in der Firewall' });
-  assert.equal(await webhook.isChecked(), false, 'Opt-in: standardmaessig aus');
-  await webhook.click({ force: true });
+  await page.locator('.app[data-screen="configure"] .mod').first().waitFor();
+  const webhook = page.locator('.app[data-screen="configure"] .mod[aria-describedby="mod-hint-35"]');
+  assert.equal(await webhook.getAttribute('aria-checked'), 'false', 'Opt-in: standardmaessig aus');
+  await webhook.click();
   await fillSecrets(page);
   await startFromDashboard(page);
   await page.locator('.app[data-screen="result"] .hero h1').waitFor({ timeout: 20000 });
@@ -206,9 +207,9 @@ test('die Paketdatei-Quelle sperrt den Verbinden-Button bis eine Datei ausgewaeh
   // Wait for the package radiogroup with options to be visible
   await page.locator('[role="radiogroup"] .opt').first().waitFor();
 
-  // Select "Paketdatei wählen"
+  // Select "Paketdatei auswählen"
   const packageOptions = page.locator('[role="radiogroup"] .opt');
-  await packageOptions.filter({ hasText: 'Paketdatei wählen' }).click();
+  await packageOptions.filter({ hasText: 'Paketdatei auswählen' }).click();
 
   // Fill connection details
   await page.getByLabel('Adresse', { exact: true }).fill('energy-node.local');

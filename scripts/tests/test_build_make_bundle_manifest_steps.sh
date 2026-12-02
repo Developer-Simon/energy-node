@@ -54,8 +54,16 @@ if not step35 or step35.get("optional") is not True or step35.get("default") is 
 # Der Webhook-Port ergibt nur mit dem Shelly-Dienst Sinn.
 if step35.get("requires") != "83" or by_id.get("83", {}).get("service_id") != "shelly":
     sys.exit("step 35: erwartet requires 83 (shelly), gefunden %r" % step35.get("requires"))
-if [s["id"] for s in manifest["steps"] if s.get("requires")] != ["35", "41"]:
-    sys.exit("requires steht an anderen Schritten als 35 und 41")
+if [s["id"] for s in manifest["steps"] if s.get("requires")] != ["35", "41", "89"]:
+    sys.exit("requires steht an anderen Schritten als 35, 41 und 89")
+# 89 (Beispiel): Opt-in, braucht Shelly, Wechselrichter-Dienst, Automation.
+step89 = by_id.get("89")
+if not step89 or step89.get("optional") is not True or step89.get("default") is not True \
+        or step89.get("requires") != "81,83,88" or step89.get("first_install_only") is not True:
+    sys.exit("step 89: erwartet optional, default true, requires 81,83,88, first_install_only true, gefunden %r" % step89)
+# first_install_only steht nur an 89: nur bei der Erstinstallation vorgegeben.
+if [s["id"] for s in manifest["steps"] if s.get("first_install_only")] != ["89"]:
+    sys.exit("first_install_only steht nicht genau an Schritt 89")
 # 17 legt das Journal in den Arbeitsspeicher: ebenfalls Opt-in, ohne Abhaengigkeit.
 step17 = by_id.get("17")
 if not step17 or step17.get("optional") is not True or step17.get("default") is not False or step17.get("requires"):
@@ -121,12 +129,13 @@ PY
 
 # Fingerabdruecke: jeder Schritt hat einen, nur die, die bewusst je
 # Bundle-Version laufen, nicht (15 Systemupdates, 17 Journal, das auch eine
-# Abwahl zuruecknimmt, 35 haengt am Port aus config.json, 65 schreibt immer).
+# Abwahl zuruecknimmt, 35 haengt am Port aus config.json, 65 und 67 schreiben
+# immer).
 python3 - "$extract" <<'PY'
 import json, pathlib, sys
 
 manifest = json.loads((pathlib.Path(sys.argv[1]) / "manifest.json").read_text(encoding="utf-8"))
-per_version = {"15", "17", "35", "65"}
+per_version = {"15", "17", "35", "65", "67"}
 for step in manifest["steps"]:
     has = bool(step.get("fingerprint"))
     if has == (step["id"] in per_version):

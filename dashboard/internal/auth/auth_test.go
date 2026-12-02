@@ -212,7 +212,7 @@ func TestNewGuestsOnlyView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{RoleViewDeviceMap, RoleViewDevices, RoleViewEnergy, RoleViewHistory, RoleViewOverview, RoleViewStats}
+	want := []string{RoleViewDeviceMap, RoleViewDevices, RoleViewEfficiency, RoleViewEnergy, RoleViewHistory, RoleViewMonitoring, RoleViewOverview, RoleViewStats}
 	if !reflect.DeepEqual(session.User.Roles, want) {
 		t.Fatalf("new guest roles %v, want %v", session.User.Roles, want)
 	}
@@ -242,7 +242,7 @@ func TestHADefaultRoles(t *testing.T) {
 			t.Errorf("ha admin preset lacks %s", key)
 		}
 	}
-	for _, key := range []string{RoleMQTTConfig, RoleSetupTinyTuya, RoleTailscale, RoleUpdateSettings, RoleSystemActions, RoleUserManagement, RoleHTTPLogin} {
+	for _, key := range []string{RoleMQTTConfig, RoleSetupTinyTuya, RoleTailscale, RoleNetwork, RoleUpdateSettings, RoleSystemActions, RoleUserManagement, RoleHTTPLogin} {
 		if containsRole(admin, key) {
 			t.Errorf("ha admin preset has %s", key)
 		}

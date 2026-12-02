@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" style="font: 14px sans-serif">
+  <title>Measurement chain: four points from the inverter to the wallbox, with the counting point at the distribution board</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+
+  <g stroke="currentColor" stroke-width="1.5" fill="none">
+    <line x1="142" y1="118" x2="170" y2="118" marker-end="url(#arrow)"/>
+    <line x1="306" y1="118" x2="334" y2="118" marker-end="url(#arrow)"/>
+    <line x1="470" y1="118" x2="498" y2="118" marker-end="url(#arrow)"/>
+    <path d="M74 156 V180 H238 V158" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  </g>
+
+  <g fill="currentColor" text-anchor="middle">
+    <text x="156" y="68">segment 1</text>
+    <text x="320" y="68">segment 2</text>
+    <text x="484" y="68">segment 3</text>
+    <text x="156" y="196">substitute value + learned loss</text>
+  </g>
+
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="10" y="80" width="128" height="76" rx="6" fill="none"/>
+    <rect x="174" y="80" width="128" height="76" rx="6" style="fill: var(--accent, #2f8f6f); fill-opacity: 0.25"/>
+    <rect x="338" y="80" width="128" height="76" rx="6" fill="none"/>
+    <rect x="502" y="80" width="128" height="76" rx="6" fill="none"/>
+  </g>
+
+  <g fill="currentColor" text-anchor="middle">
+    <text x="74" y="104">Inverter</text>
+    <text x="74" y="140">reference point</text>
+    <text x="238" y="104">Distribution</text>
+    <text x="238" y="140">counting point</text>
+    <text x="402" y="104">Wallbox meter</text>
+    <text x="402" y="140">reference point</text>
+    <text x="566" y="104">Wallbox</text>
+    <text x="566" y="140">reference point</text>
+  </g>
+</svg>

@@ -6,9 +6,11 @@
 #   demo/demo.sh                     # Demo starten, Zustand bleibt
 #   demo/demo.sh --reset             # Zustand loeschen, dann neu einrichten
 #   demo/demo.sh --docs              # Fixture fuer die Doku-Bilder, Zustand in demo/.run/docs
+#   demo/demo.sh --example           # frischer leerer Node mit Beispiel-Set, Zustand in demo/.run/example
 #   demo/demo.sh --no-simulate       # PV, Netz, Batterie und Last bleiben stehen
+#   demo/demo.sh --new-cert          # TLS-Zertifikat neu erzeugen, Zustand bleibt
 #   demo/demo.sh --devices DIR       # zusaetzliche Konfigurationen, spaetere Quelle gewinnt
-#   demo/demo.sh --stop              # laufende Demo beenden (mit --docs: die Docs-Instanz)
+#   demo/demo.sh --stop              # laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
 #
 # Abbruch mit Strg-C beendet Dashboard und alle Fakes.
 
@@ -19,19 +21,56 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/env.sh"
 
 usage() {
-  echo "Aufruf: demo/demo.sh [--reset] [--docs] [--no-simulate] [--devices DIR]... | --stop [--docs]" >&2
+  cat >&2 <<'EOT'
+Aufruf: demo/demo.sh [--reset] [--new-cert] [--docs | --example] [--no-simulate] [--devices DIR]...
+        demo/demo.sh --stop [--docs | --example]
+        demo/demo.sh -h | --help
+
+Optionen:
+  --reset          Zustand unter demo/.state loeschen, dann neu einrichten
+  --new-cert       TLS-Zertifikat neu erzeugen, Zustand bleibt
+  --docs           Fixture fuer die Doku-Bilder, Zustand in demo/.run/docs
+  --example        frischer leerer Node mit Beispiel-Set, Zustand in demo/.run/example
+  --no-simulate    PV, Netz, Batterie und Last bleiben stehen
+  --devices DIR    zusaetzliche Konfigurationen, mehrfach moeglich, spaetere Quelle gewinnt
+  --stop           laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
+  -h, --help       diese Hilfe
+
+Umgebungsvariablen (Ports, Standard in Klammern):
+  DASHBOARD_DEMO_PORT               Dashboard (18200)
+  DASHBOARD_DEMO_COMPANION_PORT     Companion (18201)
+  DASHBOARD_DEMO_CONSOLE_PORT       Fake-Konsole (18202)
+  DASHBOARD_DEMO_MQTT_PORT          MQTT-Broker (18283)
+  DASHBOARD_DEMO_UPDATES_API_PORT   GitHub-Releases-Fake (18284)
+  DASHBOARD_DEMO_BROKER_CONTROL_PORT  Steuerport des Brokers (18285)
+EOT
 }
 
 MODE=demo
 RESET=0
+NEW_CERT=0
 STOP=0
 SIMULATE=1
 EXTRA_DEVICES=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --reset) RESET=1; shift ;;
+    --new-cert) NEW_CERT=1; shift ;;
     --stop) STOP=1; shift ;;
-    --docs) MODE=docs; shift ;;
+    --docs)
+      if [[ "$MODE" == example ]]; then
+        echo "FEHLER: --example und --docs schliessen sich aus" >&2
+        exit 2
+      fi
+      MODE=docs; shift
+      ;;
+    --example)
+      if [[ "$MODE" == docs ]]; then
+        echo "FEHLER: --example und --docs schliessen sich aus" >&2
+        exit 2
+      fi
+      MODE=example; shift
+      ;;
     --no-simulate) SIMULATE=0; shift ;;
     --devices)
       if [[ $# -lt 2 ]]; then
@@ -76,6 +115,20 @@ if [[ "$MODE" == docs ]]; then
     "$REPO_DIR/services/automation"
     "$FIXTURES/devices/docs-screenshots"
   )
+elif [[ "$MODE" == example ]]; then
+  # Frische Installation: kein Layout, keine Einstellungen, Einrichtung offen.
+  # Das Beispiel-Set kommt erst in env_apply_example, keine Demo-Geraete aus fixtures/devices.
+  WORK="$DEMO_DIR/.run/example"
+  FIXTURE="$FIXTURES/leer.json"
+  SEED_DATA=""
+  SIMULATE=0
+  EXAMPLE_SERVICES=1
+  DEVICE_SOURCES=(
+    "$REPO_DIR/services/battery_soc"
+    "$REPO_DIR/services/automation"
+    "$REPO_DIR/services/shelly"
+    "$REPO_DIR/services/apsystems_ez1"
+  )
 else
   WORK="$DEMO_DIR/.state"
   FIXTURE="$FIXTURES/demo.json"
@@ -114,6 +167,17 @@ if [[ $STOP -eq 1 ]]; then
   exit $?
 fi
 
+# Eine zweite Instanz mit demselben Zustandsordner loescht oder verfaelscht den
+# Zustand der laufenden (docs und example raeumen ihn beim Start weg). Die
+# Portpruefung faengt das nicht ab, wenn die zweite Instanz andere Ports nimmt.
+if [[ -f "$WORK/demo.pid" ]] && running_pid="$(<"$WORK/demo.pid")" && [[ "$running_pid" =~ ^[0-9]+$ ]] \
+  && tr '\0' ' ' < "/proc/$running_pid/cmdline" 2>/dev/null | grep -q 'demo\.sh'; then
+  stop_hint="demo/demo.sh --stop"
+  [[ "$MODE" == demo ]] || stop_hint+=" --$MODE"
+  echo "FEHLER: In $WORK laeuft schon eine Demo (PID $running_pid). Erst beenden: $stop_hint" >&2
+  exit 1
+fi
+
 # Nichts starten und nichts loeschen, solange einer der Ports belegt ist.
 for port in "$HTTP_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$BROKER_CONTROL_PORT"; do
   env_require_port "$port" || exit 1
@@ -123,14 +187,14 @@ PIDFILE="$WORK/demo.pid"
 cleanup_all() {
   env_cleanup
   [[ "$(cat "$PIDFILE" 2>/dev/null)" == "$$" ]] && rm -f "$PIDFILE"
-  if [[ "$MODE" == docs ]]; then
+  if [[ "$MODE" == docs || "$MODE" == example ]]; then
     rm -rf "$WORK"
   fi
 }
 trap cleanup_all EXIT
 trap 'exit 130' INT TERM
 
-if [[ "$MODE" == docs ]]; then
+if [[ "$MODE" == docs || "$MODE" == example ]]; then
   rm -rf "$WORK"
 fi
 if [[ $RESET -eq 1 ]]; then
@@ -150,10 +214,34 @@ fi
 # Jeder Start: Seed, Installer-Zustand, Paket und Zertifikat sind idempotent,
 # Konfigurationen werden neu geprueft (Schemas immer erneuert).
 env_seed_data || exit 1
+# Messketten-Verlauf der letzten 14 Tage fuer den Reiter Effizienz. Vorhandene Monatsdateien bleiben.
+if [[ "$MODE" == demo ]]; then
+  python3 "$DEMO_DIR/lib/seed_chain_stats.py" "$WORK/data" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" || exit 1
+  # Meldungen der Messkette nach 30 s statt nach Minuten, damit man sie in der Sichtpruefung sieht.
+  export ENERGY_NODE_CHAIN_HOLD_SECONDS=30
+  # Messketten-Vorschlaege ohne Mindesttage und schon mit 3 aktiven Minuten, statt mit 720.
+  export ENERGY_NODE_CHAIN_SUGGEST_FAST=1
+  # Regelpruefung der Automationen schon ab 3 Ausloesungen pro Stunde statt 12.
+  export ENERGY_NODE_AUTOLEARN_FAST=1
+  # Seite Leistung mit erfundenen Messwerten, sonst liest sie den echten Prozessverbrauch des Rechners.
+  export ENERGY_NODE_PERFORMANCE_FAKE=1
+  # Szenario der Demo-Konsole (Tab Leistung): ohne Datei gilt das Preset good.
+  rm -f "$WORK/fake-performance.json"
+  export ENERGY_NODE_PERFORMANCE_FAKE_FILE="$WORK/fake-performance.json"
+fi
 env_installed_state || exit 1
 env_make_package || exit 1
+# --new-cert verwirft das vorhandene Zertifikat, env_write_cert legt dann ein
+# neues an. Mit --reset ist das ohnehin der Fall, weil WORK geleert wird.
+if [[ "$NEW_CERT" == "1" ]]; then
+  rm -f "$WORK/tls.crt" "$WORK/tls.key"
+fi
 env_write_cert || exit 1
 env_prepare_devices || exit 1
+if [[ "$MODE" == example ]]; then
+  env_apply_example || exit 1
+fi
+env_prepare_storage || exit 1
 env_write_config || exit 1
 
 echo "Baue Dashboard"
@@ -169,6 +257,9 @@ env_wait_dashboard || exit 1
 env_start_fake_companion
 COMPANION_PID="${ENV_PIDS[-1]}"
 env_start_console
+if [[ "$MODE" == example ]]; then
+  env_start_example_services
+fi
 
 echo "Startcheck:"
 check_part() { # Name, Log, Befehl...
@@ -211,6 +302,13 @@ check_part "Broker-Steuerung" "$WORK/broker.log" check_broker_control
 check_part "Fake-Companion" "$WORK/fake-companion.log" check_companion
 check_part "Fake-Konsole" "$WORK/fake-console.log" check_console
 check_part "Fake-GitHub" "$WORK/updates-api.log" check_updates
+if [[ "$MODE" == example ]]; then
+  # Ein Dienst mit falscher Konfiguration stirbt in Sekunden, daher kurz warten.
+  sleep 3
+  check_alive() { kill -0 "$1"; }
+  check_part "Shelly-Dienst" "$WORK/shelly.log" check_alive "$SHELLY_PID"
+  check_part "AP-Systems-Dienst" "$WORK/apsystems.log" check_alive "$APSYSTEMS_PID"
+fi
 
 touch "$WORK/.initialized"
 
@@ -223,4 +321,31 @@ echo "Selbstsigniertes Zertifikat im Browser bestaetigen."
 echo "Nach Codeaenderung neu starten."
 echo "Abbruch mit Strg-C."
 
-wait "$DASHBOARD_PID"
+# Der Fake des Systemhelfers legt bei einem Neustart eine Anfrage ab. Dann startet
+# die Schleife das Dashboard neu, damit gestagte Konfiguration und Laufwerke greifen.
+# Ohne Anfrage endet die Demo mit dem Dashboard.
+supervise_dashboard() {
+  local request="$WORK/restart-request" pid
+  while true; do
+    while kill -0 "$DASHBOARD_PID" 2>/dev/null && [[ ! -f "$request" ]]; do
+      sleep 1
+    done
+    if [[ ! -f "$request" ]]; then
+      wait "$DASHBOARD_PID" 2>/dev/null
+      return 0
+    fi
+    rm -f "$request"
+    echo "Dashboard wird neu gestartet"
+    pid="$DASHBOARD_PID"
+    kill "$pid" 2>/dev/null
+    for _ in $(seq 1 50); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.2
+    done
+    kill -9 "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    env_start_dashboard "$WORK/bin/dashboard"
+    env_wait_dashboard || return 1
+  done
+}
+supervise_dashboard || exit 1

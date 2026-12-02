@@ -1,16 +1,198 @@
 version,date,asset,v,note
-v0.11.21,2026-11-21,css/backup.css,2,
-v0.11.21,2026-11-21,js/backup.page.js,3,
-v0.11.18,2026-11-16,js/device-modal.js,6,
-v0.11.18,2026-11-16,js/onboarding-actions.js,4,
-v0.11.18,2026-11-16,js/onboarding-model.js,6,
-v0.11.18,2026-11-16,js/onboarding.js,8,
-v0.11.17,2026-11-16,css/base.css,49,
-v0.11.17,2026-11-16,js/device-modal.js,5,
+v0.12.0,2026-12-02,css/storage.css,2,"settings panel, system drive usage broken down into its parts (#252)"
+v0.12.0,2026-12-02,js/storage.page.js,2,"settings panel, system drive usage broken down into its parts (#252)"
+v0.11.23-pre.46,2026-12-02,css/settings-controls.css,22,
+v0.11.23-pre.46,2026-12-02,js/automations.page.js,35,
+v0.11.23-pre.46,2026-12-02,js/onboarding-actions.js,6,
+v0.11.23-pre.45,2026-12-02,css/automations.css,27,
+v0.11.23-pre.43,2026-11-30,css/base.css,55,
+v0.11.23-pre.43,2026-11-30,css/onboarding.css,8,
+v0.11.23-pre.43,2026-11-30,js/dashboard.js,56,
+v0.11.23-pre.43,2026-11-30,js/onboarding.js,11,
+v0.11.23-pre.42,2026-11-30,css/onboarding.css,7,
+v0.11.23-pre.42,2026-11-30,js/onboarding-model.js,7,
+v0.11.23-pre.42,2026-11-30,js/onboarding.js,10,
+v0.11.23-pre.41,2026-11-30,js/automations.page.js,34,
+v0.11.23-pre.41,2026-11-30,js/monitoring-model.js,7,
+v0.11.23-pre.41,2026-11-30,js/monitoring.page.js,6,
+v0.11.22-pre.40,2026-11-30,css/manager.css,54,
+v0.11.22-pre.40,2026-11-30,js/energy.page.js,19,
+v0.11.22-pre.40,2026-11-30,js/monitoring-model.js,6,
+v0.11.22-pre.40,2026-11-30,js/monitoring.page.js,5,
+v0.11.22-pre.40,2026-11-30,js/settings.page.js,45,
+v0.11.22-pre.38,2026-11-29,css/automations.css,26,
+v0.11.22-pre.38,2026-11-29,js/automation-evidence.js,7,
+v0.11.22-pre.38,2026-11-29,js/automation-suggestions.js,7,
+v0.11.22-pre.38,2026-11-29,js/automations.page.js,33,
+v0.11.22-pre.38,2026-11-29,js/monitoring-model.js,5,
+v0.11.22-pre.38,2026-11-29,js/monitoring.page.js,4,
+v0.11.22-pre.37,2026-11-25,css/settings-controls.css,21,"settings, diagnostics: system card on the versions page"
+v0.11.22-pre.37,2026-11-25,js/versions.page.js,11,"settings, diagnostics: system card on the versions page"
+v0.11.22-pre.36,2026-11-23,css/monitoring.css,2,
+v0.11.22-pre.36,2026-11-23,js/monitoring-insight-model.js,1,
+v0.11.22-pre.36,2026-11-23,js/monitoring-insight.js,1,
+v0.11.22-pre.36,2026-11-23,js/monitoring-model.js,4,
+v0.11.22-pre.36,2026-11-23,js/monitoring.page.js,3,
+v0.11.22-pre.35,2026-11-23,css/automations.css,25,
+v0.11.22-pre.35,2026-11-23,js/automation-suggestions.js,6,
+v0.11.22-pre.35,2026-11-23,js/automations.page.js,32,
+v0.11.22-pre.35,2026-11-23,js/learning-settings.js,5,
+v0.11.22-pre.34,2026-11-22,js/learning-settings.js,4,
+v0.11.22-pre.34,2026-11-22,js/settings.page.js,44,
+v0.11.22-pre.33,2026-11-22,css/automations.css,24,
+v0.11.22-pre.33,2026-11-22,js/automation-evidence.js,6,
+v0.11.22-pre.33,2026-11-22,js/automation-learned.js,5,
+v0.11.22-pre.33,2026-11-22,js/automation-suggestions.js,5,
+v0.11.22-pre.33,2026-11-22,js/automation-templates.js,11,
+v0.11.22-pre.33,2026-11-22,js/automations-view.js,13,
+v0.11.22-pre.33,2026-11-22,js/automations.page.js,31,
+v0.11.22-pre.33,2026-11-22,js/monitoring-model.js,3,
+v0.11.22-pre.32,2026-11-22,css/learning-settings.css,3,
+v0.11.22-pre.32,2026-11-22,js/learning-settings.js,3,
+v0.11.22-pre.32,2026-11-22,js/settings.page.js,43,
+v0.11.22-pre.31,2026-11-22,css/automations.css,23,
+v0.11.22-pre.31,2026-11-22,js/automation-evidence.js,5,
+v0.11.22-pre.31,2026-11-22,js/automation-learned.js,4,
+v0.11.22-pre.31,2026-11-22,js/automation-suggestions.js,4,
+v0.11.22-pre.31,2026-11-22,js/automation-templates.js,10,
+v0.11.22-pre.31,2026-11-22,js/automations.page.js,30,
+v0.11.22-pre.31,2026-11-22,js/monitoring-model.js,2,
+v0.11.22-pre.31,2026-11-22,js/monitoring.page.js,2,
+v0.11.22-pre.31,2026-11-22,js/settings.page.js,42,
+v0.11.22-pre.30,2026-11-22,css/base.css,54,
+v0.11.22-pre.30,2026-11-22,css/manager.css,53,
+v0.11.22-pre.30,2026-11-22,css/monitoring.css,1,
+v0.11.22-pre.30,2026-11-22,js/dashboard.js,55,
+v0.11.22-pre.30,2026-11-22,js/energy.page.js,18,
+v0.11.22-pre.30,2026-11-22,js/monitoring-model.js,1,
+v0.11.22-pre.30,2026-11-22,js/monitoring.page.js,1,
+v0.11.22-pre.30,2026-11-22,js/settings.page.js,41,
+v0.11.22-pre.29,2026-11-21,css/automations.css,22,
+v0.11.22-pre.29,2026-11-21,js/automation-evidence.js,4,
+v0.11.22-pre.29,2026-11-21,js/automation-learned.js,3,
+v0.11.22-pre.29,2026-11-21,js/automation-templates.js,9,
+v0.11.22-pre.29,2026-11-21,js/automation-wizard.js,7,
+v0.11.22-pre.29,2026-11-21,js/automations.page.js,29,
+v0.11.22-pre.28,2026-11-21,css/backup.css,2,
+v0.11.22-pre.28,2026-11-22,js/backup.page.js,4,
+v0.11.21-pre.28,2026-11-21,css/automations.css,21,
+v0.11.21-pre.28,2026-11-21,css/learning-settings.css,2,
+v0.11.21-pre.28,2026-11-21,css/performance.css,5,
+v0.11.21-pre.28,2026-11-21,js/automation-evidence.js,3,
+v0.11.21-pre.28,2026-11-21,js/automation-learned.js,2,
+v0.11.21-pre.28,2026-11-21,js/automation-suggestions.js,3,
+v0.11.21-pre.28,2026-11-21,js/automation-templates.js,8,
+v0.11.21-pre.28,2026-11-21,js/automations-view.js,12,
+v0.11.21-pre.28,2026-11-21,js/automations.page.js,28,
+v0.11.21-pre.28,2026-11-21,js/learning-settings.js,2,
+v0.11.21-pre.28,2026-11-21,js/performance-core.js,2,
+v0.11.21-pre.28,2026-11-21,js/performance.page.js,5,
+v0.11.21-pre.28,2026-11-21,js/settings.page.js,40,
+v0.11.21-pre.27,2026-11-20,css/automations.css,20,
+v0.11.21-pre.27,2026-11-20,js/automation-learned.js,1,
+v0.11.21-pre.27,2026-11-21,js/automation-suggestions.js,2,
+v0.11.21-pre.27,2026-11-20,js/automation-templates.js,7,
+v0.11.21-pre.27,2026-11-20,js/automations-scenario.js,6,
+v0.11.21-pre.27,2026-11-20,js/automations-view.js,11,
+v0.11.21-pre.27,2026-11-20,js/automations.page.js,27,
+v0.11.21-pre.26,2026-11-20,css/automations.css,19,
+v0.11.21-pre.26,2026-11-20,js/automation-evidence.js,2,
+v0.11.21-pre.26,2026-11-20,js/automation-suggestions.js,1,
+v0.11.21-pre.26,2026-11-20,js/automation-templates.js,6,
+v0.11.21-pre.26,2026-11-20,js/automation-wizard.js,6,
+v0.11.21-pre.26,2026-11-20,js/automations.page.js,26,
+v0.11.21-pre.26,2026-11-20,js/dashboard.js,54,
+v0.11.21-pre.26,2026-11-20,js/settings.page.js,39,
+v0.11.21-pre.24,2026-11-20,css/base.css,53,
+v0.11.21-pre.24,2026-11-20,css/manager.css,52,
+v0.11.21-pre.24,2026-11-20,js/devicemap.page.js,33,
+v0.11.21-pre.24,2026-11-20,js/energy-chain-suggest.js,2,
+v0.11.21-pre.24,2026-11-20,js/energy.page.js,17,
+v0.11.21-pre.23,2026-11-20,css/base.css,52,
+v0.11.21-pre.23,2026-11-20,css/learning-settings.css,1,
+v0.11.21-pre.23,2026-11-20,js/dashboard.js,53,
+v0.11.21-pre.23,2026-11-20,js/learning-settings.js,1,
+v0.11.21-pre.23,2026-11-20,js/settings-field.js,1,
+v0.11.21-pre.23,2026-11-20,js/settings.page.js,38,
+v0.11.21-pre.22,2026-11-19,css/automations.css,18,
+v0.11.21-pre.22,2026-11-19,js/automation-evidence.js,1,
+v0.11.21-pre.22,2026-11-19,js/automations.page.js,25,
+v0.11.21-pre.22,2026-11-19,js/dashboard.js,52,
+v0.11.21-pre.22,2026-11-19,js/onboarding-actions.js,5,
+v0.11.21-pre.21,2026-11-19,css/onboarding.css,6,
+v0.11.21-pre.21,2026-11-19,js/example-note.js,1,
+v0.11.21-pre.21,2026-11-19,js/onboarding-steps.js,4,
+v0.11.19-pre.20,2026-11-16,css/network.css,2,
+v0.11.19-pre.20,2026-11-16,js/network.page.js,2,
+v0.11.19-pre.19,2026-11-16,css/base.css,51,
+v0.11.19-pre.19,2026-11-16,js/device-modal.js,7,
+v0.11.19-pre.19,2026-11-16,js/onboarding-actions.js,4,
+v0.11.19-pre.19,2026-11-16,js/onboarding-model.js,6,
+v0.11.19-pre.19,2026-11-16,js/onboarding.js,9,
+v0.11.17-pre.18,2026-11-16,css/performance.css,4,
+v0.11.17-pre.18,2026-11-16,js/performance.page.js,4,
+v0.11.17-pre.17,2026-11-15,css/performance.css,3,
+v0.11.17-pre.17,2026-11-15,js/dashboard.js,51,
+v0.11.17-pre.17,2026-11-15,js/device-modal.js,6,
+v0.11.17-pre.17,2026-11-15,js/performance.page.js,3,
+v0.11.17-pre.16,2026-11-15,css/automations.css,17,
+v0.11.17-pre.16,2026-11-15,css/components.css,1,"performance page and automations panel, shared stepper and input styles"
+v0.11.17-pre.16,2026-11-15,css/performance.css,2,
+v0.11.17-pre.16,2026-11-15,js/performance-core.js,1,"performance page, rate and budget core"
+v0.11.17-pre.16,2026-11-15,js/performance.page.js,2,
+v0.11.17-pre.16,2026-11-15,js/settings.page.js,37,
+v0.11.17-pre.15,2026-11-15,css/performance.css,1,
+v0.11.17-pre.15,2026-11-15,js/performance.page.js,1,
+v0.11.17-pre.15,2026-11-15,js/settings.page.js,36,
+v0.11.16,2026-11-14,js/mqtt.page.js,13,
+v0.11.16,2026-11-14,js/tailscale.page.js,7,
+v0.11.16,2026-11-14,js/users.page.js,6,"merge of main into prerelease, changed on both lines, settings subpages"
+v0.11.12,2026-11-12,css/storage.css,1,"new, settings panel, storage page styles"
 v0.11.12,2026-11-14,js/backup.page.js,2,"settings panel, backup page shows a hint and blocked inputs when HTTPS is missing"
+v0.11.12,2026-11-14,js/backup.page.js,3,"merge of main into prerelease, changed on both lines"
+v0.11.12,2026-11-12,js/dashboard.js,49,diagnostics i18n key for the missing drive
+v0.11.12,2026-11-11,js/settings.page.js,32,"merge of main into prerelease, changed on both lines"
+v0.11.12,2026-11-12,js/settings.page.js,33,"settings panel, Storage page in the sidebar"
+v0.11.12,2026-11-12,js/storage.page.js,1,"new, settings panel, storage page: drives, fallback, setup, switch and replace flow"
 v0.11.9,2026-11-09,css/backup.css,1,"new, settings panel, backup page styles"
+v0.11.9,2026-11-09,css/manager.css,51,"manager panels, suggestion classes"
 v0.11.9,2026-11-09,js/backup.page.js,1,"new, settings panel, backup page"
+v0.11.9,2026-11-09,js/dashboard.js,48,"shell, energy tab dot and tab labels"
+v0.11.9,2026-11-09,js/devicemap-graph.js,12,"energy and device map, dashed suggestion line"
+v0.11.9,2026-11-09,js/devicemap.page.js,32,"device map, popover with accept and dismiss"
+v0.11.9,2026-11-09,js/efficiency.page.js,3,"efficiency panel, learning off hint"
+v0.11.9,2026-11-09,js/energy-chain-suggest.js,1,"new, energy and device map, suggestion dialog and timer"
+v0.11.9,2026-11-09,js/energy.page.js,16,"energy panel, chain suggestions and their dialog"
+v0.11.9,2026-11-09,js/mqtt.page.js,12,"settings panel, chain sensors switch"
 v0.11.9,2026-11-09,js/settings.page.js,31,"settings panel, Backup page in the sidebar"
+v0.11.8,2026-11-07,css/automations.css,16,"automations panel, chain condition layout, assistant option text"
+v0.11.8,2026-11-07,css/base.css,49,"merge of main into prerelease, changed on both lines"
+v0.11.8,2026-11-07,css/efficiency.css,2,"new, efficiency panel"
+v0.11.8,2026-11-07,css/manager.css,50,"5 panels, measurement chain cards, direction menu, map chain status"
+v0.11.8,2026-11-07,css/stats.css,5,"stats panel, losses figures"
+v0.11.8,2026-11-07,js/automation-templates.js,5,"automations panel, watchdog and standby templates for chains"
+v0.11.8,2026-11-07,js/automation-wizard.js,5,"automations panel, chain entries for the assistant"
+v0.11.8,2026-11-07,js/automations-scenario.js,5,"automations panel, efficiency status ignores a report of another chain"
+v0.11.8,2026-11-07,js/automations-view.js,10,"devicemap and automations panels, chain condition type and labels"
+v0.11.8,2026-11-07,js/automations.page.js,24,"automations panel, chain conditions and the efficiency option in the rule and scenario editor"
+v0.11.8,2026-11-07,js/dashboard.js,46,"all pages, chain focus request, formatted x-roll frames"
+v0.11.8,2026-11-07,js/dashboard.js,47,"merge of main into prerelease, changed on both lines, chain diagnostics i18n keys"
+v0.11.8,2026-11-07,js/device-modal.js,5,"device dialog, i18n key comment only"
+v0.11.8,2026-11-07,js/devicemap-graph.js,11,"energy, device map, losses layer"
+v0.11.8,2026-11-07,js/devicemap-labels.js,6,"device map, energy plant view, note under a node"
+v0.11.8,2026-11-07,js/devicemap-model.js,16,"energy, device map, reference points as display values"
+v0.11.8,2026-11-07,js/devicemap.page.js,31,"device map, chain form in the energy connection card"
+v0.11.8,2026-11-07,js/efficiency-model.js,2,"new, efficiency panel"
+v0.11.8,2026-11-07,js/efficiency.page.js,2,"new, efficiency panel"
+v0.11.8,2026-11-07,js/energy-board.js,3,"energy cards, substitute row state"
+v0.11.8,2026-11-07,js/energy-chains.js,2,"new, energy, device map"
+v0.11.8,2026-11-07,js/energy-flow.js,4,"energy cards, substitute marker"
+v0.11.8,2026-11-07,js/energy-model.js,5,"energy cards, history panel, stats panel, substitute value helpers"
+v0.11.8,2026-11-07,js/energy-plant.js,7,"energy plant view, substitute note"
+v0.11.8,2026-11-07,js/energy-stats-model.js,5,"stats panel, energy cards, substitute hours in the coverage text"
+v0.11.8,2026-11-07,js/energy-status.js,2,"energy cards, data quality tile"
+v0.11.8,2026-11-07,js/energy.page.js,15,"energy panel, measurement chains section"
+v0.11.8,2026-11-07,js/stats.page.js,7,"stats panel, losses switch and chain figures"
 v0.11.7,2026-11-07,css/base.css,48,"overview diagnostics card, info column removed"
 v0.11.7,2026-11-07,js/dashboard.js,45,"diagnostics panel, info filter, ""all"" and the headline leave infos out"
 v0.11.7,2026-11-07,js/overview-values.js,4,diagnostics card counts critical and warning only

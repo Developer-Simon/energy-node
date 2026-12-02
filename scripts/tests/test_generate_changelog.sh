@@ -110,7 +110,7 @@ cat > "$cl" <<'EOF'
 
 ### Fixes
 
-- **dashboard:** another change (deadaaa3)
+- **dashboard:** Another change (deadaaa3)
 
 ## v0.3.0 (2026-07-01)
 
@@ -134,8 +134,9 @@ commit "docs(changelog): simulate post-squash state"
 gen dashboard
 [ "$(grep -c "^## v0.5.15 " "$cl")" -eq 1 ] || fail "stale same-minor section stacked instead of merging"
 grep -q "ghost entry from a squashed pr" "$cl" || fail "dangling-hash entry dropped in merge"
-grep -q "another change"                 "$cl" || fail "reachable entry lost in merge"
-[ "$(grep -c "another change" "$cl")" -eq 1 ]  || fail "entry duplicated across merged section"
+grep -qi "another change"                "$cl" || fail "reachable entry lost in merge"
+# The stale line differs from the commit subject only in the case of the first letter.
+[ "$(grep -ci "another change" "$cl")" -eq 1 ] || fail "entry duplicated across merged section (case)"
 grep -q "stale wording"                  "$cl" && fail "PR-number dup not deduplicated (#7)"
 [ "$(grep -c "^## v0.3.0 " "$cl")" -eq 1 ] || fail "older minor wrongly folded into open minor"
 grep -q "older-minor feature that stays frozen" "$cl" || fail "frozen older-minor entry lost"
@@ -372,6 +373,14 @@ grep -q "give the service its own version" "$scl" || fail "manifest.json change 
 grep -q "^## v0.4.0 " "$scl" || fail "open section not headed by the manifest version"
 awk '/^## /{sec=$0} /talk to the RPC endpoint/{print sec}' "$scl" | grep -q "v0.3.0\|v0.4.0" \
   || fail "pre-split commit did not fall back to the umbrella version"
+
+# A device list (<name>_devices.json) is node data: a commit that only changes
+# it gets no entry in the service changelog.
+echo '{"devices": []}' > "$tmp/services/shelly/shelly_devices.json"
+commit "chore(onboarding): ship an empty device list"
+gen --rebuild service:shelly
+grep -q "ship an empty device list" "$scl" \
+  && fail "a device-list-only commit got a service changelog entry"
 
 # --- installer, installer-webui and bootstrap are separate components --------
 # installer/ contains installer/webui/, which has its own version and changelog;

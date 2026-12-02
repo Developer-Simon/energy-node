@@ -1,6 +1,32 @@
 # Changelog
 
+## v0.5.0 (2026-12-02)
+
+### Features
+
+- **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
+- **performance:** show how much load the node puts on the device (#260) (b93bc98)
+- **onboarding:** start empty and offer an example to try out (#274) (35490ab)
+- **bundle:** ship empty device templates (1f964f2)
+- **performance:** add the poll floor and the budget setting (7f324af)
+
+### Fixes
+
+- **services:** accept an empty device list (a0bbc7b)
+
+### Refactors
+
+- **common:** keep battery paths out of the common library (0e615bc)
+
+### Chores
+
+- **release:** prepare v0.12.0 (7a20c16)
+
 ## v0.4.8 (2026-10-21)
+
+### Features
+
+- **storage:** add an additional drive for running data and backups (197bec2)
 
 ### Refactors
 

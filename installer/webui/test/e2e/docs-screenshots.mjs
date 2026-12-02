@@ -18,7 +18,9 @@
 // Testwirt im Szenario vorlage angehalten bei Schritt 85),
 // installer-connect.png (Verbindung mit ausgefuelltem Formular),
 // installer-fingerprint.png (erster Kontakt, Fingerabdruck offen) und
-// installer-result.png (Ergebnis einer fertigen Erstinstallation).
+// installer-result.png (Ergebnis einer fertigen Erstinstallation),
+// installer-media-pi.png (Medium fuer den Pi, Einstellungen) und
+// installer-media-debian.png (Medium fuer den x86-Stick, Einstellungen).
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -55,7 +57,7 @@ async function preview() {
   const page = await context.newPage();
   await page.goto(host.url);
   await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
-  await page.locator('.mode-i').nth(1).click();
+  await page.locator('.mode-i', { hasText: en['entry.redeploy'] }).click();
   await page.locator('input[aria-labelledby="connect-address"]').fill('energy-node.local');
   await page.locator('input[aria-labelledby="connect-user"]').fill('pi');
   await page.locator('input[aria-labelledby="connect-password"]').fill('raspberry-7731');
@@ -93,7 +95,7 @@ async function precheck() {
   const page = await context.newPage();
   await page.goto(host.url);
   await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
-  await page.locator('.mode-i').nth(0).click();
+  await page.locator('.mode-i', { hasText: en['entry.install'] }).click();
   await page.locator('input[aria-labelledby="connect-address"]').fill('energy-node.local');
   await page.locator('input[aria-labelledby="connect-user"]').fill('pi');
   await page.locator('input[aria-labelledby="connect-password"]').fill(SECRETS.login);
@@ -121,7 +123,7 @@ async function sudo() {
   const page = await context.newPage();
   await page.goto(host.url);
   await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
-  await page.locator('.mode-i').nth(0).click();
+  await page.locator('.mode-i', { hasText: en['entry.install'] }).click();
   await page.locator('.segmented-option', { hasText: en['field.auth_key'] }).click();
   await page.locator('input[aria-labelledby="connect-address"]').fill('energy-node.local');
   await page.locator('input[aria-labelledby="connect-user"]').fill('pi');
@@ -140,7 +142,13 @@ async function connectForm({ trusted }) {
   const page = await context.newPage();
   await page.goto(host.url);
   await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
-  await page.locator('.mode-i').nth(0).click();
+  await page.locator('.mode-i', { hasText: en['entry.install'] }).click();
+  // Der Hinweis zu den Medien blendet erst ein und gehoert nicht ins Bild.
+  const tip = page.locator('.mode-tip-t');
+  if (await tip.first().isVisible().catch(() => false)) {
+    await page.locator('.mode-tip-x').first().click();
+    await tip.first().waitFor({ state: 'hidden' });
+  }
   await page.locator('input[aria-labelledby="connect-address"]').fill('energy-node.local');
   await page.locator('input[aria-labelledby="connect-user"]').fill('pi');
   await page.locator('input[aria-labelledby="connect-password"]').fill(SECRETS.login);
@@ -168,6 +176,22 @@ async function result() {
   return { context, page, stop: () => host.stop() };
 }
 
+// Medium: Geraet waehlen, weiter zu den Einstellungen des Mediums.
+async function media(optionText) {
+  const host = await startFakehost(['--lang', 'en', '--trusted']);
+  const context = await browser.newContext({ viewport: { width: 1080, height: 760 } });
+  const page = await context.newPage();
+  await page.goto(host.url);
+  await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
+  await page.locator('.mode-i', { hasText: 'Media' }).click();
+  await page.locator('.app[data-screen="media-device"] .body [role="radiogroup"]').waitFor();
+  await page.locator('.media-opt', { hasText: optionText }).click();
+  await page.getByRole('button', { name: en['action.next'], exact: true }).click();
+  await page.locator('.app[data-screen="media-settings"]').waitFor();
+  await page.waitForTimeout(800);
+  return { context, page, stop: () => host.stop() };
+}
+
 // Die Diagnose: Modus-Kachel, Verbindung, Live-Log mit Zeilen.
 async function diagnose() {
   const host = await startFakehost(['--lang', 'en', '--trusted']);
@@ -175,7 +199,7 @@ async function diagnose() {
   const page = await context.newPage();
   await page.goto(host.url);
   await page.locator('.app:not([x-cloak]) .bar-title:not(:empty)').waitFor();
-  await page.locator('.mode-i').nth(2).click();
+  await page.locator('.mode-i', { hasText: en['entry.diagnose'] }).click();
   await page.locator('input[aria-labelledby="connect-address"]').fill('energy-node.local');
   await page.locator('input[aria-labelledby="connect-user"]').fill('pi');
   await page.locator('input[aria-labelledby="connect-password"]').fill(SECRETS.login);
@@ -259,6 +283,18 @@ try {
     await page.waitForTimeout(800);
     await shot(page, 'installer-changelog');
     await context.close();
+  }
+  if (want('installer-media-pi')) {
+    const { context, page, stop } = await media('Pi 3, 3+, Zero 2 W');
+    await shot(page, 'installer-media-pi');
+    await context.close();
+    await stop();
+  }
+  if (want('installer-media-debian')) {
+    const { context, page, stop } = await media('x86 64-bit');
+    await shot(page, 'installer-media-debian');
+    await context.close();
+    await stop();
   }
 } finally {
   await host.stop();

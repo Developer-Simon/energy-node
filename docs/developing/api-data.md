@@ -91,11 +91,20 @@ reach arbitrary topics.
 |---|---|---|---|
 | GET | `/api/v1/energy` | – | Current balance including interpretation |
 | GET/PUT | `/api/v1/energy/roles` | – | Role assignment per entity |
+| POST | `/api/v1/energy/chains` | edit energy | Create a measurement chain |
+| PUT | `/api/v1/energy/chains/{id}` | edit energy | Change a measurement chain |
+| DELETE | `/api/v1/energy/chains/{id}` | edit energy | Delete a measurement chain |
+| PUT | `/api/v1/energy/chains/{id}/tolerance` | edit energy | Set or clear the fixed normal range of one segment |
+| POST | `/api/v1/energy/chains/{id}/relearn` | edit energy | Forget the learned values of one segment |
+| GET | `/api/v1/energy/chain-suggestions` | – | Suggested measurement chains `{"suggestions"}` from the correlated power of two devices, an empty list when there are none |
+| POST | `/api/v1/energy/chain-suggestions/dismiss` | edit energy | Dismiss a suggested pair `{"a", "b"}` for good, answers 204 |
 | GET/PUT | `/api/v1/energy/interpretation` | – | Interpretation parameters |
 | GET | `/api/v1/energy/revisions` | – | Revision list for `energy.json` (roles + interpretation) |
 | GET | `/api/v1/energy/revisions/{revision}` | – | A single revision |
 | POST | `/api/v1/energy/restore` | – | Restore a revision, body `{"revision":"…"}` |
 | GET | `/api/v1/energy/stats/hours` | – | Hourly means in W for the history page |
+| GET | `/api/v1/energy/stats/chains` | view stats | Measurement chain losses per bucket, `period` and `at` as in `/energy/stats` |
+| GET | `/api/v1/energy/efficiency` | view efficiency | Round trip, standby and losses per measurement chain |
 
 Available roles: `pv`, `battery`, `battery_charge`, `battery_discharge`,
 `battery_soc`, `grid`, `grid_import`, `grid_export`, `load`, `wallbox`,
@@ -104,6 +113,41 @@ Available roles: `pv`, `battery`, `battery_charge`, `battery_discharge`,
 `PUT /api/v1/energy/roles` replaces all of `assignments`. If the body has no
 `interpretation`, the stored one is kept, so saving only the roles does not
 reset the interpretation.
+
+**Measurement chains.** `POST /api/v1/energy/chains` takes
+`{"label", "points", "counting", "direction"}` and creates a chain. `points`
+run in the normal flow direction, `counting` is the point that counts and
+defaults to the first point, `direction` is `auto` (default), `reversed`,
+`fixed_down` or `fixed_up`. The ID is a slug of the label, `_2`, `_3` and so on
+for a taken one. `PUT /api/v1/energy/chains/{id}` takes the same body and
+replaces the chain. `DELETE /api/v1/energy/chains/{id}` removes it. Every
+answer is the saved energy config. The role moves to the counting point, the
+other points keep no role, and a point that leaves the chain without a role is
+listed in `role_needed`. An unknown ID gives 404 `chain_not_found`. A point
+that does not measure power, or a point of the energy node itself, gives 400
+`energy_roles_rejected` with the key `chain_point_not_power`. After every save
+of a chain, the learned values of pairs that no chain uses any more are dropped.
+
+**Tolerances and relearning.** `PUT /api/v1/energy/chains/{id}/tolerance` takes
+`{"a", "b", "w", "pct"}` and sets a fixed normal range for the segment between
+the neighbouring points `a` and `b`, instead of the learned one. `w` is an
+absolute width in W, `pct` a width in percent of the source power, and the
+wider of the two applies. A new tolerance for a pair replaces the old one. When
+`w` and `pct` are both `null`, the tolerance of the pair is removed. The answer
+is the saved energy config. Points that are not neighbours give 400
+`energy_roles_rejected`. The tolerances of a chain are listed as `tolerances` in
+`chains[]` of `GET /api/v1/energy`, and a segment with a tolerance has
+`normal.manual` set to `true`.
+
+`POST /api/v1/energy/chains/{id}/relearn` takes `{"a", "b"}`. It forgets
+everything the diagnosis learned about the segment in both directions, and every
+finding on it, and answers 204. The segment then learns again from new hours.
+Points that are not neighbours give 400 `energy_roles_rejected`. Without the
+diagnosis, the node answers 501 `energy_chain_monitor_unavailable`.
+
+**`PATCH /api/v1/energy/roles`** also takes `role_needed: {"<id>": false}`,
+which dismisses that entry of `role_needed`. `true` is ignored. A `PUT` on
+roles never changes `chains` or `role_needed`.
 
 The balance is also published every 10 s to
 `outstation/energy_node/energy/balance`, which the automations use.
@@ -140,6 +184,166 @@ sorted by series and then by time.
 | 400 | `energy_stats_invalid_range` | `from` or `to` is missing or not an integer, `to` is not after `from`, or the span is longer than 400 days |
 | 501 | `energy_stats_unavailable` | The node runs without a data directory, so there is no statistics store |
 | 500 | `energy_stats_failed` | Reading the monthly statistics failed |
+
+**`GET /api/v1/energy/stats/chains?period=<period>&at=<date>`** takes the same
+`period` and `at` as `/api/v1/energy/stats` and returns the losses of every
+measurement chain per bucket, plus the total of the period. Hours from the
+current one on do not count.
+
+```json
+{
+  "period": "day",
+  "at": "2026-11-06",
+  "revision": 42,
+  "chains": [
+    {
+      "id": "balkon",
+      "label": "Balkon",
+      "buckets": [
+        { "loss_kwh": 0.012, "standby_kwh": 0.003, "efficiency": 0.91, "source_kwh": 0.4, "has_data": true }
+      ],
+      "total": { "loss_kwh": 0.25, "standby_kwh": 0.05, "efficiency": 0.8, "source_kwh": 1.6, "has_data": true }
+    }
+  ]
+}
+```
+
+- `loss_kwh` is the loss of all segments in both directions, plus the standby
+  energy of the first point.
+- `standby_kwh` is the standby energy of the first point.
+- `efficiency` is the product of the efficiencies of the segments. It is `null`
+  when a segment has less than 0.01 kWh of source energy or has no data.
+- `source_kwh` is the source energy entering the first segment of the chain,
+  both directions summed. It is `0` when `efficiency` is `null`. The statistics
+  weight the efficiencies of several chains by it.
+- `has_data` is `false` when no hour of the bucket holds data for the chain.
+- `revision` is the revision of the energy statistics, as in
+  `/api/v1/energy/stats`.
+
+**`GET /api/v1/energy/efficiency`** returns the figures of every measurement
+chain for the efficiency view, for the rolling last 30 days, the local month and
+the last seven days:
+
+```json
+{
+  "revision": 42,
+  "chains": [
+    {
+      "id": "balkon",
+      "label": "Balkon",
+      "round_trip_30d": 0.8,
+      "standby_w_30d": 1.5,
+      "loss_month_kwh": 0.31,
+      "month": "2026-11",
+      "days": [
+        { "local": "2026-10-31T00:00", "loss_kwh": 0.04, "standby_kwh": 0.001, "efficiency": 0.9, "has_data": true }
+      ],
+      "curve": { "down": [{ "power_w": 100, "efficiency": 0.88 }], "up": [], "best_down": { "from_w": 80, "to_w": 160 } }
+    }
+  ]
+}
+```
+
+- `round_trip_30d` is the energy taken out divided by the energy put in at the
+  counting point, over the last 30 days. It is `null` for a counting point
+  without a storage role, for a fixed direction, and below 0.1 kWh charged.
+- `standby_w_30d` is the mean standby power in W over the last 30 days, `null`
+  when no standby was measured.
+- `loss_month_kwh` is the loss of the local month so far. `month` is that month
+  in local time.
+- `days` holds seven days, the oldest first, in the same shape as a bucket of
+  `/api/v1/energy/stats/chains`. `local` is the start of the day in local time.
+- `curve` is the efficiency curve of the chain from the learned model. `down`
+  and `up` list the points `{"power_w", "efficiency"}` of each direction. The
+  best span of a direction, the power range with the highest efficiency, is
+  `best_down` or `best_up` as `{"from_w", "to_w"}`, and is left out when there is
+  none. Without learned values, both lists are empty.
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `energy_stats_invalid_period` | `/stats/chains` only: the period is unknown or `at` does not match it |
+| 403 | `view_forbidden` | The account lacks `view_stats` (`/stats/chains`) or `view_efficiency` (`/efficiency`) |
+| 500 | `energy_stats_failed` | Reading the measurement chain store failed |
+| 501 | `energy_stats_unavailable` | The node runs without a data directory |
+
+## Learning
+
+| Method | Path | Gate | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/learning/status` | view automations | State of the learning features: first start, level, usage, and which features are new |
+| POST | `/api/v1/learning/reset` | edit setup + CSRF | Deletes everything the learning features have learned, answers `{"ok":true}` |
+
+**`GET /api/v1/learning/status`** returns the state of the three learning
+features `chain_suggestions`, `chain_learning` and `auto_patterns`. Each one has
+`on` (switched on in the settings), `since` (unix time of the oldest stored data,
+0 when there is none) and `devices` (entities or devices with stored data).
+`usage` shows the storage of the day profiles: `bytes`, `written_per_day`
+(mean of the last seven days), `since` and `devices`. `fresh` is true when the
+node had nothing learned at its first start. `setup_done` tells whether the
+onboarding is complete. `level` is the resolved level (`eco`, `balanced` or
+`full`), `level_setting` the setting as saved (`auto` when empty).
+`acknowledged` lists the features the user has confirmed, `new` the features
+that are switched on and not yet confirmed. `location_set` is true when the
+automation rule document has a site location (latitude and longitude, both not
+zero). It comes from the automation rules, not from `GET /api/v1/settings`. Example:
+
+```json
+{"fresh":false,"setup_done":true,"level":"eco","level_setting":"auto",
+ "features":{"chain_suggestions":{"on":true,"since":1794000000,"devices":9},
+             "chain_learning":{"on":true,"since":1794000000,"devices":4},
+             "auto_patterns":{"on":true,"since":1794000000,"devices":14}},
+ "usage":{"bytes":412000,"written_per_day":96000,"since":1794000000,"devices":14},
+ "acknowledged":["chain_learning"],"new":["chain_suggestions","auto_patterns"],
+ "location_set":true}
+```
+
+**The `learning` block of `GET /api/v1/performance`** shows the compute load of
+the learning engine on the performance page. `setting` is the saved level
+(`auto` when empty), `level` the resolved level. `share` is the compute share
+of one core: the mean of the daily shares recorded for the last seven days, or
+the engine's share over the last 24 hours while no daily share is recorded.
+`target` the target share of that level
+(0.05 on `eco`, 0.10 on `balanced` and `full`). `per_run_ms` is the mean compute
+time of one round in the window, and `top` lists the three most expensive
+detectors in descending order with their `ms` in the window. `suggest` is only
+present when the load stayed under half the target for seven days, and names
+the level to move up to. Without the learning dependencies the block is `null`.
+
+The learning engine runs inside the dashboard process, so its load is part of
+the dashboard unit. It is not a unit of its own. In `breakdown.dashboard.parts`
+it is the part `learning` (`pct`, its share of the whole budget: `share` × 100
+divided by the core count), listed last. The other parts shrink by that amount,
+so they still add up to the dashboard unit. Its `detectors` lists the categories
+of the learning load in descending order, each with `id` and `pct` (its share of
+the whole budget, the categories add up to the learning part's `pct`). The ids
+are `habit`, `energy`, `reliability` (also the rule check) and `other` (saving,
+the base computation and unknown groups). Categories without a share are left out. The learning part is
+absent without the learning dependencies, without compute time in the window, or
+when the dashboard has no split.
+
+```json
+{"setting":"auto","level":"eco","share":0.021,"target":0.05,"per_run_ms":840,
+ "top":[{"detector":"switch_time","ms":420},{"detector":"runtime","ms":210}],
+ "suggest":"balanced"}
+```
+
+```json
+{"id":"learning","pct":0.525,"detectors":[{"id":"habit","pct":0.29},{"id":"energy","pct":0.14},{"id":"reliability","pct":0.095}]}
+```
+
+**`POST /api/v1/learning/reset`** drops the day profiles, the learned loss values
+of the measurement chains and the reaction times. Dismissed chain suggestions
+stay dismissed. The settings are not changed. The reset needs `edit_setup` and a
+CSRF token, and is a POST only.
+
+| Status | Code | When |
+|---|---|---|
+| 403 | `view_forbidden` | The account lacks `view_automations` (`/learning/status`) |
+| 403 | `learning_forbidden` | `/learning/reset`: the account lacks `edit_setup` |
+| 403 | `csrf_failed` | `/learning/reset`: the CSRF token is missing or wrong |
+| 500 | `learning_reset_failed` | Deleting the learned data failed |
+| 500 | `settings_invalid` | `/learning/status`: the settings cannot be read |
+| 501 | `learning_unavailable` | The node runs without the learning services |
 
 ## History
 
@@ -207,6 +411,51 @@ supplies `1m` and `5m` rows from the HA recorder and never requests anything.
 | GET | `/api/v1/configurations/{name}/status` | – | Reload result of the owning service: `runtime_status`, `error`, `error_code`, `config_revision`, `applied_revision` |
 | POST | `/api/v1/automations/test` | `automations` + CSRF | Test a single rule action |
 | GET | `/api/v1/automations/history/{rule_id}` | – | Recorded fire events for one rule, read from `automation_history.json` in the devices directory (empty array if the file or rule is absent) |
+| GET | `/api/v1/automations/findings` | – | Findings of the rule check as `{ "findings": [...] }`, most severe first, at most 20, without the ignored ones. Never `null` |
+| POST | `/api/v1/automations/findings/ignore` | `automations` + CSRF | Hides a finding by its `id`, or shows it again with `undo: true`. Answers `204` |
+| POST | `/api/v1/automations/findings/preview` | `view_automations` + CSRF | Static findings of a rule document that is not saved yet, as `{ "findings": [...] }`. Body: the rule document. Changes nothing. Never `null` |
+| GET | `/api/v1/automations/suggestions` | `view_automations` | Suggestions of the learned habits as `{ "enabled": true, "learning": { "since": 1794000000, "devices": 14, "days": 9 }, "suggestions": [...] }`. `enabled` is `false` while "Muster lernen" is off, then `suggestions` is empty. Devices on the hidden-devices list and devices that do not exist are left out. Never `null` |
+| POST | `/api/v1/automations/suggestions/{id}/dismiss` | `automations` + CSRF | Hides a suggestion for good. Answers `{ "ok": true }`. Unknown `id`: `404` `suggestion_unknown` |
+| POST | `/api/v1/automations/suggestions/{id}/later` | `automations` + CSRF | Hides a suggestion for seven days. Answers `{ "ok": true }` |
+| POST | `/api/v1/automations/suggestions/{id}/undo` | `automations` + CSRF | Shows a dismissed or postponed suggestion again. Answers `{ "ok": true }` |
+| GET | `/api/v1/automations/learned` | `view_automations` | Learned values as `{ "enabled": true, "values": [...] }`. `enabled` is `false` while "Muster lernen" or the habit group is off, then the values stay in the list. Values of hidden devices and devices that do not exist are left out. Never `null` |
+
+`learning.since` is the Unix time of the oldest learned day, `learning.days`
+the whole days from there to now. Without `automations` the POST answers `403`
+`suggestion_forbidden`. A failed save answers `500` `suggestion_save_failed`.
+
+`GET /api/v1/automations/learned` lists the values that rules use in place of a
+fixed number, a clock time or a state. The keys are `device/<id>/usual_on` and
+`device/<id>/usual_off` (clock times), `device/<id>/usual_runtime_s` (seconds),
+`site/day_start` and `site/night_rest` (clock times) and `site/house_state`
+(`active` or `quiet`). `kind` is `time`, `duration` or `state`. `device` is empty
+for site values. `value` holds the clock text, the seconds or the state, `n` the
+number of observed days, `at` the Unix time of the last publication, `prev` the
+value before the last change and `changed_at` the Unix time of that change:
+
+```json
+{"enabled":true,"values":[{"key":"device/stehlampe/usual_off","device":"stehlampe","kind":"time","value":"22:30","n":12,"at":1794000000,"prev":"22:25","changed_at":1793650000}]}
+```
+
+Each value has a `year` list when the season store knows the value. It holds
+one entry per week of the last twelve months in which the value was learned,
+oldest first, at most 53 entries: `{"week":"2026-W30","value":"22:30"}`. `week`
+is the ISO week as `YYYY-Www`. A clock time is text `HH:MM` (the weekly median,
+rounded to the minute), any other kind is a number. `year` is left out when no
+week has the value. The field is not stored in `learned.json` and not published
+over MQTT.
+
+The same values go out as retained MQTT messages on the topic
+`outstation/energy_node/learned/<key>`, for example
+`outstation/energy_node/learned/device/stehlampe/usual_off`. The payload is
+`{"value":"22:30","n":12,"at":1794000000}`, where `value` is the same as above
+and `at` is Unix seconds. A value is published when its rounded value changes,
+at most every 15 minutes per value. Clock times are rounded to 5 minutes and
+durations to 60 seconds. An unchanged value is sent again with a new `at` at
+least every 60 minutes, so that rules do not treat it as old. Nothing is
+published while the learning is off. An empty retained payload deletes a topic,
+which happens when the device of a value is gone or when the learned values are
+deleted.
 
 `PUT` validates against the schema, creates a revision, writes atomically and
 then sends a reload command over MQTT to the service. If the reload fails, the
@@ -225,3 +474,35 @@ Body limit for `PUT`: 2 MiB.
 The dashboard then publishes to the fixed topic
 `outstation/automation/test/set`. The automation service does all checks
 (rule exists, index valid, topic allowed), not the dashboard.
+
+`POST /api/v1/automations/findings/ignore` takes the ID of a finding. Each
+finding has an `id` such as `frequent:pv-ueberschuss`, and `undo: true` shows
+it again:
+
+```json
+{ "id": "frequent:pv-ueberschuss", "undo": false }
+```
+
+`POST /api/v1/automations/findings/preview` checks the rule document the
+Automations page holds, before it is saved. The body is the document itself,
+the same JSON that `PUT /api/v1/configurations/automation_rules` takes. The
+answer has the same shape as the GET, with the static findings only (no
+observed ones), ignored IDs left out, most severe first, at most 20. The
+stored document and the ignored file are not touched. The body is capped at
+1 MiB:
+
+```json
+{ "rules": [ { "id": "pv-ueberschuss", "name": "PV Überschuss", "enabled": true, "conditions": [], "actions": [] } ] }
+```
+
+Errors of the findings endpoints:
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `automation_finding_invalid` | The body cannot be decoded or the `id` is empty (ignore), or the rule document does not parse (preview) |
+| 401 | `authentication_required` | The POST has no signed-in user |
+| 403 | `automation_findings_forbidden` | The user lacks the `automations` role (ignore) or the `view_automations` role (preview) |
+| 403 | `csrf_failed` | The CSRF token is missing or wrong |
+| 413 | `body_too_large` | The preview body is over 1 MiB |
+| 500 | `automation_findings_save_failed` | The ignored findings could not be saved |
+| 501 | `automation_findings_unavailable` | The rule check is not available on this instance, for example without a data directory |
