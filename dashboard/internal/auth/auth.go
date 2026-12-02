@@ -398,6 +398,12 @@ func (m *Manager) loadLocked() (bool, error) {
 		migrateV7(m.users)
 		changed = true
 	}
+	if file.Version < 10 {
+		// Version 10 gibt Admins mit system_actions und edit_setup das Recht
+		// network (migrateV9).
+		migrateV9(m.users)
+		changed = true
+	}
 	if m.cleanupGuestsLocked() {
 		changed = true
 	}
