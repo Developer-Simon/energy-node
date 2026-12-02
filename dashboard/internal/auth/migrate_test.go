@@ -89,7 +89,7 @@ func TestMigrationKeepsBehaviorOfFieldFile(t *testing.T) {
 		t.Errorf("guest roles %v, want the new view-only default", guest.Roles)
 	}
 	file := readUsersFile(t, path)
-	if file.Version != 9 || !reflect.DeepEqual(file.GuestRoles, guest.Roles) {
+	if file.Version != 10 || !reflect.DeepEqual(file.GuestRoles, guest.Roles) {
 		t.Fatalf("file not migrated: version %d guest_roles %v", file.Version, file.GuestRoles)
 	}
 	if !manager.MigrationNotice() {
@@ -146,7 +146,7 @@ func TestBootstrapOnlyWithoutNonGuestUser(t *testing.T) {
 		t.Fatal("bootstrap admin must not get http_login")
 	}
 	file := readUsersFile(t, path)
-	if file.Version != 9 || !reflect.DeepEqual(file.GuestRoles, defaultGuestRoles()) {
+	if file.Version != 10 || !reflect.DeepEqual(file.GuestRoles, defaultGuestRoles()) {
 		t.Fatalf("bootstrap file version %d guest_roles %v", file.Version, file.GuestRoles)
 	}
 	if manager.MigrationNotice() {
@@ -174,7 +174,7 @@ func TestStartNoLongerBackfillsRoles(t *testing.T) {
 		t.Fatalf("admin roles changed on start: %v", manager.users["admin"].Roles)
 	}
 	// Die Version 2 wird nur auf Version 3 gehoben, die Rollen bleiben gleich.
-	if file := readUsersFile(t, path); file.Version != 9 || !reflect.DeepEqual(file.GuestRoles, []string{"view_overview"}) {
+	if file := readUsersFile(t, path); file.Version != 10 || !reflect.DeepEqual(file.GuestRoles, []string{"view_overview"}) {
 		t.Fatalf("version 2 file after start: version %d guest_roles %v", file.Version, file.GuestRoles)
 	}
 }
@@ -294,8 +294,8 @@ func TestMigrationFromVersion2KeepsEveryRight(t *testing.T) {
 	}
 
 	file := readUsersFile(t, path)
-	if file.Version != 9 {
-		t.Fatalf("file version %d, want 9", file.Version)
+	if file.Version != 10 {
+		t.Fatalf("file version %d, want 10", file.Version)
 	}
 	if manager.MigrationNotice() || !file.GuestRolesReviewed {
 		t.Fatal("version 2 review state must be kept, no new guest notice")
@@ -331,8 +331,8 @@ func TestMigrationFromVersion1GivesSetupPermissions(t *testing.T) {
 	if !reflect.DeepEqual(manager.GuestRoles(), defaultGuestRoles()) {
 		t.Fatalf("default guest roles: %v", manager.GuestRoles())
 	}
-	if file := readUsersFile(t, path); file.Version != 9 {
-		t.Fatalf("file version %d, want 9", file.Version)
+	if file := readUsersFile(t, path); file.Version != 10 {
+		t.Fatalf("file version %d, want 10", file.Version)
 	}
 }
 
@@ -381,8 +381,8 @@ func TestMigrationFromVersion3GivesDeviceRights(t *testing.T) {
 	}
 
 	file := readUsersFile(t, path)
-	if file.Version != 9 {
-		t.Fatalf("file version %d, want 9", file.Version)
+	if file.Version != 10 {
+		t.Fatalf("file version %d, want 10", file.Version)
 	}
 	if manager.MigrationNotice() {
 		t.Fatal("version 3 migration must not raise the guest notice")
@@ -454,8 +454,8 @@ func TestMigrationFromVersion4ReplacesUntouchedPresets(t *testing.T) {
 	if !manager.MigrationNotice() {
 		t.Error("replacing the guest preset must raise the notice")
 	}
-	if file := readUsersFile(t, path); file.Version != 9 {
-		t.Fatalf("file version %d, want 9", file.Version)
+	if file := readUsersFile(t, path); file.Version != 10 {
+		t.Fatalf("file version %d, want 10", file.Version)
 	}
 	before, _ := os.ReadFile(path)
 	mustManager(t, path, "admin", "")
@@ -578,8 +578,8 @@ func TestMigrateV6GrantsEfficiencyToStatsViewers(t *testing.T) {
 	if len(accounts) != 1 || !containsRole(accounts[0].Roles, RoleViewEfficiency) {
 		t.Errorf("ha account roles: %v", accounts)
 	}
-	if file := readUsersFile(t, path); file.Version != 9 {
-		t.Fatalf("file version %d, want 9", file.Version)
+	if file := readUsersFile(t, path); file.Version != 10 {
+		t.Fatalf("file version %d, want 10", file.Version)
 	}
 }
 
@@ -602,8 +602,8 @@ func TestAdminPresetsGetBackupRolesHAPresetsDoNot(t *testing.T) {
 			t.Errorf("guest got %s", key)
 		}
 	}
-	if file := readUsersFile(t, path); file.Version != 9 {
-		t.Fatalf("file version %d, want 9", file.Version)
+	if file := readUsersFile(t, path); file.Version != 10 {
+		t.Fatalf("file version %d, want 10", file.Version)
 	}
 }
 
@@ -626,7 +626,7 @@ func TestMigrateV5KeepsReviewedGuestRolesEqualToLegacy(t *testing.T) {
 	if manager.MigrationNotice() {
 		t.Error("a reviewed guest list must not raise the notice again")
 	}
-	if file := readUsersFile(t, path); !file.GuestRolesReviewed || file.Version != 9 {
+	if file := readUsersFile(t, path); !file.GuestRolesReviewed || file.Version != 10 {
 		t.Fatalf("file after start: reviewed %v version %d", file.GuestRolesReviewed, file.Version)
 	}
 }
@@ -752,8 +752,8 @@ func TestLoadVersion8AddsMonitoringOnce(t *testing.T) {
 	if !set || !containsRole(admin9, RoleViewMonitoring) || !containsRole(user9, RoleViewMonitoring) {
 		t.Errorf("ha presets admin %v user %v", admin9, user9)
 	}
-	if file := readUsersFile(t, path); file.Version != 9 {
-		t.Fatalf("file version %d, want 9", file.Version)
+	if file := readUsersFile(t, path); file.Version != 10 {
+		t.Fatalf("file version %d, want 10", file.Version)
 	}
 	before, err := os.ReadFile(path)
 	if err != nil {
@@ -766,5 +766,30 @@ func TestLoadVersion8AddsMonitoringOnce(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Fatal("second load of a version 8 migration changed users.json")
+	}
+}
+
+func TestMigrateV9GrantsNetworkToAdminsWithSystemAndSetup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "users.json")
+	writeJSON(t, path, userFile{Version: 9, GuestRoles: defaultGuestRoles(), GuestRolesReviewed: true, Users: []User{
+		{Username: "admin", PasswordHash: mustHash(t, "secret-pass"), Roles: []string{RoleSystemActions, RoleEditSetup, RoleUserManagement, RoleViewOverview}},
+		{Username: "nosetup", PasswordHash: mustHash(t, "secret-pass"), Roles: []string{RoleSystemActions, RoleViewOverview}},
+		{Username: "plain", PasswordHash: mustHash(t, "secret-pass"), Roles: []string{RoleEditSetup, RoleViewOverview}},
+		{Username: "guest-abc", Guest: true, PasswordHash: mustHash(t, "guest-pass"), Roles: defaultGuestRoles(), LastLoginAt: now},
+	}})
+	manager := mustManager(t, path, "admin", "")
+	if !HasRole(manager.users["admin"], RoleNetwork) {
+		t.Errorf("admin with system_actions and edit_setup lacks network: %v", manager.users["admin"].Roles)
+	}
+	for _, name := range []string{"nosetup", "plain", "guest-abc"} {
+		if HasRole(manager.users[name], RoleNetwork) {
+			t.Errorf("%s got network", name)
+		}
+	}
+	if slices.Contains(defaultHAAdminRoles(), RoleNetwork) || slices.Contains(defaultHAUserRoles(), RoleNetwork) {
+		t.Error("HA presets contain network")
+	}
+	if file := readUsersFile(t, path); file.Version != 10 {
+		t.Fatalf("file version %d, want 10", file.Version)
 	}
 }

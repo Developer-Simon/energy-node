@@ -7,7 +7,7 @@ import (
 
 // usersFileVersion ist die Version, die users.json heute schreibt. Eine
 // Datei mit hoeherer Version wird nicht angefasst, siehe Spec Abschnitt 2.
-const usersFileVersion = 9
+const usersFileVersion = 10
 
 // ErrUnsupportedUsersVersion meldet eine users.json aus einer neueren Version
 // des Dashboards. Der Start bricht ab, die Datei bleibt unveraendert.
@@ -218,6 +218,20 @@ var storageRoleKeys = []string{RoleStorageManage}
 // Regel wie migrateV5.
 func migrateV7(users map[string]User) {
 	grantToAdmins(users, storageRoleKeys)
+}
+
+// migrateV9 gibt bestehenden Admins das Recht network. Das Recht kam erst nach
+// den Rechten von Backup und Speicher dazu und wurde nie vergeben. Abgeleitet
+// wird es aus dem bisherigen System- und Einrichtrecht: Admin ist ein
+// Nicht-Gast mit system_actions, dazu muss er edit_setup haben.
+func migrateV9(users map[string]User) {
+	for name, user := range users {
+		if user.Guest || !containsRole(user.Roles, RoleSystemActions) || !containsRole(user.Roles, RoleEditSetup) {
+			continue
+		}
+		user.Roles = Normalize(append(append([]string(nil), user.Roles...), RoleNetwork))
+		users[name] = user
+	}
 }
 
 // grantToAdmins fuegt keys den Konten hinzu, die Admin sind.
