@@ -127,17 +127,30 @@ func (a *Agent) ServiceLiveness(now time.Time) []ServiceLiveness {
 	return out
 }
 
-func (a *Agent) fresh(id string, st *serviceState, now time.Time) bool {
-	if st.lastUpdate == 0 {
-		return false
-	}
+// ServiceWindow is how long a service's last settings/status stays fresh:
+// its diagnostic poll interval plus a slack. Without poll settings the poll
+// interval counts as 60 s.
+func (a *Agent) ServiceWindow(id string) time.Duration {
+	a.live.mu.RLock()
+	defer a.live.mu.RUnlock()
+	return a.serviceWindow(id)
+}
+
+func (a *Agent) serviceWindow(id string) time.Duration {
 	p := a.live.poll[id]
 	window := p.PollIntervalS * p.DiagnosticPollMultiplier
 	if window <= 0 {
 		window = 60
 	}
 	window += livenessSlackSeconds
-	return now.Unix()-st.lastUpdate <= int64(window)
+	return time.Duration(window * float64(time.Second))
+}
+
+func (a *Agent) fresh(id string, st *serviceState, now time.Time) bool {
+	if st.lastUpdate == 0 {
+		return false
+	}
+	return now.Unix()-st.lastUpdate <= int64(a.serviceWindow(id)/time.Second)
 }
 
 // ServiceStatus returns the last settings/status a service published.
