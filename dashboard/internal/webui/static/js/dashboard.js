@@ -97,6 +97,14 @@
     return count;
   };
 
+  // Lage und Breite der gleitenden Markierung unter dem aktiven Reiter, in px
+  // relativ zur Leiste. Die Markierung ist 8 px kuerzer als der Reiter.
+  const navIndicatorGeometry = (navLeft, targetLeft, targetWidth, scrollLeft, inset = 8) => ({
+    x: targetLeft - navLeft + scrollLeft + inset,
+    width: Math.max(targetWidth - 2 * inset, 8),
+  });
+  window.dashboardNav = { navIndicatorGeometry };
+
   // Text eines Reiters ohne versteckte Zusaetze (Punkt, "Neu", "Offene
   // Vorschlaege"): die stehen fuer Screenreader im Reiter, gehoeren aber
   // nicht in das Menue "Weitere" oder die Titelzeile.
@@ -146,6 +154,9 @@
     initNav() {
       const nav = document.getElementById('dashboard-tabs');
       if (!nav) return;
+      // Zweiter Aufruf: Markierung und Beobachter gibt es schon, nicht doppelt anlegen.
+      if (nav.querySelector('.nav-indicator')) return;
+      this.trackNavIndicator(nav);
       const refit = () => this.$nextTick(() => this.fitNav());
       window.addEventListener('nav-mode-changed', (event) => {
         this.navMode = event.detail && event.detail.mode === 'menu' ? 'menu' : 'more';
@@ -166,6 +177,46 @@
       }
       document.fonts?.ready?.then(refit);
       refit();
+    },
+
+    // Eine Markierung, die unter dem aktiven Reiter gleitet (Modus "Weitere").
+    // Beobachtet werden nur Klassen und der Modus, keine Kinder: Die Markierung
+    // selbst und die Liste "Weitere" loesen so kein Neumessen aus. Alle Ausloeser
+    // laufen in einem Frame, und style wird nur bei geaenderter Lage geschrieben.
+    trackNavIndicator(nav) {
+      const shell = nav.closest('.nav-shell');
+      const ind = document.createElement('span');
+      ind.className = 'nav-indicator';
+      ind.setAttribute('aria-hidden', 'true');
+      nav.appendChild(ind);
+      let frame = 0;
+      let placed = '';
+      const place = () => {
+        frame = 0;
+        const target = nav.querySelector('button.tab.active:not(.is-overflow)') || nav.querySelector('.nav-more-toggle.active');
+        if (!shell || shell.dataset.navMode !== 'more' || !target || !target.offsetWidth) {
+          if (ind.style.opacity !== '0') ind.style.opacity = '0';
+          return;
+        }
+        const n = nav.getBoundingClientRect();
+        const r = target.getBoundingClientRect();
+        const geo = window.dashboardNav.navIndicatorGeometry(n.left, r.left, r.width, nav.scrollLeft);
+        const key = `${geo.x}|${geo.width}`;
+        if (key !== placed) {
+          placed = key;
+          ind.style.width = `${geo.width}px`;
+          ind.style.transform = `translateX(${geo.x}px)`;
+        }
+        if (ind.style.opacity !== '1') ind.style.opacity = '1';
+      };
+      const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
+      new MutationObserver(schedule).observe(nav, { attributes: true, attributeFilter: ['class'], subtree: true });
+      if (shell) new MutationObserver(schedule).observe(shell, { attributes: true, attributeFilter: ['data-nav-mode'] });
+      if (typeof ResizeObserver === 'function') new ResizeObserver(schedule).observe(nav);
+      document.fonts?.ready?.then(schedule);
+      place();
+      // Erst nach dem ersten Setzen weich, sonst gleitet sie beim Laden von links herein.
+      requestAnimationFrame(() => requestAnimationFrame(() => ind.classList.add('is-ready')));
     },
 
     // Misst bei allen Tabs in der Zeile und blendet aus, was nicht passt. Laeuft in

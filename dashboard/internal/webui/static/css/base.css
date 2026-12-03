@@ -539,6 +539,26 @@ nav .nav-more-list button.active { background: var(--accent-bg); color: var(--ac
 .nav-shell[data-nav-mode="more"] nav#dashboard-tabs .tab.is-overflow { display: none !important; }
 .nav-shell[data-nav-mode="more"] nav#dashboard-tabs .tab-divider { display: none; }
 .nav-shell[data-nav-mode="menu"] nav#dashboard-tabs .nav-more { display: none; }
+/* Gleitende Markierung (dashboard.js, trackNavIndicator): im Modus "Weitere"
+   wandert eine Linie unter dem aktiven Reiter, die Unterstriche der Reiter
+   bleiben dafuer eingeklappt. */
+nav#dashboard-tabs { margin-top: 1rem; }
+.nav-shell[data-nav-mode="more"] nav#dashboard-tabs > button.tab::after,
+.nav-shell[data-nav-mode="more"] nav#dashboard-tabs .nav-more-toggle::after { transform: scaleX(0) !important; }
+.nav-indicator { display: none; }
+.nav-shell[data-nav-mode="more"] .nav-indicator {
+  display: block;
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  width: 0;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  opacity: 0;
+}
+.nav-indicator.is-ready { transition: transform .2s var(--ease-out), width .2s var(--ease-out), opacity .15s ease; }
 .nav-menu-chevron { width: 0; height: 0; border-left: .35rem solid transparent; border-right: .35rem solid transparent; border-top: .4rem solid currentColor; transition: transform .24s var(--ease-out); }
 .nav-menu-toggle[aria-expanded="true"] .nav-menu-chevron { transform: rotate(180deg); }
 section.panel { display: none; }
@@ -562,6 +582,7 @@ section.panel.active { display: block; }
   nav button::after { transition: none; }
   nav button:active { transform: none; }
   .nav-menu-chevron { transition: none; }
+  .nav-indicator.is-ready { transition: opacity .15s ease; }
 }
 @keyframes panel-fade { from { opacity: 0; } to { opacity: 1; } }
 .toolbar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }

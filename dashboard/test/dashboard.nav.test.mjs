@@ -233,6 +233,8 @@ function createRow({ navWidth, mode = 'more' }) {
   nav.querySelectorAll('button.tab').forEach((tab) => Object.defineProperty(tab, 'offsetWidth', { value: 100 }));
   Object.defineProperty(nav.querySelector('.nav-more'), 'offsetWidth', { value: 80 });
   component.navMode = mode;
+  // jsdom ohne Layout-Takt: Frames laufen als Timer, initNav braucht sie.
+  window.requestAnimationFrame = (fn) => setTimeout(fn, 0);
   return { component, nav };
 }
 const overflowIds = (nav) => [...nav.querySelectorAll('button.tab.is-overflow')].map((tab) => tab.id);
@@ -533,4 +535,37 @@ test('das Aufklappmenue bleibt einspaltig und erreicht jeden Eintrag', () => {
   const open = baseCss.match(/\n  \.nav-shell\[data-nav-mode="menu"\] nav#dashboard-tabs\.nav-open \{([^}]*)\}/)[1];
   assert.match(open, /max-height: 60rem;/);
   assert.match(open, /overflow-y: auto;/);
+});
+
+// Gleitende Markierung im Modus "Weitere" (dashboard.js, trackNavIndicator).
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test('navIndicatorGeometry legt die Markierung um den Reiter, 8 px kuerzer', () => {
+  const { window } = createShell();
+  const { navIndicatorGeometry } = window.dashboardNav;
+  assert.deepEqual(plain(navIndicatorGeometry(100, 180, 90, 0)), { x: 88, width: 74 });
+  assert.deepEqual(plain(navIndicatorGeometry(0, 0, 10, 0)), { x: 8, width: 8 });
+  assert.equal(navIndicatorGeometry(100, 180, 90, 20).x, 108);
+});
+
+test('initNav zweimal aufgerufen legt nur eine Markierung an', () => {
+  const { component, nav } = createRow({ navWidth: 250 });
+  const window = nav.ownerDocument.defaultView;
+  component.$nextTick = (fn) => fn();
+  component.$watch = () => {};
+  component.initNav();
+  component.initNav();
+  assert.equal(nav.querySelectorAll('.nav-indicator').length, 1);
+});
+
+test('ein Wechsel des aktiven Reiters misst die Leiste nicht neu', async () => {
+  const { component, nav } = createRow({ navWidth: 250 });
+  const window = nav.ownerDocument.defaultView;
+  const fits = watchFits(component);
+  component.initNav();
+  await flushObservers();
+  const before = fits();
+  nav.querySelector('#tab-devices').classList.add('active');
+  await flushObservers();
+  assert.equal(fits(), before);
 });
