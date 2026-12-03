@@ -818,8 +818,8 @@
 
   // Reihenfolge der Detailzeilen. Eine Stoerung oben nimmt ihre Zeile weg,
   // und eine Zeile fehlt auch, wenn ihre Messwerte nicht da sind.
-  const STATUS_ROWS = ['mqtt', 'cache', 'storage', 'uptime', 'version', 'cpu_temp', 'cpu_load', 'ram', 'undervoltage'];
-  const STATUS_ISSUE_ROW = {mqtt_disconnected: 'mqtt', cache_error: 'cache', storage_error: 'storage', undervoltage: 'undervoltage', cpu_hot: 'cpu_temp', ram_full: 'ram'};
+  const STATUS_ROWS = ['mqtt', 'cache', 'storage', 'uptime', 'version', 'cpu', 'ram', 'undervoltage'];
+  const STATUS_ISSUE_ROW = {mqtt_disconnected: 'mqtt', cache_error: 'cache', storage_error: 'storage', undervoltage: 'undervoltage', cpu_hot: 'cpu', ram_full: 'ram'};
 
   // Dezimalstellen der numerischen Werte in einer Stoerung. Der Server liefert
   // die Zahl roh, der Text soll das Locale-Dezimalzeichen zeigen.
@@ -918,10 +918,15 @@
             return {label: t('status.label.uptime'), value: this.formatUptime(s.uptime_seconds)};
           case 'version':
             return {label: t('status.label.version'), value: s.version || '-'};
-          case 'cpu_temp':
-            return telemetry?.cpu_temp_c === undefined ? null : {label: t('status.label.cpu_temp'), value: this.formatTemp(telemetry.cpu_temp_c)};
-          case 'cpu_load':
-            return telemetry?.cpu_load_pct === undefined ? null : {label: t('status.label.cpu_load'), value: this.formatPct(telemetry.cpu_load_pct)};
+          case 'cpu': {
+            const temp = telemetry?.cpu_temp_c;
+            const load = telemetry?.cpu_load_pct;
+            if (temp === undefined && load === undefined) return null;
+            const parts = [];
+            if (temp !== undefined) parts.push(this.formatTemp(temp));
+            if (load !== undefined) parts.push(this.formatPct(load));
+            return {label: t('status.label.cpu'), value: parts.join(' · ')};
+          }
           case 'ram':
             return telemetry?.ram_used_pct === undefined ? null : {label: t('status.label.ram'), value: this.formatPct(telemetry.ram_used_pct)};
           case 'undervoltage':

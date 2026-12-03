@@ -110,17 +110,37 @@ test('chip is loading before the first answer', () => {
 test('rows show a dash for null telemetry and leave out undefined telemetry', () => {
   const panel = createPanel();
   panel.status = { level: 'ok', issues: [], node: { telemetry: { cpu_temp_c: null } } };
-  const cpu = panel.rows.find(row => row.key === 'cpu_temp');
+  const cpu = panel.rows.find(row => row.key === 'cpu');
   assert.equal(cpu.value, '-');
+  assert.equal(panel.rows.some(row => row.key === 'cpu_temp'), false);
   assert.equal(panel.rows.some(row => row.key === 'cpu_load'), false);
   assert.equal(panel.rows.some(row => row.key === 'ram'), false);
+});
+
+test('CPU temperature and load share one row', () => {
+  const panel = createPanel();
+  panel.status = { level: 'ok', issues: [], node: { telemetry: { cpu_temp_c: 52, cpu_load_pct: 12 } } };
+  const cpu = panel.rows.find(row => row.key === 'cpu');
+  assert.equal(cpu.label, 'status.label.cpu');
+  assert.equal(cpu.value, `${panel.formatTemp(52)} · ${panel.formatPct(12)}`);
+  assert.equal(panel.rows.filter(row => row.key === 'cpu').length, 1);
+});
+
+test('the CPU row is omitted while a CPU temperature issue is shown', () => {
+  const panel = createPanel();
+  panel.status = {
+    level: 'warn',
+    issues: [{ key: 'cpu_hot', level: 'warn', params: { value: 81.2 } }],
+    node: { telemetry: { cpu_temp_c: 81.2, cpu_load_pct: 12 } },
+  };
+  assert.equal(panel.rows.some(row => row.key === 'cpu'), false);
 });
 
 test('no node means no undervoltage row', () => {
   const panel = createPanel();
   panel.status = { level: 'ok', issues: [], version: 'v1' };
   assert.equal(panel.rows.some(row => row.key === 'undervoltage'), false);
-  assert.equal(panel.rows.some(row => row.key === 'cpu_temp'), false);
+  assert.equal(panel.rows.some(row => row.key === 'cpu'), false);
 });
 
 test('rows show the undervoltage state with the voltage keys', () => {
