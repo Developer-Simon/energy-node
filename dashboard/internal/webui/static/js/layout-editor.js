@@ -229,6 +229,8 @@
     energy_schema:'<svg viewBox="0 0 40 20"><g fill="none" stroke="var(--flow-grid)" stroke-width="1.4" stroke-linecap="round"><path d="M5 10h30"/><path d="M12 10V5.5M20 10v4.5M28 10V5.5"/></g><circle cx="12" cy="4" r="2" fill="var(--flow-pv)"/><circle cx="28" cy="4" r="2" fill="var(--accent)"/><rect x="17.6" y="15" width="4.8" height="3.2" rx="1" fill="var(--flow-load)"/></svg>',
     energy_status:'<svg viewBox="0 0 40 20"><path d="M9 17a11 11 0 0 1 22 0" fill="none" stroke="var(--track)" stroke-width="2.6" stroke-linecap="round"/><path d="M9 17a11 11 0 0 1 5.9-9.7" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/><path d="M20 17 25.4 9.6" fill="none" stroke="var(--flow-pv)" stroke-width="1.6" stroke-linecap="round"/><circle cx="20" cy="17" r="1.5" fill="var(--flow-pv)"/></svg>',
     energy_stats: '<svg viewBox="0 0 40 20"><g fill="var(--flow-pv)"><rect x="8" y="8" width="4" height="6"/><rect x="15" y="5" width="4" height="9"/><rect x="22" y="7" width="4" height="7"/></g><g fill="var(--flow-load)"><rect x="8" y="14" width="4" height="3"/><rect x="15" y="14" width="4" height="4"/><rect x="22" y="14" width="4" height="2"/></g><line x1="6" y1="14" x2="34" y2="14" stroke="var(--border)" stroke-width="1"/></svg>',
+    // Drei Knoten mit zwei Kanten - die Device-Map als Graph.
+    device_map: '<svg viewBox="0 0 40 20"><g stroke="var(--track)" stroke-width="1.4" fill="none"><path d="M9 14 L20 6 L31 14"/></g><g fill="var(--accent)"><circle cx="9" cy="14" r="2.8"/><circle cx="20" cy="6" r="2.8"/><circle cx="31" cy="14" r="2.8"/></g></svg>',
     // Die Saeule der Batteriekarte: ein Zellenumriss mit Fahne und einem
     // gefuellten unteren Teil, derselbe Aufbau wie die echte Karte.
     battery_status:'<svg viewBox="0 0 40 20"><rect x="14" y="4" width="6" height="2" rx="1" fill="var(--track)"/><rect x="10" y="6" width="14" height="12" rx="2" fill="none" stroke="var(--track)" stroke-width="2"/><rect x="11.5" y="12.5" width="11" height="4.2" rx="1" fill="var(--accent)"/></svg>',
@@ -277,6 +279,15 @@
     {role: 'speed-reference-watts', field: 'speedReferenceWatts', json: 'speed_reference_watts', kind: 'number'},
     {role: 'history-range-hours', field: 'historyRangeHours', json: 'history_range_hours', kind: 'select'},
     {role: 'history-aggregate', field: 'historyAggregate', json: 'history_aggregate', kind: 'select'},
+    {role: 'map-wiring', field: 'mapWiring', json: 'map_wiring', kind: 'checkbox'},
+    {role: 'map-energy', field: 'mapEnergy', json: 'map_energy', kind: 'checkbox'},
+    {role: 'map-balance', field: 'mapBalance', json: 'map_balance', kind: 'checkbox'},
+    {role: 'map-data', field: 'mapData', json: 'map_data', kind: 'checkbox'},
+    {role: 'map-role-edges', field: 'mapRoleEdges', json: 'map_role_edges', kind: 'checkbox'},
+    {role: 'map-automation-links', field: 'mapAutomationLinks', json: 'map_automation_links', kind: 'checkbox'},
+    {role: 'map-edge-style', field: 'mapEdgeStyle', json: 'map_edge_style', kind: 'select'},
+    {role: 'map-width', field: 'mapWidth', json: 'map_width', kind: 'select'},
+    {role: 'map-tap', field: 'mapTap', json: 'map_tap', kind: 'select'},
   ];
   const ENERGY_OPTION_BY_ROLE = Object.fromEntries(ENERGY_OPTIONS.map(o => [o.role, o]));
   const ENERGY_OPTION_FIELDS = ENERGY_OPTIONS.map(o => o.field);
@@ -297,6 +308,9 @@
     // den Wert zwar mit, zeigt aber kein Feld dafuer.
     battery_status: {batteryWindow: '6'},
     energy_stats: {statsChart: 'off'},
+    // Die neun Vorgaben spiegeln die Device-Map: vier Lagen, zwei Schalter
+    // und drei Auswahlfelder, "" heisst "wie in der Device-Map".
+    device_map: {mapWiring: 'off', mapEnergy: 'on', mapBalance: 'on', mapData: 'off', mapRoleEdges: 'off', mapAutomationLinks: 'off', mapEdgeStyle: '', mapWidth: '', mapTap: 'highlight'},
   };
   const defaultEnergyOptions = type => ({...ENERGY_OPTION_DEFAULTS[type]});
 
@@ -421,6 +435,28 @@
         + `<select multiple data-role="stats-kpis" aria-labelledby="${labelID}">${ordered.map(id => `<option value="${id}"${selected.includes(id) ? ' selected' : ''}>${escapeHTML(t(`energy_stats.kpi.${id}`))}</option>`).join('')}</select></div>` +
         checkboxFieldHTML('stats-chart', 'layout_editor.energy_stats.stats_chart', item.statsChart === 'on');
     },
+    // Die Lagen sind Schalter mit den Namen der Device-Map-Ebenen. Kantenstil,
+    // Linienbreite und Antippen stehen als Auswahl darunter; "" heisst jeweils
+    // "wie in der Device-Map".
+    // i18n-keys: layout_editor.option.map_follow, layout_editor.option.edge_curved,
+    // layout_editor.option.edge_straight, layout_editor.option.on,
+    // layout_editor.option.off, layout_editor.option.tap_none,
+    // layout_editor.option.tap_highlight, layout_editor.option.tap_modal
+    device_map: item =>
+      `<div class="layout-modal-fieldgroup"><h6>${escapeHTML(t('layout_editor.device_map.layers'))}</h6>`
+      + checkboxFieldHTML('map-wiring', 'devicemap.layer.wiring', item.mapWiring === 'on')
+      + checkboxFieldHTML('map-energy', 'devicemap.layer.energy', item.mapEnergy === 'on')
+      + checkboxFieldHTML('map-balance', 'devicemap.layer.balance', item.mapBalance === 'on')
+      + checkboxFieldHTML('map-data', 'devicemap.layer.data', item.mapData === 'on')
+      + checkboxFieldHTML('map-role-edges', 'layout_editor.device_map.role_edges', item.mapRoleEdges === 'on')
+      + checkboxFieldHTML('map-automation-links', 'layout_editor.device_map.automation_links', item.mapAutomationLinks === 'on')
+      + '</div>'
+      + selectFieldHTML('map-edge-style', 'layout_editor.device_map.edge_style', item.mapEdgeStyle || '',
+        [['', 'layout_editor.option.map_follow'], ['curved', 'layout_editor.option.edge_curved'], ['straight', 'layout_editor.option.edge_straight']])
+      + selectFieldHTML('map-width', 'layout_editor.device_map.width', item.mapWidth || '',
+        [['', 'layout_editor.option.map_follow'], ['on', 'layout_editor.option.on'], ['off', 'layout_editor.option.off']])
+      + selectFieldHTML('map-tap', 'layout_editor.device_map.tap', item.mapTap || 'highlight',
+        [['none', 'layout_editor.option.tap_none'], ['highlight', 'layout_editor.option.tap_highlight'], ['modal', 'layout_editor.option.tap_modal']]),
   };
 
   // Karten mit Typ-Minimum >= 2 (die fuenf Energiegrafik-Alternativen ausser
@@ -689,6 +725,9 @@
       // Generisch wie entity-group: Quelle, Serien und Zeitraum waehlt man
       // im Optionen-Modal, mehrere Verlaufskacheln je Seite sind erlaubt.
       {id: 'history-view', type: 'history_view', ref: '', title: t('layout_editor.card.history_view.title'), desc: t('layout_editor.card.history_view.description')},
+      // Eine Karte je Anlage: die Lagen, Kanten und das Antippen stellt man im
+      // Optionen-Modal ein, darum kein Ref.
+      {id: 'device-map', type: 'device_map', ref: '', title: t('layout_editor.card.device_map.title'), desc: t('layout_editor.card.device_map.description')},
     ];
     const geraete = (devices || []).map(d => ({id: 'device:'+d.id, type: 'device', ref: d.id, title: d.name || d.id, desc: t('layout_editor.card.device.description')}));
     // Ein Eintrag je Entitaet: die Wert-Karte. Bis 2026-09 stand daneben ein
@@ -1621,6 +1660,7 @@
         // statt die Option-ID wiederzuverwenden.
         {id: 'entity-value', type: 'entity_value', ref: ''},
         {id: 'history-view', type: 'history_view', ref: ''},
+        {id: 'device-map', type: 'device_map', ref: ''},
       ];
       for (const device of this.devices) {
         options.push({id: `device:${device.id}`, type: 'device', ref: device.id});
@@ -1655,7 +1695,7 @@
       // vorkommt. Die ID bleibt der letzte Rueckfall - fuer Layouts, die noch
       // aus der Zeit der Katalog-IDs stammen.
       const byKind = this.itemOptions.find(option => option.type === item.type && (option.ref || '') === (item.ref || ''));
-      if (byKind) return t(`layout_editor.card.${byKind.type}.title`); // i18n-keys: layout_editor.card.energy_flow.title, layout_editor.card.diagnostics.title, layout_editor.card.energy_band.title, layout_editor.card.energy_ring.title, layout_editor.card.energy_board.title, layout_editor.card.energy_day.title, layout_editor.card.energy_schema.title, layout_editor.card.energy_status.title, layout_editor.card.energy_stats.title, layout_editor.card.battery_status.title, layout_editor.card.entity_value.title, layout_editor.card.history_view.title
+      if (byKind) return t(`layout_editor.card.${byKind.type}.title`); // i18n-keys: layout_editor.card.energy_flow.title, layout_editor.card.diagnostics.title, layout_editor.card.energy_band.title, layout_editor.card.energy_ring.title, layout_editor.card.energy_board.title, layout_editor.card.energy_day.title, layout_editor.card.energy_schema.title, layout_editor.card.energy_status.title, layout_editor.card.energy_stats.title, layout_editor.card.battery_status.title, layout_editor.card.entity_value.title, layout_editor.card.history_view.title, layout_editor.card.device_map.title
       const byID = this.itemOptions.find(option => option.id === item.id);
       if (byID) return t(`layout_editor.card.${byID.type}.title`);
       return item.ref || item.id;
