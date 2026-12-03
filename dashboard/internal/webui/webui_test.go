@@ -5094,3 +5094,37 @@ func TestScenarioCardsShareTheFindingMark(t *testing.T) {
 		}
 	}
 }
+
+// TestOverviewRendersDeviceMapCard prueft die Geraetekarte im Uebersichtsraster:
+// Alpine-Komponente, Optionen aus den data-map-*-Attributen des Items, der
+// Tour-Anker und der uebersetzte Text der Einpass-Pille.
+func TestOverviewRendersDeviceMapCard(t *testing.T) {
+	store := settings.NewStore(t.TempDir())
+	if err := store.SaveLayout(settings.Layout{Pages: []settings.Page{{
+		ID: "overview", Name: "Overview", Order: 0,
+		Groups: []settings.Group{{ID: "main", Name: "Main", Items: []settings.Item{
+			{ID: "map", Type: "device_map", Span: "full", Visible: true, MapTap: "modal", MapData: "on"},
+		}}},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	recorder := httptest.NewRecorder()
+	Overview(registry.New(), nil, store).ServeHTTP(recorder, httptest.NewRequest("GET", "/?fragment=overview-live", nil))
+	if recorder.Code != 200 {
+		t.Fatalf("got status %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+	for _, marker := range []string{
+		`data-layout-item-kind="device_map"`,
+		`x-data="deviceMapCard()"`,
+		`data-map-tap="modal"`,
+		`data-map-data="on"`,
+		`data-tour="device-map-card"`,
+		`Einpassen`,
+	} {
+		if !strings.Contains(body, marker) {
+			t.Fatalf("device_map card does not contain %q: %s", marker, body)
+		}
+	}
+}
