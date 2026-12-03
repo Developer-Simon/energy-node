@@ -152,26 +152,12 @@
       {key: 'efficiency', label: 'nav.efficiency'},
       {key: 'monitoring', label: 'nav.monitoring'},
     ],
-    statusBarItems: [],
-    // Schluessel, wie sie runtimeStatusPanel() in dashboard.js interpretiert.
-    statusBarItemOptions: [
-      {key: 'mqtt', label: 'settings.status_bar.item.mqtt'},
-      {key: 'cache', label: 'settings.status_bar.item.cache'},
-      {key: 'storage', label: 'settings.status_bar.item.storage'},
-      {key: 'uptime', label: 'settings.status_bar.item.uptime'},
-      {key: 'version', label: 'settings.status_bar.item.version'},
-      {key: 'cpu_temp', label: 'settings.status_bar.item.cpu_temp'},
-      {key: 'cpu_load', label: 'settings.status_bar.item.cpu_load'},
-      {key: 'ram', label: 'settings.status_bar.item.ram'},
-      {key: 'undervoltage', label: 'settings.status_bar.item.undervoltage'},
-    ],
     loading: false,
     saving: false,
     storageHealth: null,
     storageHealthLoading: false,
     storageHealthError: '',
     widePanelsChoices: null,
-    statusBarItemsChoices: null,
     // Konto-Karte: Benutzername, Sitzungsflags und CSRF-Token aus der Sitzung.
     // Gaeste und Sitzungen ueber die Home-Assistant-Kopplung bekommen keine Karte.
     accountUsername: '',
@@ -217,7 +203,6 @@
         this.showDiagnosticEntitiesOnTile = Boolean(value.show_diagnostic_entities_on_tile);
         this.liveUpdateIntervalSeconds = value.live_update_interval_seconds || 3;
         this.widePanels = Array.isArray(value.wide_panels) ? [...value.wide_panels] : [];
-        this.statusBarItems = Array.isArray(value.status_bar_items) ? [...value.status_bar_items] : [];
         this.historySampleIntervalSeconds = value.history_sample_interval_seconds || 10;
         this.historyRetentionMode = value.history_retention_mode === 'size' ? 'size' : 'time';
         this.historyRetentionHours = value.history_retention_hours || 6;
@@ -264,7 +249,6 @@
         this.passwordMin = Number(session && session.password_min_length) || ACCOUNT_MIN_PASSWORD;
         this.csrfToken = (session && session.csrf_token) || '';
         this.setChoicesSelection(this.widePanelsChoices, this.widePanels);
-        this.setChoicesSelection(this.statusBarItemsChoices, this.statusBarItems);
         this.loadEnergyStatsStatus();
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
@@ -331,7 +315,7 @@
     },
 
     // Choices.js liest die Auswahl nur beim Erstellen aus dem <select>; spaetere
-    // Aenderungen an widePanels/statusBarItems (initiales load(), Revision
+    // Aenderungen an widePanels (initiales load(), Revision
     // wiederherstellen) muessen daher explizit ueber die API nachgezogen werden.
     setChoicesSelection(instance, values) {
       if (!instance) return;
@@ -342,7 +326,7 @@
     // Die Choices-Felder haben eine eigene Oberflaeche, das disabled am <select>
     // erreicht sie nicht. Darum folgen sie dem Darstellungsrecht ueber die API.
     syncChoicesEnabled(enabled) {
-      for (const instance of [this.widePanelsChoices, this.statusBarItemsChoices]) {
+      for (const instance of [this.widePanelsChoices]) {
         if (!instance) continue;
         if (enabled && typeof instance.enable === 'function') instance.enable();
         if (!enabled && typeof instance.disable === 'function') instance.disable();
@@ -352,7 +336,7 @@
     // Choices.js feuert bei Auswahlaenderungen ein eigenes "change" mit
     // detail={value: ...}; Alpines x-model liest bei CustomEvents mit
     // gesetztem detail dieses Feld direkt als neuen Modellwert (fuer
-    // Web-Components gedacht) und ueberschreibt widePanels/statusBarItems damit
+    // Web-Components gedacht) und ueberschreibt widePanels damit
     // mit einem einzelnen Objekt statt einem Array. Deshalb kein x-model auf
     // diesen <select>-Elementen, sondern x-on:change ruft dies hier auf und
     // fragt Choices direkt nach dem aktuellen Auswahlstand.
@@ -393,10 +377,6 @@
       if (this.$refs.widePanelsSelect && !this.widePanelsChoices) {
         this.widePanelsChoices = new Choices(this.$refs.widePanelsSelect, options);
         this.setChoicesSelection(this.widePanelsChoices, this.widePanels);
-      }
-      if (this.$refs.statusBarItemsSelect && !this.statusBarItemsChoices) {
-        this.statusBarItemsChoices = new Choices(this.$refs.statusBarItemsSelect, options);
-        this.setChoicesSelection(this.statusBarItemsChoices, this.statusBarItems);
       }
     },
 
@@ -677,7 +657,6 @@
         show_diagnostic_entities_on_tile: Boolean(this.showDiagnosticEntitiesOnTile),
         live_update_interval_seconds: Number(this.liveUpdateIntervalSeconds),
         wide_panels: [...this.widePanels],
-        status_bar_items: [...this.statusBarItems],
         history_sample_interval_seconds: Number(this.historySampleIntervalSeconds),
         history_retention_mode: this.historyRetentionMode,
         history_retention_hours: Number(this.historyRetentionHours),
@@ -769,7 +748,6 @@
         document.dispatchEvent(new CustomEvent('dashboard-theme-changed', {detail: {theme: this.theme}}));
         document.dispatchEvent(new CustomEvent('config-tile-setting-changed', {detail: {enabled: this.showConfigEntitiesOnTile}}));
         document.dispatchEvent(new CustomEvent('wide-panels-changed', {detail: {panels: [...this.widePanels]}}));
-        document.dispatchEvent(new CustomEvent('status-bar-items-changed', {detail: {items: [...this.statusBarItems]}}));
         document.dispatchEvent(new CustomEvent('history-settings-changed', {detail: {
           intervalSeconds: Number(this.historySampleIntervalSeconds),
           retentionMode: this.historyRetentionMode,

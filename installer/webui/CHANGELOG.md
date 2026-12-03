@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.1-pre.1 (2026-12-03)
+
+### Features
+
+- **dashboard:** A compact header whose status chip names the cause of a problem (#316)
+
+### Refactors
+
+- **settings:** drop the status field chooser from settings and installer (1b4cce1)
+
 ## v0.4.0 (2026-12-02)
 
 ### Features

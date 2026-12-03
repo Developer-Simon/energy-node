@@ -20,7 +20,7 @@
     guest: { guest_access: null },
     theme: { theme: null },
     title: { title: '', subtitle: '' },
-    statusbar: { status_bar_items: null, show_runtime_status: null },
+    statusbar: { show_runtime_status: null },
     tabwidth: { wide_panels: null },
     updates: { update_check: null },
     metrics: { metrics: null },
@@ -28,11 +28,6 @@
 
   // Chip-Gruppen: Feld, alle IDs in Reihenfolge und die Vorgabe beim ersten Umschalten.
   var CHIPS = {
-    statusbar: {
-      field: 'status_bar_items',
-      all: ['mqtt', 'cache', 'storage', 'uptime', 'version', 'cpu_temp', 'cpu_load', 'ram', 'undervoltage'],
-      standard: ['mqtt', 'storage', 'uptime', 'version'],
-    },
     tabwidth: {
       field: 'wide_panels',
       all: ['overview', 'devices', 'history', 'diagnostics', 'config', 'energy', 'layout', 'devicemap', 'settings', 'automations'],
@@ -49,7 +44,7 @@
   function defaultPrefs() {
     return {
       admin_user: '', users: [], guest_access: null, theme: null, title: '', subtitle: '',
-      status_bar_items: null, show_runtime_status: null, wide_panels: null, update_check: null,
+      show_runtime_status: null, wide_panels: null, update_check: null,
       metrics: null, later: [],
     };
   }

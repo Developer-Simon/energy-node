@@ -97,6 +97,14 @@
     return count;
   };
 
+  // Lage und Breite der gleitenden Markierung unter dem aktiven Reiter, in px
+  // relativ zur Leiste. Die Markierung ist 8 px kuerzer als der Reiter.
+  const navIndicatorGeometry = (navLeft, targetLeft, targetWidth, scrollLeft, inset = 8) => ({
+    x: targetLeft - navLeft + scrollLeft + inset,
+    width: Math.max(targetWidth - 2 * inset, 8),
+  });
+  window.dashboardNav = { navIndicatorGeometry };
+
   // Text eines Reiters ohne versteckte Zusaetze (Punkt, "Neu", "Offene
   // Vorschlaege"): die stehen fuer Screenreader im Reiter, gehoeren aber
   // nicht in das Menue "Weitere" oder die Titelzeile.
@@ -146,6 +154,9 @@
     initNav() {
       const nav = document.getElementById('dashboard-tabs');
       if (!nav) return;
+      // Zweiter Aufruf: Markierung und Beobachter gibt es schon, nicht doppelt anlegen.
+      if (nav.querySelector('.nav-indicator')) return;
+      this.trackNavIndicator(nav);
       const refit = () => this.$nextTick(() => this.fitNav());
       window.addEventListener('nav-mode-changed', (event) => {
         this.navMode = event.detail && event.detail.mode === 'menu' ? 'menu' : 'more';
@@ -166,6 +177,46 @@
       }
       document.fonts?.ready?.then(refit);
       refit();
+    },
+
+    // Eine Markierung, die unter dem aktiven Reiter gleitet (Modus "Weitere").
+    // Beobachtet werden nur Klassen und der Modus, keine Kinder: Die Markierung
+    // selbst und die Liste "Weitere" loesen so kein Neumessen aus. Alle Ausloeser
+    // laufen in einem Frame, und style wird nur bei geaenderter Lage geschrieben.
+    trackNavIndicator(nav) {
+      const shell = nav.closest('.nav-shell');
+      const ind = document.createElement('span');
+      ind.className = 'nav-indicator';
+      ind.setAttribute('aria-hidden', 'true');
+      nav.appendChild(ind);
+      let frame = 0;
+      let placed = '';
+      const place = () => {
+        frame = 0;
+        const target = nav.querySelector('button.tab.active:not(.is-overflow)') || nav.querySelector('.nav-more-toggle.active');
+        if (!shell || shell.dataset.navMode !== 'more' || !target || !target.offsetWidth) {
+          if (ind.style.opacity !== '0') ind.style.opacity = '0';
+          return;
+        }
+        const n = nav.getBoundingClientRect();
+        const r = target.getBoundingClientRect();
+        const geo = window.dashboardNav.navIndicatorGeometry(n.left, r.left, r.width, nav.scrollLeft);
+        const key = `${geo.x}|${geo.width}`;
+        if (key !== placed) {
+          placed = key;
+          ind.style.width = `${geo.width}px`;
+          ind.style.transform = `translateX(${geo.x}px)`;
+        }
+        if (ind.style.opacity !== '1') ind.style.opacity = '1';
+      };
+      const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
+      new MutationObserver(schedule).observe(nav, { attributes: true, attributeFilter: ['class'], subtree: true });
+      if (shell) new MutationObserver(schedule).observe(shell, { attributes: true, attributeFilter: ['data-nav-mode'] });
+      if (typeof ResizeObserver === 'function') new ResizeObserver(schedule).observe(nav);
+      document.fonts?.ready?.then(schedule);
+      place();
+      // Erst nach dem ersten Setzen weich, sonst gleitet sie beim Laden von links herein.
+      requestAnimationFrame(() => requestAnimationFrame(() => ind.classList.add('is-ready')));
     },
 
     // Misst bei allen Tabs in der Zeile und blendet aus, was nicht passt. Laeuft in
@@ -765,25 +816,143 @@
   document.addEventListener('focusin', placeFieldHelp);
   document.addEventListener('pointerover', placeFieldHelp);
 
+  // Reihenfolge der Detailzeilen. Eine Stoerung oben nimmt ihre Zeile weg,
+  // und eine Zeile fehlt auch, wenn ihre Messwerte nicht da sind.
+  const STATUS_ROWS = ['mqtt', 'cache', 'storage', 'uptime', 'version', 'cpu', 'ram', 'undervoltage'];
+  const STATUS_ISSUE_ROW = {mqtt_disconnected: 'mqtt', cache_error: 'cache', storage_worn: 'storage', undervoltage: 'undervoltage', cpu_hot: 'cpu', ram_full: 'ram'};
+
+  // Dezimalstellen der numerischen Werte in einer Stoerung. Der Server liefert
+  // die Zahl roh, der Text soll das Locale-Dezimalzeichen zeigen.
+  const STATUS_ISSUE_DECIMALS = {cpu_hot: 1, ram_full: 0};
+  const localizedParams = issue => {
+    const params = issue.params;
+    const decimals = STATUS_ISSUE_DECIMALS[issue.key];
+    if (!params || typeof params.value !== 'number' || decimals === undefined) return params;
+    if (!window.I18n || typeof window.I18n.formatNumber !== 'function') return params;
+    return {...params, value: window.I18n.formatNumber(params.value, decimals)};
+  };
+
   const runtimeStatusPanel = () => ({
-    status: null,
+    open: false,
     enabled: true,
-    items: ['mqtt', 'storage', 'uptime', 'version'],
+    status: null,
     loading: false,
     error: '',
     timer: null,
     settingChanged: null,
-    itemsChanged: null,
 
-    get statusLabel() {
-      if (this.loading && !this.status) return t('status.loading');
-      if (this.error && !this.status) return t('status.unavailable');
-      return this.status?.status === 'degraded' ? t('status.degraded') : t('status.ok');
+    // Die Texte kommen aus dem Katalog. Die Schluessel werden aus dem
+    // issue-Schluessel gebaut, deshalb die Liste hier:
+    // i18n-keys: status.issue.mqtt_disconnected.chip, status.issue.mqtt_disconnected.label, status.issue.mqtt_disconnected.value
+    // i18n-keys: status.issue.cache_error.chip, status.issue.cache_error.label, status.issue.cache_error.value
+    // i18n-keys: status.issue.storage_worn.chip, status.issue.storage_worn.label, status.issue.storage_worn.value
+    // i18n-keys: status.issue.undervoltage.chip, status.issue.undervoltage.label, status.issue.undervoltage.value
+    // i18n-keys: status.issue.cpu_hot.chip, status.issue.cpu_hot.label, status.issue.cpu_hot.value
+    // i18n-keys: status.issue.ram_full.chip, status.issue.ram_full.label, status.issue.ram_full.value
+    // i18n-keys: status.issue.service_down.chip, status.issue.service_down.label, status.issue.service_down.value
+    get issues() {
+      // Der Server liefert die Liste schon sortiert. Die Sortierung hier
+      // (bad vor warn, sonst Reihenfolge) haelt den Chip auch bei anderer
+      // Quelle richtig.
+      return (this.status?.issues || [])
+        .map(issue => {
+          const params = localizedParams(issue);
+          return {
+            key: issue.key,
+            level: issue.level,
+            chip: t(`status.issue.${issue.key}.chip`, params),
+            label: t(`status.issue.${issue.key}.label`, params),
+            value: t(`status.issue.${issue.key}.value`, params),
+          };
+        })
+        .sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
     },
 
-    get statusClass() {
-      if (this.error && !this.status) return 'runtime-status-error';
-      return this.status?.status === 'degraded' ? 'runtime-status-degraded' : 'runtime-status-ok';
+    get level() {
+      if (!this.status) return this.error ? 'bad' : 'loading';
+      if (this.issues.some(issue => issue.level === 'bad')) return 'bad';
+      return this.issues.length ? 'warn' : 'ok';
+    },
+
+    get chipLabel() {
+      if (this.level === 'loading') return t('status.loading');
+      if (!this.status) return t('status.unavailable');
+      const list = this.issues;
+      if (!list.length) return t('status.ok');
+      if (list.length === 1) return list[0].chip;
+      return this.level === 'bad'
+        ? tn('status.count.bad', list.length)
+        : tn('status.count.warn', list.length);
+    },
+
+    get chipShort() {
+      return this.level === 'ok' ? t('status.ready_short') : this.chipLabel;
+    },
+
+    get rows() {
+      const s = this.status;
+      if (!s) return [];
+      const flagged = new Set(this.issues.map(issue => STATUS_ISSUE_ROW[issue.key]).filter(Boolean));
+      const telemetry = s.node?.telemetry;
+      const rowOf = key => {
+        switch (key) {
+          case 'mqtt':
+            return s.mqtt == null ? null : {
+              label: t('status.label.mqtt'),
+              value: s.mqtt.connected ? t('status.mqtt.connected') : t('status.mqtt.disconnected'),
+            };
+          case 'cache': {
+            const cache = s.runtime_cache;
+            if (cache == null) return null;
+            let value = t('status.cache.not_loaded');
+            if (cache.load_error || cache.write_error) value = t('status.cache.impaired');
+            else if (cache.loaded) value = t('status.cache.loaded');
+            return {label: t('status.label.cache'), value};
+          }
+          case 'storage': {
+            const st = s.storage;
+            if (!st || !st.available) return null;
+            // i18n-keys: storage_health.remaining.days, storage_health.remaining.years, storage_health.life_time.range, storage_health.life_time.exceeded
+            let value = '';
+            if (st.remaining_key) value = t(st.remaining_key, this.storageParams(st.remaining_params));
+            else if (st.life_time_key) value = t(st.life_time_key, this.storageParams(st.life_time_params));
+            return value ? {label: t('status.label.storage'), value} : null;
+          }
+          case 'uptime':
+            return {label: t('status.label.uptime'), value: this.formatUptime(s.uptime_seconds)};
+          case 'version':
+            return {label: t('status.label.version'), value: s.version || '-'};
+          case 'cpu': {
+            const temp = telemetry?.cpu_temp_c;
+            const load = telemetry?.cpu_load_pct;
+            if (temp === undefined && load === undefined) return null;
+            const parts = [];
+            if (temp !== undefined) parts.push(this.formatTemp(temp));
+            if (load !== undefined) parts.push(this.formatPct(load));
+            return {label: t('status.label.cpu'), value: parts.join(' · ')};
+          }
+          case 'ram':
+            return telemetry?.ram_used_pct === undefined ? null : {label: t('status.label.ram'), value: this.formatPct(telemetry.ram_used_pct)};
+          case 'undervoltage':
+            return telemetry == null ? null : {
+              label: t('status.label.voltage'),
+              value: telemetry.undervoltage_now ? t('status.voltage.low') : t('status.voltage.ok'),
+            };
+          default:
+            return null;
+        }
+      };
+      return STATUS_ROWS
+        .filter(key => !flagged.has(key))
+        .map(key => {
+          const row = rowOf(key);
+          return row && {key, ...row};
+        })
+        .filter(Boolean);
+    },
+
+    get canDiagnose() {
+      return Boolean(document.getElementById('tab-diagnostics'));
     },
 
     formatUptime(seconds) {
@@ -799,6 +968,17 @@
 
     formatTemp(v) { return (v === null || v === undefined) ? '-' : `${window.I18n.formatNumber(v, 1)} °C`; },
     formatPct(v) { return (v === null || v === undefined) ? '-' : `${Math.round(v)} %`; },
+    // Zahlen aus dem Speicherbericht (Jahre, Tage, Prozent) im Locale-Format.
+    storageParams(params) {
+      if (!params) return params;
+      const out = {};
+      for (const [k, v] of Object.entries(params)) {
+        out[k] = typeof v === 'number' && window.I18n && typeof window.I18n.formatNumber === 'function'
+          ? window.I18n.formatNumber(v, Number.isInteger(v) ? 0 : 1)
+          : v;
+      }
+      return out;
+    },
 
     async load() {
       this.loading = true;
@@ -806,8 +986,8 @@
       try {
         this.status = await requestJSON('/api/v1/health');
       } catch (error) {
-        // Das Feld bleibt: statusLabel/statusClass leiten das Badge daraus ab.
-        // Der 30-s-Poll wuerde ohne die Entdopplung im Toast-Store die Liste
+        // Ohne Status zeigt der Chip "nicht verfuegbar" (level bad). Der
+        // 30-s-Poll wuerde ohne die Entdopplung im Toast-Store die Liste
         // fluten - der Zaehler fasst ihn zu einem hochzaehlenden Toast zusammen.
         this.error = error.message;
         this.$store.toasts.push(error.message, 'critical');
@@ -823,7 +1003,6 @@
       // Fragment-Nachladen oder ein Panel-Wechsel doppelt einsteigen.
       if (this.timer) return;
       this.enabled = this.$root.dataset.runtimeStatusEnabled !== 'false';
-      this.items = (this.$root.dataset.statusBarItems || '').split(',').filter(Boolean);
       this.settingChanged = event => {
         this.enabled = Boolean(event.detail.enabled);
         if (!this.enabled) {
@@ -836,11 +1015,7 @@
         this.load();
         if (!this.timer) this.timer = window.setInterval(() => this.load(), 30000);
       };
-      this.itemsChanged = event => {
-        this.items = event.detail?.items || [];
-      };
       document.addEventListener('runtime-status-setting-changed', this.settingChanged);
-      document.addEventListener('status-bar-items-changed', this.itemsChanged);
       if (this.enabled) {
         this.load();
         this.timer = window.setInterval(() => this.load(), 30000);
@@ -850,7 +1025,6 @@
     destroy() {
       if (this.timer) window.clearInterval(this.timer);
       if (this.settingChanged) document.removeEventListener('runtime-status-setting-changed', this.settingChanged);
-      if (this.itemsChanged) document.removeEventListener('status-bar-items-changed', this.itemsChanged);
     },
   });
 

@@ -32,7 +32,7 @@ test('init legt die Vorgaben am App-Store ab, alles unveraendert', () => {
   const { screen, shell } = mount();
   assert.deepEqual(plain(shell.shared.dashboardPrefs), {
     admin_user: '', users: [], guest_access: null, theme: null, title: '', subtitle: '',
-    status_bar_items: null, show_runtime_status: null, wide_panels: null, update_check: null,
+    show_runtime_status: null, wide_panels: null, update_check: null,
     metrics: null, later: [],
   });
   assert.equal(screen.groupState('theme'), 'default');
@@ -78,13 +78,15 @@ test('der Alle-Chip setzt alle Tabs, einzelne Chips schalten um', () => {
   assert.equal(screen.groupState('tabwidth'), 'set');
 });
 
-test('Systemstatus beginnt mit den Vorgaben des Dashboards und behaelt die Reihenfolge', () => {
+test('Systemstatus hat nur den Schalter, die Gruppe fasst nur show_runtime_status an', () => {
   const { screen, shell } = mount();
-  assert.equal(screen.chipOn('statusbar', 'mqtt'), true);
-  assert.equal(screen.chipOn('statusbar', 'cache'), false);
-  screen.toggleChip('statusbar', 'cache');
-  assert.deepEqual(plain(shell.shared.dashboardPrefs.status_bar_items),
-    ['mqtt', 'cache', 'storage', 'uptime', 'version']);
+  assert.equal(Object.prototype.hasOwnProperty.call(shell.shared.dashboardPrefs, 'status_bar_items'), false);
+  shell.shared.dashboardPrefs.show_runtime_status = false;
+  screen.toggleLater('statusbar');
+  assert.equal(shell.shared.dashboardPrefs.show_runtime_status, null);
+  screen.toggleLater('statusbar');
+  assert.equal(shell.shared.dashboardPrefs.show_runtime_status, false);
+  assert.equal(screen.groupState('statusbar'), 'set');
 });
 
 test('Benutzerzeile verlangt Namen nach [a-z0-9._-]{3,32}', () => {

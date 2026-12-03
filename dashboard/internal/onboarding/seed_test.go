@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -209,6 +210,25 @@ func TestSeedMarksStepsInstaller(t *testing.T) {
 	}
 	if _, ok := steps["guest"]; ok {
 		t.Errorf("guest marked although the seed left it out: %v", steps)
+	}
+}
+
+func TestSeedIgnoresStatusBarItems(t *testing.T) {
+	f := newSeedFixture(t)
+	before, err := f.settings.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write(t, `{"version":1,"status_bar_items":["mqtt"]}`)
+	if err := f.apply(t); err != nil {
+		t.Fatalf("seed with retired status_bar_items: %v", err)
+	}
+	after, err := f.settings.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Fatalf("retired status_bar_items changed settings: before %+v, after %+v", before, after)
 	}
 }
 

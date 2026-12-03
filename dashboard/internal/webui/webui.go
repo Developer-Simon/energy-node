@@ -974,7 +974,6 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 		showConfigEntitiesOnTile := false
 		showDiagnosticEntitiesOnTile := false
 		widePanels := settings.Default().WidePanels
-		statusBarItems := settings.Default().StatusBarItems
 		showLanguageSwitch := true
 		masthead := mastheadView{Title: settings.DefaultDashboardTitle, ShowTitle: true, ShowSubtitle: true}
 		historyViews := []settings.HistoryView{}
@@ -987,7 +986,6 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 				showConfigEntitiesOnTile = value.ShowConfigEntitiesOnTile
 				showDiagnosticEntitiesOnTile = value.ShowDiagnosticEntitiesOnTile
 				widePanels = value.WidePanels
-				statusBarItems = value.StatusBarItems
 				showLanguageSwitch = !value.LanguageSwitchHidden
 				masthead = mastheadFrom(value)
 				historyViews = value.HistoryViews
@@ -1086,7 +1084,6 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 			"Theme":              theme,
 			"IgnoredDevices":     []devicefilter.Summary{},
 			"WidePanels":         strings.Join(widePanels, ","),
-			"StatusBarItems":     strings.Join(statusBarItems, ","),
 			"InstalledServices":  resolvedInstalledServices,
 			"Lang":               lang,
 			"Languages":          translator.Options(lang),

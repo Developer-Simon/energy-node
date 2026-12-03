@@ -8,7 +8,7 @@
 
 ### Chores
 
-- **release:** prepare v0.12.0 (304be24)
+- **release:** prepare v0.12.0 (8b39d99)
 
 ## v0.4.5 (2026-11-15)
 

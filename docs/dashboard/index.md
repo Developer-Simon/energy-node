@@ -49,9 +49,13 @@ any device.
 
 Every tab has the same frame.
 
-The system status bar shows the broker connection, storage health, uptime and
-dashboard version. You can choose which fields appear, including CPU
-temperature, CPU load and RAM of the Pi, or switch the bar off.
+The header shows the title, a status chip and the language switch. The chip says
+Operational while everything runs. When something is wrong it turns yellow or
+red and names the cause, for example a disconnected broker, undervoltage or a
+bridge that stopped. A click opens all values: broker connection, cache,
+remaining storage life, uptime, version, CPU temperature and load, RAM and
+voltage. Notices such as an available update appear as slim rows below the
+title.
 
 The tab bar starts with the layout pages, which are your own overview pages
 named in the layout editor. After the divider come the fixed tabs: Devices,

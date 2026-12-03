@@ -123,3 +123,13 @@ func TestObserveLivenessReadsPollRound(t *testing.T) {
 		t.Fatalf("ServiceRoundS without field = %v, %v; want false", d, ok)
 	}
 }
+
+func TestServiceWindowUsesPollSettings(t *testing.T) {
+	a := livenessAgent(t, time.Unix(10_000, 0))
+	if got := a.ServiceWindow("apsystems"); got != 660*time.Second {
+		t.Fatalf("apsystems window = %v, want 660s", got)
+	}
+	if got := a.ServiceWindow("unknown"); got != 120*time.Second {
+		t.Fatalf("unknown window = %v, want 120s", got)
+	}
+}

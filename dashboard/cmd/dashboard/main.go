@@ -1565,9 +1565,10 @@ func main() {
 			"tailscale":  cfg.ServiceInstalled("tailscale"),
 			"tuya":       cfg.ServiceInstalled("tuya"),
 		},
-		MQTTBase:       mqttBase,
-		NodeAgent:      nodeAgent,
-		NodeSimulation: nodeSimPublisher,
+		ServiceInstalled: cfg.ServiceInstalled,
+		MQTTBase:         mqttBase,
+		NodeAgent:        nodeAgent,
+		NodeSimulation:   nodeSimPublisher,
 		// Die API zeigt alle passenden Sensoren, ungefiltert, damit der
 		// MQTT-Tab sie abwaehlen kann.
 		EnergySensorOptions: func() []energydiscovery.OptionalSensor {

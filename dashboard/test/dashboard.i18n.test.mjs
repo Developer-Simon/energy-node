@@ -1,4 +1,4 @@
-// The runtime status bar labels come from the catalog via I18n.t, so a
+// The title-row status chip labels come from the catalog via I18n.t, so a
 // language switch changes them without a reload of dashboard.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,29 +29,30 @@ function createStatusPanel(I18n) {
 }
 
 const english = {
+  tn(key, n) { return this.t(`${key}${n === 1 ? '.one' : '.other'}`, { n }); },
   t: (key, params = {}) => ({
     'status.loading': 'Loading status ...',
     'status.unavailable': 'Status unavailable',
     'status.ok': 'Operational',
-    'status.degraded': 'Degraded',
+    'status.count.bad.one': '1 problem',
+    'status.count.bad.other': `${params.n} problems`,
+    'status.ready_short': 'Ready',
     'status.uptime.days_hours': `${params.days} d ${params.hours} h`,
     'status.uptime.hours_minutes': `${params.hours} h ${params.minutes} min`,
     'status.uptime.minutes': `${params.minutes} min`,
   }[key] || key),
 };
 
-test('statusLabel reads the catalog', () => {
+test('chipLabel reads the catalog for loading, unavailable and ok', () => {
   const panel = createStatusPanel(english);
-  panel.loading = true;
-  assert.equal(panel.statusLabel, 'Loading status ...');
-  panel.loading = false;
+  assert.equal(panel.chipLabel, 'Loading status ...');
   panel.error = 'x';
-  assert.equal(panel.statusLabel, 'Status unavailable');
+  assert.equal(panel.chipLabel, 'Status unavailable');
   panel.error = '';
-  panel.status = { status: 'ok' };
-  assert.equal(panel.statusLabel, 'Operational');
-  panel.status = { status: 'degraded' };
-  assert.equal(panel.statusLabel, 'Degraded');
+  panel.status = { level: 'ok', issues: [] };
+  assert.equal(panel.chipLabel, 'Operational');
+  panel.status = { level: 'bad', issues: [{ key: 'cache_error', level: 'bad' }, { key: 'undervoltage', level: 'warn' }] };
+  assert.equal(panel.chipLabel, '2 problems');
 });
 
 test('formatUptime uses the catalog units', () => {
@@ -64,6 +65,6 @@ test('formatUptime uses the catalog units', () => {
 
 test('without the i18n runtime the keys stay visible instead of throwing', () => {
   const panel = createStatusPanel(undefined);
-  panel.status = { status: 'ok' };
-  assert.equal(panel.statusLabel, 'status.ok');
+  panel.status = { level: 'ok', issues: [] };
+  assert.equal(panel.chipLabel, 'status.ok');
 });

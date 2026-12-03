@@ -3,7 +3,7 @@
   "description": "Operational settings for the Energy Node dashboard.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["health_score_threshold", "sweep_interval_seconds", "show_runtime_status", "device_view_mode", "theme", "number_format", "number_grouping", "show_config_entities_on_tile", "show_diagnostic_entities_on_tile", "live_update_interval_seconds", "wide_panels", "status_bar_items", "history_sample_interval_seconds", "history_retention_mode", "history_retention_hours", "history_budget_mb", "history_raw_window_hours", "history_minute_window_days", "history_extra_entities", "history_exchange_disabled", "history_views", "energy_stats_recording", "changelog_history", "update_check_disabled", "language_switch_hidden", "dashboard_title", "dashboard_subtitle", "dashboard_title_hidden", "dashboard_subtitle_hidden", "performance_target_pct", "automation_patterns_disabled", "automation_habits_disabled", "automation_reliability_disabled", "automation_energy_disabled", "learning_season_year_disabled", "learning_excluded_devices", "learning_profile_days", "learning_acknowledged", "learning_level", "learning_minutes_mode", "learning_minutes_location", "learning_minutes_days", "learning_ha_reconcile_disabled", "automation_outdoor_entity"],
+  "required": ["health_score_threshold", "sweep_interval_seconds", "show_runtime_status", "device_view_mode", "theme", "number_format", "number_grouping", "show_config_entities_on_tile", "show_diagnostic_entities_on_tile", "live_update_interval_seconds", "wide_panels", "history_sample_interval_seconds", "history_retention_mode", "history_retention_hours", "history_budget_mb", "history_raw_window_hours", "history_minute_window_days", "history_extra_entities", "history_exchange_disabled", "history_views", "energy_stats_recording", "changelog_history", "update_check_disabled", "language_switch_hidden", "dashboard_title", "dashboard_subtitle", "dashboard_title_hidden", "dashboard_subtitle_hidden", "performance_target_pct", "automation_patterns_disabled", "automation_habits_disabled", "automation_reliability_disabled", "automation_energy_disabled", "learning_season_year_disabled", "learning_excluded_devices", "learning_profile_days", "learning_acknowledged", "learning_level", "learning_minutes_mode", "learning_minutes_location", "learning_minutes_days", "learning_ha_reconcile_disabled", "automation_outdoor_entity"],
   "properties": {
     "health_score_threshold": {
       "type": "integer",
@@ -81,13 +81,6 @@
       "default": ["overview", "devices", "history", "layout", "settings"],
       "title": "Tabs ohne Breitendeckelung",
       "description": "Tabs, die die volle Fensterbreite nutzen duerfen statt der 1180px-Lesebreite."
-    },
-    "status_bar_items": {
-      "type": "array",
-      "items": {"type": "string", "enum": ["mqtt", "cache", "storage", "uptime", "version", "cpu_temp", "cpu_load", "ram", "undervoltage"]},
-      "default": ["mqtt", "storage", "uptime", "version"],
-      "title": "Angaben im Systemstatus",
-      "description": "Welche Angaben die Statuszeile unterhalb der Kopfzeile zeigt, wenn der globale Systemstatus aktiv ist."
     },
     "history_sample_interval_seconds": {
       "type": "integer",

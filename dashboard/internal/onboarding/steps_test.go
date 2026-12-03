@@ -187,6 +187,13 @@ func TestDetectRuntimeStatusOffIsDone(t *testing.T) {
 	}
 }
 
+func TestDetectRuntimeStatusDefaultIsOpen(t *testing.T) {
+	in := defaultInput()
+	if got := Detect(in); got["statusbar"] == StepDone {
+		t.Fatalf("statusbar = %q with the default (shown), want open", got["statusbar"])
+	}
+}
+
 func TestDetectPartiallyConfiguredInstall(t *testing.T) {
 	in := defaultInput()
 	in.Settings.Theme = settings.ThemeSignalgelb

@@ -1,8 +1,8 @@
 // Regression tests for settings.page.js: the Choices.js wiring for the
-// wide-panels/status-bar-items multi-selects. initChoices()/setChoicesSelection()
-// bridge Alpine's widePanels/statusBarItems arrays to the Choices.js API (which
-// only reads the underlying <select> once, at construction time), so both need
-// direct coverage independent of the vendored library itself.
+// wide-panels multi-select. initChoices()/setChoicesSelection() bridge Alpine's
+// widePanels array to the Choices.js API (which only reads the underlying
+// <select> once, at construction time), so both need direct coverage
+// independent of the vendored library itself.
 // Run with `npm test` from dashboard/, same approach as mqtt.page.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,7 +63,6 @@ function createSettingsPanel({ fetchImpl, withChoices = true } = {}) {
   const stores = attachStores(component);
   component.$refs = {
     widePanelsSelect: dom.window.document.createElement('select'),
-    statusBarItemsSelect: dom.window.document.createElement('select'),
   };
   return { component, window: dom.window, stores };
 }
@@ -74,7 +73,7 @@ const settingsResponse = (overrides = {}) => ({
   health_score_threshold: 180, sweep_interval_seconds: 300,
   show_runtime_status: true, device_view_mode: 'compact', theme: 'mint',
   show_config_entities_on_tile: false, show_diagnostic_entities_on_tile: false,
-  live_update_interval_seconds: 3, wide_panels: [], status_bar_items: [],
+  live_update_interval_seconds: 3, wide_panels: [],
   number_format: 'auto', number_grouping: 'match',
   ...overrides,
 });
@@ -101,10 +100,10 @@ test('toggleWidePanel/toggleStatusBarItem were removed with the checkbox-list ma
 // Regression test for the actual bug reported after shipping: with x-model on
 // a Choices-controlled <select multiple>, Alpine reads the "change" event's
 // CustomEvent.detail directly as the new model value. Choices dispatches that
-// event with detail={value: <single item>}, so widePanels/statusBarItems
-// silently turned into a plain object - "not iterable" as soon as payload()
-// tried to spread it. syncFromChoices() must ignore the event entirely and
-// ask the Choices instance for its current full selection instead.
+// event with detail={value: <single item>}, so widePanels silently turned
+// into a plain object - "not iterable" as soon as payload() tried to spread it.
+// syncFromChoices() must ignore the event entirely and ask the Choices
+// instance for its current full selection instead.
 test('syncFromChoices() reads the full current selection from Choices, not an event payload', () => {
   const { component } = createSettingsPanel();
   component.initChoices();
@@ -131,20 +130,18 @@ test('syncFromChoices() preserves widePanelOptions order regardless of selection
   );
 });
 
-test('initChoices() creates exactly one Choices instance per select, guarded against re-init', () => {
+test('initChoices() creates exactly one Choices instance, guarded against re-init', () => {
   const { component } = createSettingsPanel();
   component.initChoices();
   component.initChoices();
-  assert.equal(FakeChoices.instances.length, 2);
+  assert.equal(FakeChoices.instances.length, 1);
   assert.equal(component.widePanelsChoices, FakeChoices.instances[0]);
-  assert.equal(component.statusBarItemsChoices, FakeChoices.instances[1]);
 });
 
 test('initChoices() is a no-op when Choices.js has not loaded yet', () => {
   const { component } = createSettingsPanel({ withChoices: false });
   component.initChoices();
   assert.equal(component.widePanelsChoices, null);
-  assert.equal(component.statusBarItemsChoices, null);
 });
 
 test('setChoicesSelection() clears then re-selects, and skips setChoiceByValue for an empty selection', () => {
@@ -162,50 +159,43 @@ test('setChoicesSelection() clears then re-selects, and skips setChoiceByValue f
   assert.doesNotThrow(() => component.setChoicesSelection(null, ['x']));
 });
 
-test('load() pushes the server selection into both Choices instances', async () => {
+test('load() pushes the server selection into the Choices instance', async () => {
   const { component } = createSettingsPanel({
-    fetchImpl: stubbedLoadFetch({ wide_panels: ['overview', 'energy'], status_bar_items: ['mqtt'] }),
+    fetchImpl: stubbedLoadFetch({ wide_panels: ['overview', 'energy'] }),
   });
-  // initChoices() runs once at panel init (empty widePanels/statusBarItems at
-  // that point), so it already contributes one removeActiveItems() call each
-  // before load() ever runs - same as the real x-init="$nextTick(() =>
+  // initChoices() runs once at panel init (empty widePanels at that point),
+  // so it already contributes one removeActiveItems() call before load()
+  // ever runs - same as the real x-init="$nextTick(() =>
   // initChoices()); load()" wiring in settings.html.
   component.initChoices();
   await component.load();
 
   assert.deepEqual(plain(component.widePanels), ['overview', 'energy']);
-  assert.deepEqual(plain(component.statusBarItems), ['mqtt']);
   assert.equal(component.widePanelsChoices.removeActiveItemsCalls, 2);
   assert.deepEqual(plain(component.widePanelsChoices.setChoiceByValueCalls), [['overview', 'energy']]);
-  assert.equal(component.statusBarItemsChoices.removeActiveItemsCalls, 2);
-  assert.deepEqual(plain(component.statusBarItemsChoices.setChoiceByValueCalls), [['mqtt']]);
 });
 
 test('load() called again (e.g. restoring a settings revision) replaces the prior selection instead of adding to it', async () => {
   const { component, window } = createSettingsPanel({
-    fetchImpl: stubbedLoadFetch({ wide_panels: ['overview'], status_bar_items: [] }),
+    fetchImpl: stubbedLoadFetch({ wide_panels: ['overview'] }),
   });
   component.initChoices();
   await component.load();
   assert.deepEqual(plain(component.widePanelsChoices.setChoiceByValueCalls), [['overview']]);
-  assert.deepEqual(component.statusBarItemsChoices.setChoiceByValueCalls, []);
 
-  window.fetch = stubbedLoadFetch({ wide_panels: ['layout', 'devicemap'], status_bar_items: ['cache'] });
+  window.fetch = stubbedLoadFetch({ wide_panels: ['layout', 'devicemap'] });
   await component.load();
 
   assert.equal(component.widePanelsChoices.removeActiveItemsCalls, 3);
   assert.deepEqual(plain(component.widePanelsChoices.setChoiceByValueCalls), [['overview'], ['layout', 'devicemap']]);
-  assert.equal(component.statusBarItemsChoices.removeActiveItemsCalls, 3);
-  assert.deepEqual(plain(component.statusBarItemsChoices.setChoiceByValueCalls), [['cache']]);
 });
 
-test('payload() reports widePanels/statusBarItems unchanged', () => {
+test('payload() reports widePanels unchanged and no longer carries status_bar_items', () => {
   const { component } = createSettingsPanel();
   component.widePanels = ['config', 'energy'];
-  component.statusBarItems = ['storage', 'uptime'];
   const payload = component.payload();
   assert.deepEqual(plain(payload.wide_panels), ['config', 'energy']);
-  assert.deepEqual(plain(payload.status_bar_items), ['storage', 'uptime']);
+  assert.equal(Object.prototype.hasOwnProperty.call(payload, 'status_bar_items'), false);
 });
 
 test('load() and payload() carry the number format', async () => {
