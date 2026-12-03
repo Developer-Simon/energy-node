@@ -1258,7 +1258,8 @@
         // Browser-Speicher in ihrem eigenen Takt (history-view-card.js) und
         // braucht keinen Push-Zweig. Ohne diesen Eintrag erzwaenge eine
         // einzige Verlaufskachel den teuren Tausch bei jedem Tick.
-        const selfServed = new Set(['history_view']);
+        // Die Device-Map-Karte hoert selbst auf registry-updated und behaelt dabei Cytoscape und Zoom.
+        const selfServed = new Set(['history_view', 'device_map']);
         const items = [...this.$root.querySelectorAll('[data-layout-item-kind]')];
         // Leeres Raster heisst hier "nicht die Uebersicht" (das Geraete-Panel
         // benutzt dieselbe Komponente) oder "noch nichts geladen". Beide Male

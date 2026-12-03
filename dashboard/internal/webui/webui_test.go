@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -5125,6 +5127,77 @@ func TestOverviewRendersDeviceMapCard(t *testing.T) {
 	} {
 		if !strings.Contains(body, marker) {
 			t.Fatalf("device_map card does not contain %q: %s", marker, body)
+		}
+	}
+}
+
+// TestDeviceMapCardScriptsMatchEnergyPanel prueft, dass die Skripte der
+// Device-Map-Karte dieselben URLs wie das Energie-Panel laden. Eine
+// abweichende Schreibweise (anderes ?v=) laedt das Skript doppelt
+// (loadSingleAsset, dashboard.js).
+func TestDeviceMapCardScriptsMatchEnergyPanel(t *testing.T) {
+	source, err := fs.ReadFile(templateFS, "templates/base.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`id="energy-panel"[^>]*data-panel-script="([^"]*)"`).FindSubmatch(source)
+	if match == nil {
+		t.Fatal("energy-panel hat kein data-panel-script in base.html")
+	}
+	want := []string{
+		"/static/js-deps/cytoscape.min.js",
+		"/static/js/devicemap-model.js?v=16",
+		"/static/js/devicemap-subdevices.js?v=1",
+		"/static/js/energy-chains.js?v=2",
+		"/static/js/devicemap-graph.js?v=12",
+		"/static/js/devicemap-wiring.js?v=3",
+		"/static/js/devicemap-dataflow.js?v=5",
+		"/static/js/devicemap-node-svg.js?v=7",
+		"/static/js/devicemap-labels.js?v=6",
+		"/static/js/devicemap-switch.js?v=2",
+		"/static/js/devicemap-live.js?v=1",
+		"/static/js/devicemap-viewport.js?v=1",
+		"/static/js/devicemap-card.js?v=1",
+	}
+	if !reflect.DeepEqual(energyCardScripts["device_map"], want) {
+		t.Fatalf("energyCardScripts[device_map] = %v", energyCardScripts["device_map"])
+	}
+	panelScripts := strings.Split(string(match[1]), ",")
+	for _, script := range energyCardScripts["device_map"] {
+		file := strings.SplitN(script, "?", 2)[0]
+		for _, panelScript := range panelScripts {
+			if strings.HasSuffix(strings.SplitN(panelScript, "?", 2)[0], file) && !strings.HasSuffix(panelScript, script) {
+				t.Errorf("%s steht im Energie-Panel als %s, device_map laedt %s", file, panelScript, script)
+			}
+		}
+	}
+}
+
+// TestDeviceMapCardScriptsLoadOncePerLayout prueft, dass zwei Device-Map-
+// Karten im Raster jedes Skript genau einmal ausliefern.
+func TestDeviceMapCardScriptsLoadOncePerLayout(t *testing.T) {
+	layout := settings.Layout{Pages: []settings.Page{{
+		ID: "overview", Name: "Overview", Order: 0,
+		Groups: []settings.Group{{ID: "main", Name: "Main", Items: []settings.Item{
+			{ID: "map-a", Type: "device_map", Visible: true},
+			{ID: "map-b", Type: "device_map", Visible: true},
+		}}},
+	}}}
+	scripts := requiredEnergyCardScripts(layout, "")
+	want := energyCardScripts["device_map"]
+	if len(want) == 0 {
+		t.Fatal("device_map hat keine Skripte in energyCardScripts")
+	}
+	if len(scripts) != len(want) {
+		t.Fatalf("got %d scripts %v, want %d", len(scripts), scripts, len(want))
+	}
+	seen := map[string]int{}
+	for _, script := range scripts {
+		seen[script]++
+	}
+	for _, script := range want {
+		if seen[script] != 1 {
+			t.Errorf("%s geladen %d mal, want 1", script, seen[script])
 		}
 	}
 }

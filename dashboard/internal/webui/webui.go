@@ -638,6 +638,8 @@ func defaultLayout(devices []registry.DeviceView) settings.Layout {
 // base.html laedt es fuer jede Karte dieser Gruppe ohnehin mit. Die URLs
 // muessen buchstabengleich mit data-panel-script des Verlaufs-Panels sein,
 // sonst laedt das Panel sie ein zweites Mal (loadSingleAsset, dashboard.js).
+// device_map laedt Cytoscape und den Graphen-Stapel des Energie-Panels mit.
+// devicemap-viewport.js und devicemap-card.js fehlen dort, sie tragen ?v=1.
 var energyCardScripts = map[string][]string{
 	"energy_band":    {"/static/js/energy-band.js?v=2"},
 	"energy_ring":    {"/static/js/energy-ring.js?v=2"},
@@ -648,6 +650,21 @@ var energyCardScripts = map[string][]string{
 	"energy_stats":   {"/static/js-deps/apexcharts.min.js", "/static/js/energy-stats-model.js?v=5", "/static/js/energy-stats-card.js?v=5"},
 	"battery_status": {"/static/js/battery-status.js?v=2"},
 	"history_view":   {"/static/js-deps/apexcharts.min.js", "/static/js/history-chart.js?v=5", "/static/js/history-view-card.js?v=2"},
+	"device_map": {
+		"/static/js-deps/cytoscape.min.js",
+		"/static/js/devicemap-model.js?v=16",
+		"/static/js/devicemap-subdevices.js?v=1",
+		"/static/js/energy-chains.js?v=2",
+		"/static/js/devicemap-graph.js?v=12",
+		"/static/js/devicemap-wiring.js?v=3",
+		"/static/js/devicemap-dataflow.js?v=5",
+		"/static/js/devicemap-node-svg.js?v=7",
+		"/static/js/devicemap-labels.js?v=6",
+		"/static/js/devicemap-switch.js?v=2",
+		"/static/js/devicemap-live.js?v=1",
+		"/static/js/devicemap-viewport.js?v=1",
+		"/static/js/devicemap-card.js?v=1",
+	},
 }
 
 // requiredEnergyCardScripts liefert die Skripte aller sichtbaren Karten
