@@ -156,8 +156,8 @@ func TestMastheadAndStatusBarFollowTheLanguage(t *testing.T) {
 	german := renderOverviewWithLang(t, "de")
 	for _, want := range []string{
 		"<small data-masthead-subtitle>Discovery-getriebene Live-Ansicht und lokaler Gerätemanager</small>",
-		`<span class="runtime-status-label">Systemstatus</span>`,
-		"$t('status.mqtt.connected')",
+		`<div id="runtime-status-pop" class="status-pop" role="group" aria-label="Systemstatus"`,
+		"x-text=\"chipLabel\"",
 		"x-data=\"updateBar()\"",
 	} {
 		if !strings.Contains(german, want) {
@@ -167,7 +167,7 @@ func TestMastheadAndStatusBarFollowTheLanguage(t *testing.T) {
 	english := renderOverviewWithLang(t, "en")
 	for _, want := range []string{
 		"<small data-masthead-subtitle>Discovery-driven live view and local device manager</small>",
-		`<span class="runtime-status-label">System status</span>`,
+		`<div id="runtime-status-pop" class="status-pop" role="group" aria-label="System status"`,
 	} {
 		if !strings.Contains(english, want) {
 			t.Errorf("English overview lacks %q", want)

@@ -1161,30 +1161,6 @@ table.energy-board-table tr.is-stale td { color: var(--text-faint); }
 .history-view-plot { position: relative; overflow: hidden; }
 .license-footer { margin-top: 2.5rem; padding-top: .75rem; border-top: 1px solid var(--border-soft); color: var(--text-muted); font-size: .8rem; }
 .license-footer p { margin: 0; }
-/* Systemstatus-Zeile (base.html). Ambientes Panel zwischen Masthead und Nav -
-   wird nie geklickt, pollt alle 30 s /api/v1/health. Nach apple-design ist der
-   Alles-in-Ordnung-Zustand bewusst leise; sichtbar eskaliert wird nur bei
-   degraded/error. Container-Optik an die Energie-Karten angeglichen
-   (border-soft-Hairline, radius 12, weicher Schatten). */
-.runtime-status { display: flex; gap: .75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 1rem; padding: .7rem .9rem; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--panel); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); color: var(--text-subtle); }
-.runtime-status-summary { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; }
-/* Eyebrow-Mikrolabel: kleiner Text vertraegt positives Tracking (apple-design
-   Abschnitt 15), Praesenz kommt ueber Versalien + gedaempfte Farbe statt ueber
-   Groesse. Gleiche Idiomatik wie .energy-board-dir. */
-.runtime-status-label { font-size: .7rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); }
-/* Status-Pille, an .storage-health-badge angeglichen. Farbe/Fill traegt die
-   Zustandsklasse; der Wechsel laeuft als kurze Transition (nicht Keyframe),
-   damit ein 30-s-Repoll sauber neu ansetzt. */
-.runtime-status-badge { display: inline-flex; align-items: center; gap: .4rem; padding: .28rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; white-space: nowrap; transition: color .2s ease, background-color .2s ease; }
-/* Einmaliger weicher Halo beim Uebergang in einen Warnzustand - kein Dauerpuls
-   (apple-design Abschnitt 14: keine langsamen Endlos-Oszillationen). Der
-   Schatten easet einmal ein und bleibt, bis der Zustand wieder ok ist. */
-.runtime-status-badge::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; transition: box-shadow .25s ease; }
-.runtime-status-ok { color: var(--ok); background: transparent; }
-.runtime-status-degraded { color: var(--warn); background: var(--warn-bg); }
-.runtime-status-error { color: var(--bad); background: var(--bad-bg); }
-.runtime-status-degraded::before { box-shadow: 0 0 0 4px var(--warn-bg); }
-.runtime-status-error::before { box-shadow: 0 0 0 4px var(--bad-bg); }
 /* Update-Leiste unter dem Masthead (update-bar.js). Gleiche Kartenform wie
    .runtime-status, Rahmen und Grund tragen den Zustand. */
 .update-bar { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin-top: 1rem; padding: .65rem .9rem; border: 1px solid var(--accent-line); border-radius: 12px; background: color-mix(in srgb, var(--accent) 5%, var(--panel)); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
@@ -1275,21 +1251,6 @@ table.energy-board-table tr.is-stale td { color: var(--text-faint); }
   .update-bar-spin { transform-origin: 12px 12px; animation: update-bar-spin 1.1s linear infinite; }
 }
 @keyframes update-bar-spin { to { transform: rotate(360deg); } }
-.runtime-status-details { display: flex; gap: .85rem; flex-wrap: wrap; font-size: .82rem; }
-/* Einzug beim ersten Anzeigen - teilt sich die Keyframes mit dem Masthead
-   (masthead-rise / masthead-fade weiter oben), damit Kopfbereich und
-   Statuszeile als ein Vorgang settlen. Laeuft off-main-thread waehrend Alpine
-   bootet; #runtime-status haengt an x-cloak/x-show, die Animation also einmal
-   beim Erscheinen. Die Details-Zeile zieht nach, sobald der erste Poll da ist
-   (x-show="status") - das ersetzt den bisherigen harten Einblend-Sprung. */
-@media (prefers-reduced-motion: no-preference) {
-  .runtime-status { animation: masthead-rise .42s var(--ease-out) both; animation-delay: .06s; }
-  .runtime-status-details { animation: masthead-rise .4s var(--ease-out) both; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .runtime-status,
-  .runtime-status-details { animation: masthead-fade .25s ease both; }
-}
 /* Toasts (Glas, getoent nach Schwere). Der Stapel sitzt oben rechts, unter
    600px ueber die volle Breite wie ein iOS-Banner. min() statt 24rem: bei
    390px Viewport ragte ein langer Toast mit 24rem Breite und 1rem rechtem

@@ -93,6 +93,23 @@ test('ein zweiter init() auf runtimeStatusPanel legt kein zweites Intervall an',
   assert.equal(started, 1);
 });
 
+test('runtimeStatusPanel hoert nicht mehr auf die entfernte Statusfeld-Auswahl', () => {
+  const { factories, window } = load({ html: '<div id="runtime-status" data-runtime-status-enabled="true"></div>' });
+  const panel = factories.runtimeStatusPanel();
+  panel.$root = window.document.getElementById('runtime-status');
+  attachStores(panel);
+  const listened = [];
+  const addEventListener = window.document.addEventListener.bind(window.document);
+  window.document.addEventListener = (type, handler, options) => {
+    listened.push(type);
+    return addEventListener(type, handler, options);
+  };
+  window.setInterval = () => 1;
+  panel.init();
+  assert.equal(listened.includes('status-bar-items-changed'), false);
+  assert.equal(listened.includes('runtime-status-setting-changed'), true);
+});
+
 test('ein zweiter init() auf devicesPanel registriert keinen zweiten Zuhoerer', () => {
   const { factories, window } = load({ html: '<div id="overview-panel" class="panel active" data-device-view-mode="control"></div>' });
   const panel = factories.devicesPanel();

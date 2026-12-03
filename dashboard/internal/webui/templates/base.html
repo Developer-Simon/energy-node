@@ -89,7 +89,27 @@
   <header class="masthead">
     <div class="masthead-title">
       <h1 data-masthead-title{{if not .Masthead.ShowTitle}} hidden{{end}}>{{.Masthead.Title}}</h1>
-      {{template "lang-pill" .}}
+      <div class="masthead-tools">
+        <div id="runtime-status" class="status-chip-wrap" data-runtime-status-enabled="{{if .ShowRuntimeStatus}}true{{else}}false{{end}}" x-data="runtimeStatusPanel()" x-cloak x-show="enabled" x-on:keydown.escape.window="open = false" x-on:click.outside="open = false">
+          <button type="button" class="status-chip" x-bind:class="'is-' + level" aria-controls="runtime-status-pop" x-bind:aria-expanded="open ? 'true' : 'false'" x-on:click="open = !open">
+            <span class="status-chip-dot" aria-hidden="true"></span>
+            <span class="status-chip-long" aria-live="polite" x-text="chipLabel"></span>
+            <span class="status-chip-short" aria-hidden="true" x-text="chipShort"></span>
+          </button>
+          <div id="runtime-status-pop" class="status-pop" role="group" aria-label="{{t "status.title"}}" x-show="open" x-transition:enter="status-pop-enter" x-transition:enter-start="status-pop-from" x-transition:enter-end="status-pop-to" x-transition:leave="status-pop-leave" x-transition:leave-start="status-pop-to" x-transition:leave-end="status-pop-from">
+            <template x-for="row in issues" :key="'i-' + row.key">
+              <div class="status-row" x-bind:class="'is-' + row.level"><span x-text="row.label"></span><strong x-text="row.value"></strong></div>
+            </template>
+            <div class="status-sep" x-show="issues.length && rows.length"></div>
+            <template x-for="row in rows" :key="'r-' + row.key">
+              <div class="status-row"><span x-text="row.label"></span><strong x-text="row.value"></strong></div>
+            </template>
+            <div class="status-sep" x-show="canDiagnose"></div>
+            <button type="button" class="status-link" x-show="canDiagnose" x-on:click="open = false; setActivePanel('diagnostics-panel')">{{t "status.open_diagnostics"}} <span aria-hidden="true">›</span></button>
+          </div>
+        </div>
+        {{template "lang-pill" .}}
+      </div>
     </div>
     <small data-masthead-subtitle{{if not .Masthead.ShowSubtitle}} hidden{{end}}>{{if .Masthead.Subtitle}}{{.Masthead.Subtitle}}{{else}}{{t "masthead.subtitle"}}{{end}}</small>
   </header>
@@ -112,25 +132,6 @@
       <button type="button" class="update-bar-button is-ok" x-show="view.kind === 'ok'" x-on:click="openWhatsNew()" x-text="$t('update_bar.ok.action')"></button>
       <a class="update-bar-link" x-show="canOpenInstaller && ['running', 'fail'].includes(view.kind)" x-bind:href="redeployHref()" x-text="$t('update_bar.details')"></a>
       <button type="button" class="update-bar-dismiss" x-show="view.kind === 'fail'" x-on:click="acknowledge()" x-bind:aria-label="$t('update_bar.dismiss')" x-bind:title="$t('update_bar.dismiss')">×</button>
-    </div>
-  </div>
-  <div id="runtime-status" class="runtime-status" data-runtime-status-enabled="{{if .ShowRuntimeStatus}}true{{else}}false{{end}}" x-data="runtimeStatusPanel()" x-init="init()" x-cloak x-show="enabled" aria-live="polite" aria-atomic="true">
-    <div class="runtime-status-summary">
-      <span class="runtime-status-label">{{t "status.title"}}</span>
-      <span class="runtime-status-badge" x-bind:class="statusClass" x-text="statusLabel"></span>
-    </div>
-    <div class="runtime-status-details" x-show="status">
-      <span x-show="items.includes('mqtt')">MQTT: <strong x-text="status?.mqtt?.connected ? $t('status.mqtt.connected') : $t('status.mqtt.disconnected')"></strong></span>
-      <span x-show="items.includes('cache')">{{t "status.label.cache"}}: <strong x-text="status?.runtime_cache?.load_error || status?.runtime_cache?.write_error ? $t('status.cache.impaired') : (status?.runtime_cache?.loaded ? $t('status.cache.loaded') : $t('status.cache.not_loaded'))"></strong></span>
-      <span x-show="items.includes('storage')">{{t "status.label.storage"}}: <strong x-text="status?.storage?.available ? $t('status.storage.available') : $t('status.storage.unavailable')"></strong></span>
-      <span x-show="items.includes('uptime')">{{t "status.label.uptime"}}: <strong x-text="formatUptime(status?.uptime_seconds)"></strong></span>
-      <span x-show="items.includes('version')">{{t "status.label.version"}}: <strong x-text="status?.version || '-'"></strong></span>
-      <span x-show="items.includes('cpu_temp')">{{t "status.label.cpu_temp"}}: <strong x-text="formatTemp(status?.node?.telemetry?.cpu_temp_c)"></strong></span>
-      <span x-show="items.includes('cpu_load')">{{t "status.label.cpu_load"}}: <strong x-text="formatPct(status?.node?.telemetry?.cpu_load_pct)"></strong></span>
-      <span x-show="items.includes('ram')">{{t "status.label.ram"}}: <strong x-text="formatPct(status?.node?.telemetry?.ram_used_pct)"></strong></span>
-      <span x-show="items.includes('undervoltage')" x-bind:class="status?.node?.telemetry?.undervoltage_now ? 'runtime-status-degraded' : ''">
-        <strong x-text="status?.node?.telemetry?.undervoltage_now ? $t('status.undervoltage.now') : $t('status.undervoltage.ok')"></strong>
-      </span>
     </div>
   </div>
   {{if .OnboardingGuestNote}}<div class="ob-guest-note" role="status">

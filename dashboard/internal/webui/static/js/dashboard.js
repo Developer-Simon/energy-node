@@ -765,25 +765,120 @@
   document.addEventListener('focusin', placeFieldHelp);
   document.addEventListener('pointerover', placeFieldHelp);
 
+  // Reihenfolge der Detailzeilen. Eine Stoerung oben nimmt ihre Zeile weg,
+  // und eine Zeile fehlt auch, wenn ihre Messwerte nicht da sind.
+  const STATUS_ROWS = ['mqtt', 'cache', 'storage', 'uptime', 'version', 'cpu_temp', 'cpu_load', 'ram', 'undervoltage'];
+  const STATUS_ISSUE_ROW = {mqtt_disconnected: 'mqtt', cache_error: 'cache', storage_error: 'storage', undervoltage: 'undervoltage', cpu_hot: 'cpu_temp', ram_full: 'ram'};
+
   const runtimeStatusPanel = () => ({
-    status: null,
+    open: false,
     enabled: true,
-    items: ['mqtt', 'storage', 'uptime', 'version'],
+    status: null,
     loading: false,
     error: '',
     timer: null,
     settingChanged: null,
-    itemsChanged: null,
 
-    get statusLabel() {
-      if (this.loading && !this.status) return t('status.loading');
-      if (this.error && !this.status) return t('status.unavailable');
-      return this.status?.status === 'degraded' ? t('status.degraded') : t('status.ok');
+    // Die Texte kommen aus dem Katalog. Die Schluessel werden aus dem
+    // issue-Schluessel gebaut, deshalb die Liste hier:
+    // i18n-keys: status.issue.mqtt_disconnected.chip, status.issue.mqtt_disconnected.label, status.issue.mqtt_disconnected.value
+    // i18n-keys: status.issue.cache_error.chip, status.issue.cache_error.label, status.issue.cache_error.value
+    // i18n-keys: status.issue.storage_error.chip, status.issue.storage_error.label, status.issue.storage_error.value
+    // i18n-keys: status.issue.undervoltage.chip, status.issue.undervoltage.label, status.issue.undervoltage.value
+    // i18n-keys: status.issue.cpu_hot.chip, status.issue.cpu_hot.label, status.issue.cpu_hot.value
+    // i18n-keys: status.issue.ram_full.chip, status.issue.ram_full.label, status.issue.ram_full.value
+    // i18n-keys: status.issue.service_down.chip, status.issue.service_down.label, status.issue.service_down.value
+    get issues() {
+      // Der Server liefert die Liste schon sortiert. Die Sortierung hier
+      // (bad vor warn, sonst Reihenfolge) haelt den Chip auch bei anderer
+      // Quelle richtig.
+      return (this.status?.issues || [])
+        .map(issue => ({
+          key: issue.key,
+          level: issue.level,
+          chip: t(`status.issue.${issue.key}.chip`, issue.params),
+          label: t(`status.issue.${issue.key}.label`, issue.params),
+          value: t(`status.issue.${issue.key}.value`, issue.params),
+        }))
+        .sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
     },
 
-    get statusClass() {
-      if (this.error && !this.status) return 'runtime-status-error';
-      return this.status?.status === 'degraded' ? 'runtime-status-degraded' : 'runtime-status-ok';
+    get level() {
+      if (!this.status) return this.error ? 'bad' : 'loading';
+      if (this.issues.some(issue => issue.level === 'bad')) return 'bad';
+      return this.issues.length ? 'warn' : 'ok';
+    },
+
+    get chipLabel() {
+      if (this.level === 'loading') return t('status.loading');
+      if (!this.status) return t('status.unavailable');
+      const list = this.issues;
+      if (!list.length) return t('status.ok');
+      if (list.length === 1) return list[0].chip;
+      return this.level === 'bad'
+        ? tn('status.count.bad', list.length)
+        : tn('status.count.warn', list.length);
+    },
+
+    get chipShort() {
+      return this.level === 'ok' ? t('status.ready_short') : this.chipLabel;
+    },
+
+    get rows() {
+      const s = this.status;
+      if (!s) return [];
+      const flagged = new Set(this.issues.map(issue => STATUS_ISSUE_ROW[issue.key]).filter(Boolean));
+      const telemetry = s.node?.telemetry;
+      const rowOf = key => {
+        switch (key) {
+          case 'mqtt':
+            return s.mqtt == null ? null : {
+              label: t('status.label.mqtt'),
+              value: s.mqtt.connected ? t('status.mqtt.connected') : t('status.mqtt.disconnected'),
+            };
+          case 'cache': {
+            const cache = s.runtime_cache;
+            if (cache == null) return null;
+            let value = t('status.cache.not_loaded');
+            if (cache.load_error || cache.write_error) value = t('status.cache.impaired');
+            else if (cache.loaded) value = t('status.cache.loaded');
+            return {label: t('status.label.cache'), value};
+          }
+          case 'storage':
+            return s.storage == null ? null : {
+              label: t('status.label.storage'),
+              value: s.storage.available ? t('status.storage.available') : t('status.storage.unavailable'),
+            };
+          case 'uptime':
+            return {label: t('status.label.uptime'), value: this.formatUptime(s.uptime_seconds)};
+          case 'version':
+            return {label: t('status.label.version'), value: s.version || '-'};
+          case 'cpu_temp':
+            return telemetry?.cpu_temp_c === undefined ? null : {label: t('status.label.cpu_temp'), value: this.formatTemp(telemetry.cpu_temp_c)};
+          case 'cpu_load':
+            return telemetry?.cpu_load_pct === undefined ? null : {label: t('status.label.cpu_load'), value: this.formatPct(telemetry.cpu_load_pct)};
+          case 'ram':
+            return telemetry?.ram_used_pct === undefined ? null : {label: t('status.label.ram'), value: this.formatPct(telemetry.ram_used_pct)};
+          case 'undervoltage':
+            return telemetry == null ? null : {
+              label: t('status.label.voltage'),
+              value: telemetry.undervoltage_now ? t('status.voltage.low') : t('status.voltage.ok'),
+            };
+          default:
+            return null;
+        }
+      };
+      return STATUS_ROWS
+        .filter(key => !flagged.has(key))
+        .map(key => {
+          const row = rowOf(key);
+          return row && {key, ...row};
+        })
+        .filter(Boolean);
+    },
+
+    get canDiagnose() {
+      return Boolean(document.getElementById('tab-diagnostics'));
     },
 
     formatUptime(seconds) {
@@ -806,8 +901,8 @@
       try {
         this.status = await requestJSON('/api/v1/health');
       } catch (error) {
-        // Das Feld bleibt: statusLabel/statusClass leiten das Badge daraus ab.
-        // Der 30-s-Poll wuerde ohne die Entdopplung im Toast-Store die Liste
+        // Ohne Status zeigt der Chip "nicht verfuegbar" (level bad). Der
+        // 30-s-Poll wuerde ohne die Entdopplung im Toast-Store die Liste
         // fluten - der Zaehler fasst ihn zu einem hochzaehlenden Toast zusammen.
         this.error = error.message;
         this.$store.toasts.push(error.message, 'critical');
@@ -823,7 +918,6 @@
       // Fragment-Nachladen oder ein Panel-Wechsel doppelt einsteigen.
       if (this.timer) return;
       this.enabled = this.$root.dataset.runtimeStatusEnabled !== 'false';
-      this.items = (this.$root.dataset.statusBarItems || '').split(',').filter(Boolean);
       this.settingChanged = event => {
         this.enabled = Boolean(event.detail.enabled);
         if (!this.enabled) {
@@ -836,11 +930,7 @@
         this.load();
         if (!this.timer) this.timer = window.setInterval(() => this.load(), 30000);
       };
-      this.itemsChanged = event => {
-        this.items = event.detail?.items || [];
-      };
       document.addEventListener('runtime-status-setting-changed', this.settingChanged);
-      document.addEventListener('status-bar-items-changed', this.itemsChanged);
       if (this.enabled) {
         this.load();
         this.timer = window.setInterval(() => this.load(), 30000);
@@ -850,7 +940,6 @@
     destroy() {
       if (this.timer) window.clearInterval(this.timer);
       if (this.settingChanged) document.removeEventListener('runtime-status-setting-changed', this.settingChanged);
-      if (this.itemsChanged) document.removeEventListener('status-bar-items-changed', this.itemsChanged);
     },
   });
 
