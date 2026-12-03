@@ -110,6 +110,12 @@ test('role edges need the balance or data layer', async () => {
   assert.ok(ids(on.component).includes('data-role:pv'), 'the balance layer shows the role edge');
 });
 
+test('role edges also show with the data layer on, not only with balance', async () => {
+  const { component } = createLive(TABLE, { roleEdges: () => true, layers: () => ({ wiring: false, energy: true, balance: false, data: true }) });
+  await component.load();
+  assert.ok(ids(component).some(id => id.startsWith('data-role:')), 'the role edge ends at the balance node, which the data layer shows');
+});
+
 test('automation links follow the config', async () => {
   const map = { ...TABLE['/api/v1/device/map'], edges: [{ id: 'relation-1', parent_id: 'automation', child_id: 'pv', kind: 'via_device', created_at: '' }] };
   const table = { ...TABLE, '/api/v1/devices': [...DEVICES, { id: 'automation', name: 'Automation', entities: [] }], '/api/v1/device/map': map };
@@ -147,7 +153,7 @@ test('an empty map shows the empty state and renders without a canvas', async ()
   assert.equal(component.empty, true);
 });
 
-test('setFocus keeps a data edge of the focused device undimmed', async () => {
+test('the focus set of a device holds its trigger edge, so dimming leaves it', async () => {
   const { component, window } = createLive({ ...TABLE, '/api/v1/device/map/flows': FLOWS }, { layers: () => ({ wiring: false, energy: true, balance: false, data: true }) });
   window.fetch = routes({ ...TABLE, '/api/v1/device/map/flows': FLOWS });
   await component.load();

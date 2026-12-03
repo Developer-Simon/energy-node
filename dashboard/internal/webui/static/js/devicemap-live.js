@@ -227,12 +227,12 @@
         if (config.layers(this).data) {
           const edges = df.flowEdges(this.flows, this.baseNodeIds(), balanceId);
           const automation = positions.get('automation');
-          const missing = this.flowNodes().filter(node => !positions.has(node.id)).map(node => ({
+          const missingFlow = this.flowNodes().filter(node => !positions.has(node.id)).map(node => ({
             id: node.id,
             inputXs: edges.filter(edge => edge.to === node.id).map(edge => positions.get(edge.from)).filter(Boolean).map(position => position.x),
             anchor: node.kind === 'rule' && automation ? {x: automation.x, y: automation.y} : undefined,
           }));
-          for (const spot of df.placeFlowNodes({nodes: missing, allPositions: all(), snap})) positions.set(spot.id, {x: spot.x, y: spot.y});
+          for (const spot of df.placeFlowNodes({nodes: missingFlow, allPositions: all(), snap})) positions.set(spot.id, {x: spot.x, y: spot.y});
           for (const stub of this.stubInfo().nodes) {
             const anchor = positions.get(stub.anchor);
             if (anchor) positions.set(stub.id, df.stubPosition(anchor, stub.unresolved.direction, stub.index));
@@ -265,7 +265,10 @@
         const roles = config.roleEdges(this) ? this.roleEdgeList().filter(edge => nodeIds.has(edge.from)) : [];
         const flows = layers.data ? df.flowEdges(this.flows, this.baseNodeIds(), this.balanceId()) : [];
         const stubEdges = layers.data ? this.stubInfo().edges : [];
-        const edges = [...roles, ...flows, ...stubEdges].filter(edge => df.edgeVisible(edge, layers));
+        // Role edges end at the balance node, so they show with the balance
+        // or the data layer (the shared edgeVisible() rule covers balance only).
+        const roleVisible = Boolean(layers.balance || layers.data);
+        const edges = [...roles, ...flows, ...stubEdges].filter(edge => (edge.cat === 'role' ? roleVisible : df.edgeVisible(edge, layers)));
         return this.view.hide_automation_links ? edges.filter(edge => !df.isAutomationLink(edge)) : edges;
       },
 
@@ -390,7 +393,10 @@
       setFocus(id) {
         this.focusId = id;
         const df = window.DeviceMapDataflow;
-        const related = id ? df.relatedFocus(id, {wiringPairs: window.DeviceMapGraph.pairsOf(this.wiringEdges()), dataEdges: this.dataEdges(), layers: config.layers(this)}) : null;
+        const layers = config.layers(this);
+        // Same role edge rule as dataEdges(): balance or data shows them.
+        const focusLayers = {...layers, balance: Boolean(layers.balance || layers.data)};
+        const related = id ? df.relatedFocus(id, {wiringPairs: window.DeviceMapGraph.pairsOf(this.wiringEdges()), dataEdges: this.dataEdges(), layers: focusLayers}) : null;
         if (labels) labels.setDimmed(related ? related.nodes : null);
         if (!cy) return;
         cy.batch(() => {
