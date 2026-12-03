@@ -70,7 +70,6 @@ type Settings struct {
 	ShowDiagnosticEntitiesOnTile bool     `json:"show_diagnostic_entities_on_tile"`
 	LiveUpdateIntervalSeconds    int      `json:"live_update_interval_seconds"`
 	WidePanels                   []string `json:"wide_panels"`
-	StatusBarItems               []string `json:"status_bar_items"`
 
 	// Verlaufs-Historie. Die Messwerte selbst liegen ausschliesslich in der
 	// IndexedDB des Browsers - hier steht nur, wie aufgezeichnet und wie
@@ -653,7 +652,6 @@ func Default() Settings {
 		NumberFormat: numfmt.FormatAuto, NumberGrouping: numfmt.GroupingMatch,
 		ShowConfigEntitiesOnTile: false, ShowDiagnosticEntitiesOnTile: false,
 		LiveUpdateIntervalSeconds: 3, WidePanels: []string{"overview", "devices", "history", "layout", "settings"},
-		StatusBarItems:               []string{"mqtt", "storage", "uptime", "version"},
 		HistorySampleIntervalSeconds: 10,
 		HistoryRetentionMode:         HistoryRetentionModeTime,
 		HistoryRetentionHours:        6,
@@ -2114,9 +2112,6 @@ func normalizeSettings(value Settings) Settings {
 	}
 	if value.WidePanels == nil {
 		value.WidePanels = Default().WidePanels
-	}
-	if value.StatusBarItems == nil {
-		value.StatusBarItems = Default().StatusBarItems
 	}
 	if value.HistorySampleIntervalSeconds == 0 {
 		value.HistorySampleIntervalSeconds = Default().HistorySampleIntervalSeconds

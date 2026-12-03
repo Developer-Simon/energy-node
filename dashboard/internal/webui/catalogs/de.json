@@ -4279,7 +4279,7 @@
   "onboarding.setup.roles.title": "Energierollen zuordnen",
   "onboarding.setup.services.sub": "Welche Dienste installiert sind",
   "onboarding.setup.services.title": "Dienste",
-  "onboarding.setup.statusbar.text": "Die Leiste oben zeigt gerade MQTT, Speicher, Laufzeit und Version. Wähle, ob und was du davon dauerhaft sehen möchtest.",
+  "onboarding.setup.statusbar.text": "Oben rechts zeigt ein Chip, ob das System läuft. Ein Klick öffnet alle Werte. Wähle, ob er sichtbar sein soll.",
   "onboarding.setup.statusbar.title": "Systemstatus",
   "onboarding.setup.tabwidth.text": "Auf großen Bildschirmen dürfen Tabs die volle Fensterbreite nutzen. Mit Alle gilt das für jeden Tab.",
   "onboarding.setup.tabwidth.title": "Tab-Breite",

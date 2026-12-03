@@ -87,8 +87,7 @@ func Detect(in DetectInput) map[string]StepState {
 	mark("title", strings.TrimSpace(set.DashboardTitle) != "" ||
 		strings.TrimSpace(set.DashboardSubtitle) != "" ||
 		set.DashboardTitleHidden || set.DashboardSubtitleHidden)
-	mark("statusbar", !slices.Equal(set.StatusBarItems, defaults.StatusBarItems) ||
-		set.ShowRuntimeStatus != defaults.ShowRuntimeStatus)
+	mark("statusbar", set.ShowRuntimeStatus != defaults.ShowRuntimeStatus)
 	mark("tabwidth", !slices.Equal(set.WidePanels, defaults.WidePanels))
 	mark("updates", set.UpdateCheckDisabled)
 	mark("roles", hasAssignedRole(in.Energy))

@@ -37,7 +37,6 @@ type seedFile struct {
 	Theme             *string    `json:"theme"`
 	Title             *string    `json:"title"`
 	Subtitle          *string    `json:"subtitle"`
-	StatusBarItems    *[]string  `json:"status_bar_items"`
 	ShowRuntimeStatus *bool      `json:"show_runtime_status"`
 	WidePanels        *[]string  `json:"wide_panels"`
 	UpdateCheck       *bool      `json:"update_check"`
@@ -145,7 +144,7 @@ func templateRoles(template string) ([]string, error) {
 // applySeedSettings setzt die Einstellungen, die die Vorgaben nennen. Gespeichert
 // wird nur, wenn mindestens eine davon gesetzt ist.
 func applySeedSettings(seed seedFile, st *settings.Store) error {
-	if seed.Theme == nil && seed.Title == nil && seed.Subtitle == nil && seed.StatusBarItems == nil &&
+	if seed.Theme == nil && seed.Title == nil && seed.Subtitle == nil &&
 		seed.ShowRuntimeStatus == nil && seed.WidePanels == nil && seed.UpdateCheck == nil {
 		return nil
 	}
@@ -161,9 +160,6 @@ func applySeedSettings(seed seedFile, st *settings.Store) error {
 	}
 	if seed.Subtitle != nil {
 		set.DashboardSubtitle = *seed.Subtitle
-	}
-	if seed.StatusBarItems != nil {
-		set.StatusBarItems = slices.Clone(*seed.StatusBarItems)
 	}
 	if seed.ShowRuntimeStatus != nil {
 		set.ShowRuntimeStatus = *seed.ShowRuntimeStatus
@@ -238,7 +234,7 @@ func seedSets(seed seedFile, id string) bool {
 	case "title":
 		return nonEmpty(seed.Title) || nonEmpty(seed.Subtitle)
 	case "statusbar":
-		return seed.StatusBarItems != nil || seed.ShowRuntimeStatus != nil
+		return seed.ShowRuntimeStatus != nil
 	case "tabwidth":
 		return seed.WidePanels != nil
 	case "updates":

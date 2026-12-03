@@ -4279,7 +4279,7 @@
   "onboarding.setup.roles.title": "Assign energy roles",
   "onboarding.setup.services.sub": "Which services are installed",
   "onboarding.setup.services.title": "Services",
-  "onboarding.setup.statusbar.text": "The bar at the top currently shows MQTT, storage, uptime and version. Choose whether and what you want to see there permanently.",
+  "onboarding.setup.statusbar.text": "A chip at the top right shows whether the system is running. A click opens all values. Choose whether it is shown.",
   "onboarding.setup.statusbar.title": "System status",
   "onboarding.setup.tabwidth.text": "On large screens, tabs may use the full window width. With All, this applies to every tab.",
   "onboarding.setup.tabwidth.title": "Tab width",

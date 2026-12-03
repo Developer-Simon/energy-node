@@ -1167,73 +1167,41 @@ func TestSettingsRejectsUnknownWidePanel(t *testing.T) {
 	}
 }
 
-// TestSettingsStatusBarItemsDefault: die Vorgabe zeigt MQTT, Storage,
-// Uptime und die Dashboard-Version, aber nicht den Cache-Status.
-func TestSettingsStatusBarItemsDefault(t *testing.T) {
-	value, err := NewStore(t.TempDir()).LoadSettings()
+// TestSettingsIgnoresRetiredStatusBarItems: die Einstellung status_bar_items
+// ist entfallen. Alte settings.json mit dem Schluessel laden ohne Fehler und
+// schreiben ihn beim naechsten Speichern nicht mehr.
+func TestSettingsIgnoresRetiredStatusBarItems(t *testing.T) {
+	dir := t.TempDir()
+	raw, err := json.Marshal(Default())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"mqtt", "storage", "uptime", "version"}
-	if !reflect.DeepEqual(value.StatusBarItems, want) {
-		t.Fatalf("StatusBarItems = %v, want %v", value.StatusBarItems, want)
+	var document map[string]any
+	if err := json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestSettingsStatusBarItemsAcceptsEmptySelection(t *testing.T) {
-	dir := t.TempDir()
+	document["status_bar_items"] = []string{"mqtt"}
+	legacy, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), legacy, 0600); err != nil {
+		t.Fatal(err)
+	}
 	store := NewStore(dir)
 	value, err := store.LoadSettings()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("LoadSettings with retired status_bar_items: %v", err)
 	}
-	value.StatusBarItems = []string{}
 	if err := store.SaveSettings(value); err != nil {
 		t.Fatal(err)
 	}
-	reloaded, err := NewStore(dir).LoadSettings()
+	written, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(reloaded.StatusBarItems) != 0 {
-		t.Fatalf("StatusBarItems = %v, want leer", reloaded.StatusBarItems)
-	}
-}
-
-func TestSettingsRejectsUnknownStatusBarItem(t *testing.T) {
-	store := NewStore(t.TempDir())
-	value, err := store.LoadSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
-	value.StatusBarItems = []string{"gibt-es-nicht"}
-	if err := store.SaveSettings(value); err == nil {
-		t.Fatal("unbekannter Statuszeilen-Schluessel wurde angenommen")
-	}
-}
-
-func TestSettingsAcceptsTelemetryStatusBarItems(t *testing.T) {
-	store := NewStore(t.TempDir())
-	value, err := store.LoadSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
-	value.StatusBarItems = []string{"cpu_temp", "ram", "undervoltage"}
-	if err := store.SaveSettings(value); err != nil {
-		t.Fatalf("SaveSettings failed for telemetry status bar items: %v", err)
-	}
-	reloaded, err := store.LoadSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(reloaded.StatusBarItems) != 3 {
-		t.Fatalf("StatusBarItems = %v, want 3 items", reloaded.StatusBarItems)
-	}
-	expected := map[string]bool{"cpu_temp": true, "ram": true, "undervoltage": true}
-	for _, item := range reloaded.StatusBarItems {
-		if !expected[item] {
-			t.Fatalf("unexpected StatusBarItem %q", item)
-		}
+	if strings.Contains(string(written), "status_bar_items") {
+		t.Fatalf("saved settings still contain status_bar_items: %s", written)
 	}
 }
 
