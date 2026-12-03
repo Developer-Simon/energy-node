@@ -74,6 +74,7 @@ The options pick what the card draws:
 - **Tapping a device** highlights it and its connections, opens its details or
   does nothing.
 
-Ctrl and the mouse wheel zoom the map, on a Mac ⌘ and the wheel. On a phone two
+Hold Ctrl (⌘ on a Mac) and turn the mouse wheel to zoom the map. The wheel
+alone scrolls the page. On a phone two
 fingers move and zoom, one finger keeps scrolling the page. Once the view has
 moved, a **Fit** button brings the whole map back. A double tap does the same.
