@@ -3319,3 +3319,57 @@ func TestLearningMinutesPauseModeIsAccepted(t *testing.T) {
 		t.Fatal("learning_ha_reconcile_disabled defaults to true, want false")
 	}
 }
+
+// device_map: Vorgaben, unbekannte Werte und Klon der Map-Felder.
+func TestNormalizeDeviceMapDefaults(t *testing.T) {
+	layout := normalizeLayout(Layout{Version: 3, Pages: []Page{{ID: "p", Name: "P", Groups: []Group{{
+		ID: "g", Name: "G", Items: []Item{{ID: "m", Type: "device_map", Span: "full", Visible: true}},
+	}}}}})
+	item := layout.Pages[0].Groups[0].Items[0]
+	want := [9]string{"off", "on", "on", "off", "off", "off", "", "", "highlight"}
+	got := [9]string{item.MapWiring, item.MapEnergy, item.MapBalance, item.MapData, item.MapRoleEdges, item.MapAutomationLinks, item.MapEdgeStyle, item.MapWidth, item.MapTap}
+	if got != want {
+		t.Fatalf("device_map defaults = %q, want %q", got, want)
+	}
+}
+
+func TestNormalizeDeviceMapUnknownValues(t *testing.T) {
+	layout := normalizeLayout(Layout{Version: 3, Pages: []Page{{ID: "p", Name: "P", Groups: []Group{{
+		ID: "g", Name: "G", Items: []Item{{ID: "m", Type: "device_map", Span: "full", Visible: true,
+			MapTap: "zoom", MapEdgeStyle: "wavy", MapWidth: "maybe", MapData: "yes"}},
+	}}}}})
+	item := layout.Pages[0].Groups[0].Items[0]
+	if item.MapTap != "highlight" || item.MapEdgeStyle != "" || item.MapWidth != "" || item.MapData != "off" {
+		t.Fatalf("unknown values = tap %q, edge %q, width %q, data %q; want highlight, \"\", \"\", off",
+			item.MapTap, item.MapEdgeStyle, item.MapWidth, item.MapData)
+	}
+}
+
+func TestNormalizeClearsMapFieldsOnOtherTypes(t *testing.T) {
+	layout := normalizeLayout(Layout{Version: 3, Pages: []Page{{ID: "p", Name: "P", Groups: []Group{{
+		ID: "g", Name: "G", Items: []Item{{ID: "s", Type: "energy_stats", Span: "1", Visible: true, MapTap: "modal", MapWiring: "on", MapEdgeStyle: "curved", MapWidth: "on"}},
+	}}}}})
+	item := layout.Pages[0].Groups[0].Items[0]
+	if item.MapWiring != "" || item.MapEnergy != "" || item.MapBalance != "" || item.MapData != "" || item.MapRoleEdges != "" || item.MapAutomationLinks != "" || item.MapEdgeStyle != "" || item.MapWidth != "" || item.MapTap != "" {
+		t.Fatalf("fremder Typ traegt Map-Felder: %+v", item)
+	}
+}
+
+func TestDeviceMapLayoutValidates(t *testing.T) {
+	layout := Layout{Version: 3, Pages: []Page{{ID: "p", Name: "P", Groups: []Group{{
+		ID: "g", Name: "G", Items: []Item{{ID: "m", Type: "device_map", Span: "full", Visible: true,
+			MapWiring: "on", MapEnergy: "off", MapBalance: "off", MapData: "on", MapRoleEdges: "on",
+			MapAutomationLinks: "on", MapEdgeStyle: "straight", MapWidth: "off", MapTap: "modal"}},
+	}}}}}
+	if err := validateLayout(layout); err != nil {
+		t.Fatalf("validateLayout: %v", err)
+	}
+	before := cloneLayout(layout)
+	after := cloneLayout(normalizeLayout(layout))
+	if !reflect.DeepEqual(before, after) {
+		t.Fatalf("Klon veraendert device_map: before %+v, after %+v", before, after)
+	}
+	if !reflect.DeepEqual(layout, cloneLayout(layout)) {
+		t.Fatal("cloneLayout verliert device_map-Felder")
+	}
+}
