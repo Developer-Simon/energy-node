@@ -56,7 +56,11 @@
           on(window, 'device-map-changed', () => this.load());
           const wake = () => setTimeout(() => this.flowAnimator().start(), 0);
           on(document, 'visibilitychange', wake);
-          on(window, 'dashboard-panel-changed', wake);
+          on(window, 'dashboard-panel-changed', () => {
+            wake();
+            // Back on the panel: the energy values went stale while it was hidden.
+            if (this.isActive()) this.refreshEnergy();
+          });
         }
         this.loading = true;
         try {

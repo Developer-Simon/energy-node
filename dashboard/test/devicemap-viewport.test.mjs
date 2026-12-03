@@ -286,3 +286,18 @@ test('destroy stops listening on the container', () => {
   wheel(win, container, { deltaY: -100, ctrlKey: true });
   assert.equal(cy.zoomCalls.length, 0);
 });
+
+test('attaching a new cy cancels a running fit spring on the old one', () => {
+  const { cy: cyA, vp, raf } = setup();
+  const cyB = fakeCy();
+  vp.attach(cyA);
+  cyA.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
+  vp.fitAnimated();
+  raf.tick(1000 / 60);
+  assert.equal(raf.count(), 1, 'spring is running on cy A');
+  const callsOnA = cyA.viewportCalls.length;
+  vp.attach(cyB);
+  assert.equal(raf.count(), 0, 'the spring frame is cancelled by attach');
+  for (let i = 2; i <= 10; i++) raf.tick((i * 1000) / 60);
+  assert.equal(cyA.viewportCalls.length, callsOnA, 'cy A gets no viewport call after the re-render');
+});

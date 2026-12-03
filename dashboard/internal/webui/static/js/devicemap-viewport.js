@@ -234,6 +234,8 @@
 
     // Bindet eine Cytoscape-Instanz: Zoom- und Pan-Grenzen, Pill und Doppeltipp.
     const attach = c => {
+      // Eine laufende Feder gehoert zur alten Instanz und stoppt vor dem Neubinden.
+      cancel();
       // Mehrfach-Aufruf sicher: alte Bindungen abbauen, bevor neu gebunden wird.
       if (attachedCy) {
         attachedCy.off('viewport', updatePill);

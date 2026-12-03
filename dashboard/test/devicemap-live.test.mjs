@@ -188,3 +188,22 @@ test('destroy clears the pending refresh, so no energy fetch follows', async () 
   await new Promise(resolve => setTimeout(resolve, 1100));
   assert.equal(energyCalls.length, loaded + 1, 'the cleared timer does not fetch energy again');
 });
+
+test('returning to the overview refreshes energy, while inactive registry updates are skipped', async () => {
+  const energyCalls = [];
+  let active = false;
+  const { component, window } = createLive(TABLE, { isActive: () => active });
+  window.fetch = async url => { if (String(url).endsWith('/api/v1/energy')) energyCalls.push(String(url)); return routes(TABLE)(url); };
+  await component.load();
+  try {
+    const loaded = energyCalls.length;
+    window.dispatchEvent(new window.Event('registry-updated'));
+    assert.equal(energyCalls.length, loaded, 'an inactive card skips the registry update');
+    active = true;
+    window.dispatchEvent(new window.Event('dashboard-panel-changed'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(energyCalls.length, loaded + 1, 'waking the active card fetches energy once');
+  } finally {
+    component.destroy();
+  }
+});
