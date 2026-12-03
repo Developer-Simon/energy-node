@@ -1,5 +1,43 @@
 # Changelog
 
+## v0.12.1-pre.1 (2026-12-03)
+
+### Features
+
+- **health:** derive a ranked issue list from the node state (c7c1a75)
+- **health:** report issues and level, count only installed services (f290fb2)
+- **dashboard:** one title row with a status chip that names its cause (0c99637)
+- **dashboard:** slide one tab indicator to the active tab (d2cc213)
+- **dashboard:** show CPU temperature and load in one status row (be61f28)
+- **dashboard:** show the remaining storage life in the status popover (c1e5e20)
+- **dashboard:** give the status chip a tour target (d753b60)
+- **dashboard:** A compact header whose status chip names the cause of a problem (#316)
+
+### Fixes
+
+- **dashboard:** format the status chip values for the locale (ce581a5)
+- **health:** warn when the storage medium reports its end of life (327b355)
+- **dashboard:** record the cache-bust marks for the prerelease line (7490abd)
+
+### Refactors
+
+- **settings:** retire status_bar_items, the status popover shows every value (4a944fb)
+- **settings:** drop the status field chooser from settings and installer (1b4cce1)
+
+### Documentation
+
+- **dashboard:** describe the status chip and bump the changed assets (97f7d92)
+
+### Tests
+
+- **dashboard:** check that the title row never truncates (28ca2c5)
+
+### Style
+
+- **dashboard:** style the title row and the status chip (d28e19e)
+- **dashboard:** give update, guest and example notes one slim row form (10a1384)
+- **dashboard:** darken the install button on hover so its label keeps contrast (8cb0b15)
+
 ## v0.12.0 (2026-12-02)
 
 ### Features
@@ -375,6 +413,7 @@
 - **automations:** correct the learning methods after the spec check (#306) (0296218)
 - **dashboard:** keep the Run at most field of the scenario editor in one row (#310) (9e29569)
 - **auth:** give existing admins the network permission (#313) (5766220)
+- **release:** align the cache-bust marks with main for v0.12.0 (2ad3918)
 - **history:** keep proxies from compressing the event streams (#304) (0298760)
 - **automations:** correct the learning feature after the full review (#296) (88f3c75)
 - Monitoring names values without a role and links to the learning settings (#303) (29450b8)

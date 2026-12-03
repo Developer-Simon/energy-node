@@ -1,0 +1,26 @@
+{
+  "de": {
+    "*": "Kompakte Kopfzeile, deren Status-Chip die Ursache einer Störung nennt"
+  },
+  "en": {
+    "*": "A compact header whose status chip names the cause of a problem"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "target": "status-chip",
+          "text": {
+            "de": "Titel, Status und Sprache stehen jetzt in einer Zeile. Der Status ist grün, solange alles läuft. Bei einer Störung wird er gelb oder rot und nennt die Ursache. Ein Klick zeigt alle Werte.",
+            "en": "Title, status and language now share one row. The status stays green while everything runs. When something is wrong it turns yellow or red and names the cause. A click shows all values."
+          },
+          "title": {
+            "de": "Neue Kopfzeile",
+            "en": "New header"
+          }
+        }
+      ]
+    }
+  }
+}
