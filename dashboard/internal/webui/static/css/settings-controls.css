@@ -504,8 +504,8 @@
 
 /* --- Karten, die die volle Rasterbreite brauchen ---------------------
    Der Darstellungs-Tab hat Karten mit den breiten Choices.js-Mehrfach-
-   auswahlen (Tab-Breite, Angaben im Systemstatus) - die stehen ueber
-   beide Spalten, nicht halbbreit gequetscht. */
+   auswahlen (Tab-Breite) - die stehen ueber beide Spalten, nicht
+   halbbreit gequetscht. */
 .setting-card--wide { grid-column: 1 / -1; }
 
 /* Der Speicherzustand ist jetzt selbst eine .setting-card; das margin-top

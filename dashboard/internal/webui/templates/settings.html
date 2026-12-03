@@ -465,22 +465,6 @@
         <span>{{t "settings.runtime_status.show"}}</span>
         <span class="settings-toggle"><input id="show-runtime-status" type="checkbox" role="switch" x-model="showRuntimeStatus" x-bind:aria-checked="showRuntimeStatus" x-bind:disabled="!canEditSettings"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></span>
       </label>
-      <div class="settings-multiselect-row settings-status-bar-items">
-        <label for="status-bar-items-select">
-          {{t "settings.runtime_status.bar_items"}}
-          <span class="field-help">
-            <button class="field-help-trigger" type="button" aria-label="{{t "settings.runtime_status.bar_items_help_button"}}">
-              <svg><use href="#ico-help"></use></svg>
-            </button>
-            <span class="field-help-text" role="tooltip">{{t "settings.runtime_status.bar_items_help"}}</span>
-          </span>
-        </label>
-        <select id="status-bar-items-select" x-ref="statusBarItemsSelect" multiple x-on:change="statusBarItems = syncFromChoices(statusBarItemsChoices, statusBarItemOptions)" x-bind:disabled="!canEditSettings">
-          <template x-for="item in statusBarItemOptions" x-bind:key="item.key">
-            <option x-bind:value="item.key" x-text="$t(item.label)"></option>
-          </template>
-        </select>
-      </div>
     </div>
 
     <div class="setting-card" data-tour="tabwidth">

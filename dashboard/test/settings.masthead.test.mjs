@@ -27,7 +27,7 @@ const settingsResponse = {
   health_score_threshold: 180, sweep_interval_seconds: 300,
   show_runtime_status: true, device_view_mode: 'compact', theme: 'mint',
   show_config_entities_on_tile: false, show_diagnostic_entities_on_tile: false,
-  live_update_interval_seconds: 3, wide_panels: [], status_bar_items: [],
+  live_update_interval_seconds: 3, wide_panels: [],
   dashboard_title: 'Werkstatt', dashboard_subtitle: '',
   dashboard_title_hidden: false, dashboard_subtitle_hidden: true,
 };
@@ -56,7 +56,7 @@ function load() {
   vm.runInContext(scriptSource, dom.getInternalVMContext());
   const component = factories.settingsPanel();
   attachStores(component);
-  component.$refs = { widePanelsSelect: dom.window.document.createElement('select'), statusBarItemsSelect: dom.window.document.createElement('select') };
+  component.$refs = { widePanelsSelect: dom.window.document.createElement('select') };
   return { dom, component, saved };
 }
 

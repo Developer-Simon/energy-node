@@ -68,7 +68,6 @@ func TestOverviewRendersManagerControls(t *testing.T) {
 		"revision-diff", "revisionPanel(revisionConfig())", "setRevisionView('diff')",
 		"diagnosticsPanel", "diagnostics-health-heading", "sortedHealthScores", "diagnostics-health-status", "sort('entity_id')", "settingsPanel", "item.entity_id || '-'", "storage-health-heading", "Speicherzustand", "Geschätzte Restlaufzeit", "loadStorageHealth()",
 		"settings-wide-panels", "Tabs ohne Breitendeckelung", "widePanelOptions", "wide-panels-select", "initChoices()",
-		"settings-status-bar-items", "Angaben im Systemstatus", "statusBarItemOptions", "status-bar-items-select",
 	}
 	for _, marker := range markers {
 		if !strings.Contains(body, marker) {

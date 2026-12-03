@@ -89,11 +89,6 @@
           <div class="dash-body dash-fold"><div class="dash-fold-in">
             <div class="dash-field" :class="{ 'dash-off': prefs.show_runtime_status === false }">
               <label class="dash-switch"><span x-text="t('dashboard.statusbar.switch')"></span><span class="settings-toggle"><input type="checkbox" role="switch" :checked="prefs.show_runtime_status !== false" @change="prefs.show_runtime_status = $event.target.checked"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></span></label>
-              <div class="chips" role="group" :aria-label="t('dashboard.statusbar.group')">
-                <template x-for="id in ['mqtt', 'cache', 'storage', 'uptime', 'version', 'cpu_temp', 'cpu_load', 'ram', 'undervoltage']" :key="id">
-                  <span class="chipk" role="checkbox" tabindex="0" :data-chip="id" :class="{ on: chipOn('statusbar', id) }" :aria-checked="chipOn('statusbar', id)" @click="toggleChip('statusbar', id)" @keydown.enter.prevent="toggleChip('statusbar', id)" @keydown.space.prevent="toggleChip('statusbar', id)" x-text="t('dashboard.item.' + id)"></span>
-                </template>
-              </div>
             </div>
           </div></div>
         </div>

@@ -55,7 +55,7 @@ test('settingsPanel load() uebernimmt update_check_disabled aus der Antwort', as
     health_score_threshold: 3, sweep_interval_seconds: 300,
     show_runtime_status: true, device_view_mode: 'compact', theme: 'mint',
     show_config_entities_on_tile: false, show_diagnostic_entities_on_tile: false,
-    live_update_interval_seconds: 3, wide_panels: [], status_bar_items: [],
+    live_update_interval_seconds: 3, wide_panels: [],
     update_check_disabled: true,
   };
   const { dom, factories } = load({
@@ -67,7 +67,7 @@ test('settingsPanel load() uebernimmt update_check_disabled aus der Antwort', as
   });
   const component = factories.settingsPanel();
   attachStores(component);
-  component.$refs = { widePanelsSelect: dom.window.document.createElement('select'), statusBarItemsSelect: dom.window.document.createElement('select') };
+  component.$refs = { widePanelsSelect: dom.window.document.createElement('select') };
   await component.load();
   assert.equal(component.updateCheckDisabled, true);
   dom.window.close();
@@ -89,7 +89,7 @@ test('settingsPanel load() and payload() carry changelog_history unchanged to th
     health_score_threshold: 3, sweep_interval_seconds: 300,
     show_runtime_status: true, device_view_mode: 'compact', theme: 'mint',
     show_config_entities_on_tile: false, show_diagnostic_entities_on_tile: false,
-    live_update_interval_seconds: 3, wide_panels: [], status_bar_items: [],
+    live_update_interval_seconds: 3, wide_panels: [],
     changelog_history: 'all',
   };
   const { dom, factories } = load({
@@ -100,7 +100,7 @@ test('settingsPanel load() and payload() carry changelog_history unchanged to th
   });
   const component = factories.settingsPanel();
   attachStores(component);
-  component.$refs = { widePanelsSelect: dom.window.document.createElement('select'), statusBarItemsSelect: dom.window.document.createElement('select') };
+  component.$refs = { widePanelsSelect: dom.window.document.createElement('select') };
   await component.load();
   assert.equal(component.payload().changelog_history, 'all');
   dom.window.close();

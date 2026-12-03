@@ -22,7 +22,7 @@ const settingsResponse = (overrides = {}) => ({
   health_score_threshold: 180, sweep_interval_seconds: 300,
   show_runtime_status: true, device_view_mode: 'compact', theme: 'mint',
   show_config_entities_on_tile: false, show_diagnostic_entities_on_tile: false,
-  live_update_interval_seconds: 3, wide_panels: [], status_bar_items: [],
+  live_update_interval_seconds: 3, wide_panels: [],
   number_format: 'auto', number_grouping: 'match',
   ...overrides,
 });
@@ -43,7 +43,6 @@ function createPanel(fetchImpl) {
   attachStores(component);
   component.$refs = {
     widePanelsSelect: dom.window.document.createElement('select'),
-    statusBarItemsSelect: dom.window.document.createElement('select'),
   };
   return { dom, component };
 }
