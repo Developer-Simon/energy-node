@@ -1,13 +1,13 @@
 package httpapi
 
 import (
-	"errors"
 	"testing"
 	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/mqttclient"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/runtimecache"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/storagehealth"
 )
 
 func f64(v float64) *float64 { return &v }
@@ -91,12 +91,35 @@ func TestHealthIssuesUndervoltage(t *testing.T) {
 	}
 }
 
-func TestHealthIssuesStorageError(t *testing.T) {
-	in := healthBase()
-	in.StorageErr = errors.New("lsblk failed")
-	issues := collectHealthIssues(in)
-	if len(issues) != 1 || issues[0].Key != "storage_error" || issues[0].Params["reason"] != "lsblk failed" {
-		t.Fatalf("issues = %+v, want storage_error with reason", issues)
+func TestHealthIssuesStorageWorn(t *testing.T) {
+	cases := []struct {
+		name   string
+		report *storagehealth.Report
+		want   bool
+	}{
+		{"nil report", nil, false},
+		{"pre-eol normal", &storagehealth.Report{Available: true, PreEOL: &storagehealth.PreEOL{Code: 1}}, false},
+		{"pre-eol warning", &storagehealth.Report{Available: true, PreEOL: &storagehealth.PreEOL{Code: 2}}, true},
+		{"pre-eol critical", &storagehealth.Report{Available: true, PreEOL: &storagehealth.PreEOL{Code: 3}}, true},
+		{"life time 10", &storagehealth.Report{Available: true, LifeTimeA: &storagehealth.LifeTime{Code: 10}}, false},
+		{"life time budget exceeded", &storagehealth.Report{Available: true, LifeTimeA: &storagehealth.LifeTime{Code: 11}}, true},
+		{"unavailable", &storagehealth.Report{Available: false, PreEOL: &storagehealth.PreEOL{Code: 3}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := healthBase()
+			in.Storage = tc.report
+			issues := collectHealthIssues(in)
+			if !tc.want {
+				if len(issues) != 0 {
+					t.Fatalf("issues = %+v, want none", issues)
+				}
+				return
+			}
+			if len(issues) != 1 || issues[0].Key != "storage_worn" || issues[0].Level != "warn" {
+				t.Fatalf("issues = %+v, want [storage_worn warn]", issues)
+			}
+		})
 	}
 }
 

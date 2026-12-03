@@ -1446,13 +1446,11 @@ func handleHealth(cache runtimecache.StatusProvider, storageProvider storageheal
 			response.MQTT = &mqtt
 			issueInput.MQTT = &mqtt
 		}
-		var storageErr error
 		storage := map[string]any{"available": false, "reason": "Speichermedium-Diagnose ist nicht verfügbar"}
 		if storageProvider != nil {
 			report, err := storageProvider.Check(r.Context())
 			if err != nil {
 				storage["reason"] = err.Error()
-				storageErr = err
 			} else {
 				storage = map[string]any{
 					"available":  report.Available,
@@ -1463,7 +1461,14 @@ func handleHealth(cache runtimecache.StatusProvider, storageProvider storageheal
 				}
 				if report.Estimate != nil {
 					storage["remaining_label"] = report.Estimate.RemainingLabel
+					storage["remaining_key"] = report.Estimate.RemainingKey
+					storage["remaining_params"] = report.Estimate.RemainingParams
 				}
+				if report.LifeTimeA != nil {
+					storage["life_time_key"] = report.LifeTimeA.LabelKey
+					storage["life_time_params"] = report.LifeTimeA.LabelParams
+				}
+				issueInput.Storage = &report
 			}
 		}
 		response.Storage = storage
@@ -1478,7 +1483,6 @@ func handleHealth(cache runtimecache.StatusProvider, storageProvider storageheal
 			issueInput.Services = ns.Services
 			issueInput.Window = nodeAgent.ServiceWindow
 		}
-		issueInput.StorageErr = storageErr
 		response.Issues = collectHealthIssues(issueInput)
 		response.Level = healthLevelOf(response.Issues)
 		response.Status = "ok"
