@@ -49,8 +49,9 @@ const ATTRS = {
   'role-edges': 'off', 'automation-links': 'on', 'edge-style': '', width: '', tap: 'none',
 };
 
-// Builds a fresh jsdom with the overview panel and one card section per call.
-function createCard(overrides = {}, { table = TABLE, panelActive = true } = {}) {
+// Builds one jsdom with the overview panel and one card section per entry of
+// the list. All cards share the window, the panel scope and the observers.
+function createCards(overridesList, { table = TABLE, panelActive = true } = {}) {
   const dom = new JSDOM(`<!doctype html><html><body><div id="overview-panel"${panelActive ? ' class="active"' : ''}></div></body></html>`, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/' });
   const window = dom.window;
   window.fetch = routes(table);
@@ -72,18 +73,26 @@ function createCard(overrides = {}, { table = TABLE, panelActive = true } = {}) 
   const context = dom.getInternalVMContext();
   for (const name of files) vm.runInContext(fs.readFileSync(path.join(jsDir, name), 'utf8'), context);
 
-  const section = window.document.createElement('section');
-  section.className = 'device-map-card';
-  const attrs = { ...ATTRS, ...overrides };
-  for (const [key, value] of Object.entries(attrs)) section.setAttribute(`data-map-${key}`, value);
-  window.document.body.append(section);
-  const canvas = window.document.createElement('div');
-  section.append(canvas);
+  const components = overridesList.map(overrides => {
+    const section = window.document.createElement('section');
+    section.className = 'device-map-card';
+    const attrs = { ...ATTRS, ...overrides };
+    for (const [key, value] of Object.entries(attrs)) section.setAttribute(`data-map-${key}`, value);
+    window.document.body.append(section);
+    const canvas = window.document.createElement('div');
+    section.append(canvas);
+    const component = registry.deviceMapCard();
+    component.$el = section;
+    component.$refs = { canvas };
+    return component;
+  });
+  return { components, window, scope, observers };
+}
 
-  const component = registry.deviceMapCard();
-  component.$el = section;
-  component.$refs = { canvas };
-  return { component, window, scope, observers, section };
+// One card in its own window, the common case for the tests below.
+function createCard(overrides = {}, opts) {
+  const page = createCards([overrides], opts);
+  return { ...page, component: page.components[0] };
 }
 
 test('options come from the data attributes', async () => {
@@ -135,16 +144,64 @@ test('inactive when the overview is hidden or the card is out of view', async ()
 });
 
 test('two cards keep their own options', async () => {
-  const dom = createCard({ tap: 'highlight' });
-  const second = createCard({ tap: 'modal' });
-  await dom.component.load();
-  await second.component.load();
-  dom.component.onNodeTap('pv');
-  second.component.onNodeTap('pv');
-  assert.equal(dom.component.focusId, 'pv', 'first card highlights');
-  assert.equal(second.component.focusId, null, 'second card does not');
-  assert.deepEqual(plain(second.scope.selected), ['pv'], 'second card opens the modal');
-  assert.deepEqual(plain(dom.scope.selected), [], 'first card does not open it');
+  const { components, scope } = createCards([{ tap: 'highlight' }, { tap: 'modal' }]);
+  const [highlight, modal] = components;
+  await highlight.load();
+  await modal.load();
+  highlight.onNodeTap('pv');
+  modal.onNodeTap('pv');
+  assert.equal(highlight.focusId, 'pv', 'the highlight card focuses');
+  assert.equal(modal.focusId, null, 'the modal card does not focus');
+  assert.deepEqual(plain(scope.selected), ['pv'], 'only the modal card opens the device');
+  highlight.onNodeTap('wb');
+  assert.equal(highlight.focusId, 'wb', 'the highlight card keeps its own focus');
+  assert.equal(modal.focusId, null, 'the modal card keeps no focus');
+});
+
+// Captures setTimeout and clearTimeout of the card's window, so the hint
+// timer runs only when the test fires it.
+function fakeTimers(window) {
+  const pending = new Map();
+  let now = 0;
+  let nextId = 1;
+  window.setTimeout = (fn, ms) => { const id = nextId++; pending.set(id, { fn, due: now + ms }); return id; };
+  window.clearTimeout = id => { pending.delete(id); };
+  return {
+    pending,
+    advance(ms) {
+      now += ms;
+      for (const [id, timer] of [...pending]) {
+        if (timer.due <= now) { pending.delete(id); timer.fn(); }
+      }
+    },
+  };
+}
+
+test('hint shows the two finger text and hides after 1500 ms', async () => {
+  const { component, window } = createCard();
+  const timers = fakeTimers(window);
+  component.showHint('two_fingers');
+  assert.equal(component.hintShown, true);
+  assert.equal(component.hintText, window.I18n.t('device_map.hint.two_fingers'));
+  timers.advance(1499);
+  assert.equal(component.hintShown, true, 'still shown before 1500 ms');
+  timers.advance(1);
+  assert.equal(component.hintShown, false, 'hidden after 1500 ms');
+});
+
+test('wheel hint uses the Mac text on a Mac and the Ctrl text elsewhere', async () => {
+  const mac = createCard();
+  Object.defineProperty(mac.window.navigator, 'platform', { value: 'MacIntel', configurable: true });
+  fakeTimers(mac.window);
+  mac.component.showHint('wheel');
+  assert.equal(mac.component.hintText, mac.window.I18n.t('device_map.hint.wheel_mac'));
+
+  const linux = createCard();
+  Object.defineProperty(linux.window.navigator, 'platform', { value: 'Linux x86_64', configurable: true });
+  fakeTimers(linux.window);
+  linux.component.showHint('wheel');
+  assert.equal(linux.component.hintText, linux.window.I18n.t('device_map.hint.wheel'));
+  assert.notEqual(linux.component.hintText, mac.component.hintText);
 });
 
 test('dimmed opacity is 25 percent', async () => {

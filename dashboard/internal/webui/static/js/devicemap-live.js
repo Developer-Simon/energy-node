@@ -86,6 +86,10 @@
       destroy() {
         this._offs.forEach(off => off());
         this._offs = [];
+        // A refresh still waiting in the window would fetch energy after the
+        // map is gone.
+        if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+        this._pending = false;
         this.flowAnimator().stop();
         if (labels) { labels.destroy(); labels = null; }
         if (cy) { cy.destroy(); cy = null; }

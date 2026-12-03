@@ -164,3 +164,27 @@ test('the focus set of a device holds its trigger edge, so dimming leaves it', a
   assert.doesNotThrow(() => component.setFocus('pv'));
   assert.equal(component.focusId, 'pv');
 });
+
+test('destroy clears the pending refresh, so no energy fetch follows', async () => {
+  const energyCalls = [];
+  const { component, window } = createLive(TABLE, { isActive: () => true });
+  window.fetch = async url => { if (String(url).endsWith('/api/v1/energy')) energyCalls.push(String(url)); return routes(TABLE)(url); };
+  await component.load();
+  const loaded = energyCalls.length;
+  const cleared = [];
+  const realClear = window.clearTimeout;
+  window.clearTimeout = id => { cleared.push(id); realClear(id); };
+  component.onRegistryUpdated();
+  const pendingTimer = component._timer;
+  assert.ok(pendingTimer, 'the refresh window is armed');
+  assert.equal(energyCalls.length, loaded + 1, 'the first update fetches energy at once');
+  component.onRegistryUpdated();
+  assert.equal(component._pending, true, 'a second update inside the window is pending');
+  component.destroy();
+  assert.ok(cleared.includes(pendingTimer), 'destroy clears the armed refresh timer');
+  assert.equal(component._timer, null);
+  assert.equal(component._pending, false, 'destroy drops the pending update');
+  // Real timer: the refresh window is 1000 ms, wait past it.
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  assert.equal(energyCalls.length, loaded + 1, 'the cleared timer does not fetch energy again');
+});
