@@ -547,7 +547,7 @@ func TestHealthVersionDefaultsToDev(t *testing.T) {
 func TestHealthReportsServiceLiveness(t *testing.T) {
 	a := nodeagent.New(nodeagent.Options{NodeID: "energy_node"})
 	a.SetServiceCatalog([]string{"apsystems"}, map[string]appconfig.ServicePoll{"apsystems": {PollIntervalS: 60, DiagnosticPollMultiplier: 10}})
-	h := handleHealth(nil, nil, nil, a, time.Now(), "test", time.Now)
+	h := handleHealth(nil, nil, nil, a, nil, time.Now(), "test", time.Now)
 	rec := httptest.NewRecorder()
 	h(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
 	var body map[string]any
@@ -2790,5 +2790,50 @@ func TestEntityCommandObserverSkippedWhenPublishFails(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Fatalf("observer calls after failed publish = %d, want 0", calls)
+	}
+}
+
+func TestHealthCarriesIssuesAndLevel(t *testing.T) {
+	disconnected := fakeMQTTStatusProvider{status: mqttclient.Status{Connected: false}}
+	h := handleHealth(nil, nil, disconnected, nil, nil, time.Now(), "test", time.Now)
+	rec := httptest.NewRecorder()
+	h(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	var body struct {
+		Status string `json:"status"`
+		Level  string `json:"level"`
+		Issues []struct {
+			Key string `json:"key"`
+		} `json:"issues"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode health body: %v", err)
+	}
+	if body.Level != "bad" || body.Status != "degraded" {
+		t.Fatalf("level=%q status=%q, want bad/degraded: %s", body.Level, body.Status, rec.Body)
+	}
+	if len(body.Issues) == 0 || body.Issues[0].Key != "mqtt_disconnected" {
+		t.Fatalf("issues = %+v, want mqtt_disconnected first", body.Issues)
+	}
+
+	connected := fakeMQTTStatusProvider{status: mqttclient.Status{Connected: true}}
+	h = handleHealth(nil, nil, connected, nil, nil, time.Now(), "test", time.Now)
+	rec = httptest.NewRecorder()
+	h(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decode health body: %v", err)
+	}
+	var ok struct {
+		Status string `json:"status"`
+		Level  string `json:"level"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &ok); err != nil {
+		t.Fatal(err)
+	}
+	if ok.Level != "ok" || ok.Status != "ok" {
+		t.Fatalf("level=%q status=%q, want ok/ok: %s", ok.Level, ok.Status, rec.Body)
+	}
+	if string(raw["issues"]) != "[]" {
+		t.Fatalf("issues = %s, want []", raw["issues"])
 	}
 }

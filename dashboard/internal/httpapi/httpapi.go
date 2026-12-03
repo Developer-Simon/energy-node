@@ -215,6 +215,10 @@ type RouterDependencies struct {
 	// tuya. main.go fuellt sie ueber Config.ServiceInstalled; nil heisst
 	// hier wie dort "alles an".
 	InstalledServices map[string]bool
+	// ServiceInstalled ist dieselbe Auswahl als Funktion, fuer den Health-
+	// Befund service_down: nicht installierte Dienste melden nichts. main.go
+	// fuellt sie ueber Config.ServiceInstalled; nil heisst "alles installiert".
+	ServiceInstalled func(id string) bool
 	// InstallerStateDir ist das Zustandsverzeichnis von Installer und Updater
 	// (installed-manifest.json, selection.json, changelog.json), aus dem die
 	// Versionsseite liest. Leer heisst versions.DefaultStateDir.
@@ -353,7 +357,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	if now == nil {
 		now = func() time.Time { return time.Now().UTC() }
 	}
-	g.HandleFunc("/api/v1/health", handleHealth(cache, storageProvider, dependencies.MQTT, dependencies.NodeAgent, dependencies.StartedAt, dependencies.Version, now))
+	g.HandleFunc("/api/v1/health", handleHealth(cache, storageProvider, dependencies.MQTT, dependencies.NodeAgent, dependencies.ServiceInstalled, dependencies.StartedAt, dependencies.Version, now))
 	g.HandleFunc("/api/v1/runtime-cache", handleRuntimeCache(cache))
 	g.Handle("/static/", webui.Static())
 	g.Handle("/i18n/", webui.I18nScript())
@@ -1381,7 +1385,11 @@ func handleShellyPresets(store *shellypresets.Store) http.HandlerFunc {
 }
 
 type healthResponse struct {
-	Status        string              `json:"status"`
+	Status string `json:"status"`
+	// Level ist der schlimmste Befund: "ok", "warn" oder "bad".
+	Level string `json:"level"`
+	// Issues listet die Befunde, schlimme zuerst. Immer ein Array.
+	Issues        []healthIssue       `json:"issues"`
 	RuntimeCache  runtimecache.Status `json:"runtime_cache"`
 	Version       string              `json:"version"`
 	UptimeSeconds *int64              `json:"uptime_seconds,omitempty"`
@@ -1405,29 +1413,25 @@ type nodeStatus struct {
 }
 
 // nodeAgent is threaded through for Task 6/7 (healthResponse.Node).
-func handleHealth(cache runtimecache.StatusProvider, storageProvider storagehealth.Provider, mqttStatus mqttclient.StatusProvider, nodeAgent *nodeagent.Agent, startedAt time.Time, version string, now func() time.Time) http.HandlerFunc {
+func handleHealth(cache runtimecache.StatusProvider, storageProvider storagehealth.Provider, mqttStatus mqttclient.StatusProvider, nodeAgent *nodeagent.Agent, installed func(string) bool, startedAt time.Time, version string, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w)
 			return
 		}
 		status := runtimecache.Status{}
-		result := "ok"
 		if cache != nil {
 			status = cache.Status()
-			if status.Degraded() {
-				result = "degraded"
-			}
 		}
 		currentTime := now()
 		if version == "" {
 			version = "dev"
 		}
 		response := healthResponse{
-			Status:       result,
 			RuntimeCache: status,
 			Version:      version,
 		}
+		issueInput := healthIssueInput{Cache: status, Installed: installed}
 		if !startedAt.IsZero() {
 			uptime := currentTime.Sub(startedAt)
 			if uptime < 0 {
@@ -1435,20 +1439,20 @@ func handleHealth(cache runtimecache.StatusProvider, storageProvider storageheal
 			}
 			uptimeSeconds := int64(uptime / time.Second)
 			response.UptimeSeconds = &uptimeSeconds
+			issueInput.Uptime = uptime
 		}
 		if mqttStatus != nil {
 			mqtt := mqttStatus.Status()
 			response.MQTT = &mqtt
-			if !mqtt.Connected {
-				result = "degraded"
-			}
+			issueInput.MQTT = &mqtt
 		}
+		var storageErr error
 		storage := map[string]any{"available": false, "reason": "Speichermedium-Diagnose ist nicht verfügbar"}
 		if storageProvider != nil {
 			report, err := storageProvider.Check(r.Context())
 			if err != nil {
 				storage["reason"] = err.Error()
-				result = "degraded"
+				storageErr = err
 			} else {
 				storage = map[string]any{
 					"available":  report.Available,
@@ -1462,7 +1466,6 @@ func handleHealth(cache runtimecache.StatusProvider, storageProvider storageheal
 				}
 			}
 		}
-		response.Status = result
 		response.Storage = storage
 		response.Features = map[string]int{"history_exchange": exchangeProtocolVersion}
 		if nodeAgent != nil {
@@ -1471,6 +1474,16 @@ func handleHealth(cache runtimecache.StatusProvider, storageProvider storageheal
 				ns.Telemetry = &tel
 			}
 			response.Node = ns
+			issueInput.Telemetry = ns.Telemetry
+			issueInput.Services = ns.Services
+			issueInput.Window = nodeAgent.ServiceWindow
+		}
+		issueInput.StorageErr = storageErr
+		response.Issues = collectHealthIssues(issueInput)
+		response.Level = healthLevelOf(response.Issues)
+		response.Status = "ok"
+		if len(response.Issues) > 0 {
+			response.Status = "degraded"
 		}
 		writeJSON(w, response)
 	}
