@@ -90,7 +90,7 @@
     <div class="masthead-title">
       <h1 data-masthead-title{{if not .Masthead.ShowTitle}} hidden{{end}}>{{.Masthead.Title}}</h1>
       <div class="masthead-tools">
-        <div id="runtime-status" class="status-chip-wrap" data-runtime-status-enabled="{{if .ShowRuntimeStatus}}true{{else}}false{{end}}" x-data="runtimeStatusPanel()" x-cloak x-show="enabled" x-on:keydown.escape.window="open = false" x-on:click.outside="open = false">
+        <div id="runtime-status" class="status-chip-wrap" data-tour="status-chip" data-runtime-status-enabled="{{if .ShowRuntimeStatus}}true{{else}}false{{end}}" x-data="runtimeStatusPanel()" x-cloak x-show="enabled" x-on:keydown.escape.window="open = false" x-on:click.outside="open = false">
           <button type="button" class="status-chip" x-bind:class="'is-' + level" aria-controls="runtime-status-pop" x-bind:aria-expanded="open ? 'true' : 'false'" x-on:click="open = !open">
             <span class="status-chip-dot" aria-hidden="true"></span>
             <span class="status-chip-long" aria-live="polite" x-text="chipLabel"></span>
