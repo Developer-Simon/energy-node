@@ -1345,7 +1345,7 @@ table.energy-board-table tr.is-stale td { color: var(--text-faint); }
   .update-bar-button:hover,
   .update-bar-link:hover,
   .example-note-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-  .update-bar-button.is-primary:hover { background: color-mix(in srgb, var(--accent) 86%, white); }
+  .update-bar-button.is-primary:hover { background: color-mix(in srgb, var(--accent) 88%, black); color: var(--accent-ink); }
 }
 .update-bar-button.is-primary { background: var(--accent); color: var(--accent-ink); }
 .update-bar-button.is-ok { color: var(--ok); }
