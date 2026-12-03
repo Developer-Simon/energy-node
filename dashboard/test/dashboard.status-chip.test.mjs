@@ -19,6 +19,7 @@ const source = fs.readFileSync(
 const stubI18n = {
   t: (key, params) => (params ? `${key}|${JSON.stringify(params)}` : key),
   tn: (key, n) => `${key}#${n}`,
+  formatNumber: (value, digits) => value.toFixed(digits).replace('.', ','),
 };
 
 function createPanel() {
@@ -128,4 +129,17 @@ test('rows show the undervoltage state with the voltage keys', () => {
   const row = panel.rows.find(entry => entry.key === 'undervoltage');
   assert.equal(row.label, 'status.label.voltage');
   assert.equal(row.value, 'status.voltage.ok');
+});
+
+test('cpu_hot and ram_full values reach the catalog in the locale number format', () => {
+  const panel = createPanel();
+  panel.status = {
+    level: 'warn',
+    issues: [
+      { key: 'cpu_hot', level: 'warn', params: { value: 81.2 } },
+      { key: 'ram_full', level: 'warn', params: { value: 93 } },
+    ],
+  };
+  assert.equal(panel.issues[0].value, 'status.issue.cpu_hot.value|{"value":"81,2"}');
+  assert.equal(panel.issues[1].value, 'status.issue.ram_full.value|{"value":"93"}');
 });

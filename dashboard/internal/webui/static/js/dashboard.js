@@ -770,6 +770,17 @@
   const STATUS_ROWS = ['mqtt', 'cache', 'storage', 'uptime', 'version', 'cpu_temp', 'cpu_load', 'ram', 'undervoltage'];
   const STATUS_ISSUE_ROW = {mqtt_disconnected: 'mqtt', cache_error: 'cache', storage_error: 'storage', undervoltage: 'undervoltage', cpu_hot: 'cpu_temp', ram_full: 'ram'};
 
+  // Dezimalstellen der numerischen Werte in einer Stoerung. Der Server liefert
+  // die Zahl roh, der Text soll das Locale-Dezimalzeichen zeigen.
+  const STATUS_ISSUE_DECIMALS = {cpu_hot: 1, ram_full: 0};
+  const localizedParams = issue => {
+    const params = issue.params;
+    const decimals = STATUS_ISSUE_DECIMALS[issue.key];
+    if (!params || typeof params.value !== 'number' || decimals === undefined) return params;
+    if (!window.I18n || typeof window.I18n.formatNumber !== 'function') return params;
+    return {...params, value: window.I18n.formatNumber(params.value, decimals)};
+  };
+
   const runtimeStatusPanel = () => ({
     open: false,
     enabled: true,
@@ -793,13 +804,16 @@
       // (bad vor warn, sonst Reihenfolge) haelt den Chip auch bei anderer
       // Quelle richtig.
       return (this.status?.issues || [])
-        .map(issue => ({
-          key: issue.key,
-          level: issue.level,
-          chip: t(`status.issue.${issue.key}.chip`, issue.params),
-          label: t(`status.issue.${issue.key}.label`, issue.params),
-          value: t(`status.issue.${issue.key}.value`, issue.params),
-        }))
+        .map(issue => {
+          const params = localizedParams(issue);
+          return {
+            key: issue.key,
+            level: issue.level,
+            chip: t(`status.issue.${issue.key}.chip`, params),
+            label: t(`status.issue.${issue.key}.label`, params),
+            value: t(`status.issue.${issue.key}.value`, params),
+          };
+        })
         .sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
     },
 
