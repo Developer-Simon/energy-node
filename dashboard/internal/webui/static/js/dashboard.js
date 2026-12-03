@@ -819,7 +819,7 @@
   // Reihenfolge der Detailzeilen. Eine Stoerung oben nimmt ihre Zeile weg,
   // und eine Zeile fehlt auch, wenn ihre Messwerte nicht da sind.
   const STATUS_ROWS = ['mqtt', 'cache', 'storage', 'uptime', 'version', 'cpu', 'ram', 'undervoltage'];
-  const STATUS_ISSUE_ROW = {mqtt_disconnected: 'mqtt', cache_error: 'cache', storage_error: 'storage', undervoltage: 'undervoltage', cpu_hot: 'cpu', ram_full: 'ram'};
+  const STATUS_ISSUE_ROW = {mqtt_disconnected: 'mqtt', cache_error: 'cache', storage_worn: 'storage', undervoltage: 'undervoltage', cpu_hot: 'cpu', ram_full: 'ram'};
 
   // Dezimalstellen der numerischen Werte in einer Stoerung. Der Server liefert
   // die Zahl roh, der Text soll das Locale-Dezimalzeichen zeigen.
@@ -845,7 +845,7 @@
     // issue-Schluessel gebaut, deshalb die Liste hier:
     // i18n-keys: status.issue.mqtt_disconnected.chip, status.issue.mqtt_disconnected.label, status.issue.mqtt_disconnected.value
     // i18n-keys: status.issue.cache_error.chip, status.issue.cache_error.label, status.issue.cache_error.value
-    // i18n-keys: status.issue.storage_error.chip, status.issue.storage_error.label, status.issue.storage_error.value
+    // i18n-keys: status.issue.storage_worn.chip, status.issue.storage_worn.label, status.issue.storage_worn.value
     // i18n-keys: status.issue.undervoltage.chip, status.issue.undervoltage.label, status.issue.undervoltage.value
     // i18n-keys: status.issue.cpu_hot.chip, status.issue.cpu_hot.label, status.issue.cpu_hot.value
     // i18n-keys: status.issue.ram_full.chip, status.issue.ram_full.label, status.issue.ram_full.value
@@ -909,11 +909,15 @@
             else if (cache.loaded) value = t('status.cache.loaded');
             return {label: t('status.label.cache'), value};
           }
-          case 'storage':
-            return s.storage == null ? null : {
-              label: t('status.label.storage'),
-              value: s.storage.available ? t('status.storage.available') : t('status.storage.unavailable'),
-            };
+          case 'storage': {
+            const st = s.storage;
+            if (!st || !st.available) return null;
+            // i18n-keys: storage_health.remaining.days, storage_health.remaining.years, storage_health.life_time.range, storage_health.life_time.exceeded
+            let value = '';
+            if (st.remaining_key) value = t(st.remaining_key, this.storageParams(st.remaining_params));
+            else if (st.life_time_key) value = t(st.life_time_key, this.storageParams(st.life_time_params));
+            return value ? {label: t('status.label.storage'), value} : null;
+          }
           case 'uptime':
             return {label: t('status.label.uptime'), value: this.formatUptime(s.uptime_seconds)};
           case 'version':
@@ -964,6 +968,17 @@
 
     formatTemp(v) { return (v === null || v === undefined) ? '-' : `${window.I18n.formatNumber(v, 1)} °C`; },
     formatPct(v) { return (v === null || v === undefined) ? '-' : `${Math.round(v)} %`; },
+    // Zahlen aus dem Speicherbericht (Jahre, Tage, Prozent) im Locale-Format.
+    storageParams(params) {
+      if (!params) return params;
+      const out = {};
+      for (const [k, v] of Object.entries(params)) {
+        out[k] = typeof v === 'number' && window.I18n && typeof window.I18n.formatNumber === 'function'
+          ? window.I18n.formatNumber(v, Number.isInteger(v) ? 0 : 1)
+          : v;
+      }
+      return out;
+    },
 
     async load() {
       this.loading = true;

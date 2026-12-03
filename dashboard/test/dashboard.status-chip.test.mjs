@@ -163,3 +163,64 @@ test('cpu_hot and ram_full values reach the catalog in the locale number format'
   assert.equal(panel.issues[0].value, 'status.issue.cpu_hot.value|{"value":"81,2"}');
   assert.equal(panel.issues[1].value, 'status.issue.ram_full.value|{"value":"93"}');
 });
+
+test('storage row is left out without a usable report', () => {
+  const panel = createPanel();
+  panel.status = { level: 'ok', issues: [], storage: { available: false } };
+  assert.equal(panel.rows.some(row => row.key === 'storage'), false);
+});
+
+test('storage row is left out when the report has no life data', () => {
+  const panel = createPanel();
+  panel.status = { level: 'ok', issues: [], storage: { available: true } };
+  assert.equal(panel.rows.some(row => row.key === 'storage'), false);
+});
+
+test('storage row shows the remaining life with localized numbers', () => {
+  const panel = createPanel();
+  panel.status = {
+    level: 'ok',
+    issues: [],
+    storage: {
+      available: true,
+      remaining_key: 'storage_health.remaining.years',
+      remaining_params: { min: 3.5, max: 5 },
+    },
+  };
+  const row = panel.rows.find(entry => entry.key === 'storage');
+  assert.equal(row.label, 'status.label.storage');
+  assert.notEqual(row.value, '');
+  assert.notEqual(row.value, 'storage_health.remaining.years');
+  assert.match(row.value, /"min":"3,5"/);
+  assert.match(row.value, /"max":"5"/);
+});
+
+test('storage row shows the used endurance range', () => {
+  const panel = createPanel();
+  panel.status = {
+    level: 'ok',
+    issues: [],
+    storage: {
+      available: true,
+      life_time_key: 'storage_health.life_time.range',
+      life_time_params: { from: 0, to: 10 },
+    },
+  };
+  const row = panel.rows.find(entry => entry.key === 'storage');
+  assert.equal(row.value, 'storage_health.life_time.range|{"from":"0","to":"10"}');
+});
+
+test('storage row is left out while a worn storage issue is shown', () => {
+  const panel = createPanel();
+  panel.status = {
+    level: 'warn',
+    issues: [{ key: 'storage_worn', level: 'warn' }],
+    storage: {
+      available: true,
+      life_time_key: 'storage_health.life_time.exceeded',
+      life_time_params: {},
+    },
+  };
+  assert.equal(panel.rows.some(row => row.key === 'storage'), false);
+  assert.equal(panel.chipLabel, 'status.issue.storage_worn.chip');
+});

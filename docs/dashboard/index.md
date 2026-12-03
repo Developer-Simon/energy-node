@@ -49,11 +49,11 @@ any device.
 
 Every tab has the same frame.
 
-The header shows the title, a status chip and the language switch. The chip
-says Operational while everything runs. When something is wrong it turns
-yellow or red and names the cause, for example a disconnected broker,
-undervoltage or a bridge that stopped. A click opens all values: broker
-connection, cache, storage, uptime, version, CPU temperature, CPU load, RAM and
+The header shows the title, a status chip and the language switch. The chip says
+Operational while everything runs. When something is wrong it turns yellow or
+red and names the cause, for example a disconnected broker, undervoltage or a
+bridge that stopped. A click opens all values: broker connection, cache,
+remaining storage life, uptime, version, CPU temperature and load, RAM and
 voltage. Notices such as an available update appear as slim rows below the
 title.
 
