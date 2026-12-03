@@ -27,7 +27,8 @@ state_topic. So laesst sich z. B. Plug Balcony im Preset alle-funktionen
 schalten.
 
     python3 minibroker.py [PORT] [FIXTURE.json] [--simulate]
-                          [--service-status DEVICES_DIR] [--reject-config NAME ...]
+                          [--service-status DEVICES_DIR] [--alive-service ID ...]
+                          [--reject-config NAME ...]
                           [--login USER PASSWORD] [--control-port PORT]
 
 PORT       Standard 18883.
@@ -51,6 +52,11 @@ FIXTURE    JSON-Liste aus {"topic": ..., "payload": ...}; payload darf ein
            So zeigt die Konfigurationsseite ihren Dienststatus, auch nach
            einem Speichern (erst Ausstehend, dann Angewendet). Ein Herzschlag
            alle SERVICE_HEARTBEAT Sekunden haelt die Dienste "active".
+--alive-service ID
+           Spielt einen Dienst ohne Geraetedatei (z. B. tuya, trucki): jeder
+           Herzschlag meldet retained outstation/<ID>/status/online "1" und
+           outstation/<ID>/settings/status mit runtime_status "ok". Nur
+           zusammen mit --service-status wirksam. Mehrfach angebbar.
 --reject-config NAME
            Meldet die Konfiguration NAME (z. B. battery_soc_devices) als
            abgelehnt: runtime_status "rejected", applied_revision bleibt die
@@ -689,13 +695,14 @@ def service_id_for_config(name):
     return None
 
 
-def service_status_scan(devices_dir, state, beat):
+def service_status_scan(devices_dir, state, beat, alive=()):
     # Ein Durchlauf von service_status_loop. Ein Dienst liest seine Datei,
     # meldet das Ergebnis retained auf settings/status und nennt dabei die
     # Pruefsumme der Datei. Genau diese vergleicht die Konfigurationsseite mit
     # der Datei, die sie geschrieben hat - deshalb hier die echte SHA-256 der
     # Bytes auf der Platte. Der Modus kommt aus dem Zustand (accept, reject,
     # silent); silent meldet weder Status noch Herzschlag.
+    with_file = set()
     for path in sorted(Path(devices_dir).glob("*.json")):
         name = path.stem
         if name.endswith(".schema"):
@@ -703,6 +710,7 @@ def service_status_scan(devices_dir, state, beat):
         service_id = service_id_for_config(name)
         if not service_id:
             continue
+        with_file.add(service_id)
         try:
             revision = hashlib.sha256(path.read_bytes()).hexdigest()
         except OSError:
@@ -728,14 +736,26 @@ def service_status_scan(devices_dir, state, beat):
         broadcast(state.messages, state.connections, f"{base}/status/online", b"1", True)
         broadcast(state.messages, state.connections, f"{base}/settings/status",
                   json.dumps(status).encode("utf-8"), True)
+    if not beat:
+        return
+    # Dienste ohne Geraetedatei halten sich nur per Herzschlag aktiv. Hat ein
+    # Dienst eine Datei, meldet der Scan oben seinen Status schon.
+    for service_id in alive:
+        if service_id in with_file:
+            continue
+        base = f"outstation/{service_id}"
+        status = {"last_update": int(time.time()), "runtime_status": "ok", "error": ""}
+        broadcast(state.messages, state.connections, f"{base}/status/online", b"1", True)
+        broadcast(state.messages, state.connections, f"{base}/settings/status",
+                  json.dumps(status).encode("utf-8"), True)
 
 
-def service_status_loop(devices_dir, state):
+def service_status_loop(devices_dir, state, alive=()):
     last_beat = 0.0
     while True:
         now = time.time()
         beat = now - last_beat >= SERVICE_HEARTBEAT
-        service_status_scan(devices_dir, state, beat)
+        service_status_scan(devices_dir, state, beat, alive)
         if beat:
             last_beat = now
         time.sleep(SERVICE_SCAN_INTERVAL)
@@ -817,7 +837,7 @@ def make_control_server(state, port):
 
 
 def parse_args(argv):
-    opts = {"simulate": False, "service_status": None, "rejected": set(), "login": None,
+    opts = {"simulate": False, "service_status": None, "alive": [], "rejected": set(), "login": None,
             "control_port": None, "positional": []}
     i = 0
     while i < len(argv):
@@ -830,6 +850,9 @@ def parse_args(argv):
         elif arg == "--service-status":
             i += 1
             opts["service_status"] = argv[i]
+        elif arg == "--alive-service":
+            i += 1
+            opts["alive"].append(argv[i])
         elif arg == "--reject-config":
             i += 1
             opts["rejected"].add(argv[i])
@@ -853,7 +876,7 @@ def main():
     threading.Thread(target=simulate_loop, args=(state,), daemon=True).start()
     if opts["service_status"]:
         threading.Thread(target=service_status_loop,
-                         args=(opts["service_status"], state),
+                         args=(opts["service_status"], state, opts["alive"]),
                          daemon=True).start()
     if opts["control_port"] is not None:
         control = make_control_server(state, opts["control_port"])

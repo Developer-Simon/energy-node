@@ -316,6 +316,7 @@ env_build_dashboard() {
 # Startet den Fake-MQTT-Broker (Log: $WORK/broker.log).
 env_start_broker() {
   local args=("$MQTT_PORT" "$FIXTURE" "--service-status" "$WORK/devices")
+  args+=("--alive-service" apsystems "--alive-service" trucki "--alive-service" tuya)
   [[ "${SIMULATE:-0}" == "1" ]] && args+=("--simulate")
   [[ -n "${MQTT_BROKER_PASSWORD:-}" ]] && args+=("--login" "$MQTT_USERNAME" "$MQTT_BROKER_PASSWORD")
   [[ -n "${BROKER_CONTROL_PORT:-}" ]] && args+=("--control-port" "$BROKER_CONTROL_PORT")

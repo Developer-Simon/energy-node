@@ -306,3 +306,13 @@ def test_control_pv_throttle_and_reset(control):
     assert state.pv_throttle is True
     call(base, "POST", "/reset", {})
     assert state.pv_throttle is False
+
+
+def test_alive_service_is_published(tmp_path):
+    state = make_state()
+    minibroker.service_status_scan(str(tmp_path), state, True, alive=["tuya"])
+    assert state.messages["outstation/tuya/status/online"] == b"1"
+    status = settings_status(state, "tuya")
+    assert status["runtime_status"] == "ok"
+    assert status["error"] == ""
+    assert isinstance(status["last_update"], int)
