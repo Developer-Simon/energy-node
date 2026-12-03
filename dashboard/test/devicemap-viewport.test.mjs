@@ -140,6 +140,24 @@ test('spring settles without overshoot', () => {
   assert.ok(Math.abs(positions[47] - 1) < 0.001, 'after 0.8 s closer than 0.001');
 });
 
+test('deviation stays finite for a zero-sized map', () => {
+  const { api } = setup();
+  const target = { zoom: 0.5, pan: { x: 24, y: 24 } };
+  const value = api.deviation({ zoom: 0.5, pan: { x: 30, y: 24 } }, target, { width: 0, height: 0 });
+  assert.ok(Number.isFinite(value));
+});
+
+test('attaching the same cy twice keeps one viewport handler', () => {
+  const shown = [];
+  const { cy, vp } = setup({ onFitShown: value => shown.push(value) });
+  vp.attach(cy);
+  vp.attach(cy);
+  assert.equal(cy.handlers.viewport.length, 1, 'one viewport listener after two attaches');
+  assert.equal(cy.handlers.dbltap.length, 1, 'one dbltap listener after two attaches');
+  cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
+  assert.deepEqual(shown, [true], 'one viewport event gives one pill update');
+});
+
 test('isHorizontalSwipe needs 24 px and a ratio of 2.5', () => {
   const { api } = setup();
   assert.equal(api.isHorizontalSwipe(30, 10), true);

@@ -32,7 +32,7 @@
   // Groesste Abweichung vom Einpass-Ziel, Zoom relativ, Pan in Anteilen der kleineren Seite.
   const deviation = ({zoom, pan}, target, {width, height}) => {
     const zoomOff = Math.abs(zoom / target.zoom - 1);
-    const panOff = Math.hypot(pan.x - target.pan.x, pan.y - target.pan.y) / Math.min(width, height);
+    const panOff = Math.hypot(pan.x - target.pan.x, pan.y - target.pan.y) / Math.max(1, Math.min(width, height));
     return Math.max(zoomOff, panOff);
   };
 
@@ -234,6 +234,11 @@
 
     // Bindet eine Cytoscape-Instanz: Zoom- und Pan-Grenzen, Pill und Doppeltipp.
     const attach = c => {
+      // Mehrfach-Aufruf sicher: alte Bindungen abbauen, bevor neu gebunden wird.
+      if (attachedCy) {
+        attachedCy.off('viewport', updatePill);
+        attachedCy.off('dbltap', fitAnimated);
+      }
       attachedCy = c;
       bbCache = null;
       c.minZoom(MIN_ZOOM);
