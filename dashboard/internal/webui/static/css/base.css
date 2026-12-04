@@ -2431,7 +2431,7 @@ small { color: var(--text-muted); }
   isolation: isolate;
 }
 /* Eigener Stapelkontext: Cytoscape setzt z-index auf seine Canvases, ohne
-   ihn laegen sie ueber Glas-Label und Pille. */
+   ihn laegen sie ueber Pille und Hinweis. */
 .device-map-card-header { padding: 1rem 1.1rem 0; }
 .device-map-card-header h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 .device-map-card-stage { position: relative; flex: 1 1 auto; min-height: 0; z-index: 0; }
