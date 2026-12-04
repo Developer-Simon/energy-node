@@ -51,6 +51,9 @@ var cardCatalog = map[string]CardType{
 	// Ein ApexCharts-Liniendiagramm. Unter 16rem werden die Achsenbeschriftungen
 	// unleserlich, und es nutzt jede zusaetzliche Hoehe.
 	"history_view": {MinSpan: 1, MinWidth: "16rem", MinHeight: "14rem", FillsHeight: true, DefaultSpan: "2"},
+	// Die Map nutzt jede Hoehe, die Breite folgt der Spalte. 18rem traegt
+	// Kopfzeile, Pille und eine lesbare Anlage.
+	"device_map": {MinSpan: 1, MinWidth: "18rem", MinHeight: "18rem", FillsHeight: true, DefaultSpan: "full"},
 }
 
 // fallbackCardType haelt jeden Aufrufer beantwortbar, auch wenn ein Typ ohne

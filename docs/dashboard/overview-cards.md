@@ -312,6 +312,17 @@ History
 
 Layout type `history_view`. At least 1 column, default width 2.
 
+## Device map
+
+Shows the arrangement of the device map with live values and the energy flow.
+[Overview and layout editor](overview.md#device-map-card) explains the options
+**Layers**, **Role edges**, **Automation links**, **Edge style**, **Line width
+by power** and **Tapping a device**.
+
+### Size
+
+Layout type `device_map`. At least 1 column and 18rem high, default full width.
+
 ## Diagnostics
 
 ![Diagnostics card](../images/dashboard-card-diagnostics.png)

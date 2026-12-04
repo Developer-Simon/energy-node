@@ -337,6 +337,20 @@ type Item struct {
 	StatsKPIs   []string `json:"stats_kpis,omitempty"`
 	StatsChart  string   `json:"stats_chart,omitempty"` // "on" | "off"
 
+	// device_map: die Karte zeigt die Device-Map im Uebersichtsraster. Die
+	// Schalter und Stile wirken nur auf diese Kachel, andere Typen tragen
+	// keinen dieser Werte. Leer bei MapEdgeStyle und MapWidth heisst "wie in
+	// der Device-Map". MapTap legt fest, was ein Klick auf ein Geraet tut.
+	MapWiring          string `json:"map_wiring,omitempty"`           // "on" | "off"
+	MapEnergy          string `json:"map_energy,omitempty"`           // "on" | "off"
+	MapBalance         string `json:"map_balance,omitempty"`          // "on" | "off"
+	MapData            string `json:"map_data,omitempty"`             // "on" | "off"
+	MapRoleEdges       string `json:"map_role_edges,omitempty"`       // "on" | "off"
+	MapAutomationLinks string `json:"map_automation_links,omitempty"` // "on" | "off"
+	MapEdgeStyle       string `json:"map_edge_style,omitempty"`       // "" | "curved" | "straight"
+	MapWidth           string `json:"map_width,omitempty"`            // "" | "on" | "off"
+	MapTap             string `json:"map_tap,omitempty"`              // "none" | "highlight" | "modal"
+
 	// entity_group, history_view: frei zusammengestellte Liste an Entitaeten - anders als
 	// Ref (ein einzelner Bezug) braucht dieser Typ mehrere. Title ist der
 	// einzige Item-Typ mit freiem Anzeigetext statt eines vom Ref
@@ -1080,6 +1094,15 @@ func cloneLayout(value Layout) Layout {
 					StatsPeriod:             item.StatsPeriod,
 					StatsKPIs:               append([]string(nil), item.StatsKPIs...),
 					StatsChart:              item.StatsChart,
+					MapWiring:               item.MapWiring,
+					MapEnergy:               item.MapEnergy,
+					MapBalance:              item.MapBalance,
+					MapData:                 item.MapData,
+					MapRoleEdges:            item.MapRoleEdges,
+					MapAutomationLinks:      item.MapAutomationLinks,
+					MapEdgeStyle:            item.MapEdgeStyle,
+					MapWidth:                item.MapWidth,
+					MapTap:                  item.MapTap,
 					EntityRefs:              append([]string(nil), item.EntityRefs...),
 					Title:                   item.Title,
 					Display:                 item.Display,
@@ -2841,6 +2864,28 @@ func normalizeEnergyGraphicOptions(item *Item) {
 		defaultString(&item.StatsChart, []string{"on", "off"}, "off")
 	} else {
 		item.StatsPeriod, item.StatsKPIs, item.StatsChart = "", nil, ""
+	}
+
+	// device_map: jeder Schalter faellt auf seine Vorgabe, Stil und Breite
+	// bleiben leer, wenn sie leer sind ("wie in der Device-Map"). Andere
+	// Typen tragen keine Map-Felder.
+	if item.Type == "device_map" {
+		defaultString(&item.MapWiring, []string{"on", "off"}, "off")
+		defaultString(&item.MapEnergy, []string{"on", "off"}, "on")
+		defaultString(&item.MapBalance, []string{"on", "off"}, "on")
+		defaultString(&item.MapData, []string{"on", "off"}, "off")
+		defaultString(&item.MapRoleEdges, []string{"on", "off"}, "off")
+		defaultString(&item.MapAutomationLinks, []string{"on", "off"}, "off")
+		if item.MapEdgeStyle != "" {
+			defaultString(&item.MapEdgeStyle, []string{"curved", "straight"}, "")
+		}
+		if item.MapWidth != "" {
+			defaultString(&item.MapWidth, []string{"on", "off"}, "")
+		}
+		defaultString(&item.MapTap, []string{"none", "highlight", "modal"}, "highlight")
+	} else {
+		item.MapWiring, item.MapEnergy, item.MapBalance, item.MapData = "", "", "", ""
+		item.MapRoleEdges, item.MapAutomationLinks, item.MapEdgeStyle, item.MapWidth, item.MapTap = "", "", "", "", ""
 	}
 
 	// history_view: gebunden (Ref gesetzt) liefert die Sicht Serien, Zeitraum,

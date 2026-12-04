@@ -477,6 +477,11 @@ test('liveGridPushCovers treats history_view as covered, it needs no push data',
   assert.equal(panel.liveGridPushCovers({energy: {}}), true);
 });
 
+test('liveGridPushCovers treats device_map as covered, the card listens to registry-updated itself', () => {
+  const { panel } = overviewPanel(['device_map', 'energy_flow']);
+  assert.equal(panel.liveGridPushCovers({energy: {}}), true);
+});
+
 test('liveGridPushCovers still swaps when only history_view is present but another kind is uncovered', () => {
   const { panel } = overviewPanel(['diagnostics', 'history_view']);
   assert.equal(panel.liveGridPushCovers({energy: {}}), false);

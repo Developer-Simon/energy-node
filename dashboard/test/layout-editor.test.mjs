@@ -340,6 +340,95 @@ test('ENERGY_OPTION_BY_ROLE maps a select role to its camelCase field and a chec
   );
 });
 
+test('der Katalog bietet die Device-Map mit Titel und Beschreibung an', () => {
+  const { factory } = loadLayoutPage();
+  const entry = factory.catalog([]).karten.find(card => card.type === 'device_map');
+  assert.ok(entry, 'die Device-Map fehlt im Kartenregister');
+  assert.equal(entry.id, 'device-map');
+  assert.equal(entry.ref, '');
+  assert.equal(entry.title, 'Device-Map');
+  assert.equal(entry.desc, 'Die Anordnung der Device-Map mit Live-Werten und Energiefluss');
+});
+
+test('ein neues device_map-Item bekommt die neun Vorgaben der Device-Map', () => {
+  const { factory } = loadLayoutPage();
+  assert.deepEqual(JSON.parse(JSON.stringify(factory.defaultEnergyOptions('device_map'))), {
+    mapEnergy: 'on', mapBalance: 'on', mapWiring: 'off', mapData: 'off',
+    mapRoleEdges: 'off', mapAutomationLinks: 'off', mapEdgeStyle: '', mapWidth: '', mapTap: 'highlight',
+  });
+});
+
+test('das Optionsmodal der Device-Map zeigt vier Lagen, zwei Schalter und drei Auswahlfelder', () => {
+  const { factory } = loadLayoutPage();
+  const html = factory.energyOptionsHTML({type: 'device_map', mapEnergy: 'on', mapBalance: 'on', mapWiring: 'off', mapData: 'off', mapRoleEdges: 'off', mapAutomationLinks: 'off', mapEdgeStyle: '', mapWidth: '', mapTap: 'highlight'});
+  assert.equal(html.match(/<input type="checkbox" role="switch" data-role="map-[a-z-]+"/g).length, 6, 'vier Lagen und zwei Schalter');
+  assert.equal(html.match(/<select data-role="map-[a-z-]+"/g).length, 3, 'Kantenstil, Linienbreite und Antippen');
+  for (const label of ['Verdrahtung', 'Energie live', 'Rollen', 'Datenfluss', 'Rollenkanten', 'Automationslinks']) {
+    assert.ok(html.includes(label), `Beschriftung ${label} fehlt`);
+  }
+  assert.ok(html.includes('value="highlight" selected'));
+});
+
+test('applyOptionChange() schreibt Lagen als on/off und Antippen als Rohwert der Device-Map', () => {
+  const { component } = loadLayoutPage();
+  const item = {id: 'm', type: 'device_map', span: '2', visible: true, mapEnergy: 'on', mapBalance: 'on', mapWiring: 'off', mapData: 'off', mapRoleEdges: 'off', mapAutomationLinks: 'off', mapEdgeStyle: '', mapWidth: '', mapTap: 'highlight'};
+  optionChange(component, item, {dataset: {role: 'map-data'}, checked: true});
+  assert.equal(item.mapData, 'on');
+  optionChange(component, item, {dataset: {role: 'map-data'}, checked: false});
+  assert.equal(item.mapData, 'off');
+  optionChange(component, item, {dataset: {role: 'map-tap'}, value: 'modal'});
+  assert.equal(item.mapTap, 'modal');
+  optionChange(component, item, {dataset: {role: 'map-edge-style'}, value: 'straight'});
+  assert.equal(item.mapEdgeStyle, 'straight');
+});
+
+test('save() schreibt die Device-Map-Felder als map_*-JSON', async () => {
+  let sentBody = null;
+  const { component } = loadLayoutPage({
+    fetchImpl: async (url, options) => {
+      if (options?.method === 'PUT') { sentBody = JSON.parse(options.body); return jsonResponse({}); }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  component.pages = [{
+    id: 'page-1', name: '', order: 0,
+    groups: [{id: 'group-1', name: 'Dashboard', items: [
+      {id: 'm', type: 'device_map', ref: '', span: '2', visible: true, visibleCategories: [], flowScale: '',
+        mapEnergy: 'on', mapBalance: 'on', mapWiring: 'off', mapData: 'on', mapRoleEdges: 'off', mapAutomationLinks: 'off',
+        mapEdgeStyle: '', mapWidth: '', mapTap: 'modal'},
+    ]}],
+  }];
+  await component.save();
+  const item = sentBody.pages[0].groups[0].items[0];
+  assert.equal(item.map_data, 'on');
+  assert.equal(item.map_tap, 'modal');
+  assert.equal(item.map_energy, 'on');
+  assert.equal(item.map_edge_style, undefined, 'ein leerer Kantenstil wird nicht geschickt, der Server setzt ""');
+  for (const leaked of ['mapData', 'mapTap', 'mapEdgeStyle', 'mapEnergy']) {
+    assert.equal(leaked in item, false, `${leaked} must not leak into the saved JSON`);
+  }
+});
+
+test('load() uebernimmt map_edge_style "" als "Wie in der Device-Map" und haelt es leer', async () => {
+  const layout = {
+    version: 3,
+    pages: [{id: 'page-1', name: '', order: 0, groups: [{
+      id: 'group-1', name: 'Dashboard',
+      items: [{id: 'm', type: 'device_map', ref: '', span: '2', visible: true, map_edge_style: '', map_data: 'on', map_tap: 'modal'}],
+    }]}],
+  };
+  const { component, factory } = loadLayoutPage({
+    fetchImpl: async url => (url === '/api/v1/layout' ? jsonResponse(layout) : jsonResponse([])),
+  });
+  await component.load();
+  const item = component.pages[0].groups[0].items[0];
+  assert.equal(item.mapEdgeStyle, '');
+  assert.equal(item.mapData, 'on');
+  assert.equal(item.mapTap, 'modal');
+  const html = factory.energyOptionsHTML(item);
+  assert.match(html, /<select data-role="map-edge-style">\s*<option value="" selected>Wie in der Device-Map<\/option>/);
+});
+
 test('load() fetches layout+devices and hydrates pages', async () => {
   const layout = {
     pages: [{id: 'page-1', name: '', order: 0, groups: [{

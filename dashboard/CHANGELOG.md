@@ -1,10 +1,17 @@
 # Changelog
 
-## v0.12.1-pre.1 (2026-12-03)
+## v0.12.1-pre.2 (2026-12-04)
 
 ### Features
 
 - **dashboard:** A compact header whose status chip names the cause of a problem (#316) (6f5aa61)
+- **overview:** add the device_map card type to the layout settings (a226f60)
+- **overview:** add viewport gestures and fit spring for map cards (62c9456)
+- **overview:** add the device map card component (a99435a)
+- **overview:** render the device map card with glass label, fit pill and tap modes (0d553bd)
+- **overview:** load the device map card lazily and keep it out of the grid swap (e6275a0)
+- **layout-editor:** offer the device map card with its options (6eecf34)
+- **overview:** add a device map card to the overview (#318)
 - **health:** derive a ranked issue list from the node state (c7c1a75)
 - **health:** report issues and level, count only installed services (f290fb2)
 - **dashboard:** one title row with a status chip that names its cause (0c99637)
@@ -15,12 +22,17 @@
 
 ### Fixes
 
+- **energy:** show role edges with the data layer on the live core (124761f)
+- **overview:** make viewport attach idempotent (7d40301)
+- **overview:** clear the refresh timer when a live map is destroyed (d6ab607)
+- **overview:** cancel the fit spring on re-render and refresh energy on wake (371fcb9)
 - **dashboard:** format the status chip values for the locale (ce581a5)
 - **health:** warn when the storage medium reports its end of life (327b355)
 - **dashboard:** record the cache-bust marks for the prerelease line (7490abd)
 
 ### Refactors
 
+- **energy:** move the plant renderer into a shared devicemap-live core (99e8dbd)
 - **settings:** retire status_bar_items, the status popover shows every value (4a944fb)
 - **settings:** drop the status field chooser from settings and installer (1b4cce1)
 
@@ -34,9 +46,15 @@
 
 ### Style
 
+- **overview:** give the device map card the same title header as the other cards (9926343)
+- **overview:** drop the glass label from the device map card comment (979149d)
 - **dashboard:** style the title row and the status chip (d28e19e)
 - **dashboard:** give update, guest and example notes one slim row form (10a1384)
 - **dashboard:** darken the install button on hover so its label keeps contrast (8cb0b15)
+
+### Chores
+
+- **dashboard:** bump asset versions and document the device map card (fa9b369)
 
 ## v0.12.0 (2026-12-02)
 

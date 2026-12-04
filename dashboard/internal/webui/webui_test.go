@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +64,7 @@ func TestOverviewRendersManagerControls(t *testing.T) {
 		"id=\"devices-live\"", "hx-get=\"/?fragment=devices-live\"",
 		"id=\"runtime-status\"", "runtimeStatusPanel", "data-runtime-status-enabled=\"true\"", "class=\"masthead-tools\"", "status-chip",
 		"device-detail", "device-modal-warning", "discovery-diagnostics", "discovery_errors", "duplicateIDs", "discovery-error",
-		"Konfiguration", "Einstellungen", "Diagnose", "license-footer", "(0BSD)", "(MIT, Copyright Caleb Porzio)", "ApexCharts 4.7.0", "(MIT, Copyright ApexCharts)", "ApexCharts-Lizenz", "v2.0.6/LICENSE", "v3.14.9/README.md", "configPanel", "x-model=\"selectedName\"", "reloadService()", "show-runtime-status", "showRuntimeStatus", "role=\"switch\"", "settings-toggle-track", "id=\"config-panel\"", "id=\"energy-panel\"", "data-panel-script=\"/static/js/revisions.js?v=4,/static/js/schema-form.js?v=2,/static/js/config-status.js?v=4,/static/js/config.page.js?v=11\"", "data-panel-script=\"/static/js-deps/cytoscape.min.js,/static/js/revisions.js?v=4,/static/js/devicemap-model.js?v=16,/static/js/devicemap-subdevices.js?v=1,/static/js/energy-chains.js?v=2,/static/js/energy-chain-suggest.js?v=2,/static/js/devicemap-graph.js?v=12,/static/js/devicemap-wiring.js?v=3,/static/js/devicemap-dataflow.js?v=5,/static/js/devicemap-node-svg.js?v=7,/static/js/devicemap-labels.js?v=6,/static/js/energy-plant.js?v=7,/static/js/device-picker.js?v=2,/static/js/devicemap-switch.js?v=2,/static/js/energy.page.js?v=19\"", "data-panel-css=\"/static/css/manager.css?v=54\"",
+		"Konfiguration", "Einstellungen", "Diagnose", "license-footer", "(0BSD)", "(MIT, Copyright Caleb Porzio)", "ApexCharts 4.7.0", "(MIT, Copyright ApexCharts)", "ApexCharts-Lizenz", "v2.0.6/LICENSE", "v3.14.9/README.md", "configPanel", "x-model=\"selectedName\"", "reloadService()", "show-runtime-status", "showRuntimeStatus", "role=\"switch\"", "settings-toggle-track", "id=\"config-panel\"", "id=\"energy-panel\"", "data-panel-script=\"/static/js/revisions.js?v=4,/static/js/schema-form.js?v=2,/static/js/config-status.js?v=4,/static/js/config.page.js?v=11\"", "data-panel-script=\"/static/js-deps/cytoscape.min.js,/static/js/revisions.js?v=4,/static/js/devicemap-model.js?v=16,/static/js/devicemap-subdevices.js?v=1,/static/js/energy-chains.js?v=2,/static/js/energy-chain-suggest.js?v=2,/static/js/devicemap-graph.js?v=12,/static/js/devicemap-wiring.js?v=3,/static/js/devicemap-dataflow.js?v=5,/static/js/devicemap-node-svg.js?v=7,/static/js/devicemap-labels.js?v=6,/static/js/devicemap-live.js?v=1,/static/js/energy-plant.js?v=8,/static/js/device-picker.js?v=2,/static/js/devicemap-switch.js?v=2,/static/js/energy.page.js?v=19\"", "data-panel-css=\"/static/css/manager.css?v=55\"",
 		"schema-form", "revision-preview", "config-presets-error",
 		"config-actionbar-dock", "initActionBar()", "actionStatusText", "expandActions()", "id=\"config-form-save\"", "x-on:input=\"formDirty = true\"", "config-json", "resetEditor()", "id=\"config-save\"", "config-meta",
 		"revision-diff", "revisionPanel(revisionConfig())", "setRevisionView('diff')",
@@ -167,7 +169,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 			t.Fatalf("%s does not declare lazy script %q", path, script)
 		}
 	}
-	if !strings.Contains(body, `data-panel-css="/static/css/choices.min.css,/static/css/choices.css?v=2,/static/css/manager.css?v=54,/static/css/settings-controls.css?v=23,/static/css/learning-settings.css?v=3"`) {
+	if !strings.Contains(body, `data-panel-css="/static/css/choices.min.css,/static/css/choices.css?v=2,/static/css/manager.css?v=55,/static/css/settings-controls.css?v=23,/static/css/learning-settings.css?v=3"`) {
 		t.Fatal("settings-panel does not declare lazy choices.css + manager.css + settings-controls.css")
 	}
 	if strings.Contains(body, `<link rel="stylesheet" href="/static/css/choices.min.css"`) {
@@ -1140,12 +1142,12 @@ func TestOverviewPrefixesEveryURLBehindAForwardedPrefix(t *testing.T) {
 	body := renderWithBasePath(t, Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())), "/node/")
 	for _, marker := range []string{
 		`<html lang="de" data-base-path="/node" data-theme="mint">`,
-		`href="/node/static/css/base.css?v=56"`,
+		`href="/node/static/css/base.css?v=57"`,
 		`href="/node/static/img/favicon.svg"`,
 		`<script src="/node/static/js/dashboard.js`,
 		`<script src="/node/static/js-deps/alpine.min.js"`,
 		`data-panel-src="/node/?fragment=panel&panel=devices"`,
-		`data-panel-css="/node/static/css/choices.min.css,/node/static/css/choices.css?v=2,/node/static/css/manager.css?v=54,/node/static/css/settings-controls.css?v=23,/node/static/css/learning-settings.css?v=3"`,
+		`data-panel-css="/node/static/css/choices.min.css,/node/static/css/choices.css?v=2,/node/static/css/manager.css?v=55,/node/static/css/settings-controls.css?v=23,/node/static/css/learning-settings.css?v=3"`,
 	} {
 		if !strings.Contains(body, marker) {
 			t.Fatalf("proxied page does not contain %q", marker)
@@ -5091,6 +5093,111 @@ func TestScenarioCardsShareTheFindingMark(t *testing.T) {
 	} {
 		if !strings.Contains(string(partial), want) {
 			t.Fatalf("Befundmarke: %q fehlt in automations-finding.html", want)
+		}
+	}
+}
+
+// TestOverviewRendersDeviceMapCard prueft die Geraetekarte im Uebersichtsraster:
+// Alpine-Komponente, Optionen aus den data-map-*-Attributen des Items, der
+// Tour-Anker und der uebersetzte Text der Einpass-Pille.
+func TestOverviewRendersDeviceMapCard(t *testing.T) {
+	store := settings.NewStore(t.TempDir())
+	if err := store.SaveLayout(settings.Layout{Pages: []settings.Page{{
+		ID: "overview", Name: "Overview", Order: 0,
+		Groups: []settings.Group{{ID: "main", Name: "Main", Items: []settings.Item{
+			{ID: "map", Type: "device_map", Span: "full", Visible: true, MapTap: "modal", MapData: "on"},
+		}}},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	recorder := httptest.NewRecorder()
+	Overview(registry.New(), nil, store).ServeHTTP(recorder, httptest.NewRequest("GET", "/?fragment=overview-live", nil))
+	if recorder.Code != 200 {
+		t.Fatalf("got status %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+	for _, marker := range []string{
+		`data-layout-item-kind="device_map"`,
+		`x-data="deviceMapCard()"`,
+		`data-map-tap="modal"`,
+		`data-map-data="on"`,
+		`data-tour="device-map-card"`,
+		`Einpassen`,
+	} {
+		if !strings.Contains(body, marker) {
+			t.Fatalf("device_map card does not contain %q: %s", marker, body)
+		}
+	}
+}
+
+// TestDeviceMapCardScriptsMatchEnergyPanel prueft, dass die Skripte der
+// Device-Map-Karte dieselben URLs wie das Energie-Panel laden. Eine
+// abweichende Schreibweise (anderes ?v=) laedt das Skript doppelt
+// (loadSingleAsset, dashboard.js).
+func TestDeviceMapCardScriptsMatchEnergyPanel(t *testing.T) {
+	source, err := fs.ReadFile(templateFS, "templates/base.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`id="energy-panel"[^>]*data-panel-script="([^"]*)"`).FindSubmatch(source)
+	if match == nil {
+		t.Fatal("energy-panel hat kein data-panel-script in base.html")
+	}
+	want := []string{
+		"/static/js-deps/cytoscape.min.js",
+		"/static/js/devicemap-model.js?v=16",
+		"/static/js/devicemap-subdevices.js?v=1",
+		"/static/js/energy-chains.js?v=2",
+		"/static/js/devicemap-graph.js?v=12",
+		"/static/js/devicemap-wiring.js?v=3",
+		"/static/js/devicemap-dataflow.js?v=5",
+		"/static/js/devicemap-node-svg.js?v=7",
+		"/static/js/devicemap-labels.js?v=6",
+		"/static/js/devicemap-switch.js?v=2",
+		"/static/js/devicemap-live.js?v=1",
+		"/static/js/devicemap-viewport.js?v=1",
+		"/static/js/devicemap-card.js?v=1",
+	}
+	if !reflect.DeepEqual(energyCardScripts["device_map"], want) {
+		t.Fatalf("energyCardScripts[device_map] = %v", energyCardScripts["device_map"])
+	}
+	panelScripts := strings.Split(string(match[1]), ",")
+	for _, script := range energyCardScripts["device_map"] {
+		file := strings.SplitN(script, "?", 2)[0]
+		for _, panelScript := range panelScripts {
+			if strings.HasSuffix(strings.SplitN(panelScript, "?", 2)[0], file) && !strings.HasSuffix(panelScript, script) {
+				t.Errorf("%s steht im Energie-Panel als %s, device_map laedt %s", file, panelScript, script)
+			}
+		}
+	}
+}
+
+// TestDeviceMapCardScriptsLoadOncePerLayout prueft, dass zwei Device-Map-
+// Karten im Raster jedes Skript genau einmal ausliefern.
+func TestDeviceMapCardScriptsLoadOncePerLayout(t *testing.T) {
+	layout := settings.Layout{Pages: []settings.Page{{
+		ID: "overview", Name: "Overview", Order: 0,
+		Groups: []settings.Group{{ID: "main", Name: "Main", Items: []settings.Item{
+			{ID: "map-a", Type: "device_map", Visible: true},
+			{ID: "map-b", Type: "device_map", Visible: true},
+		}}},
+	}}}
+	scripts := requiredEnergyCardScripts(layout, "")
+	want := energyCardScripts["device_map"]
+	if len(want) == 0 {
+		t.Fatal("device_map hat keine Skripte in energyCardScripts")
+	}
+	if len(scripts) != len(want) {
+		t.Fatalf("got %d scripts %v, want %d", len(scripts), scripts, len(want))
+	}
+	seen := map[string]int{}
+	for _, script := range scripts {
+		seen[script]++
+	}
+	for _, script := range want {
+		if seen[script] != 1 {
+			t.Errorf("%s geladen %d mal, want 1", script, seen[script])
 		}
 	}
 }

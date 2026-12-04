@@ -1,4 +1,12 @@
 version,date,asset,v,note
+v0.12.1-pre.2,2026-12-03,css/base.css,57,
+v0.12.1-pre.2,2026-12-03,css/manager.css,55,
+v0.12.1-pre.2,2026-12-03,js/dashboard.js,58,
+v0.12.1-pre.2,2026-12-03,js/devicemap-card.js,1,
+v0.12.1-pre.2,2026-12-03,js/devicemap-live.js,1,
+v0.12.1-pre.2,2026-12-03,js/devicemap-viewport.js,1,
+v0.12.1-pre.2,2026-12-03,js/energy-plant.js,8,
+v0.12.1-pre.2,2026-12-03,js/layout-editor.js,20,
 v0.12.1-pre.1,2026-12-03,css/base.css,56,
 v0.12.1-pre.1,2026-12-03,css/onboarding.css,9,
 v0.12.1-pre.1,2026-12-03,css/settings-controls.css,23,

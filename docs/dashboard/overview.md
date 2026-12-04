@@ -56,3 +56,25 @@ another source.
 
 In the default exchange mode the tile asks other devices and Home Assistant
 only for its own period.
+
+### Device map card
+
+The block **Device map** puts the arrangement from the
+[device map](device-map.md) on an overview page, with live values and
+the energy flow. The card only shows the map. Moving nodes and editing
+connections stay on the device map page.
+
+The options pick what the card draws:
+
+- **Layers** switch wiring, energy, balance and data on or off. A new card
+  starts with energy and balance on.
+- **Role edges** and **Automation links** are off on a new card.
+- **Edge style** and **Line width by power** follow the device map by default.
+  Pick a value to fix it for this card.
+- **Tapping a device** highlights it and its connections, opens its details or
+  does nothing.
+
+Hold Ctrl (⌘ on a Mac) and turn the mouse wheel to zoom the map. The wheel
+alone scrolls the page. On a phone two
+fingers move and zoom, one finger keeps scrolling the page. Once the view has
+moved, a **Fit** button brings the whole map back. A double tap does the same.

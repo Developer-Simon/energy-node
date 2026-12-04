@@ -57,7 +57,9 @@ only when every card on the page is covered:
   card's own JS takes the values from that branch and patches its DOM in place,
   as `compact-card-values.js` and the energy cards do.
 - **Self served.** The card loads its data in its own rhythm and is listed in
-  `selfServed`, like `history_view`.
+  `selfServed`, like `history_view` and `device_map`. The device map card
+  listens to `registry-updated` itself and keeps its Cytoscape instance and
+  zoom, so a grid swap would throw away its state.
 
 A card that fits neither falls back to the swap. When the shape of a card
 changes (other rows, another device, availability), `replaceTile()` fetches
@@ -198,3 +200,15 @@ engine.
   re-render of the real card templates would close that.
 - Drag between pages.
 - The revision list as a real undo ("back to yesterday").
+
+## Device map card
+
+`device_map` renders through `DeviceMapLive.create(config)` in
+`devicemap-live.js`, the same core as the plant view on the Energy tab. Zoom,
+pan, gestures and the fit spring live in `devicemap-viewport.js`, the Alpine
+component in `devicemap-card.js`. The label rules (`.devicemap-node-label` and
+friends) moved from `manager.css` to `base.css`, because the overview does not
+load `manager.css`. The halo colour comes from `--devicemap-halo`, the card sets
+it to `--panel`. The script URLs in `energyCardScripts["device_map"]` must match
+the energy panel's `data-panel-script` character for character, a Go test
+checks that.

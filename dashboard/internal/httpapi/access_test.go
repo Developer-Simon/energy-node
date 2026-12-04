@@ -380,3 +380,17 @@ func TestMigratedGuestPassesEveryViewGate(t *testing.T) {
 		assertPassedGate(t, recorder, path)
 	}
 }
+
+// Die Device-Map-Karte auf der Uebersicht holt ihre Verbindungen mit einer
+// Sitzung, die nur view_overview hat. Die Route haengt an /api/v1/device/map/
+// (groupAnyView), darf also nicht mit 403 abgewiesen werden.
+func TestDeviceMapFlowsAllowOverviewOnlyAccount(t *testing.T) {
+	router, manager := newRestrictedTestRouter(t, nil)
+	cookie, _ := loginWithRoles(t, router, manager, "olaf", []string{auth.RoleViewOverview})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, sessionRequest(t, "/api/v1/device/map/flows", cookie, true))
+	if response.Code == http.StatusForbidden {
+		t.Fatalf("/api/v1/device/map/flows with only view_overview: status 403, body %s", response.Body)
+	}
+}
