@@ -184,6 +184,15 @@ jobs:
     name: Installer media end to end (macOS)
     needs: changes
     if: needs.changes.outputs.installer_macos == 'true' || github.event_name == 'push'
+    # macOS runners are scarce. The post-merge runs on main and prerelease
+    # share one group, so their macOS jobs queue one after the other instead
+    # of all waiting for a runner at once. PR runs get a group of their own
+    # and stay parallel. A queued job is never cancelled by a running one
+    # (cancel-in-progress: false), only by a newer queued job of the same
+    # group; "Re-run failed jobs" then starts it again.
+    concurrency:
+      group: ${{ github.event_name == 'push' && 'ci-macos-post-merge' || format('ci-macos-{0}', github.run_id) }}
+      cancel-in-progress: false
     runs-on: macos-latest
     timeout-minutes: 30
     permissions:
