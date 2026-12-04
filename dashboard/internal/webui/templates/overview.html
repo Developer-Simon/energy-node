@@ -472,12 +472,11 @@
      die Lovelace-Variante haette sie nicht. */}}
 {{define "device-map-card"}}
 <section class="device-map-card" data-tour="device-map-card" x-data="deviceMapCard()" x-init="start()" aria-label="{{t "device_map.title"}}" data-map-wiring="{{.MapWiring}}" data-map-energy="{{.MapEnergy}}" data-map-balance="{{.MapBalance}}" data-map-data="{{.MapData}}" data-map-role-edges="{{.MapRoleEdges}}" data-map-automation-links="{{.MapAutomationLinks}}" data-map-edge-style="{{.MapEdgeStyle}}" data-map-width="{{.MapWidth}}" data-map-tap="{{.MapTap}}">
+  <header class="device-map-card-header"><h3>{{t "device_map.title"}}</h3></header>
   <div class="device-map-card-stage">
     <div class="device-map-card-canvas" x-ref="canvas" role="img" aria-label="{{t "device_map.aria"}}"></div>
     <div class="devicemap-labels" x-ref="labels" aria-hidden="true"></div>
   </div>
-  <div class="device-map-card-edge" aria-hidden="true"></div>
-  <h3 class="device-map-card-title">{{t "device_map.title"}}</h3>
   <p class="device-map-card-empty" x-cloak x-show="empty">{{t "energy.plant.empty"}}</p>
   <button type="button" class="device-map-card-fit" x-bind:class="{ 'is-shown': fitShown }" x-bind:tabindex="fitShown ? 0 : -1" x-bind:aria-hidden="fitShown ? 'false' : 'true'" x-on:click="fit()">
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
