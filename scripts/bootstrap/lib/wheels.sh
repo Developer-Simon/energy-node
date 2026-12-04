@@ -12,7 +12,9 @@
 # Dateien in EN_WHEELS_DIR ohne Festlegung werden geloescht, so kann eine
 # untergeschobene .whl nie in pip geraten.
 #
-# Das Verzeichnis gehoert root (0755), die Dateien sind 0644. Das Verzeichnis
+# Das Verzeichnis ist 0755, die Dateien sind 0644. Legt dieser Schritt es an,
+# gehoert es root. Der Installer-Host uebernimmt es vor dem Ablegen der Wheels
+# fuer das SSH-Konto, dem EN_STATE_DIR ohnehin gehoert. Das Verzeichnis
 # liegt unter EN_STATE_DIR und nicht im Auftragsverzeichnis, aus dem der
 # Updater das Bundle holt - dort haette das Dashboard-Konto Schreibrecht.
 # Schritte laufen als root (Updater) oder mit sudo (Installer), deshalb gehen

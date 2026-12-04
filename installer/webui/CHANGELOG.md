@@ -4,7 +4,7 @@
 
 ### Features
 
-- **dashboard:** A compact header whose status chip names the cause of a problem (#316)
+- **dashboard:** A compact header whose status chip names the cause of a problem (#316) (6f5aa61)
 
 ### Refactors
 

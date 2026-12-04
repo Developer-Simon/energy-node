@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.1 (2026-12-04)
+
+### Fixes
+
+- **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
+
 ## v0.4.0 (2026-11-20)
 
 ### Features

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,9 @@ func dialPackagesTest(t *testing.T) *transport.Client {
 	if _, ok := transporttest.SFTPServerPath(); !ok {
 		t.Skip("no sftp-server binary found; install openssh-sftp-server to run this test")
 	}
+	origSudo := stageSudo
+	stageSudo = "env"
+	t.Cleanup(func() { stageSudo = origSudo })
 	sshd := transporttest.Start(t)
 	store := transport.NewHostKeyStore(filepath.Join(t.TempDir(), "known_hosts"))
 	callback, err := store.Callback(func(string, string) (bool, error) { return true, nil })
@@ -312,5 +316,23 @@ func TestPackageChoiceIsRememberedForTheSession(t *testing.T) {
 	}
 	if h.packageChoices["caddy"] != "skip" {
 		t.Errorf("remembered choices = %v, want caddy skip", h.packageChoices)
+	}
+}
+
+// Step 50 runs as root and may create the wheels directory and its files
+// before the host ever stages into it. The listing must claim both with sudo,
+// a plain chmod as the SSH user fails with "Operation not permitted".
+func TestStageListingClaimsRootOwnedDirWithSudo(t *testing.T) {
+	cmd := stageListingCommand("/var/lib/energy-node-installer/wheels")
+	for _, want := range []string{
+		`sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 '/var/lib/energy-node-installer/wheels'`,
+		`sudo find '/var/lib/energy-node-installer/wheels' -maxdepth 1 -type f ! -user "$(id -un)" -exec chown "$(id -un):$(id -gn)" {} +`,
+	} {
+		if !strings.Contains(cmd, want) {
+			t.Errorf("listing command lacks %q:\n%s", want, cmd)
+		}
+	}
+	if strings.Contains(cmd, "chmod") {
+		t.Errorf("listing command still runs chmod as the SSH user:\n%s", cmd)
 	}
 }

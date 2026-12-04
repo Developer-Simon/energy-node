@@ -4,6 +4,7 @@
 
 ### Features
 
+- **dashboard:** A compact header whose status chip names the cause of a problem (#316) (6f5aa61)
 - **health:** derive a ranked issue list from the node state (c7c1a75)
 - **health:** report issues and level, count only installed services (f290fb2)
 - **dashboard:** one title row with a status chip that names its cause (0c99637)
@@ -11,7 +12,6 @@
 - **dashboard:** show CPU temperature and load in one status row (be61f28)
 - **dashboard:** show the remaining storage life in the status popover (c1e5e20)
 - **dashboard:** give the status chip a tour target (d753b60)
-- **dashboard:** A compact header whose status chip names the cause of a problem (#316)
 
 ### Fixes
 

@@ -1,9 +1,0 @@
-{
-  "de": {
-    "*": "Die Leistungsseite prüft die Wirkung übernommener Raten und nimmt sie auf Wunsch zurück"
-  },
-  "en": {
-    "*": "The Performance page checks the effect of applied rates and rolls them back on request"
-  },
-  "folded_into": 260
-}
