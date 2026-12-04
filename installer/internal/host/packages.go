@@ -165,8 +165,8 @@ var stageSudo = "sudo"
 // subdirectory grants nothing new.
 func stageListingCommand(remoteDir string) string {
 	return fmt.Sprintf(
-		`%[2]s install -d -o "$(id -un)" -g "$(id -un)" -m 0755 %[1]s && `+
-			`%[2]s find %[1]s -maxdepth 1 -type f ! -user "$(id -un)" -exec chown "$(id -un):$(id -un)" {} + && `+
+		`%[2]s install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 %[1]s && `+
+			`%[2]s find %[1]s -maxdepth 1 -type f ! -user "$(id -un)" -exec chown "$(id -un):$(id -gn)" {} + && `+
 			`cd %[1]s && find . -maxdepth 1 -type f -print0 | xargs -0 -r sha256sum`,
 		transport.ShellQuote(remoteDir), stageSudo)
 }

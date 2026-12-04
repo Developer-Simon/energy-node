@@ -325,8 +325,8 @@ func TestPackageChoiceIsRememberedForTheSession(t *testing.T) {
 func TestStageListingClaimsRootOwnedDirWithSudo(t *testing.T) {
 	cmd := stageListingCommand("/var/lib/energy-node-installer/wheels")
 	for _, want := range []string{
-		`sudo install -d -o "$(id -un)" -g "$(id -un)" -m 0755 '/var/lib/energy-node-installer/wheels'`,
-		`sudo find '/var/lib/energy-node-installer/wheels' -maxdepth 1 -type f ! -user "$(id -un)" -exec chown "$(id -un):$(id -un)" {} +`,
+		`sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 '/var/lib/energy-node-installer/wheels'`,
+		`sudo find '/var/lib/energy-node-installer/wheels' -maxdepth 1 -type f ! -user "$(id -un)" -exec chown "$(id -un):$(id -gn)" {} +`,
 	} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("listing command lacks %q:\n%s", want, cmd)
