@@ -1,0 +1,28 @@
+{
+  "de": {
+    "*": "Die Device-Map als Karte auf der Übersicht, mit Live-Werten, Energiefluss und Zoom"
+  },
+  "en": {
+    "*": "Add a device map card to the overview"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "edit_layout",
+          "panel": "overview-panel",
+          "target": "device-map-card",
+          "text": {
+            "de": "Die Anordnung aus der Device-Map gibt es jetzt als Karte mit Live-Werten und Energiefluss. Du fügst sie im Layout-Editor hinzu und wählst dort die Ebenen. Zoomen geht mit Strg und Mausrad oder mit zwei Fingern, „Einpassen“ holt die ganze Anlage zurück.",
+            "en": "The device map layout is now available as a card with live values and energy flow. Add it in the layout editor and choose its layers there. Zoom with Ctrl and the mouse wheel or with two fingers, Fit brings the whole plant back."
+          },
+          "title": {
+            "de": "Device-Map auf der Übersicht",
+            "en": "Device map on the overview"
+          }
+        }
+      ]
+    }
+  }
+}
