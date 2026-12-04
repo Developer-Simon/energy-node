@@ -375,6 +375,7 @@
 - **automations:** correct the learning methods after the spec check (#306) (0296218)
 - **dashboard:** keep the Run at most field of the scenario editor in one row (#310) (9e29569)
 - **auth:** give existing admins the network permission (#313) (5766220)
+- **release:** align the cache-bust marks with main for v0.12.0 (2ad3918)
 - **history:** keep proxies from compressing the event streams (#304) (0298760)
 - **automations:** correct the learning feature after the full review (#296) (88f3c75)
 - Monitoring names values without a role and links to the learning settings (#303) (29450b8)

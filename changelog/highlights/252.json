@@ -1,9 +1,0 @@
-{
-  "de": {
-    "*": "Die Karte des Systemlaufwerks teilt die Belegung in System, Installation, Daten und Backups"
-  },
-  "en": {
-    "*": "The system drive card now splits its usage into system, installation, data and backups"
-  },
-  "folded_into": 233
-}
