@@ -152,15 +152,32 @@ func (h *Host) prepareSelection(manifest *bundle.Manifest) *selection.Selection 
 // replace it; production runs defaultStagePackages.
 var stagePackages = defaultStagePackages
 
+// stageSudo prefixes the commands that claim remoteDir for the connecting
+// user. Tests replace it with "env", because the test SSH server runs as an
+// ordinary user without sudo.
+var stageSudo = "sudo"
+
+// stageListingCommand claims remoteDir for the connecting user and prints
+// the SHA-256 of every file at its top level. Step 50 runs as root and may
+// have created the wheels directory and its files first (updater runs or
+// older installers), so a plain mkdir/chmod as the SSH user fails there.
+// The parent state directory already belongs to that user, so owning the
+// subdirectory grants nothing new.
+func stageListingCommand(remoteDir string) string {
+	return fmt.Sprintf(
+		`%[2]s install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 %[1]s && `+
+			`%[2]s find %[1]s -maxdepth 1 -type f ! -user "$(id -un)" -exec chown "$(id -un):$(id -gn)" {} + && `+
+			`cd %[1]s && find . -maxdepth 1 -type f -print0 | xargs -0 -r sha256sum`,
+		transport.ShellQuote(remoteDir), stageSudo)
+}
+
 // defaultStagePackages makes remoteDir hold exactly the files pkgs names: a
 // file whose SHA-256 on the node already matches the pin is left alone,
 // a missing or differing one is uploaded, and every other file in remoteDir
 // is removed. Only the top level of remoteDir is touched.
 func defaultStagePackages(ctx context.Context, client *transport.Client, remoteDir string, pkgs []bundlesource.LocalPackage, progress func(done, total int64)) error {
 	quoted := transport.ShellQuote(remoteDir)
-	listing := fmt.Sprintf(
-		"mkdir -p %[1]s && chmod 0755 %[1]s && cd %[1]s && find . -maxdepth 1 -type f -print0 | xargs -0 -r sha256sum",
-		quoted)
+	listing := stageListingCommand(remoteDir)
 	var stdout, stderr strings.Builder
 	if err := client.Run(ctx, listing, &stdout, &stderr); err != nil {
 		return fmt.Errorf("listing %s: %w (stderr: %s)", remoteDir, err, stderr.String())

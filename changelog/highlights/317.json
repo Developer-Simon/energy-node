@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Installer übernimmt ein root-eigenes Wheels-Verzeichnis vor dem Ablegen"
+  },
+  "en": {
+    "*": "Claim a root-owned wheels directory before staging"
+  }
+}
