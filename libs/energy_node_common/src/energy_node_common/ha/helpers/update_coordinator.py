@@ -46,7 +46,12 @@ class DataUpdateCoordinator(Generic[T]):
 
     def async_add_listener(self, update_callback, context=None) -> Callable[[], None]:
         self._listeners.append(update_callback)
-        return lambda: self._listeners.remove(update_callback)
+
+        def _unsubscribe() -> None:
+            if update_callback in self._listeners:
+                self._listeners.remove(update_callback)
+
+        return _unsubscribe
 
     def async_update_listeners(self) -> None:
         for listener in list(self._listeners):
@@ -85,7 +90,13 @@ class DataUpdateCoordinator(Generic[T]):
         async def _loop() -> None:
             while True:
                 await asyncio.sleep(self.update_interval.total_seconds())
-                await self.async_refresh()
+                try:
+                    await self.async_refresh()
+                except (ConfigEntryError, ConfigEntryAuthFailed) as err:
+                    self.logger.error("Error fetching %s data: %s", self.name, err)
+                    self.last_update_success = False
+                    self.last_exception = err
+                    self.async_update_listeners()
 
         self._task = self.hass.async_create_task(_loop())
 

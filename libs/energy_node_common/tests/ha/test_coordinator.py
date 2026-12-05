@@ -165,3 +165,43 @@ def test_coordinator_entity_writes_on_update():
     writes, available = asyncio.run(scenario())
     assert writes == 1
     assert available is True
+
+
+def test_timer_survives_config_entry_error():
+    async def scenario():
+        calls = {"n": 0}
+
+        async def update():
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return 1
+            raise ConfigEntryError(translation_domain="x", translation_key="bad")
+
+        coordinator = DataUpdateCoordinator(
+            _hass(), LOGGER, name="t",
+            update_interval=timedelta(seconds=0.01), update_method=update,
+        )
+        await coordinator.async_config_entry_first_refresh()
+        await asyncio.sleep(0.1)
+        result = (calls["n"], coordinator.last_update_success, coordinator.last_exception)
+        await coordinator.async_shutdown()
+        return result
+
+    count, success, exc = asyncio.run(scenario())
+    assert count >= 3
+    assert success is False
+    assert isinstance(exc, ConfigEntryError)
+
+
+def test_unsubscribe_twice_is_safe():
+    async def scenario():
+        async def update():
+            return 0
+
+        coordinator = DataUpdateCoordinator(_hass(), LOGGER, name="t", update_method=update)
+        unsubscribe = coordinator.async_add_listener(lambda: None)
+        unsubscribe()
+        unsubscribe()
+        return coordinator._listeners
+
+    assert asyncio.run(scenario()) == []
