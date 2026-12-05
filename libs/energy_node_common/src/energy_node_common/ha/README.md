@@ -21,7 +21,7 @@ Supported surface:
 - `const`, `exceptions` (`ConfigEntryError`, `ConfigEntryNotReady`, `ConfigEntryAuthFailed`, `HomeAssistantError`, `ServiceValidationError`)
 - `helpers.update_coordinator`: `DataUpdateCoordinator`, `CoordinatorEntity`, `UpdateFailed`
 - `helpers.entity`, `helpers.device_registry` (`DeviceInfo`, `DeviceEntryType`), `helpers.entity_platform`, `helpers.typing`, `helpers.config_validation`
-- `helpers.aiohttp_client.async_get_clientsession` (one shared session per host)
+- `helpers.aiohttp_client.async_get_clientsession` (one session per config entry)
 - `helpers.event.async_track_point_in_utc_time`
 - `util` (`slugify`) and `util.dt` (`utcnow`, `get_time_zone`)
 - `components.sensor` and `components.binary_sensor` with their entity descriptions
@@ -80,15 +80,15 @@ The systemd template `energy-node-ha@.service` runs it as
 `energy-node-ha@<domain>.service` and restarts it after a failure. If setup
 fails, for example because the API is not reachable, the runner reports the
 service offline with the reason and exits with code 1. Without configured
-devices it exits with code 2.
+devices, or with a devices file it cannot read, it exits with code 2.
 
 ## Topics
 
 For a record with ID `<id>`, the base topic is `ha_<domain>/<id>`.
 
 - Discovery: `homeassistant/<component>/<device_id>/<object_id>/config`
-- `device_id` is the slugified `<domain>_<identifier>` from the first sorted
-  `identifiers` entry of the entity's device info, otherwise the record ID
+- `device_id` is the slugified `<identifier domain>_<identifier>` from the first
+  sorted `identifiers` entry of the entity's device info, otherwise the record ID
 - `object_id` is the slugified `unique_id`
 - State: `<base>/<object_id>`, attributes as JSON on `<base>/<object_id>/attributes`
 - Availability: `<base>/status/online` plus one availability discovery per device
