@@ -28,4 +28,4 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
             entry.runtime_data,
             BinarySensorEntityDescription(key="alarm", device_class=BinarySensorDeviceClass.PROBLEM),
             ("fake", "a"), "a_alarm"),
-    ])
+    ], update_before_add=False)

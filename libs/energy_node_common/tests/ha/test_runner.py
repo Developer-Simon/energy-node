@@ -82,6 +82,19 @@ def test_missing_devices_file_exit_2(tmp_path, capsys):
     assert "keine Geräte konfiguriert" in capsys.readouterr().err
 
 
+def test_invalid_devices_file_exit_2(tmp_path, capsys):
+    config = write_config(tmp_path)
+    (tmp_path / "ha_fake_devices.json").write_text("{", encoding="utf-8")
+    args = runner.parse_args(["fake", "--config", str(config)])
+
+    def no_client(**kwargs):
+        raise AssertionError("MQTT client must not be built for an invalid devices file")
+
+    code = asyncio.run(runner.run(args, client_factory=no_client))
+    assert code == 2
+    assert str(tmp_path / "ha_fake_devices.json") in capsys.readouterr().err
+
+
 def test_setup_failure_exit_1_and_offline(tmp_path):
     config = write_config(tmp_path)
     write_devices(tmp_path, _values(fail=True))

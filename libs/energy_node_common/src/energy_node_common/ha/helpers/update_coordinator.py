@@ -55,7 +55,10 @@ class DataUpdateCoordinator(Generic[T]):
 
     def async_update_listeners(self) -> None:
         for listener in list(self._listeners):
-            listener()
+            try:
+                listener()
+            except Exception:
+                self.logger.exception("Error in %s listener", self.name)
 
     async def async_refresh(self) -> None:
         try:

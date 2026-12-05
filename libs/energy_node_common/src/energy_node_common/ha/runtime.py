@@ -148,7 +148,7 @@ class ConfigEntries:
         for platform in platforms:
             module = importlib.import_module(f"{self.integration.__name__}.{platform}")
             added: list = []
-            await module.async_setup_entry(self.hass, entry, lambda ents, *_: added.extend(ents))
+            await module.async_setup_entry(self.hass, entry, lambda ents, *_, **__: added.extend(ents))
             for entity in added:
                 entity.hass = self.hass
                 entity._writer = self.writer

@@ -45,9 +45,22 @@ def service_name(domain: str) -> str:
 
 
 def _load_devices(path: Path) -> list:
+    """Return the device records; raise ValueError naming the problem."""
     if not path.exists():
         return []
-    return json.loads(path.read_text(encoding="utf-8")).get("devices", [])
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"kein gueltiges JSON ({exc})") from exc
+    if not isinstance(document, dict):
+        raise ValueError("erwartet ein Objekt mit dem Schluessel 'devices'")
+    devices = document.get("devices", [])
+    if not isinstance(devices, list):
+        raise ValueError("'devices' ist keine Liste")
+    for index, rec in enumerate(devices):
+        if not isinstance(rec, dict) or "id" not in rec:
+            raise ValueError(f"Gerät {index} ohne 'id'")
+    return devices
 
 
 async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client) -> int:
@@ -63,7 +76,11 @@ async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client)
 
     service = service_name(args.domain)
     devices_path = config.devices_config(service)
-    devices = _load_devices(devices_path)
+    try:
+        devices = _load_devices(devices_path)
+    except ValueError as exc:
+        print(f"{devices_path}: {exc}", file=sys.stderr)
+        return 2
     if not devices:
         print(f"{devices_path}: keine Geräte konfiguriert", file=sys.stderr)
         return 2

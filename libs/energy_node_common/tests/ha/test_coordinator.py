@@ -107,6 +107,34 @@ def test_timer_refreshes():
     assert after_wait == stopped_at
 
 
+def test_listener_error_keeps_timer_running():
+    async def scenario():
+        async def update():
+            return 1
+
+        coordinator = DataUpdateCoordinator(
+            _hass(), LOGGER, name="t",
+            update_interval=timedelta(seconds=0.01), update_method=update,
+        )
+
+        def broken():
+            raise KeyError("missing")
+
+        counts = {"n": 0}
+
+        def healthy():
+            counts["n"] += 1
+
+        coordinator.async_add_listener(broken)
+        coordinator.async_add_listener(healthy)
+        await coordinator.async_config_entry_first_refresh()
+        await asyncio.sleep(0.1)
+        await coordinator.async_shutdown()
+        return counts["n"]
+
+    assert asyncio.run(scenario()) >= 3
+
+
 def test_setup_hook_runs_once():
     async def scenario():
         calls = {"n": 0}
