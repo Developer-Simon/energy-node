@@ -458,6 +458,7 @@ func newScenario(name string, opts options) *stagedBackend {
 	selected := map[string]bool{"15": true, "17": false, "35": false, "40": true, "41": true, "70": true, "81": true, "82": false, "83": true, "84": true, "85": true, "88": true, "89": true}
 	fake.SelectionView = &hostapi.SelectionView{Steps: selected, HAPorts: []string{}, Source: "manifest-default"}
 	fake.HAPortsView = fixtureHAPorts(name)
+	fake.ExpertPortsView, fake.BuildReport = fixtureExpert(name)
 
 	if update {
 		fake.PrecheckView.Installed = true
@@ -743,6 +744,43 @@ func fixtureHAPorts(name string) *hostapi.HAPortsView {
 		return &hostapi.HAPortsView{Status: "ok", Ports: simulatedPorts()}
 	}
 	return &hostapi.HAPortsView{Status: "ok", Ports: simulatedPorts()[:2]}
+}
+
+// fixtureExpert is the expert-mode offer and the report of one probe build.
+// ha-expert-ok builds cleanly on a PC with Python 3.13, ha-expert-no-python
+// finds no Python, ha-expert-missing-names rejects the build because two
+// names are missing and points to the issue form. Other scenarios offer no
+// expert ports.
+func fixtureExpert(name string) (*hostapi.ExpertPortsView, *hostapi.ExpertReport) {
+	empty := func(status string) *hostapi.ExpertPortsView {
+		return &hostapi.ExpertPortsView{Status: status, Components: []hostapi.ExpertComponent{}, Builds: map[string]hostapi.ExpertReport{}}
+	}
+	switch name {
+	case "ha-expert-ok":
+		view := &hostapi.ExpertPortsView{
+			Status: "ok", Python: "3.13.1", Pretest: true,
+			Components: []hostapi.ExpertComponent{{Domain: "sample_sensor", Curated: false}, {Domain: "nordpool", Curated: true}},
+			Builds:     map[string]hostapi.ExpertReport{},
+		}
+		return view, &hostapi.ExpertReport{
+			Status: "ok", Pretest: "ok", Warnings: []string{},
+			MissingNames: []string{}, PortDir: strptr("ha-expert/builds/sample_sensor-arm64"),
+		}
+	case "ha-expert-no-python":
+		return empty("no_python"), nil
+	case "ha-expert-missing-names":
+		view := &hostapi.ExpertPortsView{
+			Status: "ok", Python: "3.12.8", Pretest: false,
+			Components: []hostapi.ExpertComponent{{Domain: "sample_sensor", Curated: false}},
+			Builds:     map[string]hostapi.ExpertReport{},
+		}
+		return view, &hostapi.ExpertReport{
+			Status: "rejected", Reason: strptr("MISSING_NAMES"), Detail: "two names are missing",
+			Warnings: []string{}, MissingNames: []string{"sensor_a", "sensor_b"}, Pretest: "skipped",
+			IssueURL: strptr("https://github.com/Developer-Simon/energy-node-ha-ports/issues/new"),
+		}
+	}
+	return empty("ok"), nil
 }
 
 // Stroke icons on a 24x24 grid, the style of the module icons.

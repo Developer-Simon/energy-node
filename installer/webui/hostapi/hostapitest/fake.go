@@ -7,6 +7,7 @@ package hostapitest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"sync"
@@ -54,6 +55,14 @@ type FakeBackend struct {
 	HotspotErr    error
 	HAPortsView   *hostapi.HAPortsView
 	HAPortsErr    error
+	// ExpertPortsView und ExpertPortsErr steuern GET /api/ha-ports/expert.
+	ExpertPortsView *hostapi.ExpertPortsView
+	ExpertPortsErr  error
+	// BuildReport ist der Bericht von BuildExpertPort (Domain wird die angefragte);
+	// BuildErr laesst den Bau scheitern, etwa mit BUSY. LastBuildDomain haelt die Domain des letzten Baus.
+	BuildReport     *hostapi.ExpertReport
+	BuildErr        error
+	LastBuildDomain string
 
 	// SudoErr laesst EnableSudo scheitern, LastSudoPassword haelt fest, was
 	// zuletzt ankam.
@@ -102,11 +111,16 @@ type FakeBackend struct {
 	LastRun       hostapi.RunRequest
 	SavedSelected map[string]bool
 	// SavedHAPorts is the port list of the last SaveSelection.
-	SavedHAPorts  []string
-	Runs          int
-	LastPackage   hostapi.PackageSelection
-	UploadedName  string
-	UploadedBytes int
+	SavedHAPorts []string
+	// SavedExpert ist die Expertenliste des letzten SaveSelection, SavedExpertSet
+	// sagt, ob der Aufruf sie ueberhaupt setzte (nil heisst: unveraendert lassen).
+	SavedExpert        []string
+	SavedExpertSet     bool
+	SavedExpertDevices map[string]json.RawMessage
+	Runs               int
+	LastPackage        hostapi.PackageSelection
+	UploadedName       string
+	UploadedBytes      int
 
 	// Medien: die Views liefern die Vorgaben, MediaTaken markiert belegte
 	// Rechnernamen, MediaWriteErr laesst den Start scheitern und
@@ -233,7 +247,7 @@ func (f *FakeBackend) Selection(ctx context.Context) (*hostapi.SelectionView, er
 	return f.SelectionView, f.SelectionErr
 }
 
-func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, haPorts []string) error {
+func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.SaveErr != nil {
@@ -241,9 +255,16 @@ func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, 
 	}
 	f.SavedSelected = steps
 	f.SavedHAPorts = haPorts
+	f.SavedExpertSet = expert != nil
+	f.SavedExpert = expert
+	f.SavedExpertDevices = devices
 	if f.SelectionView != nil {
 		f.SelectionView.Steps = steps
 		f.SelectionView.HAPorts = haPorts
+		if expert != nil {
+			f.SelectionView.HAPortsExpert = expert
+			f.SelectionView.ExpertDevices = devices
+		}
 	}
 	return nil
 }
@@ -397,6 +418,33 @@ func (f *FakeBackend) HAPorts(ctx context.Context) (*hostapi.HAPortsView, error)
 		return &hostapi.HAPortsView{Status: "ok", Ports: []hostapi.HAPortView{}}, nil
 	}
 	return f.HAPortsView, nil
+}
+
+// ExpertPorts gibt ExpertPortsView zurueck; ohne View ein leeres Angebot mit Status "ok".
+func (f *FakeBackend) ExpertPorts(ctx context.Context) (*hostapi.ExpertPortsView, error) {
+	if f.ExpertPortsErr != nil {
+		return nil, f.ExpertPortsErr
+	}
+	if f.ExpertPortsView == nil {
+		return &hostapi.ExpertPortsView{Status: "ok", Components: []hostapi.ExpertComponent{}, Builds: map[string]hostapi.ExpertReport{}}, nil
+	}
+	return f.ExpertPortsView, nil
+}
+
+// BuildExpertPort gibt BuildReport zurueck, mit der angefragten Domain.
+func (f *FakeBackend) BuildExpertPort(ctx context.Context, domain string) (*hostapi.ExpertReport, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.LastBuildDomain = domain
+	if f.BuildErr != nil {
+		return nil, f.BuildErr
+	}
+	if f.BuildReport == nil {
+		return &hostapi.ExpertReport{Status: "ok", Domain: domain, Pretest: "ok", Warnings: []string{}, MissingNames: []string{}}, nil
+	}
+	report := *f.BuildReport
+	report.Domain = domain
+	return &report, nil
 }
 
 func (f *FakeBackend) SelectPackage(ctx context.Context, sel hostapi.PackageSelection) error {

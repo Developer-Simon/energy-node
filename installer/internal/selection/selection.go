@@ -102,6 +102,12 @@ func Save(path string, s *Selection) error {
 	return nil
 }
 
+// Validate checks a selection the way Save does and returns the normalized
+// copy. It does not write anything.
+func Validate(s *Selection) (*Selection, error) {
+	return normalize(s)
+}
+
 // normalize returns a copy of s with sorted port lists, after checking the
 // expert-mode entries. The caller's selection is not changed.
 func normalize(s *Selection) (*Selection, error) {

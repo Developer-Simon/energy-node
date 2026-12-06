@@ -194,6 +194,10 @@ type SelectionView struct {
 	// "manifest-default" (Erstinstallation: die Vorgaben des Manifests)
 	// oder "pending" (per PUT gespeichert, laeuft mit dem naechsten Lauf).
 	Source string `json:"source"`
+	// HAPortsExpert sind die Expertenports (Domains, nicht signiert). Nie null.
+	HAPortsExpert []string `json:"ha_ports_expert"`
+	// ExpertDevices ist die Geraetedatei je Expertenport.
+	ExpertDevices map[string]json.RawMessage `json:"ha_ports_expert_devices,omitempty"`
 }
 
 // ComponentDelta ist das "von"/"nach" einer Komponente. From ist ein Zeiger,
@@ -451,6 +455,40 @@ type HAPortView struct {
 	UpdateAvailable bool   `json:"update_available"`
 }
 
+// ExpertPortsView ist das Angebot des Expertenmodus. Status ist "ok",
+// "no_python" (kein Python 3.12 oder neuer auf dem PC), "arch_unsupported",
+// "offline" (Katalog nicht erreichbar). Pretest sagt, ob der PC-Python fuer
+// den Vorab-Test ausreicht (3.13 oder neuer). Components und Builds sind nie nil.
+type ExpertPortsView struct {
+	Status     string                  `json:"status"`
+	Python     string                  `json:"python"`
+	Pretest    bool                    `json:"pretest"`
+	Components []ExpertComponent       `json:"components"`
+	Builds     map[string]ExpertReport `json:"builds"`
+}
+
+// ExpertComponent ist eine Integration, die der Bauer kennt. Curated heisst,
+// sie gehoert zu den Ports aus dem Katalog und laesst sich nicht als Expertenport bauen.
+type ExpertComponent struct {
+	Domain  string `json:"domain"`
+	Curated bool   `json:"curated"`
+}
+
+// ExpertReport ist der Bericht eines Probebaus (Vertrag: Builder-Bericht).
+// Status ist "ok", "rejected" oder "failed". Reason, IssueURL und PortDir
+// sind null, wenn es nichts gibt.
+type ExpertReport struct {
+	Status       string   `json:"status"`
+	Domain       string   `json:"domain"`
+	Reason       *string  `json:"reason"`
+	Detail       string   `json:"detail"`
+	Warnings     []string `json:"warnings"`
+	MissingNames []string `json:"missing_names"`
+	Pretest      string   `json:"pretest"`
+	IssueURL     *string  `json:"issue_url"`
+	PortDir      *string  `json:"port_dir"`
+}
+
 // HotspotView ist die Antwort von GET /api/hotspot: Name und Passwort des
 // Notfall-Hotspots, nur fuer den Ergebnisbildschirm nach einer Installation.
 // Das Passwort ist das eigene Hotspot-Passwort des Nodes, kein Kundenpasswort.
@@ -514,7 +552,9 @@ type Backend interface {
 	Precheck(ctx context.Context) (*Precheck, error)
 	Manifest(ctx context.Context) (*ManifestView, error)
 	Selection(ctx context.Context) (*SelectionView, error)
-	SaveSelection(ctx context.Context, steps map[string]bool, haPorts []string) error
+	// SaveSelection speichert die Auswahl. expert nil heisst: die Expertenports
+	// bleiben, wie sie sind. Sonst ersetzen expert und devices sie.
+	SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage) error
 	Plan(ctx context.Context) (*PlanView, error)
 	Run(ctx context.Context, req RunRequest, sink Sink) error
 	Diagnose(ctx context.Context) (*DiagnoseView, error)
@@ -522,6 +562,11 @@ type Backend interface {
 	Hotspot(ctx context.Context) (*HotspotView, error)
 	// HAPorts liefert das Angebot der Home-Assistant-Ports fuer den Node.
 	HAPorts(ctx context.Context) (*HAPortsView, error)
+	// ExpertPorts liefert das Angebot des Expertenmodus.
+	ExpertPorts(ctx context.Context) (*ExpertPortsView, error)
+	// BuildExpertPort baut einen Expertenport probeweise. Ein zweiter Bau
+	// waehrend des ersten liefert den Fehler BUSY.
+	BuildExpertPort(ctx context.Context, domain string) (*ExpertReport, error)
 }
 
 // Error ist ein Backend-Fehler mit sprachneutralem Code. Der Server bildet ihn
