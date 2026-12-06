@@ -69,9 +69,10 @@ func EnsureVenv(ctx context.Context, py PythonInfo, cacheDir string, builder, la
 		return "", commandError("install builder wheels", err, out)
 	}
 	// energy_node_common imports paho-mqtt (slave.py), so it is needed next
-	// to aiohttp for the pretest.
-	if out, err := run(ctx, vpy, "-m", "pip", "install", "aiohttp", "paho-mqtt"); err != nil {
-		return "", commandError("install aiohttp and paho-mqtt", err, out)
+	// to aiohttp for the pretest. The builder runs `pip wheel
+	// --no-build-isolation`, which needs setuptools and wheel in this venv.
+	if out, err := run(ctx, vpy, "-m", "pip", "install", "setuptools", "wheel", "aiohttp", "paho-mqtt"); err != nil {
+		return "", commandError("install setuptools, wheel, aiohttp and paho-mqtt", err, out)
 	}
 	if err := os.WriteFile(filepath.Join(dir, venvMarker), nil, 0o644); err != nil {
 		return "", err

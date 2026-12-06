@@ -116,8 +116,8 @@ func TestEnsureVenvInstallsNetworkPackages(t *testing.T) {
 	if _, err := EnsureVenv(context.Background(), PythonInfo{Path: "python3", Minor: 13}, cache, builder, layer, run); err != nil {
 		t.Fatalf("EnsureVenv: %v", err)
 	}
-	want := []string{"aiohttp", "paho-mqtt"}
-	if len(pipNetwork) < 3 || pipNetwork[len(pipNetwork)-2] != want[0] || pipNetwork[len(pipNetwork)-1] != want[1] {
+	want := []string{"setuptools", "wheel", "aiohttp", "paho-mqtt"}
+	if len(pipNetwork) < len(want) || !slices.Equal(pipNetwork[len(pipNetwork)-len(want):], want) {
 		t.Fatalf("network pip install = %v, want it to end with %v", pipNetwork, want)
 	}
 }
