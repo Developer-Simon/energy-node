@@ -12,6 +12,7 @@
 ### Fixes
 
 - **bootstrap:** compare port versions without pip or packaging (7168aee)
+- **bootstrap:** stamp step 87 when no ports are selected (a6536f4)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **bootstrap:** validate inputs of the port planner (55fa04e)
 - **bootstrap:** let step 87 remove ports without a catalog and replace changed wheels (7104e99)
