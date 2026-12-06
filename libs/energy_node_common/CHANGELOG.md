@@ -4,35 +4,36 @@
 
 ### Features
 
+- **common:** cover the Home Assistant 2026.12 surface of forecast_solar and nordpool (97a3e7a)
+- **common:** add a Home Assistant compat layer for ported integrations (#319)
+
+## v0.6.0 (2026-12-06)
+
+### Features
+
 - **common:** add the base modules of the HA compat layer (c1260f4)
 - **common:** add entities, coordinator and timers to the HA compat layer (f9b4f7e)
 - **common:** host HA integrations and map entities to MQTT discovery (c4a7204)
 - **common:** add the HA port runner and its systemd template (4a9d843)
-- **common:** add a Home Assistant compat layer for ported integrations (#319)
-
-### Fixes
-
-- **common:** keep the coordinator timer alive after config entry errors (88f91d8)
-- **common:** harden the HA runner against bad listeners and device files (4985c58)
-
-### Documentation
-
-- **common:** describe the HA port contract (fbb2196)
-- **common:** align the HA port README with the runner behaviour (a493cd9)
-
-## v0.6.0 (2026-11-15)
-
-### Features
-
 - **automation:** react to measurement chains in automations (#226) (0066f15)
 - **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
 - **performance:** show how much load the node puts on the device (#260) (b93bc98)
 - **common:** report the poll round duration in the service status (5a94108)
 - **performance:** add the poll floor and the budget setting (7f324af)
 
+### Fixes
+
+- **common:** keep the coordinator timer alive after config entry errors (88f91d8)
+- **common:** harden the HA runner against bad listeners and device files (4985c58)
+
 ### Refactors
 
 - **common:** keep battery paths out of the common library (0e615bc)
+
+### Documentation
+
+- **common:** describe the HA port contract (fbb2196)
+- **common:** align the HA port README with the runner behaviour (a493cd9)
 
 ## v0.5.1 (2026-11-06)
 
