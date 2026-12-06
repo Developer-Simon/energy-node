@@ -456,6 +456,7 @@ func newScenario(name string, opts options) *stagedBackend {
 
 	selected := map[string]bool{"15": true, "17": false, "35": false, "40": true, "41": true, "70": true, "81": true, "82": false, "83": true, "84": true, "85": true, "88": true, "89": true}
 	fake.SelectionView = &hostapi.SelectionView{Steps: selected, HAPorts: []string{}, Source: "manifest-default"}
+	fake.HAPortsView = fixtureHAPorts(name)
 
 	if update {
 		fake.PrecheckView.Installed = true
@@ -724,4 +725,29 @@ func fixtureChangelog(update bool) *hostapi.ChangelogView {
   ]
 }`),
 	}
+}
+
+// fixtureHAPorts is the offer of the Home Assistant ports. The standard
+// scenarios show two ports, one installable and one that needs a newer
+// Python. ha-ports-offline has no catalog to read, ha-ports-armv6 is a node
+// without a port build.
+func fixtureHAPorts(name string) *hostapi.HAPortsView {
+	switch name {
+	case "ha-ports-offline":
+		return &hostapi.HAPortsView{Status: "offline", Ports: []hostapi.HAPortView{}}
+	case "ha-ports-armv6":
+		return &hostapi.HAPortsView{Status: "arch_unsupported", Ports: []hostapi.HAPortView{}}
+	}
+	return &hostapi.HAPortsView{Status: "ok", Ports: []hostapi.HAPortView{
+		{
+			Domain: "nordpool", Version: "2026.12.0.post1", Available: true,
+			Title:       map[string]string{"de": "Nord Pool", "en": "Nord Pool"},
+			Description: map[string]string{"de": "Strompreise für Deutschland und weitere Zonen", "en": "Power prices for Germany and other zones"},
+		},
+		{
+			Domain: "forecast_solar", Version: "1.2.0", Available: false, Reason: "PYTHON_TOO_OLD",
+			Title:       map[string]string{"de": "Forecast.Solar", "en": "Forecast.Solar"},
+			Description: map[string]string{"de": "Solarprognose für Ihre Anlage", "en": "Solar forecast for your system"},
+		},
+	}}
 }
