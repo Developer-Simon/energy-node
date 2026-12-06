@@ -220,4 +220,139 @@ grep -Fxq '##STEP 87 fail HA_PORT_WHEEL_INVALID' <<<"$out" \
 [ -s "$PIP_LOG" ] && fail "falsche Pruefsumme hat pip aufgerufen" "$(cat "$PIP_LOG")"
 cp "$tmp/wheel.good" "$ports/energy_node_ha_demo-1.0.0-py3-none-any.whl"
 
+# --- Expertenports: Smoke-Test vor der Aktivierung --------------------------
+export EN_HA_SMOKE="$tmp/bin/fakesmoke" SMOKE_LOG="$tmp/smoke.log"
+cat > "$tmp/bin/fakesmoke" <<'SH'
+#!/usr/bin/env bash
+printf 'smoke %s\n' "$*" >> "$SMOKE_LOG"
+case "${SMOKE_MODE:-ok}" in
+  ok) echo "ok: 3 messages published"; exit 0 ;;
+  network) echo "network error: timed out" >&2; exit 3 ;;
+  *) echo "error: boom" >&2
+     echo "issue: https://github.com/Developer-Simon/energy-node-ha-ports/issues/new?title=xp" >&2
+     exit 1 ;;
+esac
+SH
+chmod +x "$tmp/bin/fakesmoke"
+
+# mk_expert <devices.json-Inhalt>: Ablage expert/xp mit port.json, Wheel und Geraetedatei
+mk_expert() {
+  local d="$ports/expert/xp"
+  mkdir -p "$d"
+  printf 'xp wheel\n' > "$d/energy_node_ha_xp-1.0.0-py3-none-any.whl"
+  printf '%s\n' "$1" > "$d/devices.json"
+  python3 - "$d" <<'EOFPY'
+import hashlib, json, pathlib, sys
+d = pathlib.Path(sys.argv[1])
+def sha(name):
+    return hashlib.sha256((d / name).read_bytes()).hexdigest()
+whl = "energy_node_ha_xp-1.0.0-py3-none-any.whl"
+port = {
+    "format": 1, "expert": True, "domain": "xp", "version": "1.0.0",
+    "ha_version": "1.0.0", "requires_python": ">=3.8", "layer_min": "0.0",
+    "wheel": {"filename": whl, "sha256": sha(whl)}, "deps": [],
+    "manifest": {"domain": "xp", "ha_port": {"expert": True}},
+    "devices_sha256": sha("devices.json"),
+    "built": {"python": "3.12.8", "builder": "test", "arch": "arm64"},
+}
+(d / "port.json").write_text(json.dumps(port), encoding="utf-8")
+EOFPY
+}
+select_expert() { printf '{"steps": {"87": true}, "ha_ports": [], "ha_ports_expert": ["xp"]}\n' > "$EN_SELECTION"; }
+reset_smoke() { : > "$SMOKE_LOG"; }
+
+# expert_port_smoke_ok_enables
+mk_expert '[]'
+select_expert
+reset_logs
+reset_smoke
+SMOKE_MODE=ok run
+[ "$rc" = 0 ] || fail "Expertport ok: Exit $rc" "$out"
+grep -Fxq '##STEP 87 ok' <<<"$out" || fail "Expertport ok: kein ok-Marker" "$out"
+grep -Fq -- "--find-links $ports/expert/xp " "$PIP_LOG" \
+  || fail "Expertport: pip nicht auf expert/xp als Find-Links" "$(cat "$PIP_LOG")"
+grep -Fq -- "$ports/expert/xp/energy_node_ha_xp-1.0.0-py3-none-any.whl" "$PIP_LOG" \
+  || fail "Expertport: Wheel nicht aus expert/xp installiert" "$(cat "$PIP_LOG")"
+grep -Fq -- "smoke xp --devices $root/home/pruef/devices/ha_xp_devices.json --ha-version 1.0.0 --timeout 60" "$SMOKE_LOG" \
+  || fail "Expertport: Smoke-Aufruf falsch" "$(cat "$SMOKE_LOG")"
+grep -Fxq 'systemctl enable energy-node-ha@xp.service' "$SYSTEMCTL_LOG" \
+  || fail "Expertport ok: Dienst nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
+grep -Fxq 'systemctl restart energy-node-ha@xp.service' "$SYSTEMCTL_LOG" \
+  || fail "Expertport ok: Dienst nicht gestartet" "$(cat "$SYSTEMCTL_LOG")"
+[ -f "$root/etc/energy-node/manifests/ha_xp.json" ] || fail "Expertport: Manifest fehlt"
+[ -e "$root/home/pruef/devices/ha_xp_devices.schema.json" ] && fail "Expertport: Schema angelegt"
+grep -Fxq 'Gerätedatei für xp aus dem Installer übernommen.' <<<"$out" \
+  || fail "Expertport: Geraetedatei-Meldung fehlt" "$out"
+
+# expert_port_smoke_network_enables_with_warning
+select_expert
+reset_logs
+reset_smoke
+SMOKE_MODE=network run
+[ "$rc" = 0 ] || fail "Expertport Netz: Exit $rc" "$out"
+grep -Fxq '##STEP 87 ok' <<<"$out" || fail "Expertport Netz: kein ok ohne Zusatz" "$out"
+grep -Fxq 'Port xp aktiviert, der Test erreichte das Netz nicht.' <<<"$out" \
+  || fail "Expertport Netz: Warnung fehlt" "$out"
+grep -Fxq 'systemctl enable energy-node-ha@xp.service' "$SYSTEMCTL_LOG" \
+  || fail "Expertport Netz: Dienst nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
+# Unveraenderter Port und aktiver Dienst: wie bei kuratierten Ports kein Neustart.
+
+# expert_port_smoke_fail_stays_disabled_and_step_ok
+select_expert
+reset_logs
+reset_smoke
+SMOKE_MODE=fail run
+[ "$rc" = 0 ] || fail "Expertport Fehler: Exit $rc statt 0" "$out"
+grep -Fxq '##STEP 87 ok 1 Expertenport(s) nicht aktiviert' <<<"$out" \
+  || fail "Expertport Fehler: falscher Abschluss" "$out"
+grep -Fq 'Fehlerbericht: https://github.com/Developer-Simon/energy-node-ha-ports/issues/new' <<<"$out" \
+  || fail "Expertport Fehler: Fehlerbericht fehlt" "$out"
+grep -Fxq 'systemctl disable --now energy-node-ha@xp.service' "$SYSTEMCTL_LOG" \
+  || fail "Expertport Fehler: Dienst nicht abgeschaltet" "$(cat "$SYSTEMCTL_LOG")"
+grep -Fq 'systemctl enable energy-node-ha@xp.service' "$SYSTEMCTL_LOG" \
+  && fail "Expertport Fehler: Dienst aktiviert" "$(cat "$SYSTEMCTL_LOG")"
+grep -Fq 'systemctl restart energy-node-ha@xp.service' "$SYSTEMCTL_LOG" \
+  && fail "Expertport Fehler: Dienst gestartet" "$(cat "$SYSTEMCTL_LOG")"
+python3 - "$state/ha-ports-installed.json" <<'EOFPY' || fail "Stand nach Fehler falsch"
+import json, sys
+stand = json.load(open(sys.argv[1], encoding="utf-8"))
+entry = stand["ports"].get("xp", {})
+if entry.get("expert") is not True or entry.get("smoke") != "failed":
+    sys.exit("xp-Eintrag: %r" % entry)
+EOFPY
+
+# expert_port_devices_from_installer_only_when_changed
+mk_expert '[1]'
+select_expert
+reset_logs
+reset_smoke
+SMOKE_MODE=ok run
+[ "$rc" = 0 ] || fail "Geraetedatei Erstlauf: Exit $rc" "$out"
+[ "$(cat "$root/home/pruef/devices/ha_xp_devices.json")" = "[1]" ] \
+  || fail "Geraetedatei nicht aus dem Installer uebernommen" "$(cat "$root/home/pruef/devices/ha_xp_devices.json")"
+printf '[2]\n' > "$root/home/pruef/devices/ha_xp_devices.json"
+reset_logs
+SMOKE_MODE=ok run
+[ "$rc" = 0 ] || fail "Geraetedatei zweiter Lauf: Exit $rc" "$out"
+[ "$(cat "$root/home/pruef/devices/ha_xp_devices.json")" = "[2]" ] \
+  || fail "Geraetedatei unveraendert, aber ueberschrieben" "$(cat "$root/home/pruef/devices/ha_xp_devices.json")"
+grep -Fq 'aus dem Installer übernommen' <<<"$out" \
+  && fail "Geraetedatei unveraendert, aber Meldung" "$out"
+mk_expert '[3]'
+reset_logs
+SMOKE_MODE=ok run
+[ "$rc" = 0 ] || fail "Geraetedatei geaendert: Exit $rc" "$out"
+[ "$(cat "$root/home/pruef/devices/ha_xp_devices.json")" = "[3]" ] \
+  || fail "Geraetedatei geaendert, aber nicht uebernommen" "$(cat "$root/home/pruef/devices/ha_xp_devices.json")"
+
+# curated_port_no_smoke: kuratierte Ports laufen ohne Live-Test
+rm -rf "$ports/expert"
+select_ports '["demo"]'
+reset_logs
+reset_smoke
+run
+[ "$rc" = 0 ] || fail "kuratiert: Exit $rc" "$out"
+grep -Fxq '##STEP 87 ok' <<<"$out" || fail "kuratiert: kein ok-Marker" "$out"
+[ -s "$SMOKE_LOG" ] && fail "kuratierter Port hat den Smoke-Test aufgerufen" "$(cat "$SMOKE_LOG")"
+
 echo "OK: $(basename "$0")"
