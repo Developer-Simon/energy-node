@@ -639,3 +639,18 @@ func TestRunRefusesApplySelection(t *testing.T) {
 		t.Fatalf("err = %v, want NOT_SUPPORTED", err)
 	}
 }
+
+// Der Expertenmodus baut auf einem PC mit dem Installer. Das Dashboard laeuft
+// auf dem Node und bietet ihn nicht an, wie die Home-Assistant-Ports.
+func TestExpertModeIsNotSupportedOnTheDashboard(t *testing.T) {
+	h, _ := updaterhost.New(setupNode(t))
+	_, err := h.ExpertPorts(context.Background())
+	var apiErr *hostapi.Error
+	if !errors.As(err, &apiErr) || apiErr.Code != "NOT_SUPPORTED" || apiErr.Status != http.StatusNotImplemented {
+		t.Fatalf("ExpertPorts err = %#v, want NOT_SUPPORTED 501", err)
+	}
+	_, err = h.BuildExpertPort(context.Background(), "nina")
+	if !errors.As(err, &apiErr) || apiErr.Code != "NOT_SUPPORTED" || apiErr.Status != http.StatusNotImplemented {
+		t.Fatalf("BuildExpertPort err = %#v, want NOT_SUPPORTED 501", err)
+	}
+}
