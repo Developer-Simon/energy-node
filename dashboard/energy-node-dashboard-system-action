@@ -23,6 +23,11 @@ APP_CONFIG_OWNER="energynode"
 # replaces this line with a stub, so keep the assignment on one line.
 JOURNALCTL="/usr/bin/journalctl"
 
+# Manifest directory of the Home Assistant ports. The test
+# scripts/tests/test_bootstrap_dashboard_read_journal.sh replaces this line
+# with a temp dir, so keep the assignment on one line.
+HA_MANIFEST_DIR="/etc/energy-node/manifests"
+
 # systemctl binary for stop-services and start-services. The test
 # scripts/tests/test_system_action_services.sh replaces this line with a
 # stub, so keep the assignment on one line.
@@ -178,12 +183,25 @@ apply_app_config() {
   exit 0
 }
 
+# ha_domain_ok succeeds only for a Home Assistant port domain: 1 to 40
+# characters of a-z, 0-9 and underscore. The pattern is a case glob with a
+# negated class, so a newline, a slash, a dot, a semicolon or an uppercase
+# letter always fails.
+ha_domain_ok() {
+  case "$1" in
+    ''|*[!a-z0-9_]*) return 1 ;;
+  esac
+  [ "${#1}" -le 40 ]
+}
+
 # read_journal prints journal entries of one allowlisted unit as JSON lines.
-# Arguments: key (dashboard|tailscale), since in minutes (15|60|360|1440|10080),
-# lines (100|200|500|1000) and an optional cursor. The key is one of the
-# eleven allowlisted service keys in the case below. The cursor must start with
-# "s=", be at most 256 characters, and contain only [A-Za-z0-9=;], so it can
-# never be read as a journalctl option. Exit codes of journalctl pass through.
+# Arguments: key (dashboard|tailscale|ha-<domain>), since in minutes
+# (15|60|360|1440|10080), lines (100|200|500|1000) and an optional cursor. The
+# key is one of the eleven allowlisted service keys in the case below, or
+# ha-<domain> for a Home Assistant port whose manifest exists. The cursor must
+# start with "s=", be at most 256 characters, and contain only [A-Za-z0-9=;], so
+# it can never be read as a journalctl option. Exit codes of journalctl pass
+# through.
 read_journal() {
   key="$1"
   since="$2"
@@ -202,6 +220,12 @@ read_journal() {
     mosquitto) unit="mosquitto.service" ;;
     caddy) unit="caddy.service" ;;
     tailscale) unit="tailscaled.service" ;;
+    ha-*)
+      domain="${key#ha-}"
+      ha_domain_ok "$domain" || exit 65
+      [ -f "$HA_MANIFEST_DIR/ha_${domain}.json" ] || exit 65
+      unit="energy-node-ha@${domain}.service"
+      ;;
     *) exit 65 ;;
   esac
   case "$since" in
@@ -274,11 +298,31 @@ storage_helper() {
   esac
 }
 
-# service_units prints the units that stop-services and start-services act on.
-# Keep the names in step with the units of the read_journal case statement.
+# service_units prints the units that stop-services and start-services act on:
+# the fixed list, then every enabled Home Assistant port unit. Keep the fixed
+# names in step with the units of the read_journal case statement.
 service_units() {
   printf '%s\n' automation.service battery-soc.service shelly-rpc.service \
     trucki-http.service tuya.service apsystems-ez1.service
+  ha_port_units
+}
+
+# ha_port_units prints every enabled energy-node-ha@<domain>.service whose
+# domain passes ha_domain_ok. Any other name, including the template unit
+# itself, is dropped.
+ha_port_units() {
+  "$SYSTEMCTL" list-unit-files 'energy-node-ha@*.service' --state=enabled --no-legend 2>/dev/null \
+    | while read -r unit _; do
+      case "$unit" in
+        energy-node-ha@*.service) : ;;
+        *) continue ;;
+      esac
+      domain="${unit#energy-node-ha@}"
+      domain="${domain%.service}"
+      if ha_domain_ok "$domain"; then
+        printf '%s\n' "energy-node-ha@${domain}.service"
+      fi
+    done
 }
 
 # service_loop VERB runs "systemctl VERB UNIT" for every enabled unit of

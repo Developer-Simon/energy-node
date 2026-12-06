@@ -24,6 +24,15 @@ cp "$helper_src" "$tmp/helper"
 chmod +x "$tmp/helper"
 sed -i "s|^JOURNALCTL=\"/usr/bin/journalctl\"|JOURNALCTL=\"$tmp/journalctl\"|" "$tmp/helper"
 
+# Port manifests live in a temp dir. ha_nordpool.json is the only valid port.
+mkdir -p "$tmp/manifests"
+printf '{}\n' > "$tmp/manifests/ha_nordpool.json"
+printf '{}\n' > "$tmp/manifests/ha_$(printf 'a%.0s' $(seq 1 40)).json"
+printf '{}\n' > "$tmp/manifests/ha_$(printf 'a%.0s' $(seq 1 41)).json"
+printf '{}\n' > "$tmp/manifests/ha_nord"$'\n'"x.json"
+sed -i "s|^HA_MANIFEST_DIR=\"/etc/energy-node/manifests\"|HA_MANIFEST_DIR=\"$tmp/manifests\"|" "$tmp/helper"
+grep -q "^HA_MANIFEST_DIR=\"$tmp/manifests\"" "$tmp/helper" || fail "test setup: HA_MANIFEST_DIR was not replaced"
+
 helper="$tmp/helper"
 
 # run_case LABEL WANT_EXIT STUB_CALLED(yes|no) ARGS...
@@ -82,6 +91,34 @@ mosquitto mosquitto.service
 caddy caddy.service
 tailscale tailscaled.service
 EOF
+
+# Home Assistant ports: a valid domain with a manifest reads its port unit
+run_case "ha-nordpool 60 200" 0 yes read-journal ha-nordpool 60 200
+cat > "$tmp/want" <<'EOF'
+--no-pager
+--quiet
+--output=json
+--output-fields=MESSAGE,PRIORITY,_SYSTEMD_UNIT
+--unit=energy-node-ha@nordpool.service
+--since=-60min
+--lines=200
+EOF
+cmp -s "$tmp/args" "$tmp/want" || fail "ha-nordpool 60 200: wrong journalctl arguments" "$(cat "$tmp/args")"
+
+# The domain may be 40 characters long at most
+run_case "ha domain of 40 characters" 0 yes read-journal "ha-$(printf 'a%.0s' $(seq 1 40))" 60 200
+
+# A valid domain without a manifest is refused and journalctl is not called
+run_case "ha-demo without manifest" 65 no read-journal ha-demo 60 200
+
+# Injection and malformed keys are refused even when a file of that name exists
+run_case "ha-Nord;rm" 65 no read-journal 'ha-Nord;rm' 60 200
+run_case "ha-../x" 65 no read-journal 'ha-../x' 60 200
+run_case "ha- without domain" 65 no read-journal 'ha-' 60 200
+run_case "ha-Nordpool uppercase" 65 no read-journal 'ha-Nordpool' 60 200
+run_case "ha domain of 41 characters" 65 no read-journal "ha-$(printf 'a%.0s' $(seq 1 41))" 60 200
+run_case "ha domain with newline" 65 no read-journal $'ha-nord\nx' 60 200
+run_case "ha domain with a dot" 65 no read-journal 'ha-nord.x' 60 200
 
 # Unit, since and lines are checked against fixed lists
 run_case "unknown unit sshd" 65 no read-journal sshd 60 200
