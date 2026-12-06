@@ -184,6 +184,9 @@ type ManifestView struct {
 // SelectionView ist die aktuelle Dienstauswahl samt ihrer Herkunft.
 type SelectionView struct {
 	Steps map[string]bool `json:"steps"`
+	// HAPorts sind die gewaehlten Home-Assistant-Ports (Domains). Nie null:
+	// ohne Auswahl ist die Liste leer.
+	HAPorts []string `json:"ha_ports"`
 	// Source ist "node" (selection.json lag auf dem Geraet),
 	// "manifest-default" (Erstinstallation: die Vorgaben des Manifests)
 	// oder "pending" (per PUT gespeichert, laeuft mit dem naechsten Lauf).
@@ -484,7 +487,7 @@ type Backend interface {
 	Precheck(ctx context.Context) (*Precheck, error)
 	Manifest(ctx context.Context) (*ManifestView, error)
 	Selection(ctx context.Context) (*SelectionView, error)
-	SaveSelection(ctx context.Context, steps map[string]bool) error
+	SaveSelection(ctx context.Context, steps map[string]bool, haPorts []string) error
 	Plan(ctx context.Context) (*PlanView, error)
 	Run(ctx context.Context, req RunRequest, sink Sink) error
 	Diagnose(ctx context.Context) (*DiagnoseView, error)

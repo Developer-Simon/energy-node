@@ -99,6 +99,8 @@ type FakeBackend struct {
 	LastConnect   hostapi.ConnectRequest
 	LastRun       hostapi.RunRequest
 	SavedSelected map[string]bool
+	// SavedHAPorts is the port list of the last SaveSelection.
+	SavedHAPorts  []string
 	Runs          int
 	LastPackage   hostapi.PackageSelection
 	UploadedName  string
@@ -159,7 +161,7 @@ func NewFake() *FakeBackend {
 			HasCaddy:    true,
 			BundleBytes: 43_000_000, WheelCount: 12, UnitCount: 8, TemplateCount: 7,
 		},
-		SelectionView: &hostapi.SelectionView{Steps: map[string]bool{"40": true, "85": true}, Source: "manifest-default"},
+		SelectionView: &hostapi.SelectionView{Steps: map[string]bool{"40": true, "85": true}, HAPorts: []string{}, Source: "manifest-default"},
 		PlanResult: &hostapi.PlanView{
 			BundleVersion: version,
 			Steps:         []hostapi.PlanStep{{ID: "10", State: "done"}, {ID: "40", State: "pending", Optional: true, Selected: true}},
@@ -229,15 +231,17 @@ func (f *FakeBackend) Selection(ctx context.Context) (*hostapi.SelectionView, er
 	return f.SelectionView, f.SelectionErr
 }
 
-func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool) error {
+func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, haPorts []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.SaveErr != nil {
 		return f.SaveErr
 	}
 	f.SavedSelected = steps
+	f.SavedHAPorts = haPorts
 	if f.SelectionView != nil {
 		f.SelectionView.Steps = steps
+		f.SelectionView.HAPorts = haPorts
 	}
 	return nil
 }

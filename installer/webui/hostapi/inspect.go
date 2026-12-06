@@ -49,7 +49,8 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, view)
 	case http.MethodPut:
 		var body struct {
-			Steps map[string]bool `json:"steps"`
+			Steps   map[string]bool `json:"steps"`
+			HAPorts []string        `json:"ha_ports"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
@@ -59,7 +60,11 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "steps fehlt")
 			return
 		}
-		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps); err != nil {
+		if body.HAPorts == nil {
+			// Ein Body ohne ha_ports waehlt keinen Port, er loescht die Auswahl.
+			body.HAPorts = []string{}
+		}
+		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps, body.HAPorts); err != nil {
 			writeBackendError(w, err)
 			return
 		}

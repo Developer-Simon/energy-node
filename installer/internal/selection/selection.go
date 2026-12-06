@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/bundle"
 )
@@ -17,6 +18,25 @@ import (
 // rule. Core steps (Optional: false in the manifest) never consult this.
 type Selection struct {
 	Steps map[string]bool `json:"steps"`
+	// HAPorts lists the Home Assistant port domains the operator selected,
+	// sorted and without duplicates. A file without the field selects none.
+	HAPorts []string `json:"ha_ports,omitempty"`
+}
+
+// NormalizeHAPorts returns the port domains sorted, without duplicates and
+// without blanks. It never returns nil, so the JSON view shows [] and not null.
+func NormalizeHAPorts(ports []string) []string {
+	seen := make(map[string]bool, len(ports))
+	out := make([]string, 0, len(ports))
+	for _, p := range ports {
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Load reads selection.json from path. A missing file is not an error.
@@ -35,6 +55,7 @@ func Load(path string) (*Selection, error) {
 	if s.Steps == nil {
 		s.Steps = map[string]bool{}
 	}
+	s.HAPorts = NormalizeHAPorts(s.HAPorts)
 	return &s, nil
 }
 
@@ -44,7 +65,9 @@ func Save(path string, s *Selection) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
 	}
-	raw, err := json.MarshalIndent(s, "", "  ")
+	normalized := *s
+	normalized.HAPorts = NormalizeHAPorts(s.HAPorts)
+	raw, err := json.MarshalIndent(&normalized, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding selection: %w", err)
 	}
@@ -68,7 +91,7 @@ func (s *Selection) Selected(stepID string) bool {
 // manifest's own per-step defaults. Plan C's configuration screen starts
 // from this and lets the operator change it before the first run.
 func DefaultFor(manifest *bundle.Manifest) *Selection {
-	s := &Selection{Steps: map[string]bool{}}
+	s := &Selection{Steps: map[string]bool{}, HAPorts: []string{}}
 	for _, step := range manifest.Steps {
 		if step.Optional {
 			s.Steps[step.ID] = step.Default

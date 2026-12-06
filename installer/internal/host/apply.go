@@ -1,6 +1,7 @@
 package host
 
 import (
+	"reflect"
 	"strings"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/bundle"
@@ -10,6 +11,10 @@ import (
 // applyAlwaysStep is the step every apply-selection run executes, so that the
 // installed services get their configuration rewritten.
 const applyAlwaysStep = "65"
+
+// haPortsStep is the step that installs the selected Home Assistant ports. A
+// change of the selected port set runs it, even when no optional step changes.
+const haPortsStep = "87"
 
 // effectiveSelected reports whether step id runs under sel. A step that is not
 // optional always runs. An optional step runs when it is selected, it is not
@@ -38,14 +43,18 @@ func effectiveSelected(m *bundle.Manifest, sel *selection.Selection, id string) 
 
 // ApplySteps returns the IDs of the steps an apply-selection run has to
 // execute when the selection changes from before to after, in manifest order.
-// Those are the steps whose effective state changed, plus step 65. It returns
-// nil when the effective selection does not change.
+// Those are the steps whose effective state changed, step 87 when the set of
+// selected Home Assistant ports changed, plus step 65. It returns nil when
+// neither the effective selection nor the port set changes.
 func ApplySteps(m *bundle.Manifest, before, after *selection.Selection) []string {
 	changed := make(map[string]bool)
 	for _, step := range m.Steps {
 		if effectiveSelected(m, before, step.ID) != effectiveSelected(m, after, step.ID) {
 			changed[step.ID] = true
 		}
+	}
+	if !reflect.DeepEqual(selection.NormalizeHAPorts(before.HAPorts), selection.NormalizeHAPorts(after.HAPorts)) {
+		changed[haPortsStep] = true
 	}
 	if len(changed) == 0 {
 		return nil

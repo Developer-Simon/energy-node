@@ -101,7 +101,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 	}
 
 	steps := map[string]bool{"35": true, "83": true}
-	if err := backend.SaveSelection(context.Background(), steps); err != nil {
+	if err := backend.SaveSelection(context.Background(), steps, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := webhookChecks()
@@ -109,7 +109,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 		t.Fatalf("with the opt-in: rule ok (retry 35) and listener as hint, got %+v", got)
 	}
 
-	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}); err != nil {
+	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := webhookChecks(); len(got) != 0 {
@@ -377,7 +377,7 @@ func TestTheNodePackageScenarioOffersApplySelection(t *testing.T) {
 		steps[id] = on
 	}
 	steps["81"] = false
-	if err := backend.SaveSelection(ctx, steps); err != nil {
+	if err := backend.SaveSelection(ctx, steps, nil); err != nil {
 		t.Fatal(err)
 	}
 	changed, err := backend.Plan(ctx)

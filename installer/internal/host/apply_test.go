@@ -135,3 +135,35 @@ func TestApplyListNeedsANodeSelection(t *testing.T) {
 		t.Fatalf("applyList = %v, want nil", got)
 	}
 }
+
+func selectionWithPorts(steps map[string]bool, ports ...string) *selection.Selection {
+	return &selection.Selection{Steps: steps, HAPorts: ports}
+}
+
+func applyTestManifestWithPorts() *bundle.Manifest {
+	m := applyTestManifest()
+	m.Steps = append(m.Steps, bundle.StepEntry{ID: "87", Optional: true, Default: true, HAPorts: true})
+	return m
+}
+
+func TestApplyStepsAddsStep87WhenPortsChange(t *testing.T) {
+	m := applyTestManifestWithPorts()
+	before := selectionWithPorts(map[string]bool{"81": true}, "ecowitt")
+	after := selectionWithPorts(map[string]bool{"81": true}, "ecowitt", "nordpool")
+
+	got := ApplySteps(m, before, after)
+	want := []string{"65", "87"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ApplySteps = %v, want %v", got, want)
+	}
+}
+
+func TestApplyStepsIgnoresPortOrder(t *testing.T) {
+	m := applyTestManifestWithPorts()
+	before := selectionWithPorts(map[string]bool{"81": true}, "ecowitt", "nordpool")
+	after := selectionWithPorts(map[string]bool{"81": true}, "nordpool", "ecowitt")
+
+	if got := ApplySteps(m, before, after); got != nil {
+		t.Fatalf("ApplySteps = %v, want nil: the same ports in another order change nothing", got)
+	}
+}

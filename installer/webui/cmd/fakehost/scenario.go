@@ -455,7 +455,7 @@ func newScenario(name string, opts options) *stagedBackend {
 	}
 
 	selected := map[string]bool{"15": true, "17": false, "35": false, "40": true, "41": true, "70": true, "81": true, "82": false, "83": true, "84": true, "85": true, "88": true, "89": true}
-	fake.SelectionView = &hostapi.SelectionView{Steps: selected, Source: "manifest-default"}
+	fake.SelectionView = &hostapi.SelectionView{Steps: selected, HAPorts: []string{}, Source: "manifest-default"}
 
 	if update {
 		fake.PrecheckView.Installed = true

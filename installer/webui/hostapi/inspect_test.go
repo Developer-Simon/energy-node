@@ -3,6 +3,8 @@ package hostapi_test
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
@@ -145,3 +147,32 @@ type plainErr string
 func (e plainErr) Error() string { return string(e) }
 
 func hostapitestErr(s string) error { return plainErr(s) }
+
+func TestSelectionPutSavesTheHAPorts(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+
+	rec := do(t, server, http.MethodPut, "/api/selection", `{"steps":{"40":true},"ha_ports":["nordpool"]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if !reflect.DeepEqual(fake.SavedHAPorts, []string{"nordpool"}) {
+		t.Errorf("the backend saved ports %v, want [nordpool]", fake.SavedHAPorts)
+	}
+}
+
+func TestSelectionPutWithoutHAPortsClearsThem(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+
+	rec := do(t, server, http.MethodPut, "/api/selection", `{"steps":{"40":true}}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if fake.SavedHAPorts == nil || len(fake.SavedHAPorts) != 0 {
+		t.Errorf("the backend saved ports %#v, want an empty list", fake.SavedHAPorts)
+	}
+	if !strings.Contains(rec.Body.String(), `"ha_ports":[]`) {
+		t.Errorf("body %s, want \"ha_ports\":[] and never null", rec.Body.String())
+	}
+}

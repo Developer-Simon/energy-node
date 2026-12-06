@@ -429,7 +429,7 @@ func (h *Host) Selection(ctx context.Context) (*hostapi.SelectionView, error) {
 	// erst auf das Geraet schreibt. Ohne diesen Zweig zeigte die Vorschau
 	// nach "Auswahl uebernehmen" wieder den alten Stand vom Node.
 	if pending := h.pendingSelection(); pending != nil {
-		return &hostapi.SelectionView{Steps: pending.Steps, Source: "pending"}, nil
+		return &hostapi.SelectionView{Steps: pending.Steps, HAPorts: pending.HAPorts, Source: "pending"}, nil
 	}
 	if current := h.currentSelection(); current != nil {
 		return current, nil
@@ -439,7 +439,7 @@ func (h *Host) Selection(ctx context.Context) (*hostapi.SelectionView, error) {
 		return nil, err
 	}
 	defaults := selection.DefaultFor(manifest)
-	return &hostapi.SelectionView{Steps: defaults.Steps, Source: "manifest-default"}, nil
+	return &hostapi.SelectionView{Steps: defaults.Steps, HAPorts: defaults.HAPorts, Source: "manifest-default"}, nil
 }
 
 // pendingSelection liefert die gespeicherte, noch nicht gelaufene Auswahl
@@ -450,10 +450,10 @@ func (h *Host) pendingSelection() *selection.Selection {
 	return h.pending
 }
 
-func (h *Host) SaveSelection(ctx context.Context, stepsMap map[string]bool) error {
+func (h *Host) SaveSelection(ctx context.Context, stepsMap map[string]bool, haPorts []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.pending = &selection.Selection{Steps: stepsMap}
+	h.pending = &selection.Selection{Steps: stepsMap, HAPorts: selection.NormalizeHAPorts(haPorts)}
 	return nil
 }
 
@@ -511,7 +511,7 @@ func (h *Host) applyList(manifest *bundle.Manifest) []string {
 	if current == nil {
 		return nil
 	}
-	return ApplySteps(manifest, &selection.Selection{Steps: current.Steps}, pending)
+	return ApplySteps(manifest, &selection.Selection{Steps: current.Steps, HAPorts: current.HAPorts}, pending)
 }
 
 // nodeSelection is a seam for tests; production always runs
@@ -890,7 +890,7 @@ func (h *Host) currentSelection() *hostapi.SelectionView {
 	if err != nil {
 		return nil
 	}
-	return &hostapi.SelectionView{Steps: sel.Steps, Source: "node"}
+	return &hostapi.SelectionView{Steps: sel.Steps, HAPorts: sel.HAPorts, Source: "node"}
 }
 
 // selectionForRun liefert die Auswahl, mit der der naechste Lauf startet:
@@ -901,7 +901,7 @@ func (h *Host) selectionForRun() *selection.Selection {
 		return pending
 	}
 	if current := h.currentSelection(); current != nil {
-		return &selection.Selection{Steps: current.Steps}
+		return &selection.Selection{Steps: current.Steps, HAPorts: current.HAPorts}
 	}
 	manifest, _, _ := h.loaded()
 	if manifest == nil {
