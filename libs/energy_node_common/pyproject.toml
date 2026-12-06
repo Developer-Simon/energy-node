@@ -11,6 +11,9 @@ dependencies = [
     "paho-mqtt>=2.0",
 ]
 
+[project.optional-dependencies]
+ha = ["aiohttp>=3.9"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["energy_node_common*"]

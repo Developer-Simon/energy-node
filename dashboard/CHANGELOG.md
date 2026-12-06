@@ -5,13 +5,13 @@
 ### Features
 
 - **dashboard:** A compact header whose status chip names the cause of a problem (#316) (6f5aa61)
+- **overview:** add a device map card to the overview (#318) (1557b48)
 - **overview:** add the device_map card type to the layout settings (a226f60)
 - **overview:** add viewport gestures and fit spring for map cards (62c9456)
 - **overview:** add the device map card component (a99435a)
 - **overview:** render the device map card with glass label, fit pill and tap modes (0d553bd)
 - **overview:** load the device map card lazily and keep it out of the grid swap (e6275a0)
 - **layout-editor:** offer the device map card with its options (6eecf34)
-- **overview:** add a device map card to the overview (#318)
 - **health:** derive a ranked issue list from the node state (c7c1a75)
 - **health:** report issues and level, count only installed services (f290fb2)
 - **dashboard:** one title row with a status chip that names its cause (0c99637)

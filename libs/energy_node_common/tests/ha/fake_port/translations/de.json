@@ -1,0 +1,7 @@
+{
+  "entity": {
+    "sensor": {
+      "price": {"name": "Preis {area}"}
+    }
+  }
+}

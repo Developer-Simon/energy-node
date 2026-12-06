@@ -1,0 +1,18 @@
+[Unit]
+Description=energy-node HA port %i
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=energynode
+# Konfiguration und MQTT-Zugangsdaten liegen zentral in
+# /etc/energy-node/config.json bzw. der dort referenzierten
+# Passwortdatei. Fehlt die Datei, bricht der Dienst mit einer Meldung ab.
+# Einrichtung: docs/operating/configuration.md
+ExecStart=/usr/bin/python3 -m energy_node_common.ha %i --config /etc/energy-node/config.json
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

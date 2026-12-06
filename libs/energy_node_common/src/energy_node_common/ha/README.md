@@ -1,0 +1,106 @@
+# energy_node_common.ha
+
+A small compatibility layer that lets a ported Home Assistant integration run as
+an energy-node service. It follows the Home Assistant API surface that simple
+polling integrations use and turns every entity into MQTT discovery and state
+topics. No Home Assistant code is copied into this package.
+
+Requires Python 3.11 or newer and the `ha` extra (`pip install "energy-node-common[ha]"`,
+which pulls in aiohttp). No other module of `energy_node_common` imports this
+package, so services on older Python versions are unaffected.
+
+## Scope
+
+Supported platforms: `sensor` and `binary_sensor`. Forwarding any other platform
+fails with `unsupported platform '<name>'`.
+
+Supported surface:
+
+- `core`: `HomeAssistant` (`loop`, `data`, `config`, `bus`, `async_add_executor_job`, `async_create_task`), `callback`, `Event`, `CALLBACK_TYPE`
+- `config_entries`: `ConfigEntry` (with `state`), `ConfigEntryState`, `ConfigSubentry`
+- `const`, `exceptions` (`ConfigEntryError`, `ConfigEntryNotReady`, `ConfigEntryAuthFailed`, `HomeAssistantError`, `ServiceValidationError`)
+- `helpers.update_coordinator`: `DataUpdateCoordinator`, `CoordinatorEntity`, `UpdateFailed`
+- `helpers.entity`, `helpers.device_registry` (`DeviceInfo`, `DeviceEntryType`), `helpers.entity_platform`, `helpers.typing`, `helpers.config_validation`
+- `helpers.aiohttp_client.async_get_clientsession` (one session per config entry)
+- `helpers.event.async_track_point_in_utc_time`
+- `helpers.debounce.Debouncer`
+- `helpers.entity_registry` (empty registry, lookups return `None`)
+- `util` (`slugify`) and `util.dt` (`utcnow`, `get_time_zone`)
+- `components.sensor` and `components.binary_sensor` with their entity descriptions
+
+Not supported: config flows, services, recorder, repairs, bluetooth, zeroconf,
+and any platform other than the two above.
+
+## Port contract
+
+A port is a Python package named `energy_node_ha_<domain>`, built as a wheel in
+the ports repository. It contains the integration code with these rewrites:
+
+1. Every `from homeassistant.` import becomes `from energy_node_common.ha.`.
+2. Every module starts with `from __future__ import annotations`. Without it,
+   class annotations on names imported only under `TYPE_CHECKING` fail on
+   Python 3.13.
+3. `services.py` becomes a stub, `config_flow.py` and `diagnostics.py` are dropped.
+
+Ports need Python 3.12 or newer, because current integrations and their
+libraries use newer syntax. That limits them to nodes on Debian Trixie or later.
+
+Translations stay where Home Assistant keeps them: `translations/<lang>.json`,
+with `strings.json` as the last fallback. Entity names come from
+`entity.<platform>.<translation_key>.name`, placeholders included.
+
+The configuration lives in `ha_<domain>_devices.json` in the devices directory.
+Each record mirrors a Home Assistant config entry:
+
+```json
+{
+  "devices": [
+    {
+      "id": "home",
+      "name": "Home",
+      "data": {"latitude": 52.5, "longitude": 13.4},
+      "options": {},
+      "subentries": [
+        {"type": "plane", "title": "South roof", "data": {"declination": 30}}
+      ]
+    }
+  ]
+}
+```
+
+Subentries get the IDs `<id>_0`, `<id>_1` and so on.
+
+## Running
+
+The runner starts one integration with all its configured records:
+
+```sh
+python3 -m energy_node_common.ha <domain> --config /etc/energy-node/config.json --language de
+```
+
+The systemd template `energy-node-ha@.service` runs it as
+`energy-node-ha@<domain>.service` and restarts it after a failure. If setup
+fails, for example because the API is not reachable, the runner reports the
+service offline with the reason and exits with code 1. Without configured
+devices, or with a devices file it cannot read, it exits with code 2.
+
+## Topics
+
+For a record with ID `<id>`, the base topic is `ha_<domain>/<id>`.
+
+- Discovery: `homeassistant/<component>/<device_id>/<object_id>/config`
+- `device_id` is the slugified `<identifier domain>_<identifier>` from the first
+  sorted `identifiers` entry of the entity's device info, otherwise the record ID
+- `object_id` is the slugified `unique_id`
+- State: `<base>/<object_id>`, attributes as JSON on `<base>/<object_id>/attributes`
+- Availability: `<base>/status/online` plus one availability discovery per device
+- Service status: `outstation/ha_<domain>/status/online`
+
+Enum values are published as their value, dicts and lists as JSON, everything
+else as text.
+
+## License
+
+This layer is energy-node code under the MIT license. Ported integration code
+stays under Apache-2.0 and lives in the separate ports repository, together
+with its notice file.
