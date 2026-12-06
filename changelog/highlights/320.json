@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Home Assistant Ports werden auf dem Node installiert und betrieben"
+  },
+  "en": {
+    "*": "Install and run Home Assistant ports on the node"
+  }
+}
