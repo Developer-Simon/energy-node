@@ -26,6 +26,7 @@
 
 ### Fixes
 
+- **dashboard:** show port sections in the system settings form (1856b7d)
 - **energy:** show role edges with the data layer on the live core (124761f)
 - **overview:** make viewport attach idempotent (7d40301)
 - **overview:** clear the refresh timer when a live map is destroyed (d6ab607)
