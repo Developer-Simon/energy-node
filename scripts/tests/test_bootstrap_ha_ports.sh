@@ -77,6 +77,7 @@ python3 "$tmp/mkcatalog.py" "$ports"
 openssl pkeyutl -sign -inkey "$tmp/sign.key" -rawin \
   -in "$ports/catalog.json" -out "$ports/catalog.json.sig"
 cp "$ports/catalog.json" "$tmp/catalog.good"
+cp "$ports/catalog.json.sig" "$tmp/catalog.sig.good"
 cp "$ports/energy_node_ha_demo-1.0.0-py3-none-any.whl" "$tmp/wheel.good"
 
 # --- Zielsystem ------------------------------------------------------------
@@ -152,10 +153,32 @@ grep -q '^systemctl restart' "$SYSTEMCTL_LOG" && fail "zweiter Lauf hat neu gest
 grep -Fxq 'systemctl enable energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
   || fail "zweiter Lauf: Dienst nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
 
-# --- Abwahl: Dienst aus, Paket weg, Manifest und Schema weg -----------------
-select_ports '[]'
+# --- neu gebautes Wheel mit gleicher Version: erst deinstallieren, dann installieren
+printf 'demo wheel v2\n' > "$ports/energy_node_ha_demo-1.0.0-py3-none-any.whl"
+python3 "$tmp/mkcatalog.py" "$ports"
+openssl pkeyutl -sign -inkey "$tmp/sign.key" -rawin \
+  -in "$ports/catalog.json" -out "$ports/catalog.json.sig"
+select_ports '["demo"]'
 reset_logs
 run
+[ "$rc" = 0 ] || fail "geaendertes Wheel: Exit $rc" "$out"
+grep -Fxq '##STEP 87 ok' <<<"$out" || fail "geaendertes Wheel nicht ok" "$out"
+u="$(grep -n '^pip uninstall -y --break-system-packages energy-node-ha-demo$' "$PIP_LOG" | cut -d: -f1 || true)"
+i="$(grep -n '^pip install .*energy_node_ha_demo' "$PIP_LOG" | cut -d: -f1 || true)"
+if [ -z "$u" ] || [ -z "$i" ] || [ "$u" -ge "$i" ]; then
+  fail "geaendertes Wheel: uninstall fehlt oder steht nach install" "$(cat "$PIP_LOG")"
+fi
+grep -q 'dep' "$PIP_LOG" && fail "Abhaengigkeit wurde angefasst" "$(cat "$PIP_LOG")"
+cp "$tmp/catalog.good" "$ports/catalog.json"
+cp "$tmp/catalog.sig.good" "$ports/catalog.json.sig"
+cp "$tmp/wheel.good" "$ports/energy_node_ha_demo-1.0.0-py3-none-any.whl"
+
+# --- Abwahl ohne ha-ports/-Ordner: Dienst aus, Paket weg, Manifest und Schema weg
+select_ports '[]'
+mv "$ports" "$tmp/ports-away"
+reset_logs
+run
+mv "$tmp/ports-away" "$ports"
 [ "$rc" = 0 ] || fail "Abwahl: Exit $rc" "$out"
 grep -Fxq '##STEP 87 ok' <<<"$out" || fail "Abwahl nicht ok" "$out"
 grep -Fxq 'systemctl disable --now energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \

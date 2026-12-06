@@ -122,6 +122,22 @@ install_port() {
   return 1
 }
 
+# uninstall_port <paketname>: pip uninstall mit demselben Rueckfall wie install_port.
+uninstall_port() {
+  local log="${work}/pip-uninstall.log"
+  if "${SUDO[@]}" "${PIP[@]}" uninstall -y --break-system-packages "$1" >"${log}" 2>&1; then
+    return 0
+  fi
+  if grep -q 'no such option' "${log}"; then
+    step_log "Legacy-Image ohne Schalter fuer externe Umgebungen. Zweiter Versuch ohne ihn."
+    if "${SUDO[@]}" "${PIP[@]}" uninstall -y "$1" >"${log}" 2>&1; then
+      return 0
+    fi
+  fi
+  sed 's/^/    /' "${log}"
+  return 1
+}
+
 if [[ "${#installs[@]}" -gt 0 ]]; then
   # Unit aus der Bundle-Vorlage fuer den Zielbenutzer rendern (lib/render.sh).
   rendered="${work}/unit"
@@ -140,6 +156,11 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
   for row in "${installs[@]}"; do
     IFS=$'\t' read -r domain wheel changed <<< "${row}"
     if [[ "${changed}" == 1 ]] || ! "${PIP[@]}" show "energy-node-ha-${domain}" >/dev/null 2>&1; then
+      # Ein neu gebautes Wheel mit gleicher Version wuerde von pip uebersprungen.
+      # Deshalb erst das installierte Paket entfernen; Abhaengigkeiten bleiben.
+      if "${PIP[@]}" show "energy-node-ha-${domain}" >/dev/null 2>&1; then
+        uninstall_port "energy-node-ha-${domain}" || step_fail HA_PORT_INSTALL_FAILED
+      fi
       install_port "${wheel}" || step_fail HA_PORT_INSTALL_FAILED
     fi
     "${SUDO[@]}" install -m 0644 "${out}/manifests/ha_${domain}.json" \
@@ -184,8 +205,7 @@ fi
 for domain in "${removes[@]}"; do
   "${SUDO[@]}" systemctl disable --now "energy-node-ha@${domain}.service" \
     || step_log "Port ${domain} konnte nicht gestoppt werden."
-  "${SUDO[@]}" "${PIP[@]}" uninstall -y --break-system-packages "energy-node-ha-${domain}" \
-    >/dev/null 2>&1 || step_log "Port ${domain} konnte nicht entfernt werden."
+  uninstall_port "energy-node-ha-${domain}" || step_log "Port ${domain} konnte nicht entfernt werden."
   "${SUDO[@]}" rm -f "${EN_ROOT}/etc/energy-node/manifests/ha_${domain}.json"
   rm -f "${devices}/ha_${domain}_devices.schema.json"
   step_log "Port ${domain} entfernt. Geraetedatei und Konfiguration bleiben."

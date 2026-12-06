@@ -181,10 +181,15 @@ def _resolve(ports_dir, catalog, arch, domain):
 
 
 def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir):
-    catalog = _load_catalog(ports_dir)
-    arch = _load_json(bundle_manifest).get("arch", "")
     selected = sorted(set(_selection(_load_json(selection_file))))
     installed_ports = _installed_ports(installed_file)
+    if not selected:
+        # Ohne Auswahl braucht der Planer keinen Katalog: Abwahl geht auch,
+        # wenn ha-ports/ fehlt.
+        return [f"remove\t{domain}" for domain in sorted(installed_ports)]
+
+    catalog = _load_catalog(ports_dir)
+    arch = _load_json(bundle_manifest).get("arch", "")
 
     # Alles pruefen, bevor eine Datei entsteht.
     resolved = [(domain, _resolve(ports_dir, catalog, arch, domain)) for domain in selected]
@@ -231,6 +236,11 @@ def _config(src, dst, domains):
 def _record(installed_file, ports_dir, domains):
     for domain in domains:
         _check_domain(domain)
+    if not domains:
+        # Keine Ports mehr: kein Katalog nötig, der Stand ist leer.
+        state = {"catalog_tag": "", "ports": {}}
+        Path(installed_file).write_text(_dump_json(state), encoding="utf-8")
+        return 0
     catalog = _load_catalog(ports_dir)
     ports = {}
     for domain in sorted(set(domains)):

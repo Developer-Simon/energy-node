@@ -287,3 +287,23 @@ def test_config_rejects_bad_domain(tmp_path, capsys):
     assert ha_ports.main(["config", str(src), str(dst), "Bad-Name"]) == 1
     assert "FEHLER HA_PORT_UNKNOWN Bad-Name" in capsys.readouterr().err
     assert not dst.exists()
+
+
+def test_plan_remove_without_catalog(tmp_path, capsys):
+    # Abwahl ohne ha-ports/-Ordner: nur remove-Zeilen aus dem installierten Stand.
+    missing = tmp_path / "ha-ports"
+    installed = {"catalog_tag": "ha-ports-test",
+                 "ports": {"demo": {"version": "1.0", "wheel_sha256": sha(PORT_BYTES)}}}
+    code, out = run_plan(tmp_path, missing, selection=(), installed=installed)
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert captured.out.splitlines() == ["remove\tdemo"]
+    assert not out.exists()
+
+
+def test_record_empty_without_catalog(tmp_path):
+    # Keine Ports mehr: record schreibt den leeren Stand, auch ohne Katalog.
+    missing = tmp_path / "ha-ports"
+    installed = tmp_path / "ha-ports-installed.json"
+    assert ha_ports.main(["record", str(installed), str(missing)]) == 0
+    assert json.loads(installed.read_text(encoding="utf-8")) == {"catalog_tag": "", "ports": {}}
