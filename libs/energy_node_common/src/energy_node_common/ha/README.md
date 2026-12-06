@@ -86,6 +86,25 @@ devices, with a devices file it cannot read, or when the port package
 `energy_node_ha_<domain>` is not installed, it exits with code 2 before it
 connects to MQTT.
 
+## Smoke test
+
+The smoke test checks an installed port in two steps. The static check imports
+every module of `energy_node_ha_<domain>`. The live run starts the integration
+for one record and waits for its state topic:
+
+```sh
+python3 -m energy_node_common.ha.smoke <domain> --static-only
+python3 -m energy_node_common.ha.smoke <domain> --timeout 60 --devices devices.json
+```
+
+Without `--devices` the record is the `smoke_record` of the port's `port.json`.
+`--devices` takes the first record of a devices file, in the array or the
+`{"devices": [...]}` form. `--package` overrides the package name.
+
+Exit codes: 0 ok, 1 port error, 3 network error only. With `--ha-version` a
+port error also prints an `issue:` line on stderr. It is a link to a prefilled
+issue that lists the names the port imports but the layer lacks.
+
 ## Topics
 
 For a record with ID `<id>`, the base topic is `ha_<domain>/<id>`.
