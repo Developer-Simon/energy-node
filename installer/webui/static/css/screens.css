@@ -204,10 +204,9 @@
   .app[data-screen="configure"] .mod:active,.app[data-screen="configure"] .mod-fade-enter-start,.app[data-screen="configure"] .mod-fade-enter-end,.app[data-screen="configure"] .mod-fade-leave-start,.app[data-screen="configure"] .mod-fade-leave-end{transform:none}
   .app[data-screen="configure"] .mod-fade-enter,.app[data-screen="configure"] .mod-fade-leave{transition:opacity .2s ease-out}
 }
-/* Ergaenzung configure, Expertenmodus: der eingeklappte Bereich unter der
+/* Ergaenzung configure, Expertenmodus: die Karte unter den Diensten. Der eingeklappte Bereich unter der
    Port-Gruppe. Neue Selektoren, keine Eigenschaft einer Vorlagenregel. Kein
    globales box-sizing: Breiten mit Rand rechnen selbst mit border-box. */
-.app[data-screen="configure"] .expert{margin-top:.2rem}
 .app[data-screen="configure"] .expert-toggle .man-chev{transition:transform .2s cubic-bezier(.23,1,.32,1)}
 .app[data-screen="configure"] .expert-toggle[aria-expanded="true"] .man-chev{transform:rotate(90deg)}
 .app[data-screen="configure"] .expert-selected{list-style:none;margin:.45rem 0 0;padding:0;display:flex;flex-direction:column;gap:.25rem}
@@ -221,8 +220,8 @@
 .app[data-screen="configure"] .expert-build:disabled{opacity:.45;cursor:default}
 .app[data-screen="configure"] .expert-build:focus-visible,.app[data-screen="configure"] .expert-pick:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
 .app[data-screen="configure"] .expert-err{margin:0;font-size:.75rem;line-height:1.4;color:var(--bad)}
-.app[data-screen="configure"] .expert-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.35rem}
-.app[data-screen="configure"] .expert-pick{box-sizing:border-box;display:inline-flex;flex-direction:column;align-items:flex-start;padding:.3rem .6rem;border-radius:10px;border:1px solid var(--border-soft);background:transparent;color:var(--text);font:inherit;font-size:.78rem;text-align:left;cursor:pointer}
+.app[data-screen="configure"] .expert-list{list-style:none;margin:0;padding:0 .25rem 0 0;display:flex;flex-direction:column;gap:.3rem;max-height:14rem;overflow-y:auto;overscroll-behavior:contain}
+.app[data-screen="configure"] .expert-pick{box-sizing:border-box;width:100%;display:flex;flex-direction:column;align-items:flex-start;padding:.3rem .6rem;border-radius:10px;border:1px solid var(--border-soft);background:transparent;color:var(--text);font:inherit;font-size:.78rem;text-align:left;cursor:pointer}
 .app[data-screen="configure"] .expert-pick:disabled{opacity:.5;cursor:default}
 .app[data-screen="configure"] .expert-note{font-size:.68rem;color:var(--text-muted)}
 .app[data-screen="configure"] .expert-report{display:flex;flex-direction:column;gap:.55rem;padding:.7rem .8rem;border-radius:var(--radius-md);background:var(--panel-alt);min-width:0}
@@ -230,9 +229,22 @@
 .app[data-screen="configure"] .expert-warn{margin:0;padding-left:1.1rem;font-size:.75rem;line-height:1.45;color:var(--warn)}
 .app[data-screen="configure"] .expert-confirm,.app[data-screen="configure"] .expert-use{display:flex;align-items:center;gap:.6rem;font-size:.8rem;line-height:1.4;color:var(--text);cursor:pointer}
 .app[data-screen="configure"] .expert-use.off{opacity:.55;cursor:default}
-.app[data-screen="configure"] .expert-confirm input{accent-color:var(--accent)}
+.app[data-screen="configure"] .expert-confirm input{flex:none;width:1.05rem;height:1.05rem;margin:0;accent-color:var(--accent)}
 .app[data-screen="configure"] .expert-json{display:block;width:100%;box-sizing:border-box;min-height:7.5rem;resize:vertical;padding:.5rem .6rem;border-radius:10px;border:1px solid var(--border-soft);background:var(--sunken);color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.76rem;line-height:1.4}
 .app[data-screen="configure"] .expert-report .field{margin:0}
+/* Karte "Expertenmodus" unter den Diensten: Kopf mit Chip, Zustand, Knopf zum Aufklappen. */
+.app[data-screen="configure"] .expert-card{min-width:0}
+.app[data-screen="configure"] .expert-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.app[data-screen="configure"] .expert-state{margin:.5rem 0 0}
+.app[data-screen="configure"] .expert-status{font-size:.76rem;color:var(--text-subtle)}
+.app[data-screen="configure"] .expert-status--off .dot{background:var(--warn)}
+.app[data-screen="configure"] .expert-toggle{display:flex;align-items:center;justify-content:space-between;gap:.5rem;width:100%;box-sizing:border-box;margin:.75rem 0 0;padding:.55rem .75rem;border-radius:var(--radius-sm);border:1px solid var(--accent-line);background:var(--accent-bg);color:var(--accent-soft);font:inherit;font-size:.84rem;font-weight:600;text-align:left;cursor:pointer}
+.app[data-screen="configure"] .expert-toggle svg{width:.9rem;height:.9rem;flex:none}
+.app[data-screen="configure"] .expert-toggle:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
+.app[data-screen="configure"] .expert-banner{margin:.7rem 0 0}
+.app[data-screen="configure"] .expert-row .expert-tag{margin-left:.45rem}
+.app[data-screen="configure"] .expert-issue{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem}
+.app[data-screen="configure"] .expert-issue .hint{margin:0}
 
 /* Ergaenzung preview: die Expertenports in der Zusammenfassung, gleiche Zeile wie im Konfigurationsbildschirm. */
 .app[data-screen="preview"] .expert-selected{list-style:none;margin:.45rem 0 0;padding:0;display:flex;flex-direction:column;gap:.25rem}

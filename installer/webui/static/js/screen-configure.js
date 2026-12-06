@@ -95,6 +95,9 @@
           this.busy = false;
         }
         this.loadPorts();
+        if (this.hasPorts) {
+          this.loadExpert();
+        }
       },
 
       // Die Home-Assistant-Ports haben eine eigene Karte (Schritt 87 mit
@@ -117,8 +120,9 @@
         }
       },
 
+      // Die gewaehlten Ports, Expertenports eingeschlossen (sie stehen im Pool mit).
       get portsSelectedCount() {
-        return this.haPorts.length;
+        return this.haPorts.length + this.expertPorts.length;
       },
 
       get portsStatusText() {
@@ -252,20 +256,93 @@
         }
       },
 
-      get expertStatusText() {
+      // Der Zustand auf einen Blick in der Karte (eingeklappt sichtbar).
+      get expertPythonOk() {
+        return !!this.expertView && this.expertView.status === 'ok';
+      },
+
+      get expertStateText() {
+        var view = this.expertView;
+        if (!view) {
+          return window.I18n.t('configure.expert.state.loading');
+        }
+        if (view.status === 'ok') {
+          return window.I18n.t('configure.expert.state.python', { version: view.python });
+        }
+        if (view.status === 'no_python') {
+          return window.I18n.t('configure.expert.state.missing');
+        }
+        return window.I18n.t('configure.expert.state.' + view.status);
+      },
+
+      // Das Banner im Expertenbereich: Titel und Text je Grund, bei einer zu
+      // alten Python-Version zusaetzlich deren Version.
+      get expertBanner() {
         var view = this.expertView;
         if (!view || view.status === 'ok') {
+          return null;
+        }
+        var text = view.status === 'no_python'
+          ? window.I18n.t('configure.expert.status.no_python')
+          : window.I18n.t('configure.haports.status.' + view.status);
+        var found = view.status === 'no_python' && view.python ? ' ' + window.I18n.t('configure.expert.python.found', { version: view.python }) : '';
+        return { title: window.I18n.t('configure.expert.banner.' + view.status), text: text + found };
+      },
+
+      // Der Grund, warum der Probebau gerade nicht startet (leer, wenn er startet
+      // oder laeuft). Eine ungueltige Domain nennt schon expertDomainError.
+      get expertBuildReason() {
+        var view = this.expertView;
+        if (!view || this.expertBusy) {
           return '';
         }
         if (view.status === 'no_python') {
-          var found = view.python ? window.I18n.t('configure.expert.python.found', { version: view.python }) : '';
-          return window.I18n.t('configure.expert.status.no_python') + (found ? ' ' + found : '');
+          return window.I18n.t('configure.expert.build.no_python');
         }
-        return window.I18n.t('configure.haports.status.' + view.status);
+        if (view.status !== 'ok') {
+          return window.I18n.t('configure.expert.build.unavailable');
+        }
+        return this.expertDomain ? '' : window.I18n.t('configure.expert.build.need_domain');
       },
 
-      // Der Expertenbereich laedt das Angebot erst beim Aufklappen. Fehlt es,
-      // bleibt der Bereich mit dem Hinweis "offline" stehen.
+      // Die Expertenports im Pool: die gewaehlten und die gebauten, mit der Suche gefiltert.
+      get expertPoolRows() {
+        var self = this;
+        var q = this.portsQuery.toLowerCase();
+        var built = Object.keys(this.expertReports).filter(function (domain) {
+          return self.expertReports[domain].status === 'ok';
+        });
+        var all = this.expertPorts.concat(built.filter(function (domain) {
+          return self.expertPorts.indexOf(domain) === -1;
+        })).sort();
+        return all.filter(function (domain) {
+          return !q || domain.indexOf(q) !== -1;
+        });
+      },
+
+      // Abwaehlen im Pool geht direkt. Ein gebauter, aber nicht gewaehlter
+      // Expertenport wird nur im Expertenbereich bestaetigt, dort oeffnet der
+      // Schalter ihn.
+      expertPoolToggle(domain) {
+        if (this.expertOn(domain)) {
+          this.toggleExpertPort(domain);
+          return;
+        }
+        this.closeAllPorts();
+        this.expertOpen = true;
+        this.expertPick(domain);
+        var self = this;
+        this.$nextTick(function () {
+          var panel = self.$root.querySelector('#expert-panel');
+          if (panel && panel.scrollIntoView) {
+            panel.scrollIntoView({ block: 'nearest' });
+          }
+        });
+      },
+
+      // Der Expertenbereich laedt das Angebot beim Oeffnen der Seite, damit der
+      // Zustand schon eingeklappt in der Karte steht. Scheitert es, zeigt die
+      // Karte "Katalog nicht erreichbar".
       async loadExpert() {
         try {
           this.expertView = await window.Api.get('/api/ha-ports/expert');
@@ -296,7 +373,7 @@
       },
 
       get expertCanBuild() {
-        return !this.expertBusy && !this.busy && !!this.expertDomain && window.Services.expertDomainValid(this.expertDomain);
+        return !this.expertBusy && !this.busy && this.expertPythonOk && !!this.expertDomain && window.Services.expertDomainValid(this.expertDomain);
       },
 
       // syncExpertDomain: die Eingabe ist zugleich die Domain des Probebaus. Eine
