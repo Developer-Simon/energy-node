@@ -179,3 +179,111 @@ def test_record_writes_contract_shape(tmp_path):
         "catalog_tag": "ha-ports-test",
         "ports": {"demo": {"version": "1.0", "wheel_sha256": sha(PORT_BYTES)}},
     }
+
+
+def edit_catalog(ports_dir, mutate):
+    path = ports_dir / "catalog.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    mutate(catalog)
+    path.write_text(json.dumps(catalog), encoding="utf-8")
+
+
+def assert_plan_error(tmp_path, capsys, expected, **kwargs):
+    ports_dir = kwargs.pop("ports_dir")
+    code, out = run_plan(tmp_path, ports_dir, **kwargs)
+    captured = capsys.readouterr()
+    assert code == 1, captured.err
+    assert expected in captured.err
+    assert "Traceback" not in captured.err
+    assert not out.exists() or list(out.iterdir()) == []
+
+
+@pytest.mark.parametrize("bad", ["Demo", "de-mo", "", "x" * 41, "a/b"])
+def test_plan_rejects_bad_selected_domain(tmp_path, capsys, bad):
+    ports_dir = make_catalog(tmp_path)
+    assert_plan_error(tmp_path, capsys, f"FEHLER HA_PORT_UNKNOWN {bad}",
+                      ports_dir=ports_dir, selection=(bad,))
+
+
+def test_plan_rejects_bad_installed_domain(tmp_path, capsys):
+    ports_dir = make_catalog(tmp_path)
+    installed = {"catalog_tag": "", "ports": {"../evil": {"version": "1.0", "wheel_sha256": "x"}}}
+    assert_plan_error(tmp_path, capsys, "FEHLER HA_PORT_UNKNOWN ../evil",
+                      ports_dir=ports_dir, selection=(), installed=installed)
+
+
+def test_plan_rejects_bad_catalog_domain(tmp_path, capsys):
+    ports_dir = make_catalog(tmp_path)
+    edit_catalog(ports_dir, lambda c: c["ports"][0].update(domain="Demo"))
+    assert_plan_error(tmp_path, capsys, "FEHLER HA_PORT_UNKNOWN Demo", ports_dir=ports_dir)
+
+
+@pytest.mark.parametrize("bad", [".", "..", "", "sub/wheel.whl", "sub\\wheel.whl"])
+def test_plan_rejects_bad_wheel_filename(tmp_path, capsys, bad):
+    ports_dir = make_catalog(tmp_path)
+    edit_catalog(ports_dir, lambda c: c["ports"][0]["wheel"].update(filename=bad))
+    assert_plan_error(tmp_path, capsys, "FEHLER HA_PORT_WHEEL_INVALID", ports_dir=ports_dir)
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda p: p.pop("requires_python"),
+    lambda p: p.update(requires_python=">>=bad"),
+    lambda p: p.update(layer_min="not a version"),
+    lambda p: p.pop("wheel"),
+    lambda p: p.update(arches="arm64"),
+])
+def test_plan_reports_malformed_catalog(tmp_path, capsys, mutate):
+    ports_dir = make_catalog(tmp_path)
+    edit_catalog(ports_dir, lambda c: mutate(c["ports"][0]))
+    assert_plan_error(tmp_path, capsys, "FEHLER HA_PORTS_CATALOG_INVALID", ports_dir=ports_dir)
+
+
+@pytest.mark.parametrize("value", ["demo", [1], [None], None])
+def test_plan_selection_must_be_list_of_strings(tmp_path, capsys, value):
+    ports_dir = make_catalog(tmp_path)
+    write_json(tmp_path / "selection.json", {"ha_ports": value})
+    bundle = write_json(tmp_path / "bundle.json", {"arch": "arm64"})
+    inst = write_json(tmp_path / "installed.json", {"catalog_tag": "", "ports": {}})
+    out = tmp_path / "out"
+    code = ha_ports.main(["plan", str(ports_dir), str(bundle), str(tmp_path / "selection.json"),
+                          str(inst), str(out)])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "FEHLER HA_PORT_UNKNOWN" in captured.err
+    assert not out.exists()
+
+
+def test_plan_compares_sha_case_insensitively(tmp_path, capsys):
+    ports_dir = make_catalog(tmp_path)
+    edit_catalog(ports_dir, lambda c: c["ports"][0]["wheel"].update(sha256=sha(PORT_BYTES).upper()))
+    installed = {"catalog_tag": "ha-ports-test",
+                 "ports": {"demo": {"version": "1.0", "wheel_sha256": sha(PORT_BYTES)}}}
+    code, _ = run_plan(tmp_path, ports_dir, installed=installed)
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert captured.out.splitlines() == [f"install\tdemo\t{PORT_WHEEL}\t0"]
+
+
+def test_config_null_services_becomes_object(tmp_path):
+    src = write_json(tmp_path / "config.json", {"services": None})
+    dst = tmp_path / "out.json"
+    assert ha_ports.main(["config", str(src), str(dst), "demo"]) == 0
+    result = json.loads(dst.read_text(encoding="utf-8"))
+    assert result["services"] == {"ha_demo": {"service_id": "ha_demo"}}
+
+
+@pytest.mark.parametrize("services", ["text", [1], 3])
+def test_config_rejects_non_object_services(tmp_path, capsys, services):
+    src = write_json(tmp_path / "config.json", {"services": services})
+    dst = tmp_path / "out.json"
+    assert ha_ports.main(["config", str(src), str(dst), "demo"]) == 1
+    assert "FEHLER HA_PORTS_CONFIG_INVALID" in capsys.readouterr().err
+    assert not dst.exists()
+
+
+def test_config_rejects_bad_domain(tmp_path, capsys):
+    src = write_json(tmp_path / "config.json", {"services": {}})
+    dst = tmp_path / "out.json"
+    assert ha_ports.main(["config", str(src), str(dst), "Bad-Name"]) == 1
+    assert "FEHLER HA_PORT_UNKNOWN Bad-Name" in capsys.readouterr().err
+    assert not dst.exists()

@@ -20,13 +20,15 @@ pip._vendor.packaging. Unterbefehle:
 import hashlib
 import importlib.metadata
 import json
+import re
 import sys
 from pathlib import Path
 
-from pip._vendor.packaging.specifiers import SpecifierSet
-from pip._vendor.packaging.version import Version
+from pip._vendor.packaging.specifiers import InvalidSpecifier, SpecifierSet
+from pip._vendor.packaging.version import InvalidVersion, Version
 
 LAYER_PACKAGE = "energy-node-common"
+DOMAIN_RE = re.compile(r"[a-z0-9_]{1,40}")
 
 
 class PlanError(Exception):
@@ -55,13 +57,97 @@ def _sha256_of(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _check_domain(domain):
+    if not isinstance(domain, str) or not DOMAIN_RE.fullmatch(domain):
+        raise PlanError("HA_PORT_UNKNOWN", str(domain))
+    return domain
+
+
+def _catalog_error(detail):
+    return PlanError("HA_PORTS_CATALOG_INVALID", detail)
+
+
+def _require(obj, key, kind, where):
+    if not isinstance(obj, dict) or key not in obj:
+        raise _catalog_error(f"{where} hat kein Feld {key}")
+    value = obj[key]
+    if not isinstance(value, kind):
+        raise _catalog_error(f"{where}.{key} hat den falschen Typ")
+    return value
+
+
+def _load_catalog(ports_dir):
+    try:
+        catalog = _load_json(Path(ports_dir) / "catalog.json")
+    except (OSError, ValueError) as err:
+        raise _catalog_error(f"catalog.json nicht lesbar: {err}")
+    if not isinstance(catalog, dict) or catalog.get("format") != 2:
+        raise _catalog_error("catalog hat nicht format 2")
+    _require(catalog, "tag", str, "catalog")
+    ports = _require(catalog, "ports", list, "catalog")
+    for index, port in enumerate(ports):
+        where = f"ports[{index}]"
+        if not isinstance(port, dict):
+            raise _catalog_error(f"{where} ist kein Objekt")
+        _check_domain(_require(port, "domain", str, where))
+        version = _require(port, "version", str, where)
+        requires_python = _require(port, "requires_python", str, where)
+        layer_min = _require(port, "layer_min", str, where)
+        _require(port, "manifest", dict, where)
+        _require(port, "schema", dict, where)
+        wheel = _require(port, "wheel", dict, where)
+        _require(wheel, "filename", str, where + ".wheel")
+        _require(wheel, "sha256", str, where + ".wheel")
+        arches = _require(port, "arches", dict, where)
+        for arch, deps in arches.items():
+            if not isinstance(deps, list):
+                raise _catalog_error(f"{where}.arches.{arch} ist keine Liste")
+            for dep in deps:
+                _require(dep, "filename", str, f"{where}.arches.{arch}")
+                _require(dep, "sha256", str, f"{where}.arches.{arch}")
+        try:
+            Version(version)
+            Version(layer_min)
+            SpecifierSet(requires_python)
+        except (InvalidVersion, InvalidSpecifier) as err:
+            raise _catalog_error(f"{where} hat eine ungueltige Angabe: {err}")
+    return catalog
+
+
+def _selection(data):
+    if not isinstance(data, dict):
+        raise PlanError("HA_PORT_UNKNOWN", "auswahl")
+    if "ha_ports" not in data:
+        return []
+    value = data["ha_ports"]
+    if not isinstance(value, list):
+        raise PlanError("HA_PORT_UNKNOWN", str(value))
+    return [_check_domain(domain) for domain in value]
+
+
+def _installed_ports(installed_file):
+    if not Path(installed_file).is_file():
+        return {}
+    data = _load_json(installed_file)
+    if not isinstance(data, dict):
+        raise PlanError("HA_PORT_UNKNOWN", "installed-json")
+    ports = data.get("ports") or {}
+    if not isinstance(ports, dict):
+        raise PlanError("HA_PORT_UNKNOWN", "installed-json")
+    for domain, entry in ports.items():
+        _check_domain(domain)
+        if not isinstance(entry, dict):
+            raise PlanError("HA_PORT_UNKNOWN", domain)
+    return ports
+
+
 def _check_file(ports_dir, entry):
     """Datei muss im Ordner liegen und die SHA-256 aus dem Katalog haben."""
-    filename = str(entry.get("filename", ""))
-    if not filename or Path(filename).name != filename:
+    filename = entry["filename"]
+    if filename in ("", ".", "..") or "/" in filename or "\\" in filename:
         raise PlanError("HA_PORT_WHEEL_INVALID", filename)
     path = ports_dir / filename
-    if not path.is_file() or _sha256_of(path) != entry.get("sha256"):
+    if not path.is_file() or _sha256_of(path) != entry["sha256"].lower():
         raise PlanError("HA_PORT_WHEEL_INVALID", filename)
 
 
@@ -71,15 +157,15 @@ def _python_version_text():
 
 
 def _find_port(catalog, domain):
-    for port in catalog.get("ports") or []:
-        if port.get("domain") == domain:
+    for port in catalog["ports"]:
+        if port["domain"] == domain:
             return port
     return None
 
 
 def _resolve(ports_dir, catalog, arch, domain):
     port = _find_port(catalog, domain)
-    if port is None or arch not in (port.get("arches") or {}):
+    if port is None or arch not in port["arches"]:
         raise PlanError("HA_PORT_UNKNOWN", domain)
 
     if Version(_python_version_text()) not in SpecifierSet(port["requires_python"]):
@@ -95,22 +181,18 @@ def _resolve(ports_dir, catalog, arch, domain):
 
 
 def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir):
-    catalog = _load_json(ports_dir / "catalog.json")
+    catalog = _load_catalog(ports_dir)
     arch = _load_json(bundle_manifest).get("arch", "")
-    selection = _load_json(selection_file).get("ha_ports") or []
-    selected = sorted(set(selection))
-
-    installed_ports = {}
-    if Path(installed_file).is_file():
-        installed_ports = _load_json(installed_file).get("ports") or {}
+    selected = sorted(set(_selection(_load_json(selection_file))))
+    installed_ports = _installed_ports(installed_file)
 
     # Alles pruefen, bevor eine Datei entsteht.
     resolved = [(domain, _resolve(ports_dir, catalog, arch, domain)) for domain in selected]
 
     lines = []
     for domain, port in resolved:
-        installed_sha = (installed_ports.get(domain) or {}).get("wheel_sha256")
-        changed = 0 if installed_sha == port["wheel"]["sha256"] else 1
+        installed_sha = str((installed_ports.get(domain) or {}).get("wheel_sha256") or "")
+        changed = 0 if installed_sha.lower() == port["wheel"]["sha256"].lower() else 1
         lines.append(f"install\t{domain}\t{port['wheel']['filename']}\t{changed}")
     for domain in sorted(installed_ports):
         if domain not in selected:
@@ -128,8 +210,16 @@ def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir):
 
 
 def _config(src, dst, domains):
+    for domain in domains:
+        _check_domain(domain)
     data = _load_json(src)
-    services = data.setdefault("services", {})
+    if not isinstance(data, dict):
+        raise PlanError("HA_PORTS_CONFIG_INVALID", "Wurzel ist kein Objekt")
+    services = data.get("services")
+    if services is None:
+        services = data["services"] = {}
+    if not isinstance(services, dict):
+        raise PlanError("HA_PORTS_CONFIG_INVALID", "services ist kein Objekt")
     for domain in domains:
         key = f"ha_{domain}"
         if key not in services:
@@ -139,14 +229,16 @@ def _config(src, dst, domains):
 
 
 def _record(installed_file, ports_dir, domains):
-    catalog = _load_json(Path(ports_dir) / "catalog.json")
+    for domain in domains:
+        _check_domain(domain)
+    catalog = _load_catalog(ports_dir)
     ports = {}
     for domain in sorted(set(domains)):
         port = _find_port(catalog, domain)
         if port is None:
             raise PlanError("HA_PORT_UNKNOWN", domain)
-        ports[domain] = {"version": port["version"], "wheel_sha256": port["wheel"]["sha256"]}
-    state = {"catalog_tag": catalog.get("tag", ""), "ports": ports}
+        ports[domain] = {"version": port["version"], "wheel_sha256": port["wheel"]["sha256"].lower()}
+    state = {"catalog_tag": catalog["tag"], "ports": ports}
     Path(installed_file).write_text(_dump_json(state), encoding="utf-8")
     return 0
 
