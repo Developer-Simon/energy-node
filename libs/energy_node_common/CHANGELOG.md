@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.6.1-pre.1 (2026-12-06)
+
+### Features
+
+- **common:** add the base modules of the HA compat layer (c1260f4)
+- **common:** add entities, coordinator and timers to the HA compat layer (f9b4f7e)
+- **common:** host HA integrations and map entities to MQTT discovery (c4a7204)
+- **common:** add the HA port runner and its systemd template (4a9d843)
+- **common:** add a Home Assistant compat layer for ported integrations (#319)
+
+### Fixes
+
+- **common:** keep the coordinator timer alive after config entry errors (88f91d8)
+- **common:** harden the HA runner against bad listeners and device files (4985c58)
+
+### Documentation
+
+- **common:** describe the HA port contract (fbb2196)
+- **common:** align the HA port README with the runner behaviour (a493cd9)
+
 ## v0.6.0 (2026-11-15)
 
 ### Features

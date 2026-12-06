@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Kompatibilitätsschicht für portierte Home-Assistant-Integrationen"
+  },
+  "en": {
+    "*": "Add a Home Assistant compat layer for ported integrations"
+  }
+}
