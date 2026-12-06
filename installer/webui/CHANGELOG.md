@@ -1,11 +1,20 @@
 # Changelog
 
-## v0.4.1-pre.2 (2026-12-06)
+## v0.4.1-pre.3 (2026-12-06)
 
 ### Features
 
 - **dashboard:** A compact header whose status chip names the cause of a problem (#316) (6f5aa61)
 - **installer:** offer Home Assistant ports in the selection (#321) (9642317)
+- **installer:** expose the expert-mode builder to the web UI (d701a50)
+- **installer:** add the expert mode to the Home Assistant port selection (ff07951)
+- **installer:** add reason texts for expert-mode build failures (c1778ac)
+- **installer:** show expert-mode ports in the run summary and restore them on cancel (b985e89)
+- **installer:** drive the real expert-mode builder from a dev fakehost (d140b34)
+- **installer:** show expert mode as its own card with status and warnings (e1146f4)
+- **installer:** say that curated ports are already verified and selectable in the services list (5092185)
+- **installer:** add the reason text for expert ports without code (11e373b)
+- **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
 - **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
 - **installer:** serve the Home Assistant ports list and add fakehost scenarios (49a898f)
@@ -13,11 +22,17 @@
 
 ### Fixes
 
+- **installer:** give the expert fakehost the scenario fixtures (6ba05b6)
+- **installer:** disable the expert domain field when the mode is unavailable (18349c2)
 - **installer:** keep the web UI tests and the draft in step with the ports grid (1048a5f)
 
 ### Refactors
 
 - **settings:** drop the status field chooser from settings and installer (1b4cce1)
+
+### Tests
+
+- **installer:** expect the expert-mode fields in the selection PUT (35e3087)
 
 ## v0.4.0 (2026-12-02)
 

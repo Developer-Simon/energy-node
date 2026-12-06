@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Beliebige Home-Assistant-Integrationen im Installer als nicht signierte Expertenports bauen"
+  },
+  "en": {
+    "*": "Build any Home Assistant integration as an unsigned expert-mode port in the installer"
+  }
+}
