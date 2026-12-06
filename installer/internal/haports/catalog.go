@@ -30,6 +30,9 @@ type Catalog struct {
 	Tag       string `json:"tag"`
 	HAVersion string `json:"ha_version"`
 	Ports     []Port `json:"ports"`
+	// Builder is the expert-mode builder wheel. It is optional: catalogs
+	// without expert mode omit it.
+	Builder *File `json:"builder,omitempty"`
 }
 
 // Port is one Home Assistant port entry of the catalog.
