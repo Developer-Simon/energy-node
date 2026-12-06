@@ -90,6 +90,8 @@ if ! python3 "${planner}" plan "${ports_dir}" "${EN_BUNDLE_DIR}/manifest.json" \
 fi
 
 if [[ ! -s "${plan}" ]]; then
+  # Ohne Stempel meldete plan.sh den Schritt dauerhaft als offen.
+  step_write_stamp 87
   step_skip "keine Ports gewählt"
   exit 0
 fi
