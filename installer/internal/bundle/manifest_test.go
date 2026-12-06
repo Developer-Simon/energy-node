@@ -201,3 +201,20 @@ func TestStepEntryOmitsEmptyDashboardKey(t *testing.T) {
 		t.Fatalf("dashboard_key sollte bei leerem Wert fehlen: %s", got)
 	}
 }
+
+func TestStepEntryParsesHAPortsFlag(t *testing.T) {
+	var got bundle.StepEntry
+	if err := json.Unmarshal([]byte(`{"id":"87","optional":true,"default":true,"ha_ports":true}`), &got); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if !got.HAPorts {
+		t.Fatal("HAPorts = false, erwartet true")
+	}
+	raw, err := json.Marshal(bundle.StepEntry{ID: "10", Optional: false})
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if strings.Contains(string(raw), "ha_ports") {
+		t.Fatalf("ha_ports sollte bei false fehlen: %s", raw)
+	}
+}

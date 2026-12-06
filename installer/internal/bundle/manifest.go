@@ -34,6 +34,10 @@ type StepEntry struct {
 	// Erstinstallation gilt (89 Beispiel). Gibt es schon einen installierten
 	// Stand, ist er abgewaehlt (plan.sh).
 	FirstInstallOnly bool `json:"first_install_only,omitempty"`
+	// HAPorts markiert den Schritt, der die Home-Assistant-Ports einrichtet
+	// (Dienst-Unit energy-node-ha@.service aus ha/). Fehlt das Feld, gilt der
+	// Schritt als gewoehnlicher optionaler Schritt.
+	HAPorts bool `json:"ha_ports,omitempty"`
 	// Fingerprint deckt das Skript des Schritts und die Eingaben, die es in
 	// "# step-inputs:" nennt (scripts/build/lib/manifest.sh). Solange er
 	// gleich bleibt, gilt der Stempel auf dem Node auch ueber ein Update
