@@ -313,6 +313,16 @@ selection in `config.json` (`installed_services`, see
 [Configuration file](operating/configuration.md)), and an update applies the
 same selection again.
 
+Below the services the same grid lists Home Assistant integrations, ready-made
+ports of integrations such as Nord Pool that run on the node without Home
+Assistant itself. The grid shows the selected ones first. **Show all** opens a
+list with search for the rest. An integration the node cannot run is locked and
+says why, for example because the node needs a newer Python. They need a 64-bit
+node with Python 3.13 or newer, and the installer needs internet access to
+fetch the signed list. Without it the grid simply shows no integrations. You
+set them up in the dashboard after the installation. They are derived from Home
+Assistant and licensed under Apache 2.0.
+
 **Update system packages** is on by default. It installs pending Debian
 updates once per installer version and tells you when the node needs a reboot.
 In the update preview, **Check for updates** counts the pending updates, and
