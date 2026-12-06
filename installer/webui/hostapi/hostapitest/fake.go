@@ -63,6 +63,10 @@ type FakeBackend struct {
 	BuildReport     *hostapi.ExpertReport
 	BuildErr        error
 	LastBuildDomain string
+	// ExpertPortsFunc und BuildExpertPortFunc ersetzen die Fixtures oben, wenn
+	// gesetzt (nil: Fixture-Verhalten). Ein Wirt mit echtem Bauer haengt hier ein.
+	ExpertPortsFunc     func(ctx context.Context) (*hostapi.ExpertPortsView, error)
+	BuildExpertPortFunc func(ctx context.Context, domain string) (*hostapi.ExpertReport, error)
 
 	// SudoErr laesst EnableSudo scheitern, LastSudoPassword haelt fest, was
 	// zuletzt ankam.
@@ -422,6 +426,9 @@ func (f *FakeBackend) HAPorts(ctx context.Context) (*hostapi.HAPortsView, error)
 
 // ExpertPorts gibt ExpertPortsView zurueck; ohne View ein leeres Angebot mit Status "ok".
 func (f *FakeBackend) ExpertPorts(ctx context.Context) (*hostapi.ExpertPortsView, error) {
+	if f.ExpertPortsFunc != nil {
+		return f.ExpertPortsFunc(ctx)
+	}
 	if f.ExpertPortsErr != nil {
 		return nil, f.ExpertPortsErr
 	}
@@ -433,6 +440,12 @@ func (f *FakeBackend) ExpertPorts(ctx context.Context) (*hostapi.ExpertPortsView
 
 // BuildExpertPort gibt BuildReport zurueck, mit der angefragten Domain.
 func (f *FakeBackend) BuildExpertPort(ctx context.Context, domain string) (*hostapi.ExpertReport, error) {
+	if f.BuildExpertPortFunc != nil {
+		f.mu.Lock()
+		f.LastBuildDomain = domain
+		f.mu.Unlock()
+		return f.BuildExpertPortFunc(ctx, domain)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.LastBuildDomain = domain
