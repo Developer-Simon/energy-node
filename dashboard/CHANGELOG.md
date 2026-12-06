@@ -1,15 +1,17 @@
 # Changelog
 
-## v0.12.1-pre.4 (2026-12-06)
+## v0.12.1-pre.5 (2026-12-06)
 
 ### Features
 
 - **dashboard:** A compact header whose status chip names the cause of a problem (#316) (6f5aa61)
 - **overview:** add a device map card to the overview (#318) (1557b48)
 - **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
+- **installer:** offer Home Assistant ports in the selection (#321) (9642317)
+- **dashboard:** mark expert-mode ports as not signed (312a903)
+- **ha:** Home Assistant integrations outside the curated list can be tried as unsigned expert-mode ports and are marked as such in the dashboard (#322)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
 - **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
-- **installer:** offer Home Assistant ports in the selection (#321)
 - **dashboard:** allow Home Assistant port sections in the config schema (02c1387)
 - **dashboard:** list Home Assistant port units in diagnostics and service logs (4ab3000)
 - **dashboard:** let the system action helper read and stop Home Assistant port units (9e8f14c)
@@ -62,6 +64,8 @@
 
 ### Chores
 
+- **dashboard:** record the cache-bust mark of the service logs panel (e643b1b)
+- **dashboard:** update the cache-bust history for the rebased branch (7b8a82c)
 - **dashboard:** bump asset versions and document the device map card (fa9b369)
 
 ## v0.12.0 (2026-12-02)

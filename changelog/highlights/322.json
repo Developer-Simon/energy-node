@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Beliebige Home-Assistant-Integrationen lassen sich als nicht signierte Expertenports ausprobieren und sind im Dashboard gekennzeichnet"
+  },
+  "en": {
+    "*": "Home Assistant integrations outside the curated list can be tried as unsigned expert-mode ports and are marked as such in the dashboard"
+  }
+}
