@@ -5,8 +5,8 @@
 ### Features
 
 - **common:** add a Home Assistant compat layer for ported integrations (#319) (fb0eb1c)
+- **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
 - **common:** read the devices file of a port as a top-level array (2218c4c)
-- **ha:** install and run Home Assistant ports on the node (#320)
 - **common:** cover the Home Assistant 2026.12 surface of forecast_solar and nordpool (97a3e7a)
 
 ### Fixes

@@ -1,15 +1,18 @@
 # Changelog
 
-## v0.12.1-pre.3 (2026-12-06)
+## v0.12.1-pre.4 (2026-12-06)
 
 ### Features
 
 - **dashboard:** A compact header whose status chip names the cause of a problem (#316) (6f5aa61)
 - **overview:** add a device map card to the overview (#318) (1557b48)
+- **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
+- **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
+- **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
+- **installer:** offer Home Assistant ports in the selection (#321)
 - **dashboard:** allow Home Assistant port sections in the config schema (02c1387)
 - **dashboard:** list Home Assistant port units in diagnostics and service logs (4ab3000)
 - **dashboard:** let the system action helper read and stop Home Assistant port units (9e8f14c)
-- **ha:** install and run Home Assistant ports on the node (#320)
 - **overview:** add the device_map card type to the layout settings (a226f60)
 - **overview:** add viewport gestures and fit spring for map cards (62c9456)
 - **overview:** add the device map card component (a99435a)

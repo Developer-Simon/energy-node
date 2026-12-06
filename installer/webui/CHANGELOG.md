@@ -1,10 +1,15 @@
 # Changelog
 
-## v0.4.1-pre.1 (2026-12-03)
+## v0.4.1-pre.2 (2026-12-06)
 
 ### Features
 
 - **dashboard:** A compact header whose status chip names the cause of a problem (#316) (6f5aa61)
+- **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
+- **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
+- **installer:** serve the Home Assistant ports list and add fakehost scenarios (49a898f)
+- **installer:** show Home Assistant ports in the service grid with a searchable list (88b3237)
+- **installer:** offer Home Assistant ports in the selection (#321)
 
 ### Refactors
 
