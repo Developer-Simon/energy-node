@@ -3,6 +3,7 @@
 package selection
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -21,6 +22,26 @@ type Selection struct {
 	// HAPorts lists the Home Assistant port domains the operator selected,
 	// sorted and without duplicates. A file without the field selects none.
 	HAPorts []string `json:"ha_ports,omitempty"`
+	// HAPortsExpert lists the expert-mode port domains (unsigned, built on
+	// the PC). A domain here must not also be in HAPorts.
+	HAPortsExpert []string `json:"ha_ports_expert,omitempty"`
+	// ExpertDevices holds the device file each expert-mode port reads, by
+	// domain. Every value is a non-empty JSON array of objects.
+	ExpertDevices map[string]json.RawMessage `json:"ha_ports_expert_devices,omitempty"`
+}
+
+// Error is a selection that cannot be saved. Code is the stable error code
+// the web UI shows.
+type Error struct {
+	Code   string
+	Detail string
+}
+
+func (e *Error) Error() string {
+	if e.Detail == "" {
+		return e.Code
+	}
+	return e.Code + ": " + e.Detail
 }
 
 // NormalizeHAPorts returns the port domains sorted, without duplicates and
@@ -56,18 +77,22 @@ func Load(path string) (*Selection, error) {
 		s.Steps = map[string]bool{}
 	}
 	s.HAPorts = NormalizeHAPorts(s.HAPorts)
+	s.HAPortsExpert = NormalizeHAPorts(s.HAPortsExpert)
 	return &s, nil
 }
 
 // Save writes the selection to path, creating its parent directory if
-// needed.
+// needed. It refuses a selection with a conflicting or invalid expert-mode
+// entry before anything is written.
 func Save(path string, s *Selection) error {
+	normalized, err := normalize(s)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
 	}
-	normalized := *s
-	normalized.HAPorts = NormalizeHAPorts(s.HAPorts)
-	raw, err := json.MarshalIndent(&normalized, "", "  ")
+	raw, err := json.MarshalIndent(normalized, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding selection: %w", err)
 	}
@@ -75,6 +100,51 @@ func Save(path string, s *Selection) error {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	return nil
+}
+
+// normalize returns a copy of s with sorted port lists, after checking the
+// expert-mode entries. The caller's selection is not changed.
+func normalize(s *Selection) (*Selection, error) {
+	out := *s
+	out.HAPorts = NormalizeHAPorts(s.HAPorts)
+	out.HAPortsExpert = NormalizeHAPorts(s.HAPortsExpert)
+
+	curated := make(map[string]bool, len(out.HAPorts))
+	for _, d := range out.HAPorts {
+		curated[d] = true
+	}
+	for _, d := range out.HAPortsExpert {
+		if curated[d] {
+			return nil, &Error{Code: "HA_PORT_CONFLICT", Detail: d}
+		}
+	}
+
+	for domain, raw := range s.ExpertDevices {
+		if !validDevices(raw) {
+			return nil, &Error{Code: "HA_EXPERT_DEVICES_INVALID", Detail: domain}
+		}
+	}
+	return &out, nil
+}
+
+// validDevices reports whether raw is a JSON array of objects with at least
+// one entry.
+func validDevices(raw json.RawMessage) bool {
+	var items []map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return false
+	}
+	return len(items) > 0
+}
+
+// SameExpertDevices reports whether two device files hold the same JSON,
+// whatever their whitespace.
+func SameExpertDevices(a, b json.RawMessage) bool {
+	var ca, cb bytes.Buffer
+	if json.Compact(&ca, a) != nil || json.Compact(&cb, b) != nil {
+		return bytes.Equal(a, b)
+	}
+	return bytes.Equal(ca.Bytes(), cb.Bytes())
 }
 
 // Selected reports whether the given step id should run. A step not

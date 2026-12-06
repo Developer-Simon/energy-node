@@ -53,7 +53,7 @@ func ApplySteps(m *bundle.Manifest, before, after *selection.Selection) []string
 			changed[step.ID] = true
 		}
 	}
-	if !reflect.DeepEqual(selection.NormalizeHAPorts(before.HAPorts), selection.NormalizeHAPorts(after.HAPorts)) {
+	if portsChanged(before, after) {
 		changed[haPortsStep] = true
 	}
 	if len(changed) == 0 {
@@ -70,6 +70,27 @@ func ApplySteps(m *bundle.Manifest, before, after *selection.Selection) []string
 		}
 	}
 	return ids
+}
+
+// portsChanged reports whether the curated or the expert-mode port set, or
+// the device file of an expert-mode port, differs between before and after.
+func portsChanged(before, after *selection.Selection) bool {
+	if !reflect.DeepEqual(selection.NormalizeHAPorts(before.HAPorts), selection.NormalizeHAPorts(after.HAPorts)) {
+		return true
+	}
+	if !reflect.DeepEqual(selection.NormalizeHAPorts(before.HAPortsExpert), selection.NormalizeHAPorts(after.HAPortsExpert)) {
+		return true
+	}
+	if len(before.ExpertDevices) != len(after.ExpertDevices) {
+		return true
+	}
+	for domain, raw := range before.ExpertDevices {
+		other, ok := after.ExpertDevices[domain]
+		if !ok || !selection.SameExpertDevices(raw, other) {
+			return true
+		}
+	}
+	return false
 }
 
 // findStepEntry returns the manifest entry with the given step ID.

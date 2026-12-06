@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -165,5 +166,31 @@ func TestApplyStepsIgnoresPortOrder(t *testing.T) {
 
 	if got := ApplySteps(m, before, after); got != nil {
 		t.Fatalf("ApplySteps = %v, want nil: the same ports in another order change nothing", got)
+	}
+}
+
+func TestApplyStepsAddsStep87ForExpertChange(t *testing.T) {
+	m := applyTestManifestWithPorts()
+	before := selectionWithPorts(map[string]bool{"81": true})
+	after := selectionWithPorts(map[string]bool{"81": true})
+	after.HAPortsExpert = []string{"xyz"}
+
+	if got, want := ApplySteps(m, before, after), []string{"65", "87"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ApplySteps = %v, want %v", got, want)
+	}
+
+	devicesOnly := selectionWithPorts(map[string]bool{"81": true})
+	devicesOnly.HAPortsExpert = []string{"xyz"}
+	devicesOnly.ExpertDevices = map[string]json.RawMessage{"xyz": json.RawMessage(`[{"name":"a"}]`)}
+	if got, want := ApplySteps(m, after, devicesOnly), []string{"65", "87"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("devices change: ApplySteps = %v, want %v", got, want)
+	}
+
+	// Whitespace in the devices file is no change.
+	reformatted := selectionWithPorts(map[string]bool{"81": true})
+	reformatted.HAPortsExpert = []string{"xyz"}
+	reformatted.ExpertDevices = map[string]json.RawMessage{"xyz": json.RawMessage("[ {\"name\": \"a\"} ]")}
+	if got := ApplySteps(m, devicesOnly, reformatted); got != nil {
+		t.Fatalf("reformatted devices: ApplySteps = %v, want nil", got)
 	}
 }
