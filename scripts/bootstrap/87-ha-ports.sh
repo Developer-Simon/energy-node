@@ -98,7 +98,7 @@ fi
 
 installs=()
 removes=()
-while IFS=$'\t' read -r action domain wheel changed; do
+while IFS=$'\t' read -r action domain wheel changed _extra; do
   case "${action}" in
     install) installs+=("${domain}"$'\t'"${wheel}"$'\t'"${changed}") ;;
     remove) removes+=("${domain}") ;;

@@ -4,18 +4,24 @@
 Laeuft mit dem System-python3, nur Standardbibliothek plus
 pip._vendor.packaging. Unterbefehle:
 
-  plan <ha-ports-dir> <bundle-manifest> <selection> <installed-json> <out-dir>
-      Prueft die Auswahl gegen den Katalog und schreibt Manifeste und Schemas
-      nach <out-dir>. Ausgabe je Zeile: install<TAB>domain<TAB>wheel<TAB>changed
-      oder remove<TAB>domain. Fehler: eine Zeile FEHLER <CODE> <detail> auf
-      stderr, Exit 1, und nichts wird nach <out-dir> geschrieben.
+  plan <ha-ports-dir> <bundle-manifest> <selection> <installed-json> <out-dir> [<devices-dir>]
+      Prueft die Auswahl gegen den Katalog (ha_ports) und die Expertenports
+      (ha_ports_expert, Ablage <ha-ports-dir>/expert/<domain>/) und schreibt
+      Manifeste nach <out-dir>. Ausgabe je Zeile:
+      install<TAB>domain<TAB>wheel<TAB>changed<TAB>expert<TAB>devices
+      oder remove<TAB>domain. Kuratierte Zeilen haben expert 0 und devices 0.
+      devices-dir (Standard <ha-ports-dir>/expert) enthaelt <domain>/devices.json.
+      Fehler: eine Zeile FEHLER <CODE> <detail> auf stderr, Exit 1, und nichts
+      wird nach <out-dir> geschrieben.
 
   config <config.json> <out-file> <domain>...
       Ergaenzt services.ha_<domain> = {"service_id": "ha_<domain>"}, falls der
       Abschnitt fehlt. Alles andere bleibt unveraendert.
 
-  record <installed-json> <ha-ports-dir> <domain>...
-      Schreibt den installierten Stand fuer genau diese Domains.
+  record <installed-json> <ha-ports-dir> <domain>... [--smoke <domain>=<ok|network|failed>]...
+      Schreibt den installierten Stand fuer genau diese Domains. Domains mit
+      <ha-ports-dir>/expert/<domain>/port.json bekommen expert, smoke und
+      devices_sha256. Ohne --smoke gilt "failed".
 """
 import hashlib
 import importlib.metadata
@@ -166,6 +172,17 @@ def _selection(data):
     return [_check_domain(domain) for domain in value]
 
 
+def _expert_selection(data):
+    if not isinstance(data, dict):
+        raise PlanError("HA_PORT_UNKNOWN", "auswahl")
+    if "ha_ports_expert" not in data:
+        return []
+    value = data["ha_ports_expert"]
+    if not isinstance(value, list):
+        raise PlanError("HA_PORT_UNKNOWN", str(value))
+    return [_check_domain(domain) for domain in value]
+
+
 def _installed_ports(installed_file):
     if not Path(installed_file).is_file():
         return {}
@@ -180,6 +197,10 @@ def _installed_ports(installed_file):
         if not isinstance(entry, dict):
             raise PlanError("HA_PORT_UNKNOWN", domain)
     return ports
+
+
+EXPERT_DIR = "expert"
+SMOKE_RESULTS = ("ok", "network", "failed")
 
 
 def _check_file(ports_dir, entry):
@@ -204,16 +225,20 @@ def _find_port(catalog, domain):
     return None
 
 
-def _resolve(ports_dir, catalog, arch, domain):
-    port = _find_port(catalog, domain)
-    if port is None or arch not in port["arches"]:
-        raise PlanError("HA_PORT_UNKNOWN", domain)
-
+def _check_runtime(port, domain):
     if not _satisfies(Version(_python_version_text()), SpecifierSet(port["requires_python"])):
         raise PlanError("HA_PORT_PYTHON_TOO_OLD", domain)
 
     if Version(installed_layer_version()) < Version(port["layer_min"]):
         raise PlanError("HA_PORT_LAYER_TOO_OLD", domain)
+
+
+def _resolve(ports_dir, catalog, arch, domain):
+    port = _find_port(catalog, domain)
+    if port is None or arch not in port["arches"]:
+        raise PlanError("HA_PORT_UNKNOWN", domain)
+
+    _check_runtime(port, domain)
 
     _check_file(ports_dir, port["wheel"])
     for dep in port["arches"][arch]:
@@ -221,27 +246,95 @@ def _resolve(ports_dir, catalog, arch, domain):
     return port
 
 
-def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir):
-    selected = sorted(set(_selection(_load_json(selection_file))))
+def _load_expert(ports_dir, domain):
+    """Liest expert/<domain>/port.json und prueft Wheel und Deps gegen ihre Hashes."""
+    base = Path(ports_dir) / EXPERT_DIR / domain
+
+    def invalid():
+        return PlanError("HA_PORT_EXPERT_INVALID", domain)
+
+    try:
+        port = _load_json(base / "port.json")
+    except (OSError, ValueError):
+        raise invalid()
+    if not isinstance(port, dict) or port.get("format") != 1:
+        raise invalid()
+    if port.get("expert") is not True or port.get("domain") != domain:
+        raise invalid()
+    try:
+        for key in ("version", "ha_version", "requires_python", "layer_min", "devices_sha256"):
+            _require(port, key, str, "port.json")
+        wheel = _require(port, "wheel", dict, "port.json")
+        _require(wheel, "filename", str, "port.json.wheel")
+        _require(wheel, "sha256", str, "port.json.wheel")
+        deps = _require(port, "deps", list, "port.json")
+        for dep in deps:
+            _require(dep, "filename", str, "port.json.deps")
+            _require(dep, "sha256", str, "port.json.deps")
+        manifest = _require(port, "manifest", dict, "port.json")
+        if not isinstance(manifest.get("ha_port"), dict) or manifest["ha_port"].get("expert") is not True:
+            raise invalid()
+        built = _require(port, "built", dict, "port.json")
+        _require(built, "arch", str, "port.json.built")
+        Version(port["version"])
+        Version(port["layer_min"])
+        SpecifierSet(port["requires_python"])
+    except (PlanError, InvalidVersion, InvalidSpecifier):
+        raise invalid()
+
+    _check_file(base, wheel)
+    for dep in deps:
+        _check_file(base, dep)
+    return port
+
+
+def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir, devices_dir=None):
+    data = _load_json(selection_file)
+    selected = sorted(set(_selection(data)))
+    expert = sorted(set(_expert_selection(data)))
+    both = sorted(set(selected) & set(expert))
+    if both:
+        raise PlanError("HA_PORT_CONFLICT", both[0])
     installed_ports = _installed_ports(installed_file)
-    if not selected:
+    if not selected and not expert:
         # Ohne Auswahl braucht der Planer keinen Katalog: Abwahl geht auch,
         # wenn ha-ports/ fehlt.
         return [f"remove\t{domain}" for domain in sorted(installed_ports)]
 
-    catalog = _load_catalog(ports_dir)
     arch = _load_json(bundle_manifest).get("arch", "")
+    devices_root = Path(devices_dir) if devices_dir else Path(ports_dir) / EXPERT_DIR
 
-    # Alles pruefen, bevor eine Datei entsteht.
-    resolved = [(domain, _resolve(ports_dir, catalog, arch, domain)) for domain in selected]
+    # Alles pruefen, bevor eine Datei entsteht. Der Katalog wird nur gebraucht,
+    # wenn Katalogports gewaehlt sind.
+    resolved = []
+    if selected:
+        catalog = _load_catalog(ports_dir)
+        resolved = [(domain, _resolve(ports_dir, catalog, arch, domain)) for domain in selected]
+    expert_resolved = []
+    for domain in expert:
+        port = _load_expert(ports_dir, domain)
+        if port["built"]["arch"] != arch:
+            raise PlanError("HA_PORT_UNKNOWN", domain)
+        _check_runtime(port, domain)
+        expert_resolved.append((domain, port))
 
     lines = []
     for domain, port in resolved:
         installed_sha = str((installed_ports.get(domain) or {}).get("wheel_sha256") or "")
         changed = 0 if installed_sha.lower() == port["wheel"]["sha256"].lower() else 1
-        lines.append(f"install\t{domain}\t{port['wheel']['filename']}\t{changed}")
+        lines.append(f"install\t{domain}\t{port['wheel']['filename']}\t{changed}\t0\t0")
+    for domain, port in expert_resolved:
+        entry = installed_ports.get(domain) or {}
+        installed_sha = str(entry.get("wheel_sha256") or "")
+        changed = 0 if installed_sha.lower() == port["wheel"]["sha256"].lower() else 1
+        installed_devices = str(entry.get("devices_sha256") or "")
+        devices_file = devices_root / domain / "devices.json"
+        devices_same = installed_devices.lower() == port["devices_sha256"].lower()
+        devices = 0 if devices_same and devices_file.is_file() else 1
+        wheel_rel = f"{EXPERT_DIR}/{domain}/{port['wheel']['filename']}"
+        lines.append(f"install\t{domain}\t{wheel_rel}\t{changed}\t1\t{devices}")
     for domain in sorted(installed_ports):
-        if domain not in selected:
+        if domain not in selected and domain not in expert:
             lines.append(f"remove\t{domain}")
 
     out_dir = Path(out_dir)
@@ -252,6 +345,10 @@ def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir):
             _dump_json(port["manifest"]), encoding="utf-8")
         (out_dir / "schemas" / f"ha_{domain}_devices.schema.json").write_text(
             _dump_json(port["schema"]), encoding="utf-8")
+    for domain, port in expert_resolved:
+        # Expertenports haben kein Schema: das Dashboard faellt auf den JSON-Editor zurueck.
+        (out_dir / "manifests" / f"ha_{domain}.json").write_text(
+            _dump_json(port["manifest"]), encoding="utf-8")
     return lines
 
 
@@ -274,22 +371,56 @@ def _config(src, dst, domains):
     return 0
 
 
-def _record(installed_file, ports_dir, domains):
+def _split_smoke(args):
+    """Trennt --smoke <domain>=<ergebnis> von den Domains ab."""
+    smoke, rest = {}, []
+    it = iter(args)
+    for arg in it:
+        if arg != "--smoke":
+            rest.append(arg)
+            continue
+        value = next(it, "")
+        domain, sep, result = value.partition("=")
+        if not sep:
+            raise PlanError("HA_PORTS_STATE_FAILED", value)
+        smoke[_check_domain(domain)] = result
+    return smoke, rest
+
+
+def _record(installed_file, ports_dir, domains, smoke=None):
+    smoke = smoke or {}
     for domain in domains:
         _check_domain(domain)
+    for domain, result in smoke.items():
+        if result not in SMOKE_RESULTS:
+            raise PlanError("HA_PORTS_STATE_FAILED", f"{domain}={result}")
     if not domains:
         # Keine Ports mehr: kein Katalog nötig, der Stand ist leer.
         state = {"catalog_tag": "", "ports": {}}
         Path(installed_file).write_text(_dump_json(state), encoding="utf-8")
         return 0
-    catalog = _load_catalog(ports_dir)
+    catalog = None
     ports = {}
     for domain in sorted(set(domains)):
+        if (Path(ports_dir) / EXPERT_DIR / domain / "port.json").is_file():
+            port = _load_expert(ports_dir, domain)
+            ports[domain] = {
+                "version": port["version"],
+                "wheel_sha256": port["wheel"]["sha256"].lower(),
+                "expert": True,
+                "smoke": smoke.get(domain, "failed"),
+                "devices_sha256": port["devices_sha256"].lower(),
+            }
+            continue
+        if catalog is None:
+            catalog = _load_catalog(ports_dir)
         port = _find_port(catalog, domain)
         if port is None:
             raise PlanError("HA_PORT_UNKNOWN", domain)
         ports[domain] = {"version": port["version"], "wheel_sha256": port["wheel"]["sha256"].lower()}
-    state = {"catalog_tag": catalog["tag"], "ports": ports}
+    # catalog_tag nennt den Katalog; ohne Katalogports bleibt er leer.
+    tag = catalog["tag"] if catalog is not None else ""
+    state = {"catalog_tag": tag, "ports": ports}
     Path(installed_file).write_text(_dump_json(state), encoding="utf-8")
     return 0
 
@@ -300,15 +431,18 @@ def main(argv):
         return 2
     cmd, args = argv[0], argv[1:]
     try:
-        if cmd == "plan" and len(args) == 5:
-            ports_dir, bundle, selection, installed, out = args
-            for line in _plan(Path(ports_dir), bundle, selection, installed, out):
+        if cmd == "plan" and len(args) in (5, 6):
+            ports_dir, bundle, selection, installed, out = args[:5]
+            devices_dir = args[5] if len(args) == 6 else None
+            for line in _plan(Path(ports_dir), bundle, selection, installed, out, devices_dir):
                 print(line)
             return 0
         if cmd == "config" and len(args) >= 2:
             return _config(args[0], args[1], args[2:])
-        if cmd == "record" and len(args) >= 2:
-            return _record(args[0], args[1], args[2:])
+        if cmd == "record":
+            smoke, rest = _split_smoke(args)
+            if len(rest) >= 2:
+                return _record(rest[0], rest[1], rest[2:], smoke)
     except PlanError as err:
         print(f"FEHLER {err.code} {err.detail}", file=sys.stderr)
         return 1
