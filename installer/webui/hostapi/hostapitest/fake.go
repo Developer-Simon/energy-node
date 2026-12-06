@@ -52,6 +52,8 @@ type FakeBackend struct {
 	DiagnoseErr   error
 	HotspotView   *hostapi.HotspotView
 	HotspotErr    error
+	HAPortsView   *hostapi.HAPortsView
+	HAPortsErr    error
 
 	// SudoErr laesst EnableSudo scheitern, LastSudoPassword haelt fest, was
 	// zuletzt ankam.
@@ -384,6 +386,17 @@ func (f *FakeBackend) Diagnose(ctx context.Context) (*hostapi.DiagnoseView, erro
 
 func (f *FakeBackend) Hotspot(ctx context.Context) (*hostapi.HotspotView, error) {
 	return f.HotspotView, f.HotspotErr
+}
+
+// HAPorts gibt HAPortsView zurueck; ohne View ein leeres Angebot mit Status "ok".
+func (f *FakeBackend) HAPorts(ctx context.Context) (*hostapi.HAPortsView, error) {
+	if f.HAPortsErr != nil {
+		return nil, f.HAPortsErr
+	}
+	if f.HAPortsView == nil {
+		return &hostapi.HAPortsView{Status: "ok", Ports: []hostapi.HAPortView{}}, nil
+	}
+	return f.HAPortsView, nil
 }
 
 func (f *FakeBackend) SelectPackage(ctx context.Context, sel hostapi.PackageSelection) error {

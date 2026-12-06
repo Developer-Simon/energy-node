@@ -345,6 +345,12 @@ func (h *Host) Changelog(context.Context) (*hostapi.ChangelogView, error) {
 	return view, nil
 }
 
+// HAPorts implements hostapi.Backend. The dashboard does not offer the
+// installer's Home Assistant ports, so it answers NOT_SUPPORTED.
+func (h *Host) HAPorts(context.Context) (*hostapi.HAPortsView, error) {
+	return nil, &hostapi.Error{Code: "NOT_SUPPORTED", Status: http.StatusNotImplemented}
+}
+
 // Hotspot implements hostapi.Backend: the emergency hotspot's name and password
 // from the local hotspot.json. The dashboard runs on the node, so no SSH is
 // needed. A missing file is no error and no credentials (nil, nil), the same

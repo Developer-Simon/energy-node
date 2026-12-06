@@ -103,6 +103,9 @@ type Host struct {
 	// mediaCache ersetzt den Zwischenspeicher des Katalogs. nil heisst der echte
 	// Zwischenspeicher in MediaDir; Tests setzen ihn auf einen lokalen Stand.
 	mediaCache *media.Cache
+
+	// haCatalog is the Home Assistant ports catalog this session has loaded.
+	haCatalog *haPortsCatalog
 }
 
 // onlineDepsNeeded: die Abhaengigkeiten muessen aus dem Netz kommen, weil die
@@ -634,6 +637,11 @@ func (h *Host) Run(ctx context.Context, req hostapi.RunRequest, sink hostapi.Sin
 			sink.Marker(marker.StepID, markerState(marker.Kind), marker.Detail)
 		},
 		OnLog: func(stepID, line string) { sink.Log(stepID, line) },
+	}
+	if listHasStep(list, haPortsStep) {
+		if err := h.stageHAPorts(ctx, client, opts.Selection, sink); err != nil {
+			return err
+		}
 	}
 	if err := runSteps(ctx, opts); err != nil {
 		var failure *steps.StepFailure

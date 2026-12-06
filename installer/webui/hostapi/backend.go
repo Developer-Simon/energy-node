@@ -424,6 +424,28 @@ type Check struct {
 	Needs string `json:"needs,omitempty"`
 }
 
+// HAPortsView ist das Angebot der Home-Assistant-Ports. Status ist "ok",
+// "offline" (Katalog nicht erreichbar), "invalid" (Katalog fehlerhaft) oder
+// "arch_unsupported" (armv6). Ports ist nie nil.
+type HAPortsView struct {
+	Status string       `json:"status"`
+	Ports  []HAPortView `json:"ports"`
+}
+
+// HAPortView ist ein Port im Angebot. Reason nennt, warum er auf diesem Node
+// nicht laeuft (leer, wenn Available). Installed ist die installierte Version,
+// leer wenn keine.
+type HAPortView struct {
+	Domain          string            `json:"domain"`
+	Version         string            `json:"version"`
+	Title           map[string]string `json:"title"`
+	Description     map[string]string `json:"description"`
+	Available       bool              `json:"available"`
+	Reason          string            `json:"reason"`
+	Installed       string            `json:"installed"`
+	UpdateAvailable bool              `json:"update_available"`
+}
+
 // HotspotView ist die Antwort von GET /api/hotspot: Name und Passwort des
 // Notfall-Hotspots, nur fuer den Ergebnisbildschirm nach einer Installation.
 // Das Passwort ist das eigene Hotspot-Passwort des Nodes, kein Kundenpasswort.
@@ -493,6 +515,8 @@ type Backend interface {
 	Diagnose(ctx context.Context) (*DiagnoseView, error)
 	// Hotspot liefert den Notfall-Hotspot; nil ohne hotspot.json.
 	Hotspot(ctx context.Context) (*HotspotView, error)
+	// HAPorts liefert das Angebot der Home-Assistant-Ports fuer den Node.
+	HAPorts(ctx context.Context) (*HAPortsView, error)
 }
 
 // Error ist ein Backend-Fehler mit sprachneutralem Code. Der Server bildet ihn
