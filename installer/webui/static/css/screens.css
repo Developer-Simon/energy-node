@@ -242,6 +242,7 @@
 .app[data-screen="configure"] .expert-toggle svg{width:.9rem;height:.9rem;flex:none}
 .app[data-screen="configure"] .expert-toggle:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
 .app[data-screen="configure"] .expert-banner{margin:.7rem 0 0}
+.app[data-screen="configure"] .expert-search input:disabled{opacity:.5;cursor:not-allowed}
 .app[data-screen="configure"] .expert-row .expert-tag{margin-left:.45rem}
 .app[data-screen="configure"] .expert-issue{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem}
 .app[data-screen="configure"] .expert-issue .hint{margin:0}

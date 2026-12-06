@@ -151,7 +151,7 @@
             <template x-if="expertView">
             <div class="expert-body">
               <div class="expert-search">
-                <input type="search" x-model="expertQuery" @input="syncExpertDomain()" :placeholder="t('configure.expert.search')" :aria-label="t('configure.expert.search')" autocomplete="off" spellcheck="false" :aria-invalid="!!expertDomainError">
+                <input type="search" x-model="expertQuery" @input="syncExpertDomain()" :placeholder="t('configure.expert.search')" :aria-label="t('configure.expert.search')" autocomplete="off" spellcheck="false" :disabled="!expertPythonOk" :aria-invalid="!!expertDomainError">
                 <button type="button" class="expert-build" :disabled="!expertCanBuild" @click="expertBuild()" x-text="t('configure.expert.build')"></button>
               </div>
               <p class="expert-err" x-show="expertDomainError" x-text="expertDomainError"></p>
@@ -176,7 +176,12 @@
               <div class="expert-report">
                 <p class="expert-reason" x-text="reasonText(currentReport)"></p>
                 <template x-if="currentReport.missing_names.length"><div><p class="hint" x-text="t('configure.expert.missing')"></p><ul class="expert-warn"><template x-for="name in currentReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
-                <template x-if="currentReport.issue_url"><div class="expert-issue"><button type="button" class="expert-build" @click="openIssue(currentReport)" x-text="t('configure.expert.issue')"></button><p class="hint" x-text="t('configure.expert.issue.hint')"></p></div></template>
+              </div>
+              </template>
+              <template x-if="currentReport && currentReport.issue_url">
+              <div class="expert-issue">
+                <button type="button" class="expert-build" @click="openIssue(currentReport)" x-text="t('configure.expert.issue')"></button>
+                <p class="hint" x-text="t('configure.expert.issue.hint')"></p>
               </div>
               </template>
             </div>

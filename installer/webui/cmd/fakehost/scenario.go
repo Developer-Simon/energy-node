@@ -415,6 +415,24 @@ func newScenario(name string, opts options) *stagedBackend {
 	fake.SelectionView = &hostapi.SelectionView{Steps: selected, HAPorts: []string{}, Source: "manifest-default"}
 	fake.HAPortsView = fixtures.HAPorts(name)
 	fake.ExpertPortsView, fake.BuildReport = fixtureExpert(name)
+	if name == "ha-expert-missing-names" {
+		// Zweites Beispiel: tesla_fleet braucht andere Integrationen. Der
+		// abgelehnte Bericht traegt trotzdem einen Issue-Link, wie der Builder ihn liefert.
+		base := fake.BuildReport
+		fake.BuildExpertPortFunc = func(_ context.Context, domain string) (*hostapi.ExpertReport, error) {
+			if domain == "tesla_fleet" {
+				return &hostapi.ExpertReport{
+					Domain: domain, Status: "rejected", Reason: strptr("DEPENDENCIES"),
+					Detail: "tesla_fleet needs other integrations", Warnings: []string{},
+					MissingNames: []string{}, Pretest: "skipped",
+					IssueURL: strptr("https://github.com/Developer-Simon/energy-node-ha-ports/issues/new?labels=expert-mode&title=Expert+mode%3A+tesla_fleet+fails+on+HA+2026.12.0"),
+				}, nil
+			}
+			report := *base
+			report.Domain = domain
+			return &report, nil
+		}
+	}
 
 	if update {
 		fake.PrecheckView.Installed = true
@@ -710,7 +728,7 @@ func fixtureExpert(name string) (*hostapi.ExpertPortsView, *hostapi.ExpertReport
 	case "ha-expert-missing-names":
 		view := &hostapi.ExpertPortsView{
 			Status: "ok", Python: "3.12.8", Pretest: false,
-			Components: []hostapi.ExpertComponent{{Domain: "sample_sensor", Curated: false}},
+			Components: []hostapi.ExpertComponent{{Domain: "sample_sensor", Curated: false}, {Domain: "tesla_fleet", Curated: false}},
 			Builds:     map[string]hostapi.ExpertReport{},
 		}
 		return view, &hostapi.ExpertReport{

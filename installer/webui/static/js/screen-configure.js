@@ -365,6 +365,9 @@
       },
 
       get expertSuggestions() {
+        if (!this.expertPythonOk) {
+          return [];
+        }
         return window.Services.expertSuggestions(this.expertView ? this.expertView.components : [], this.expertQuery);
       },
 
