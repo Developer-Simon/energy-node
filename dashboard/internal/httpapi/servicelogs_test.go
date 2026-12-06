@@ -193,6 +193,7 @@ func TestServiceLogUnits(t *testing.T) {
 	}
 	var body struct {
 		Units               []string `json:"units"`
+		ExpertUnits         []string `json:"expert_units"`
 		SinceMinutes        []int    `json:"since_minutes"`
 		Lines               []int    `json:"lines"`
 		DefaultUnit         string   `json:"default_unit"`
@@ -203,8 +204,8 @@ func TestServiceLogUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 	var keys map[string]json.RawMessage
-	if err := json.Unmarshal(recorder.Body.Bytes(), &keys); err != nil || len(keys) != 6 {
-		t.Fatalf("units body has %d keys, want 6: %s", len(keys), recorder.Body.String())
+	if err := json.Unmarshal(recorder.Body.Bytes(), &keys); err != nil || len(keys) != 7 {
+		t.Fatalf("units body has %d keys, want 7: %s", len(keys), recorder.Body.String())
 	}
 	if !slices.Equal(body.Units, servicelogs.Units) || !slices.Equal(body.SinceMinutes, servicelogs.SinceMinutes) || !slices.Equal(body.Lines, servicelogs.LineLimits) {
 		t.Fatalf("allowlists differ: %s", recorder.Body.String())
@@ -255,6 +256,39 @@ func TestServiceLogUnitsListsPortUnits(t *testing.T) {
 	want := append(slices.Clone(servicelogs.Units), "ha-nordpool")
 	if !slices.Equal(body.Units, want) {
 		t.Fatalf("units = %q, want %q", body.Units, want)
+	}
+}
+
+func TestServiceLogUnitsListsExpertPortUnits(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ha_nordpool.json"), []byte(`{"service_id":"ha_nordpool","unit":"energy-node-ha@nordpool.service","ha_port":{"expert":true}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ha_plain.json"), []byte(`{"service_id":"ha_plain","ha_port":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	previous := portManifestDir
+	portManifestDir = dir
+	t.Cleanup(func() { portManifestDir = previous })
+
+	router := newServiceLogsTestRouter(t, &fakeServiceLogReader{})
+	admin, _ := loginAsAdmin(t, router)
+	recorder := serviceLogsGet(t, router, "/api/v1/system/logs/units", admin)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var body struct {
+		Units       []string `json:"units"`
+		ExpertUnits []string `json:"expert_units"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(body.ExpertUnits, []string{"ha-nordpool"}) {
+		t.Fatalf("expert_units = %q, want [ha-nordpool]", body.ExpertUnits)
+	}
+	if !slices.Contains(body.Units, "ha-plain") {
+		t.Fatalf("units = %q, want ha-plain listed as a port unit", body.Units)
 	}
 }
 

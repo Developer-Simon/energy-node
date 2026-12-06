@@ -1,0 +1,7 @@
+{
+  "service_id": "ha_nina",
+  "ha_port": {
+    "expert": true,
+    "domain": "nina"
+  }
+}

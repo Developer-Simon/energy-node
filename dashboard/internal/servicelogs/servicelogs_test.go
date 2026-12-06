@@ -310,6 +310,22 @@ func TestPortUnitsFromManifests(t *testing.T) {
 	}
 }
 
+func TestPortExpertUnitsFromManifests(t *testing.T) {
+	dir := t.TempDir()
+	writeManifest(t, dir, "ha_nordpool.json", `{"service_id":"ha_nordpool","unit":"x.service","ha_port":{"expert":true}}`)
+	writeManifest(t, dir, "ha_plain.json", `{"service_id":"ha_plain","ha_port":{"expert":false}}`)
+	writeManifest(t, dir, "ha_curated.json", `{"service_id":"ha_curated","ha_port":{}}`)
+	if got := PortUnits(dir); !slices.Equal(got, []string{"ha-curated", "ha-nordpool", "ha-plain"}) {
+		t.Fatalf("PortUnits() = %q", got)
+	}
+	if got := PortExpertUnits(dir); !slices.Equal(got, []string{"ha-nordpool"}) {
+		t.Fatalf("PortExpertUnits() = %q, want [ha-nordpool]", got)
+	}
+	if got := PortExpertUnits(filepath.Join(dir, "fehlt")); got == nil || len(got) != 0 {
+		t.Fatalf("PortExpertUnits(missing dir) = %#v, want empty", got)
+	}
+}
+
 func TestValidateWithAcceptsPortKey(t *testing.T) {
 	q := Query{Unit: "ha-nordpool", SinceMinutes: 60, Lines: 200}
 	if err := q.ValidateWith([]string{"ha-nordpool"}); err != nil {

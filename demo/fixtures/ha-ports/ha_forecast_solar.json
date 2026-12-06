@@ -1,0 +1,7 @@
+{
+  "service_id": "ha_forecast_solar",
+  "ha_port": {
+    "expert": false,
+    "domain": "forecast_solar"
+  }
+}

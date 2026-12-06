@@ -1,0 +1,16 @@
+{
+  "catalog_tag": "demo",
+  "ports": {
+    "forecast_solar": {
+      "version": "1.0.0",
+      "wheel_sha256": "abababababababababababababababababababababababababababababababab"
+    },
+    "nina": {
+      "version": "0.3.0",
+      "wheel_sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+      "expert": true,
+      "smoke": "ok",
+      "devices_sha256": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+    }
+  }
+}

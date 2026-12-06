@@ -358,6 +358,14 @@ out="$(ACTIVE="energy-node-ha@nordpool.service" bash "$script")"
   || fail "aktive Port-Unit nicht als active gemeldet" "$out"
 rm -f "$tmp/root/etc/energy-node/manifests/ha_nordpool.json"
 
+# --- Home-Assistant-Ports: expert und Smoke-Befund je Port ---------------
+printf '{"catalog_tag":"","ports":{"nordpool":{"version":"1","wheel_sha256":"ab","expert":true,"smoke":"ok","devices_sha256":"cd"},"plain":{"version":"1","wheel_sha256":"ef"}}}\n' \
+  > "$EN_STATE_DIR/ha-ports-installed.json"
+out="$(ACTIVE="" LISTENING="" bash "$script")"
+[ "$(get 'd["ha_ports"]["nordpool"]')" = "expert=yes smoke=ok" ] || fail "Expertenport nicht gekennzeichnet" "$out"
+[ "$(get 'd["ha_ports"]["plain"]')" = "expert=no smoke=-" ] || fail "kuratierter Port falsch gekennzeichnet" "$out"
+rm -f "$EN_STATE_DIR/ha-ports-installed.json"
+
 # --- kaputter Node: trotzdem Exit 0 und vollstaendiges JSON --------------
 rm -rf "$tmp/root" "$tmp/state"
 set +e

@@ -179,10 +179,11 @@
         <span class="service-logs-field-label">{{t "diagnostics.logs.unit_label"}}</span>
         <select x-on:change="unit = $event.target.value; load()">
           <template x-for="name in (options ? options.units : [])" :key="name">
-            <option x-bind:value="name" x-bind:selected="unit === name" x-text="$t(`diagnostics.logs.unit.${name}`)"></option>
+            <option x-bind:value="name" x-bind:selected="unit === name" x-text="name.startsWith('ha-') ? 'Home Assistant ' + name.slice(3) : $t(`diagnostics.logs.unit.${name}`)"></option>
           </template>
         </select>
       </label>
+      <span class="status-chip is-warn service-logs-expert" x-show="isExpert()" x-cloak>{{t "diagnostics.logs.expert_badge"}}</span>
       <div class="service-logs-field">
         <span class="service-logs-field-label" id="service-logs-since-label">{{t "diagnostics.logs.since_label"}}</span>
         <div class="segmented log-range" role="radiogroup" aria-labelledby="service-logs-since-label">

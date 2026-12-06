@@ -108,3 +108,26 @@ def test_setup_entry_returning_none_counts_as_success(tmp_path):
     finally:
         del sys.modules["none_port"]
     assert ready.is_set()
+
+
+def test_attr_id_value():
+    from energy_node_common.ha.const import ATTR_ID
+
+    assert ATTR_ID == "id"
+
+
+def test_attr_id_import_is_not_missing(tmp_path):
+    from energy_node_common.ha import surface
+
+    folder = tmp_path / "port"
+    folder.mkdir()
+    (folder / "sensor.py").write_text(
+        "from energy_node_common.ha.const import ATTR_ID\n", encoding="utf-8"
+    )
+    assert surface.missing_names_in_dir(folder) == []
+
+
+def test_sensor_device_class_has_enum():
+    from energy_node_common.ha.components.sensor import SensorDeviceClass
+
+    assert SensorDeviceClass.ENUM.value == "enum"

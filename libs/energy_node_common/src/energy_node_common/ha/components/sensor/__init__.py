@@ -19,6 +19,7 @@ class SensorDeviceClass(StrEnum):
     CURRENT = "current"
     BATTERY = "battery"
     IRRADIANCE = "irradiance"
+    ENUM = "enum"
 
 
 class SensorStateClass(StrEnum):

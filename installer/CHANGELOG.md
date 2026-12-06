@@ -5,12 +5,12 @@
 ### Features
 
 - **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
+- **installer:** offer Home Assistant ports in the selection (#321) (9642317)
 - **installer:** verify the ports catalog and compute which ports a node can run (280fd12)
 - **installer:** download the ports catalog and the wheels of selected ports (2a2ca55)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
 - **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
 - **installer:** show Home Assistant ports in the service grid with a searchable list (88b3237)
-- **installer:** offer Home Assistant ports in the selection (#321)
 - **bundle:** add step 87 for Home Assistant ports (e5162ec)
 
 ### Fixes

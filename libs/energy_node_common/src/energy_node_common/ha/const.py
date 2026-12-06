@@ -1,5 +1,6 @@
 from enum import StrEnum
 
+ATTR_ID = "id"
 CONF_API_KEY = "api_key"
 CONF_LATITUDE = "latitude"
 CONF_LONGITUDE = "longitude"

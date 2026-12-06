@@ -27,6 +27,8 @@ devices="${EN_ROOT}${EN_TARGET_BASE}/devices"
 
 # EN_PIP existiert der Testbarkeit wegen, wie in 50-python-deps.sh.
 read -r -a PIP <<< "${EN_PIP:-python3 -m pip}"
+# EN_HA_SMOKE ersetzt den Live-Test eines Expertenports (wie EN_PIP).
+read -r -a HA_SMOKE <<< "${EN_HA_SMOKE:-python3 -m energy_node_common.ha.smoke}"
 
 step_begin 87
 
@@ -98,24 +100,27 @@ fi
 
 installs=()
 removes=()
-while IFS=$'\t' read -r action domain wheel changed; do
+smoke_args=()
+failed_count=0
+while IFS=$'\t' read -r action domain wheel changed expert devices_changed; do
   case "${action}" in
-    install) installs+=("${domain}"$'\t'"${wheel}"$'\t'"${changed}") ;;
+    install) installs+=("${domain}"$'\t'"${wheel}"$'\t'"${changed}"$'\t'"${expert}"$'\t'"${devices_changed}") ;;
     remove) removes+=("${domain}") ;;
   esac
 done < "${plan}"
 
-# install_port <wheel>: pip aus dem Ports-Ordner ohne Index, wie 50-python-deps.sh.
+# install_port <wheel> <find-links-ordner>: pip ohne Index, wie 50-python-deps.sh.
+# Kuratierte Ports nutzen den Ports-Ordner, Expertenports ihren Unterordner.
 # Kein --upgrade und kein --ignore-installed bei Ports.
 install_port() {
   local log="${work}/pip.log"
-  if "${SUDO[@]}" "${PIP[@]}" install --no-index --find-links "${ports_dir}" \
+  if "${SUDO[@]}" "${PIP[@]}" install --no-index --find-links "$2" \
       --break-system-packages "${ports_dir}/$1" >"${log}" 2>&1; then
     return 0
   fi
   if grep -q 'no such option' "${log}"; then
     step_log "Legacy-Image ohne Schalter fuer externe Umgebungen. Zweiter Versuch ohne ihn."
-    if "${SUDO[@]}" "${PIP[@]}" install --no-index --find-links "${ports_dir}" \
+    if "${SUDO[@]}" "${PIP[@]}" install --no-index --find-links "$2" \
         "${ports_dir}/$1" >"${log}" 2>&1; then
       return 0
     fi
@@ -156,19 +161,33 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
   installed_domains=()
   config_domains=()
   for row in "${installs[@]}"; do
-    IFS=$'\t' read -r domain wheel changed <<< "${row}"
+    IFS=$'\t' read -r domain wheel changed expert devices_changed <<< "${row}"
     if [[ "${changed}" == 1 ]] || ! "${PIP[@]}" show "energy-node-ha-${domain}" >/dev/null 2>&1; then
       # Ein neu gebautes Wheel mit gleicher Version wuerde von pip uebersprungen.
       # Deshalb erst das installierte Paket entfernen; Abhaengigkeiten bleiben.
       if "${PIP[@]}" show "energy-node-ha-${domain}" >/dev/null 2>&1; then
         uninstall_port "energy-node-ha-${domain}" || step_fail HA_PORT_INSTALL_FAILED
       fi
-      install_port "${wheel}" || step_fail HA_PORT_INSTALL_FAILED
+      if [[ "${expert}" == 1 ]]; then
+        install_port "${wheel}" "${ports_dir}/expert/${domain}" || step_fail HA_PORT_INSTALL_FAILED
+      else
+        install_port "${wheel}" "${ports_dir}" || step_fail HA_PORT_INSTALL_FAILED
+      fi
     fi
     "${SUDO[@]}" install -m 0644 "${out}/manifests/ha_${domain}.json" \
       "${EN_ROOT}/etc/energy-node/manifests/ha_${domain}.json" || step_fail HA_PORT_INSTALL_FAILED
-    install -m 0644 "${out}/schemas/ha_${domain}_devices.schema.json" "${devices}/" \
-      || step_fail HA_PORT_INSTALL_FAILED
+    if [[ "${expert}" == 1 ]]; then
+      # Expertenports haben kein Schema. Die Geraetedatei kommt aus dem Installer
+      # und wird nur bei geaendertem devices.json uebernommen.
+      if [[ "${devices_changed}" == 1 ]]; then
+        install -m 0644 "${ports_dir}/expert/${domain}/devices.json" \
+          "${devices}/ha_${domain}_devices.json" || step_fail HA_PORT_INSTALL_FAILED
+        step_log "Gerätedatei für ${domain} aus dem Installer übernommen."
+      fi
+    else
+      install -m 0644 "${out}/schemas/ha_${domain}_devices.schema.json" "${devices}/" \
+        || step_fail HA_PORT_INSTALL_FAILED
+    fi
     # Betreiberdaten: die Geraetedatei entsteht nur, wenn sie fehlt.
     if [[ ! -e "${devices}/ha_${domain}_devices.json" ]]; then
       printf '[]\n' > "${devices}/ha_${domain}_devices.json"
@@ -191,8 +210,37 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
   "${SUDO[@]}" mv "${cfg}.tmp" "${cfg}" || step_fail CONFIG_WRITE_FAILED
 
   for row in "${installs[@]}"; do
-    IFS=$'\t' read -r domain wheel changed <<< "${row}"
+    IFS=$'\t' read -r domain wheel changed expert devices_changed <<< "${row}"
     service="energy-node-ha@${domain}.service"
+    if [[ "${expert}" == 1 ]]; then
+      # Expertenport: erst der Live-Test, dann die Aktivierung. Exit 3 heisst nur
+      # Netzfehler, der Port laeuft trotzdem. Alles andere bleibt abgeschaltet.
+      ha_version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["ha_version"])' \
+        "${ports_dir}/expert/${domain}/port.json" 2>/dev/null || true)"
+      smoke_rc=0
+      "${HA_SMOKE[@]}" "${domain}" --devices "${devices}/ha_${domain}_devices.json" \
+        --ha-version "${ha_version}" --timeout 60 > "${work}/smoke.log" 2>&1 || smoke_rc=$?
+      if [[ "${smoke_rc}" == 0 ]]; then
+        smoke_result=ok
+      elif [[ "${smoke_rc}" == 3 ]]; then
+        smoke_result=network
+        step_log "Port ${domain} aktiviert, der Test erreichte das Netz nicht."
+      else
+        smoke_result=failed
+        sed 's/^/    /' "${work}/smoke.log"
+        issue="$(grep -m 1 '^issue: ' "${work}/smoke.log" || true)"
+        if [[ -n "${issue}" ]]; then
+          step_log "Fehlerbericht: ${issue#issue: }"
+        fi
+        "${SUDO[@]}" systemctl disable --now "${service}" \
+          || step_log "Port ${domain} konnte nicht gestoppt werden."
+        step_log "Expertenport ${domain} nicht aktiviert, der Test ist fehlgeschlagen."
+        failed_count=$((failed_count + 1))
+        smoke_args+=(--smoke "${domain}=${smoke_result}")
+        continue
+      fi
+      smoke_args+=(--smoke "${domain}=${smoke_result}")
+    fi
     "${SUDO[@]}" systemctl enable "${service}" || step_fail SERVICE_START_FAILED
     if [[ "${changed}" == 1 || "${EN_RESTART:-}" == all ]] \
         || ! "${SUDO[@]}" systemctl is-active --quiet "${service}"; then
@@ -219,7 +267,11 @@ recorded=()
 if [[ "${#installs[@]}" -gt 0 ]]; then
   recorded=("${installed_domains[@]}")
 fi
-python3 "${planner}" record "${installed}" "${ports_dir}" "${recorded[@]}" \
+python3 "${planner}" record "${installed}" "${ports_dir}" "${smoke_args[@]}" "${recorded[@]}" \
   2> "${work}/record.err" || planner_fail "${work}/record.err" HA_PORTS_STATE_FAILED
 
-step_ok
+if [[ "${failed_count}" -gt 0 ]]; then
+  step_ok_with "${failed_count} Expertenport(s) nicht aktiviert"
+else
+  step_ok
+fi

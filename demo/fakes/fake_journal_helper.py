@@ -30,7 +30,9 @@ import fake_storage  # noqa: E402
 import fake_network
 
 KEYS = {"dashboard", "updater", "automation", "battery-soc", "shelly", "trucki",
-        "tuya", "apsystems", "mosquitto", "caddy", "tailscale"}
+        "tuya", "apsystems", "mosquitto", "caddy", "tailscale",
+        # Home-Assistant-Ports der Demo (demo/fixtures/ha-ports): Expertenport und kuratierter Port.
+        "ha-nina", "ha-forecast_solar"}
 SINCE = {15, 60, 360, 1440, 10080}
 LINES = {100, 200, 500, 1000}
 EMPTY_KEYS = {"caddy", "tailscale"}

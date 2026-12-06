@@ -25,7 +25,16 @@ var Units = []string{"dashboard", "updater", "automation", "battery-soc", "shell
 
 // DefaultPortManifestDir holds the manifests of the installed Home Assistant
 // ports. Their ha-<domain> units are allowed next to the fixed Units.
-const DefaultPortManifestDir = "/etc/energy-node/manifests"
+// ENERGY_NODE_PORT_MANIFEST_DIR replaces it, so the local demo, which runs
+// without root, can show its own port manifests.
+var DefaultPortManifestDir = portManifestDirFromEnv()
+
+func portManifestDirFromEnv() string {
+	if dir := strings.TrimSpace(os.Getenv("ENERGY_NODE_PORT_MANIFEST_DIR")); dir != "" {
+		return dir
+	}
+	return "/etc/energy-node/manifests"
+}
 
 // portKeyPattern is the shape of a Home Assistant port unit key.
 var portKeyPattern = regexp.MustCompile(`^ha-[a-z0-9_]{1,40}$`)
@@ -81,10 +90,18 @@ type Runner interface {
 	Run(ctx context.Context, name string, args ...string) (stdout, stderr []byte, err error)
 }
 
-// PortUnits returns ha-<domain> for every ha_<domain>.json manifest in
-// manifestDir that has an ha_port entry. A missing directory gives no units.
-func PortUnits(manifestDir string) []string {
-	units := []string{}
+// portManifest is one ha_<domain>.json manifest in a port manifest directory
+// that carries an ha_port entry: its journal unit and whether it is an
+// expert-mode port (ha_port.expert == true, not signed).
+type portManifest struct {
+	unit   string
+	expert bool
+}
+
+// portManifests reads ha_<domain>.json in manifestDir. A missing directory
+// gives none.
+func portManifests(manifestDir string) []portManifest {
+	found := []portManifest{}
 	paths, _ := filepath.Glob(filepath.Join(manifestDir, "ha_*.json"))
 	for _, path := range paths {
 		raw, err := os.ReadFile(path)
@@ -95,12 +112,43 @@ func PortUnits(manifestDir string) []string {
 		if json.Unmarshal(raw, &manifest) != nil {
 			continue
 		}
-		if _, ok := manifest["ha_port"]; !ok {
+		port, ok := manifest["ha_port"]
+		if !ok {
 			continue
 		}
 		domain := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "ha_"), ".json")
 		if unit := "ha-" + domain; portKeyPattern.MatchString(unit) {
-			units = append(units, unit)
+			found = append(found, portManifest{unit: unit, expert: isExpertPort(port)})
+		}
+	}
+	return found
+}
+
+// isExpertPort reports whether an ha_port entry marks an expert-mode port.
+func isExpertPort(raw json.RawMessage) bool {
+	var port struct {
+		Expert bool `json:"expert"`
+	}
+	return json.Unmarshal(raw, &port) == nil && port.Expert
+}
+
+// PortUnits returns ha-<domain> for every ha_<domain>.json manifest in
+// manifestDir that has an ha_port entry. A missing directory gives no units.
+func PortUnits(manifestDir string) []string {
+	units := []string{}
+	for _, manifest := range portManifests(manifestDir) {
+		units = append(units, manifest.unit)
+	}
+	return units
+}
+
+// PortExpertUnits returns the port units of PortUnits whose manifest marks
+// them as expert-mode ports (not signed).
+func PortExpertUnits(manifestDir string) []string {
+	units := []string{}
+	for _, manifest := range portManifests(manifestDir) {
+		if manifest.expert {
+			units = append(units, manifest.unit)
 		}
 	}
 	return units
