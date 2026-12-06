@@ -2,9 +2,12 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path"
@@ -15,6 +18,7 @@ import (
 	"github.com/Developer-Simon/energy-node-installer/internal/bundle"
 	"github.com/Developer-Simon/energy-node-installer/internal/bundlesource"
 	"github.com/Developer-Simon/energy-node-installer/internal/haports"
+	"github.com/Developer-Simon/energy-node-installer/internal/haports/expert"
 	"github.com/Developer-Simon/energy-node-installer/internal/selection"
 	"github.com/Developer-Simon/energy-node-installer/internal/transport"
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
@@ -176,8 +180,9 @@ func (h *Host) HAPorts(ctx context.Context) (*hostapi.HAPortsView, error) {
 	return view, nil
 }
 
-// haPortsCacheDir is the directory the ports download caches its wheels in.
-func (h *Host) haPortsCacheDir() string {
+// expertCacheDir is the cache root of the expert-mode builds and their
+// staging copies. It is "" when the node has no package source.
+func (h *Host) expertCacheDir() string {
 	if h.cfg.Resolver == nil {
 		return ""
 	}
@@ -185,6 +190,12 @@ func (h *Host) haPortsCacheDir() string {
 	if dir == "" {
 		dir = h.cfg.Resolver.WorkDir
 	}
+	return dir
+}
+
+// haPortsCacheDir is the directory the ports download caches its wheels in.
+func (h *Host) haPortsCacheDir() string {
+	dir := h.expertCacheDir()
 	if dir == "" {
 		return ""
 	}
@@ -194,7 +205,9 @@ func (h *Host) haPortsCacheDir() string {
 // stageHAPorts puts the selected ports on the node in <RemoteStateDir>/ha-ports
 // before the run. A port the offer does not mark as available is dropped with
 // a log line. With no port left, the folder is emptied. Any download failure
-// stops the run.
+// stops the run. Expert-mode ports go to ha-ports/expert/<domain>, each from a
+// successful build on this PC. A missing build stops the run before anything
+// is uploaded.
 func (h *Host) stageHAPorts(ctx context.Context, client *transport.Client, sel *selection.Selection, sink hostapi.Sink) error {
 	dir := path.Join(h.cfg.RemoteStateDir, "ha-ports")
 	noProgress := func(int64, int64) {}
@@ -202,6 +215,41 @@ func (h *Host) stageHAPorts(ctx context.Context, client *transport.Client, sel *
 	if err != nil {
 		return err
 	}
+	if err := checkPortConflict(sel); err != nil {
+		return err
+	}
+	experts, err := h.prepareExpertPorts(manifest.Arch, sel)
+	if err != nil {
+		return err
+	}
+	if err := h.stageCuratedPorts(ctx, client, dir, manifest, sel, sink); err != nil {
+		return err
+	}
+	for _, port := range experts {
+		if err := stagePackages(ctx, client, path.Join(dir, "expert", port.domain), port.files, noProgress); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkPortConflict refuses a domain that is both curated and expert-mode.
+func checkPortConflict(sel *selection.Selection) error {
+	curated := make(map[string]bool, len(sel.HAPorts))
+	for _, d := range sel.HAPorts {
+		curated[d] = true
+	}
+	for _, d := range sel.HAPortsExpert {
+		if curated[d] {
+			return &hostapi.Error{Code: "HA_PORT_CONFLICT", Detail: d, Status: http.StatusConflict}
+		}
+	}
+	return nil
+}
+
+// stageCuratedPorts stages the catalog ports of the selection in dir.
+func (h *Host) stageCuratedPorts(ctx context.Context, client *transport.Client, dir string, manifest *bundle.Manifest, sel *selection.Selection, sink hostapi.Sink) error {
+	noProgress := func(int64, int64) {}
 	if len(sel.HAPorts) == 0 {
 		return stagePackages(ctx, client, dir, []bundlesource.LocalPackage{}, noProgress)
 	}
@@ -239,6 +287,152 @@ func (h *Host) stageHAPorts(ctx context.Context, client *transport.Client, sel *
 		return err
 	}
 	return stagePackages(ctx, client, dir, append(files, wheels...), noProgress)
+}
+
+// expertStage is the set of files one expert-mode port puts on the node.
+type expertStage struct {
+	domain string
+	files  []bundlesource.LocalPackage
+}
+
+// prepareExpertPorts checks that every expert-mode port of the selection has a
+// successful build for arch and writes its staging copy on this PC.
+func (h *Host) prepareExpertPorts(arch string, sel *selection.Selection) ([]expertStage, error) {
+	var out []expertStage
+	for _, domain := range sel.HAPortsExpert {
+		devices, ok := sel.ExpertDevices[domain]
+		if !ok {
+			return nil, &hostapi.Error{Code: "HA_EXPERT_DEVICES_INVALID", Detail: domain, Status: http.StatusBadRequest}
+		}
+		files, err := h.stageExpertPort(domain, arch, devices)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, expertStage{domain: domain, files: files})
+	}
+	return out, nil
+}
+
+// stageExpertPort copies the build of one expert-mode port into a staging
+// folder, adds devices.json and sets devices_sha256 in port.json.
+func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage) ([]bundlesource.LocalPackage, error) {
+	base := h.expertCacheDir()
+	if base == "" {
+		return nil, notBuiltError(domain, arch)
+	}
+	outDir, reportPath := expert.BuildPaths(base, domain, arch)
+	rep, err := expert.LoadReport(reportPath)
+	if err != nil || rep.Status != "ok" || rep.Domain != domain {
+		return nil, notBuiltError(domain, arch)
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "port.json")); err != nil {
+		return nil, notBuiltError(domain, arch)
+	}
+
+	stageDir := filepath.Join(base, "ha-expert", "stage", domain)
+	if err := os.RemoveAll(stageDir); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(stageDir, 0o755); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(outDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() || e.Name() == "port.json" {
+			continue
+		}
+		if err := copyFile(filepath.Join(outDir, e.Name()), filepath.Join(stageDir, e.Name())); err != nil {
+			return nil, err
+		}
+	}
+	if err := os.WriteFile(filepath.Join(stageDir, "devices.json"), devices, 0o644); err != nil {
+		return nil, err
+	}
+	devSum := sha256.Sum256(devices)
+	if err := writePortJSON(filepath.Join(outDir, "port.json"), filepath.Join(stageDir, "port.json"), hex.EncodeToString(devSum[:])); err != nil {
+		return nil, err
+	}
+
+	entries, err = os.ReadDir(stageDir)
+	if err != nil {
+		return nil, err
+	}
+	var files []bundlesource.LocalPackage
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		full := filepath.Join(stageDir, e.Name())
+		sum, err := fileSHA256(full)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, bundlesource.LocalPackage{Name: e.Name(), File: e.Name(), SHA256: sum, Path: full})
+	}
+	return files, nil
+}
+
+// notBuiltError is the stop for a run with an expert-mode port that has no
+// successful build on this PC for the node architecture.
+func notBuiltError(domain, arch string) error {
+	return &hostapi.Error{Code: "HA_EXPERT_NOT_BUILT", Detail: domain + " " + arch, Status: http.StatusConflict}
+}
+
+// writePortJSON copies port.json and sets devices_sha256 in the copy.
+func writePortJSON(src, dst, devicesSHA string) error {
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return fmt.Errorf("parsing %s: %w", src, err)
+	}
+	sum, err := json.Marshal(devicesSHA)
+	if err != nil {
+		return err
+	}
+	fields["devices_sha256"] = sum
+	out, err := json.MarshalIndent(fields, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, out, 0o644)
+}
+
+// copyFile copies src to dst.
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// fileSHA256 returns the hex SHA-256 of the file at path.
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // listHasStep reports whether the step list names the given step id.

@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/Developer-Simon/energy-node-installer/internal/selection"
 	"github.com/Developer-Simon/energy-node-installer/internal/steps"
 	"github.com/Developer-Simon/energy-node-installer/internal/transport"
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
@@ -58,8 +59,8 @@ func TestRunApplySelectionRunsOnlyTheListAndRecords(t *testing.T) {
 	runSteps = func(_ context.Context, opts steps.RunOptions) error { ran = append(ran, opts); return nil }
 	recorded := 0
 	recordInstalled = func(context.Context, *transport.Client, string, string) error { recorded++; return nil }
-	nodeSelection = func(*Host) *hostapi.SelectionView {
-		return &hostapi.SelectionView{Steps: map[string]bool{"81": false}, Source: "node"}
+	nodeSelection = func(*Host) *selection.Selection {
+		return &selection.Selection{Steps: map[string]bool{"81": false}}
 	}
 
 	h := &Host{

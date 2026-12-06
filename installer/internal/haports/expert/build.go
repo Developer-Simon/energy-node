@@ -48,9 +48,8 @@ func Components(ctx context.Context, venvPython string, run Runner) ([]Component
 // report next to it. Exit codes 1 (failed) and 2 (rejected) still carry a
 // report, so only a missing or broken report is an error.
 func Build(ctx context.Context, venvPython, domain, arch, cacheDir string, run Runner) (*Report, error) {
-	buildsDir := filepath.Join(cacheDir, "ha-expert", "builds")
-	outDir := filepath.Join(buildsDir, domain+"-"+arch)
-	reportPath := outDir + ".json"
+	outDir, reportPath := BuildPaths(cacheDir, domain, arch)
+	buildsDir := filepath.Dir(outDir)
 	if err := os.MkdirAll(buildsDir, 0o755); err != nil {
 		return nil, err
 	}
@@ -66,24 +65,41 @@ func Build(ctx context.Context, venvPython, domain, arch, cacheDir string, run R
 	out, runErr := run(ctx, venvPython, "-m", "ha_ports_builder", "expert", domain,
 		"--arch", arch, "--out", outDir, "--report", reportPath, "--cache", cache)
 
-	raw, readErr := os.ReadFile(reportPath)
+	rep, readErr := LoadReport(reportPath)
 	if readErr != nil {
 		if runErr == nil {
-			runErr = readErr
+			return nil, readErr
 		}
 		return nil, commandError("expert build", runErr, out)
 	}
+	if rep.Status == "ok" && runErr != nil {
+		return nil, commandError("expert build reported ok but exited with error", runErr, out)
+	}
+	return rep, nil
+}
+
+// BuildPaths returns the output folder and the report file of one build. The
+// report sits next to the folder, so a later run finds the result without
+// running the builder again.
+func BuildPaths(cacheDir, domain, arch string) (outDir, reportPath string) {
+	outDir = filepath.Join(cacheDir, "ha-expert", "builds", domain+"-"+arch)
+	return outDir, outDir + ".json"
+}
+
+// LoadReport reads and checks a builder report.
+func LoadReport(path string) (*Report, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
 	var rep Report
 	if err := json.Unmarshal(raw, &rep); err != nil {
-		return nil, fmt.Errorf("parsing builder report %s: %w", reportPath, err)
+		return nil, fmt.Errorf("parsing builder report %s: %w", path, err)
 	}
 	switch rep.Status {
 	case "ok", "failed", "rejected":
 	default:
-		return nil, fmt.Errorf("builder report has unknown status %q", rep.Status)
-	}
-	if rep.Status == "ok" && runErr != nil {
-		return nil, commandError("expert build reported ok but exited with error", runErr, out)
+		return nil, fmt.Errorf("builder report %s has unknown status %q", path, rep.Status)
 	}
 	return &rep, nil
 }

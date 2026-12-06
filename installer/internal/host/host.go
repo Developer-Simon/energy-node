@@ -514,12 +514,12 @@ func (h *Host) applyList(manifest *bundle.Manifest) []string {
 	if current == nil {
 		return nil
 	}
-	return ApplySteps(manifest, &selection.Selection{Steps: current.Steps, HAPorts: current.HAPorts}, pending)
+	return ApplySteps(manifest, current, pending)
 }
 
 // nodeSelection is a seam for tests; production always runs
-// (*Host).currentSelection, which reads the selection from the node.
-var nodeSelection = (*Host).currentSelection
+// (*Host).readNodeSelection, which reads the selection from the node.
+var nodeSelection = (*Host).readNodeSelection
 
 // applyEntries returns the manifest entries for ids, in the order of ids.
 func applyEntries(manifest *bundle.Manifest, ids []string) []bundle.StepEntry {
@@ -877,6 +877,16 @@ func (h *Host) connected() (*transport.Client, error) {
 // besteht. Fehlt die Datei auf dem Node oder besteht keine Verbindung, ist
 // das kein Fehler - eine frische Installation hat noch keine eigene Auswahl.
 func (h *Host) currentSelection() *hostapi.SelectionView {
+	sel := h.readNodeSelection()
+	if sel == nil {
+		return nil
+	}
+	return &hostapi.SelectionView{Steps: sel.Steps, HAPorts: sel.HAPorts, Source: "node"}
+}
+
+// readNodeSelection returns the whole selection.json of the node, expert-mode
+// entries included, or nil when it cannot be read.
+func (h *Host) readNodeSelection() *selection.Selection {
 	h.mu.Lock()
 	client := h.client
 	h.mu.Unlock()
@@ -898,7 +908,7 @@ func (h *Host) currentSelection() *hostapi.SelectionView {
 	if err != nil {
 		return nil
 	}
-	return &hostapi.SelectionView{Steps: sel.Steps, HAPorts: sel.HAPorts, Source: "node"}
+	return sel
 }
 
 // selectionForRun liefert die Auswahl, mit der der naechste Lauf startet:
@@ -908,8 +918,8 @@ func (h *Host) selectionForRun() *selection.Selection {
 	if pending := h.pendingSelection(); pending != nil {
 		return pending
 	}
-	if current := h.currentSelection(); current != nil {
-		return &selection.Selection{Steps: current.Steps, HAPorts: current.HAPorts}
+	if current := nodeSelection(h); current != nil {
+		return current
 	}
 	manifest, _, _ := h.loaded()
 	if manifest == nil {
