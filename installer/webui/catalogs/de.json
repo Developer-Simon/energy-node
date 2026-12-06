@@ -114,6 +114,7 @@
   "configure.expert.reason.HARDWARE_DISCOVERY": "Diese Integration findet Geräte per Bluetooth, Zeroconf, USB oder ähnlichem. Das geht auf dem Node nicht.",
   "configure.expert.reason.HA_COMPONENT_UNKNOWN": "Diese Integration gibt es in der Home-Assistant-Version nicht.",
   "configure.expert.reason.MISSING_NAMES": "Die Kompatibilitätsschicht des Nodes kennt einige Namen noch nicht, die diese Integration braucht.",
+  "configure.expert.reason.NO_CODE": "Diese Integration enthält keinen Python-Code und kann nicht laufen.",
   "configure.expert.reason.NO_WHEEL": "Für eine Abhängigkeit gibt es kein fertiges Paket für diesen Node.",
   "configure.expert.reason.PRETEST": "Der Vortest am PC ist fehlgeschlagen.",
   "configure.expert.reason.REWRITE": "Der Code lässt sich nicht automatisch für den Node umschreiben.",

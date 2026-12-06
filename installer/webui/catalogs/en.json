@@ -114,6 +114,7 @@
   "configure.expert.reason.HARDWARE_DISCOVERY": "This integration finds devices by Bluetooth, Zeroconf, USB or similar. That does not work on the node.",
   "configure.expert.reason.HA_COMPONENT_UNKNOWN": "This integration does not exist in this Home Assistant version.",
   "configure.expert.reason.MISSING_NAMES": "The node's compatibility layer does not know some names yet that this integration needs.",
+  "configure.expert.reason.NO_CODE": "This integration contains no Python code and cannot run.",
   "configure.expert.reason.NO_WHEEL": "A dependency has no ready-made package for this node.",
   "configure.expert.reason.PRETEST": "The pre-test on the PC failed.",
   "configure.expert.reason.REWRITE": "The code cannot be rewritten for the node automatically.",
