@@ -179,7 +179,7 @@
         <span class="service-logs-field-label">{{t "diagnostics.logs.unit_label"}}</span>
         <select x-on:change="unit = $event.target.value; load()">
           <template x-for="name in (options ? options.units : [])" :key="name">
-            <option x-bind:value="name" x-bind:selected="unit === name" x-text="$t(`diagnostics.logs.unit.${name}`)"></option>
+            <option x-bind:value="name" x-bind:selected="unit === name" x-text="name.startsWith('ha-') ? 'Home Assistant ' + name.slice(3) : $t(`diagnostics.logs.unit.${name}`)"></option>
           </template>
         </select>
       </label>

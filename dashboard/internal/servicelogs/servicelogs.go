@@ -25,7 +25,16 @@ var Units = []string{"dashboard", "updater", "automation", "battery-soc", "shell
 
 // DefaultPortManifestDir holds the manifests of the installed Home Assistant
 // ports. Their ha-<domain> units are allowed next to the fixed Units.
-const DefaultPortManifestDir = "/etc/energy-node/manifests"
+// ENERGY_NODE_PORT_MANIFEST_DIR replaces it, so the local demo, which runs
+// without root, can show its own port manifests.
+var DefaultPortManifestDir = portManifestDirFromEnv()
+
+func portManifestDirFromEnv() string {
+	if dir := strings.TrimSpace(os.Getenv("ENERGY_NODE_PORT_MANIFEST_DIR")); dir != "" {
+		return dir
+	}
+	return "/etc/energy-node/manifests"
+}
 
 // portKeyPattern is the shape of a Home Assistant port unit key.
 var portKeyPattern = regexp.MustCompile(`^ha-[a-z0-9_]{1,40}$`)

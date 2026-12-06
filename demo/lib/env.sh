@@ -6,7 +6,7 @@
 # Der Aufrufer setzt vor den env_*-Funktionen WORK, HTTP_PORT, MQTT_PORT,
 # UPDATES_API_PORT, COMPANION_PORT, CONSOLE_PORT, FIXTURE, SEED_DATA,
 # DEVICE_SOURCES (Array, spaetere Quelle gewinnt), SIMULATE, HTTPS,
-# SERVICES_OFF, JOURNAL, INSTALLED, PACKAGE und UPDATES (0 oder 1).
+# SERVICES_OFF, JOURNAL, INSTALLED, PACKAGE, UPDATES und PORT_MANIFESTS (0 oder 1).
 # BROKER_CONTROL_PORT ist optional: mit ihm hat der Broker einen Steuerport
 # und die Konsole den Reiter MQTT.
 # MQTT_USERNAME, MQTT_PASSWORD (Passwort des Dashboards) und MQTT_BROKER_PASSWORD
@@ -92,6 +92,18 @@ env_prepare_devices() {
   env_stamp_demo_learned || return 1
   echo "Konfigurationen: $(find "$WORK/devices" -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ')"
   env_write_manifests || return 1
+}
+
+# Home-Assistant-Ports der Demo: Manifeste unter $WORK/port-manifests (wo der Installer
+# sie unter /etc/energy-node/manifests ablegt) und der Stand ha-ports-installed.json.
+# Der Expertenport nina steht im Stand mit smoke ok, forecast_solar ist kuratiert
+# und dient zum Vergleich. Das Dashboard liest den Ordner ueber ENERGY_NODE_PORT_MANIFEST_DIR
+# (env_start_dashboard, nur mit PORT_MANIFESTS=1).
+env_seed_port_manifests() {
+  rm -rf "$WORK/port-manifests" || return 1
+  mkdir -p "$WORK/port-manifests" || return 1
+  cp "$FIXTURES"/ha-ports/ha_*.json "$WORK/port-manifests/" || return 1
+  cp "$FIXTURES/ha-ports/ha-ports-installed.json" "$WORK/ha-ports-installed.json" || return 1
 }
 
 # Setzt in der Arbeitskopie der Regeln learned_from.at von Tagen auf einen Zeitpunkt:
@@ -369,6 +381,9 @@ env_start_dashboard() {
     fi
     if [[ "${INSTALLED:-0}" == "1" || "${PACKAGE:-0}" == "1" ]]; then
       export ENERGY_NODE_INSTALLER_STATE_DIR="$WORK/installer-state"
+    fi
+    if [[ "${PORT_MANIFESTS:-0}" == "1" ]]; then
+      export ENERGY_NODE_PORT_MANIFEST_DIR="$WORK/port-manifests"
     fi
     if [[ "${INSTALLED:-0}" == "1" ]]; then
       export ENERGY_NODE_DPKG_STATUS="$FIXTURES/system/dpkg-status"

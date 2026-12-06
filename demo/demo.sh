@@ -223,6 +223,9 @@ if [[ "$MODE" == demo ]]; then
   export ENERGY_NODE_CHAIN_SUGGEST_FAST=1
   # Regelpruefung der Automationen schon ab 3 Ausloesungen pro Stunde statt 12.
   export ENERGY_NODE_AUTOLEARN_FAST=1
+  # Home-Assistant-Ports: ein Expertenport (nina) und ein kuratierter (forecast_solar) fuer die Protokolle.
+  env_seed_port_manifests || exit 1
+  PORT_MANIFESTS=1
   # Seite Leistung mit erfundenen Messwerten, sonst liest sie den echten Prozessverbrauch des Rechners.
   export ENERGY_NODE_PERFORMANCE_FAKE=1
   # Szenario der Demo-Konsole (Tab Leistung): ohne Datei gilt das Preset good.

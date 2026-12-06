@@ -33,6 +33,12 @@ What always runs:
 - the fake console
 - the fake GitHub releases API
 
+The Home Assistant ports of the demo are two manifests from `demo/fixtures/ha-ports/`:
+`nina` is an expert port (smoke ok), `forecast_solar` a curated one. The service logs
+(Diagnose) list both as *Home Assistant nina* and *Home Assistant forecast_solar*, and
+only the expert port shows the badge *Expertenmodus, nicht signiert*. Their log lines
+come from the journal fake, so the demo needs neither root nor a Pi.
+
 The performance page (Einstellungen, Leistung) shows invented measurements in the
 demo, set by `ENERGY_NODE_PERFORMANCE_FAKE=1` in `demo/demo.sh`, so its budget
 and measurement cards have values to show. The scenarios are switched in the
