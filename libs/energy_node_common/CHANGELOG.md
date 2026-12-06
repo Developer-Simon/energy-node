@@ -9,7 +9,7 @@
 - **ha:** move the port smoke test into the layer and report missing names (bbbc84b)
 - **ha:** add ATTR_ID to the compat layer constants (69d1179)
 - **ha:** add SensorDeviceClass.ENUM to the compat layer (ab41be6)
-- **ha:** Home Assistant integrations outside the curated list can be tried as unsigned expert-mode ports and are marked as such in the dashboard (#322)
+- **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322)
 - **common:** read the devices file of a port as a top-level array (2218c4c)
 - **common:** cover the Home Assistant 2026.12 surface of forecast_solar and nordpool (97a3e7a)
 

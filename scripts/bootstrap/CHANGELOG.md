@@ -8,7 +8,7 @@
 - **bootstrap:** plan unsigned expert-mode ports next to catalog ports (e7c4270)
 - **bootstrap:** smoke-test expert-mode ports before enabling them (65d081e)
 - **dashboard:** mark expert-mode ports as not signed (312a903)
-- **ha:** Home Assistant integrations outside the curated list can be tried as unsigned expert-mode ports and are marked as such in the dashboard (#322)
+- **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322)
 - **bootstrap:** add the planner for Home Assistant port installs (e016b21)
 - **bootstrap:** install, update and remove Home Assistant ports in step 87 (4b598c4)
 - **dashboard:** list Home Assistant port units in diagnostics and service logs (4ab3000)
