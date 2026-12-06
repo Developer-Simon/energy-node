@@ -6,9 +6,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +22,14 @@ import (
 
 var Units = []string{"dashboard", "updater", "automation", "battery-soc", "shelly",
 	"trucki", "tuya", "apsystems", "mosquitto", "caddy", "tailscale"}
+
+// DefaultPortManifestDir holds the manifests of the installed Home Assistant
+// ports. Their ha-<domain> units are allowed next to the fixed Units.
+const DefaultPortManifestDir = "/etc/energy-node/manifests"
+
+// portKeyPattern is the shape of a Home Assistant port unit key.
+var portKeyPattern = regexp.MustCompile(`^ha-[a-z0-9_]{1,40}$`)
+
 var SinceMinutes = []int{15, 60, 360, 1440, 10080}
 var LineLimits = []int{100, 200, 500, 1000}
 
@@ -69,11 +81,44 @@ type Runner interface {
 	Run(ctx context.Context, name string, args ...string) (stdout, stderr []byte, err error)
 }
 
+// PortUnits returns ha-<domain> for every ha_<domain>.json manifest in
+// manifestDir that has an ha_port entry. A missing directory gives no units.
+func PortUnits(manifestDir string) []string {
+	units := []string{}
+	paths, _ := filepath.Glob(filepath.Join(manifestDir, "ha_*.json"))
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var manifest map[string]json.RawMessage
+		if json.Unmarshal(raw, &manifest) != nil {
+			continue
+		}
+		if _, ok := manifest["ha_port"]; !ok {
+			continue
+		}
+		domain := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "ha_"), ".json")
+		if unit := "ha-" + domain; portKeyPattern.MatchString(unit) {
+			units = append(units, unit)
+		}
+	}
+	return units
+}
+
 // Validate checks every field against the allowlists. The cursor must match
 // what the helper accepts (prefix "s=", at most 256 characters, only
 // [A-Za-z0-9=;]), so an invalid cursor is rejected before any sudo call.
 func (q Query) Validate() error {
-	if !slices.Contains(Units, q.Unit) {
+	return q.ValidateWith(nil)
+}
+
+// ValidateWith is Validate with extra allowed unit keys, such as the port
+// units from PortUnits. An extra key must also match portKeyPattern.
+func (q Query) ValidateWith(extra []string) error {
+	allowed := slices.Contains(Units, q.Unit) ||
+		(slices.Contains(extra, q.Unit) && portKeyPattern.MatchString(q.Unit))
+	if !allowed {
 		return fmt.Errorf("%w: unit %q", ErrInvalidQuery, q.Unit)
 	}
 	if !slices.Contains(SinceMinutes, q.SinceMinutes) {
@@ -103,10 +148,11 @@ const maxScanLine = 1 << 20
 // Reader runs the system action helper's read-journal action for one query at
 // a time per slot, and never more than MaxConcurrent at once.
 type Reader struct {
-	runner  Runner
-	helper  string
-	timeout time.Duration
-	sem     chan struct{}
+	runner          Runner
+	helper          string
+	timeout         time.Duration
+	sem             chan struct{}
+	portManifestDir string
 }
 
 // NewReader returns a Reader that calls helper through sudo. A nil runner
@@ -116,17 +162,18 @@ func NewReader(runner Runner, helper string) *Reader {
 		runner = execRunner{}
 	}
 	return &Reader{
-		runner:  runner,
-		helper:  helper,
-		timeout: QueryTimeout,
-		sem:     make(chan struct{}, MaxConcurrent),
+		runner:          runner,
+		helper:          helper,
+		timeout:         QueryTimeout,
+		sem:             make(chan struct{}, MaxConcurrent),
+		portManifestDir: DefaultPortManifestDir,
 	}
 }
 
 // Read validates the query, runs the helper and returns the matching entries.
 // The filter is applied here, the cursor advances past every fetched line.
 func (r *Reader) Read(ctx context.Context, q Query) (Result, error) {
-	if err := q.Validate(); err != nil {
+	if err := q.ValidateWith(PortUnits(r.portManifestDir)); err != nil {
 		return Result{}, err
 	}
 

@@ -62,6 +62,12 @@ func displayName(name string) (key, label string) {
 	if info, ok := displayNames[name]; ok {
 		return info.key, info.label
 	}
+	// Home Assistant port devices: ha_<domain>_devices.
+	if rest, ok := strings.CutPrefix(name, "ha_"); ok {
+		if domain, ok := strings.CutSuffix(rest, "_devices"); ok && domain != "" {
+			return "", "HA: " + domain
+		}
+	}
 	return "", name
 }
 

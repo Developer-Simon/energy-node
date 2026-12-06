@@ -519,3 +519,10 @@ func TestPatternPropertiesRejectsNonMatchingKey(t *testing.T) {
 		t.Fatal("non-matching key was accepted under additionalProperties false")
 	}
 }
+
+func TestDisplayNameHAPort(t *testing.T) {
+	key, label := displayName("ha_nordpool_devices")
+	if key != "" || label != "HA: nordpool" {
+		t.Fatalf("displayName(ha_nordpool_devices) = (%q, %q), want (\"\", \"HA: nordpool\")", key, label)
+	}
+}

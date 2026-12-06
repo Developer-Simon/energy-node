@@ -72,6 +72,22 @@ for entry in data.get("steps", []):
         print(entry["unit"])
 ' "${EN_BUNDLE_DIR}/manifest.json")
   fi
+  # Home-Assistant-Port-Units: je ha_*.json die Unit aus deren Feld "unit".
+  # Eigener Block, damit er sich allein abschalten laesst.
+  if [[ -d "${EN_ROOT}/etc/energy-node/manifests" ]]; then
+    while IFS= read -r unit; do
+      [[ -n "${unit}" ]] && units+=("${unit}")
+    done < <(python3 -c '
+import glob, json, os, sys
+for path in sorted(glob.glob(os.path.join(sys.argv[1], "ha_*.json"))):
+    try:
+        unit = json.load(open(path, encoding="utf-8")).get("unit")
+    except Exception:
+        continue
+    if isinstance(unit, str) and unit:
+        print(unit)
+' "${EN_ROOT}/etc/energy-node/manifests")
+  fi
   # Units abgewaehlter Schritte (selection.json, gleiche Regel wie
   # step_selected). Eine Zeile je Unit.
   local deselected=""

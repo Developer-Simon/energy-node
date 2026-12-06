@@ -4,11 +4,22 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/servicelogs"
 )
+
+// portManifestDir is where the installed Home Assistant port manifests live.
+// A variable so tests can point it at a temporary directory.
+var portManifestDir = servicelogs.DefaultPortManifestDir
+
+// portLogUnits returns the Home Assistant port units the log screen may show.
+// It is kept apart from the fixed units, so this part can be switched off alone.
+func portLogUnits() []string {
+	return servicelogs.PortUnits(portManifestDir)
+}
 
 // ServiceLogReader reads the journal entries of one allowlisted service.
 // *servicelogs.Reader implements it.
@@ -60,7 +71,7 @@ func handleServiceLogs(manager *auth.Manager, reader ServiceLogReader) http.Hand
 			}
 			query.Lines = n
 		}
-		if err := query.Validate(); err != nil {
+		if err := query.ValidateWith(portLogUnits()); err != nil {
 			writeError(w, http.StatusBadRequest, "log_query_invalid", "Die Log-Abfrage ist ungültig.")
 			return
 		}
@@ -102,7 +113,7 @@ func handleServiceLogUnits(manager *auth.Manager) http.HandlerFunc {
 			return
 		}
 		writeJSON(w, map[string]any{
-			"units":                 servicelogs.Units,
+			"units":                 slices.Concat(servicelogs.Units, portLogUnits()),
 			"since_minutes":         servicelogs.SinceMinutes,
 			"lines":                 servicelogs.LineLimits,
 			"default_unit":          servicelogs.DefaultUnit,
