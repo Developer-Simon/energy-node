@@ -103,6 +103,31 @@ test('init loads options and the default unit', async () => {
   ]);
 });
 
+test('isExpert follows expert_units of the selected unit', async () => {
+  const units = { ...UNITS, units: ['dashboard', 'ha-nordpool', 'ha-plain'], expert_units: ['ha-nordpool'] };
+  const { fetchImpl } = routedFetch({
+    logs: [json({ entries: [], cursor: '', limited: false })],
+    units,
+  });
+  const { component } = createServiceLogsPanel({ fetchImpl });
+  await component.init();
+  assert.equal(component.isExpert(), false);
+  component.unit = 'ha-nordpool';
+  assert.equal(component.isExpert(), true);
+  component.unit = 'ha-plain';
+  assert.equal(component.isExpert(), false);
+});
+
+test('isExpert is false without expert_units in the answer', async () => {
+  const { fetchImpl } = routedFetch({
+    logs: [json({ entries: [], cursor: '', limited: false })],
+  });
+  const { component } = createServiceLogsPanel({ fetchImpl });
+  await component.init();
+  component.unit = 'ha-nordpool';
+  assert.equal(component.isExpert(), false);
+});
+
 test('load sends the search term and replaces entries', async () => {
   const { fetchImpl, calls } = routedFetch({
     logs: [json({ entries: [entry('tls handshake'), entry('tls retry')], cursor: 's=2', limited: false })],

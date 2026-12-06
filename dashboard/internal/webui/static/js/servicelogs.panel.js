@@ -19,6 +19,7 @@
   const serviceLogsPanel = () => ({
     canView: false,
     options: null,
+    expertUnits: [],
     unit: 'dashboard',
     since: 60,
     lines: 200,
@@ -43,6 +44,7 @@
         this.canView = Boolean(session && session.view_logs);
         if (!this.canView) return;
         this.options = await requestJSON('/api/v1/system/logs/units');
+        this.expertUnits = this.options.expert_units || [];
         this.unit = this.options.default_unit || this.unit;
         this.since = this.options.default_since_minutes || this.since;
         this.lines = this.options.default_lines || this.lines;
@@ -50,6 +52,10 @@
       } catch (error) {
         this.error = error.message;
       }
+    },
+
+    isExpert() {
+      return this.expertUnits.includes(this.unit);
     },
 
     requestParams(cursor) {

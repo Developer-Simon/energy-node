@@ -199,6 +199,28 @@ print("\t".join(fields))
     [[ -f "${manifest}" ]] || continue
     printf 'manifest%s%s%s\n' "$tab" "$(basename "${manifest}" .json)" "$tab"
   done
+  # Installierte Home-Assistant-Ports (ha-ports-installed.json): je Port
+  # expert=yes|no und der Smoke-Befund (- bei kuratierten Ports). Reine
+  # Information, keine Pruefung.
+  if [[ -f "${EN_STATE_DIR}/ha-ports-installed.json" ]]; then
+    local ha_port_domain ha_port_state
+    while IFS=$'\t' read -r ha_port_domain ha_port_state; do
+      [[ -n "${ha_port_domain}" ]] && printf 'ha_port%s%s%s%s\n' "$tab" "${ha_port_domain}" "$tab" "${ha_port_state}"
+    done < <(python3 -c '
+import json, sys
+try:
+    ports = json.load(open(sys.argv[1], encoding="utf-8")).get("ports") or {}
+except Exception:
+    sys.exit(0)
+if not isinstance(ports, dict):
+    sys.exit(0)
+for domain in sorted(ports):
+    entry = ports[domain] if isinstance(ports[domain], dict) else {}
+    expert = "yes" if entry.get("expert") is True else "no"
+    smoke = entry.get("smoke") or "-"
+    print("%s\t" % domain + "expert=%s smoke=%s" % (expert, smoke))
+' "${EN_STATE_DIR}/ha-ports-installed.json")
+  fi
   section config
 
   # Installierte Versionen (aus installed-manifest.json, das der Installer
@@ -336,6 +358,9 @@ for line in sys.stdin:
         report["system_updates"] = json.loads(value)
     elif kind == "reboot":
         report["reboot_required"] = value == "true"
+    elif kind == "ha_port":
+        # Nur vorhanden, wenn ha-ports-installed.json existiert.
+        report.setdefault("ha_ports", {})[key] = value
     elif kind == "webhook":
         # Nur vorhanden, wenn die Freigabe gewaehlt ist (Schritt 35).
         hook = report.setdefault("shelly_webhook", {})

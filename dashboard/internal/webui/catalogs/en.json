@@ -2582,6 +2582,7 @@
   "diagnostics.logs.auto_refresh": "Refresh automatically",
   "diagnostics.logs.description": "Journal lines of the Energy Node services. The search applies to the loaded lines.",
   "diagnostics.logs.empty": "No entries in the selected time range.",
+  "diagnostics.logs.expert_badge": "Expert mode, not signed",
   "diagnostics.logs.limited": "Only the last {lines} lines are shown.",
   "diagnostics.logs.lines_label": "Lines",
   "diagnostics.logs.load": "Load",

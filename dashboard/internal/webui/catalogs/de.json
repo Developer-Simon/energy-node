@@ -2582,6 +2582,7 @@
   "diagnostics.logs.auto_refresh": "Automatisch aktualisieren",
   "diagnostics.logs.description": "Journal-Zeilen der Energy-Node-Dienste. Die Suche gilt innerhalb der geladenen Zeilen.",
   "diagnostics.logs.empty": "Keine Einträge im gewählten Zeitraum.",
+  "diagnostics.logs.expert_badge": "Expertenmodus, nicht signiert",
   "diagnostics.logs.limited": "Es werden nur die letzten {lines} Zeilen angezeigt.",
   "diagnostics.logs.lines_label": "Zeilen",
   "diagnostics.logs.load": "Laden",

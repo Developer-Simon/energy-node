@@ -114,6 +114,7 @@ func handleServiceLogUnits(manager *auth.Manager) http.HandlerFunc {
 		}
 		writeJSON(w, map[string]any{
 			"units":                 slices.Concat(servicelogs.Units, portLogUnits()),
+			"expert_units":          servicelogs.PortExpertUnits(portManifestDir),
 			"since_minutes":         servicelogs.SinceMinutes,
 			"lines":                 servicelogs.LineLimits,
 			"default_unit":          servicelogs.DefaultUnit,
