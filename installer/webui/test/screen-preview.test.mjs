@@ -166,7 +166,7 @@ test('eine geaenderte Auswahl wird genannt und beim Abbrechen zurueckgeschrieben
 
   await screen.cancel();
   const put = calls.find((call) => call.key === 'PUT /api/selection');
-  assert.deepEqual(plain(put.body), { steps: SELECTION_NODE.steps, ha_ports: [] });
+  assert.deepEqual(plain(put.body), { steps: SELECTION_NODE.steps, ha_ports: [], ha_ports_expert: [], ha_ports_expert_devices: {} });
   assert.equal(shell.shared.selectionAtEntry, null);
   assert.equal(shell.screen, 'connect');
   assert.equal(shell.dir, 'back');
@@ -353,7 +353,7 @@ function previewMarkup() {
   return html.slice(html.indexOf('<div class="screen"'), html.lastIndexOf('</template>'));
 }
 
-async function mountPreviewTemplate(manifest, plan = PLAN_UPDATE) {
+async function mountPreviewTemplate(manifest, plan = PLAN_UPDATE, selection = SELECTION_NODE) {
   const alpine = fs.readFileSync(path.join(here, '..', 'static', 'js-deps', 'alpine.min.js'), 'utf8');
   const dom = loadScripts(['i18n.js', 'format.js', 'api.js', 'services.js', 'changelog-model.js', 'screen-preview.js'], {
     html: `<!doctype html><html><body><div class="app" x-data="harness">${previewMarkup()}</div></body></html>`,
@@ -364,7 +364,7 @@ async function mountPreviewTemplate(manifest, plan = PLAN_UPDATE) {
   window.I18n.catalog = realCatalog('de');
   const answers = {
     'GET /api/manifest': manifest,
-    'GET /api/selection': structuredClone(SELECTION_NODE),
+    'GET /api/selection': structuredClone(selection),
     'GET /api/plan': plan,
   };
   window.fetch = async (url) => {
@@ -419,4 +419,60 @@ test('die Fusszeile: ohne apply_steps Aktualisieren, mit apply_steps Auswahl anw
   const buttons = applying.querySelectorAll('.foot .primary');
   assert.equal(buttons.length, 1, 'genau ein primaerer Knopf');
   assert.equal(buttons[0].textContent, 'Auswahl anwenden');
+});
+
+// Expertenmodus: die Auswahl merkt sich die Expertenports und ihre Geraetedatei.
+const EXPERT_DEVICES = { sample_sensor: [{ id: '1', name: 'Sensor', data: {}, options: {} }] };
+
+test('eine geaenderte Expertenauswahl oder Geraetedatei gilt als Aenderung', async () => {
+  const { screen, shell } = await mount();
+  shell.shared.selectionAtEntry = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: [], ha_ports_expert_devices: {} });
+  shell.shared.selection = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: ['sample_sensor'], ha_ports_expert_devices: EXPERT_DEVICES });
+  assert.equal(screen.selectionChanged, true, 'ein neu gewaehlter Expertenport');
+
+  shell.shared.selectionAtEntry = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: ['sample_sensor'], ha_ports_expert_devices: EXPERT_DEVICES });
+  assert.equal(screen.selectionChanged, false, 'dieselbe Auswahl ist unveraendert');
+
+  shell.shared.selection = Object.assign(structuredClone(SELECTION_NODE), {
+    ha_ports_expert: ['sample_sensor'],
+    ha_ports_expert_devices: { sample_sensor: [{ id: '2', name: 'Anderer Name', data: {}, options: {} }] },
+  });
+  assert.equal(screen.selectionChanged, true, 'nur die Geraetedatei hat sich geaendert');
+});
+
+test('beim Abbrechen kommen die Expertenfelder des Einstiegs wieder zurueck, auch leer', async () => {
+  const { screen, shell, calls } = await mount();
+  shell.shared.selectionAtEntry = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: ['sample_sensor'], ha_ports_expert_devices: EXPERT_DEVICES });
+  shell.shared.selection = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: [], ha_ports_expert_devices: {} });
+  assert.equal(screen.selectionChanged, true);
+  await screen.cancel();
+  const put = calls.find((call) => call.key === 'PUT /api/selection');
+  assert.deepEqual(plain(put.body), { steps: SELECTION_NODE.steps, ha_ports: [], ha_ports_expert: ['sample_sensor'], ha_ports_expert_devices: EXPERT_DEVICES });
+
+  const second = await mount();
+  second.shell.shared.selectionAtEntry = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: [], ha_ports_expert_devices: {} });
+  second.shell.shared.selection = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: ['sample_sensor'], ha_ports_expert_devices: EXPERT_DEVICES });
+  await second.screen.cancel();
+  const emptyPut = second.calls.find((call) => call.key === 'PUT /api/selection');
+  assert.deepEqual(plain(emptyPut.body.ha_ports_expert), []);
+  assert.deepEqual(plain(emptyPut.body.ha_ports_expert_devices), {});
+});
+
+test('die Zusammenfassung nennt jeden Expertenport mit der Kennzeichnung', async () => {
+  const { screen, shell } = await mount();
+  assert.deepEqual(plain(screen.expertPortList), []);
+  shell.shared.selection = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: ['sample_sensor'], ha_ports_expert_devices: EXPERT_DEVICES });
+  assert.deepEqual(plain(screen.expertPortList), ['sample_sensor']);
+});
+
+test('die Vorschau zeigt Expertenports mit der Kennzeichnung "Expertenmodus, nicht signiert"', async () => {
+  const withExpert = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: ['sample_sensor'], ha_ports_expert_devices: EXPERT_DEVICES });
+  const { document } = await mountPreviewTemplate(MANIFEST_UPDATE, PLAN_UPDATE, withExpert);
+  const items = [...document.querySelectorAll('.expert-selected li')];
+  assert.equal(items.length, 1);
+  assert.equal(items[0].querySelector('span').textContent, 'sample_sensor');
+  assert.equal(items[0].querySelector('.expert-tag').textContent, 'Expertenmodus, nicht signiert');
+
+  const plain_ = await mountPreviewTemplate(MANIFEST_UPDATE, PLAN_UPDATE);
+  assert.equal(plain_.document.querySelectorAll('.expert-selected li').length, 0);
 });

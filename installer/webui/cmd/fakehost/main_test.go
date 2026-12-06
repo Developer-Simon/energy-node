@@ -101,7 +101,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 	}
 
 	steps := map[string]bool{"35": true, "83": true}
-	if err := backend.SaveSelection(context.Background(), steps, nil); err != nil {
+	if err := backend.SaveSelection(context.Background(), steps, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := webhookChecks()
@@ -109,7 +109,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 		t.Fatalf("with the opt-in: rule ok (retry 35) and listener as hint, got %+v", got)
 	}
 
-	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}, nil); err != nil {
+	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := webhookChecks(); len(got) != 0 {
@@ -377,7 +377,7 @@ func TestTheNodePackageScenarioOffersApplySelection(t *testing.T) {
 		steps[id] = on
 	}
 	steps["81"] = false
-	if err := backend.SaveSelection(ctx, steps, nil); err != nil {
+	if err := backend.SaveSelection(ctx, steps, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	changed, err := backend.Plan(ctx)
@@ -424,5 +424,39 @@ func TestTheHAPortsScenariosOfferNoPorts(t *testing.T) {
 		if view.Status != status || view.Ports == nil || len(view.Ports) != 0 {
 			t.Errorf("%s: view = %+v, want status %s with no ports", scenario, view, status)
 		}
+	}
+}
+
+func TestTheExpertScenariosOfferTheExpertPorts(t *testing.T) {
+	ctx := context.Background()
+	ok, err := newScenario("ha-expert-ok", options{}).ExpertPorts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok.Status != "ok" || !ok.Pretest || ok.Python != "3.13.1" || len(ok.Components) != 2 {
+		t.Errorf("ha-expert-ok view = %+v", ok)
+	}
+	report, err := newScenario("ha-expert-ok", options{}).BuildExpertPort(ctx, "sample_sensor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != "ok" || report.Domain != "sample_sensor" || report.Pretest != "ok" {
+		t.Errorf("ha-expert-ok report = %+v", report)
+	}
+
+	none, err := newScenario("ha-expert-no-python", options{}).ExpertPorts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none.Status != "no_python" || none.Components == nil || none.Builds == nil {
+		t.Errorf("ha-expert-no-python view = %+v", none)
+	}
+
+	missing, err := newScenario("ha-expert-missing-names", options{}).BuildExpertPort(ctx, "sample_sensor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing.Status != "rejected" || missing.IssueURL == nil || len(missing.MissingNames) != 2 {
+		t.Errorf("ha-expert-missing-names report = %+v", missing)
 	}
 }

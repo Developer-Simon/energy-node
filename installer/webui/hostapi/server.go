@@ -158,6 +158,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/hotspot", s.handleHotspot)
 	s.mux.HandleFunc("/api/changelog", s.handleChangelog)
 	s.mux.HandleFunc("/api/ha-ports", s.handleHAPorts)
+	s.mux.HandleFunc("/api/ha-ports/expert", s.handleExpertPorts)
+	s.mux.HandleFunc("/api/ha-ports/expert/build", s.handleExpertBuild)
 	s.mux.HandleFunc("/api/system-updates", s.handleSystemUpdates)
 	s.mux.HandleFunc("/api/system-updates/refresh", s.handleSystemUpdatesRefresh)
 	s.mux.HandleFunc("/api/unit-logs", s.handleUnitLogs)

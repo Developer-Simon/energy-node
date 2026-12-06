@@ -1,6 +1,8 @@
 package selection_test
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -114,5 +116,63 @@ func TestLoadWithoutHAPorts(t *testing.T) {
 	}
 	if s.HAPorts == nil || len(s.HAPorts) != 0 {
 		t.Fatalf("HAPorts = %#v, want an empty non-nil list for an old selection.json", s.HAPorts)
+	}
+}
+
+func saveErrCode(t *testing.T, s *selection.Selection) string {
+	t.Helper()
+	err := selection.Save(filepath.Join(t.TempDir(), "selection.json"), s)
+	var selErr *selection.Error
+	if !errors.As(err, &selErr) {
+		t.Fatalf("Save err = %v, want *selection.Error", err)
+	}
+	return selErr.Code
+}
+
+func TestSaveRejectsConflict(t *testing.T) {
+	s := &selection.Selection{
+		Steps:         map[string]bool{},
+		HAPorts:       []string{"nina"},
+		HAPortsExpert: []string{"nina", "xyz"},
+		ExpertDevices: nil,
+	}
+	if code := saveErrCode(t, s); code != "HA_PORT_CONFLICT" {
+		t.Fatalf("code = %q, want HA_PORT_CONFLICT", code)
+	}
+}
+
+func TestSaveRejectsEmptyDevices(t *testing.T) {
+	for _, raw := range []string{`[]`, `{}`, `[1]`, `"x"`, `[{"a":1}`} {
+		s := &selection.Selection{
+			Steps:         map[string]bool{},
+			HAPortsExpert: []string{"xyz"},
+			ExpertDevices: map[string]json.RawMessage{"xyz": json.RawMessage(raw)},
+		}
+		if code := saveErrCode(t, s); code != "HA_EXPERT_DEVICES_INVALID" {
+			t.Fatalf("devices %s: code = %q, want HA_EXPERT_DEVICES_INVALID", raw, code)
+		}
+	}
+}
+
+func TestSaveAndLoadExpertPorts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "selection.json")
+	devices := json.RawMessage(`[{"name":"Inverter"}]`)
+	in := &selection.Selection{
+		Steps:         map[string]bool{"40": true},
+		HAPortsExpert: []string{"xyz", "abc", "xyz"},
+		ExpertDevices: map[string]json.RawMessage{"xyz": devices},
+	}
+	if err := selection.Save(path, in); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	loaded, err := selection.Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := []string{"abc", "xyz"}; !reflect.DeepEqual(loaded.HAPortsExpert, want) {
+		t.Fatalf("HAPortsExpert = %v, want %v", loaded.HAPortsExpert, want)
+	}
+	if got := loaded.ExpertDevices["xyz"]; string(got) == "" {
+		t.Fatalf("ExpertDevices lost the file for xyz")
 	}
 }

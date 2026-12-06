@@ -2,19 +2,24 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/bundle"
 	"github.com/Developer-Simon/energy-node-installer/internal/bundlesource"
 	"github.com/Developer-Simon/energy-node-installer/internal/haports"
+	"github.com/Developer-Simon/energy-node-installer/internal/haports/expert"
 	"github.com/Developer-Simon/energy-node-installer/internal/selection"
 	"github.com/Developer-Simon/energy-node-installer/internal/transport"
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
@@ -176,8 +181,9 @@ func (h *Host) HAPorts(ctx context.Context) (*hostapi.HAPortsView, error) {
 	return view, nil
 }
 
-// haPortsCacheDir is the directory the ports download caches its wheels in.
-func (h *Host) haPortsCacheDir() string {
+// expertCacheDir is the cache root of the expert-mode builds and their
+// staging copies. It is "" when the node has no package source.
+func (h *Host) expertCacheDir() string {
 	if h.cfg.Resolver == nil {
 		return ""
 	}
@@ -185,6 +191,12 @@ func (h *Host) haPortsCacheDir() string {
 	if dir == "" {
 		dir = h.cfg.Resolver.WorkDir
 	}
+	return dir
+}
+
+// haPortsCacheDir is the directory the ports download caches its wheels in.
+func (h *Host) haPortsCacheDir() string {
+	dir := h.expertCacheDir()
 	if dir == "" {
 		return ""
 	}
@@ -194,7 +206,9 @@ func (h *Host) haPortsCacheDir() string {
 // stageHAPorts puts the selected ports on the node in <RemoteStateDir>/ha-ports
 // before the run. A port the offer does not mark as available is dropped with
 // a log line. With no port left, the folder is emptied. Any download failure
-// stops the run.
+// stops the run. Expert-mode ports go to ha-ports/expert/<domain>, each from a
+// successful build on this PC. A missing build stops the run before anything
+// is uploaded.
 func (h *Host) stageHAPorts(ctx context.Context, client *transport.Client, sel *selection.Selection, sink hostapi.Sink) error {
 	dir := path.Join(h.cfg.RemoteStateDir, "ha-ports")
 	noProgress := func(int64, int64) {}
@@ -202,6 +216,41 @@ func (h *Host) stageHAPorts(ctx context.Context, client *transport.Client, sel *
 	if err != nil {
 		return err
 	}
+	if err := checkPortConflict(sel); err != nil {
+		return err
+	}
+	experts, err := h.prepareExpertPorts(manifest.Arch, sel)
+	if err != nil {
+		return err
+	}
+	if err := h.stageCuratedPorts(ctx, client, dir, manifest, sel, sink); err != nil {
+		return err
+	}
+	for _, port := range experts {
+		if err := stagePackages(ctx, client, path.Join(dir, "expert", port.domain), port.files, noProgress); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkPortConflict refuses a domain that is both curated and expert-mode.
+func checkPortConflict(sel *selection.Selection) error {
+	curated := make(map[string]bool, len(sel.HAPorts))
+	for _, d := range sel.HAPorts {
+		curated[d] = true
+	}
+	for _, d := range sel.HAPortsExpert {
+		if curated[d] {
+			return &hostapi.Error{Code: "HA_PORT_CONFLICT", Detail: d, Status: http.StatusConflict}
+		}
+	}
+	return nil
+}
+
+// stageCuratedPorts stages the catalog ports of the selection in dir.
+func (h *Host) stageCuratedPorts(ctx context.Context, client *transport.Client, dir string, manifest *bundle.Manifest, sel *selection.Selection, sink hostapi.Sink) error {
+	noProgress := func(int64, int64) {}
 	if len(sel.HAPorts) == 0 {
 		return stagePackages(ctx, client, dir, []bundlesource.LocalPackage{}, noProgress)
 	}
@@ -241,6 +290,152 @@ func (h *Host) stageHAPorts(ctx context.Context, client *transport.Client, sel *
 	return stagePackages(ctx, client, dir, append(files, wheels...), noProgress)
 }
 
+// expertStage is the set of files one expert-mode port puts on the node.
+type expertStage struct {
+	domain string
+	files  []bundlesource.LocalPackage
+}
+
+// prepareExpertPorts checks that every expert-mode port of the selection has a
+// successful build for arch and writes its staging copy on this PC.
+func (h *Host) prepareExpertPorts(arch string, sel *selection.Selection) ([]expertStage, error) {
+	var out []expertStage
+	for _, domain := range sel.HAPortsExpert {
+		devices, ok := sel.ExpertDevices[domain]
+		if !ok {
+			return nil, &hostapi.Error{Code: "HA_EXPERT_DEVICES_INVALID", Detail: domain, Status: http.StatusBadRequest}
+		}
+		files, err := h.stageExpertPort(domain, arch, devices)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, expertStage{domain: domain, files: files})
+	}
+	return out, nil
+}
+
+// stageExpertPort copies the build of one expert-mode port into a staging
+// folder, adds devices.json and sets devices_sha256 in port.json.
+func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage) ([]bundlesource.LocalPackage, error) {
+	base := h.expertCacheDir()
+	if base == "" {
+		return nil, notBuiltError(domain, arch)
+	}
+	outDir, reportPath := expert.BuildPaths(base, domain, arch)
+	rep, err := expert.LoadReport(reportPath)
+	if err != nil || rep.Status != "ok" || rep.Domain != domain {
+		return nil, notBuiltError(domain, arch)
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "port.json")); err != nil {
+		return nil, notBuiltError(domain, arch)
+	}
+
+	stageDir := filepath.Join(base, "ha-expert", "stage", domain)
+	if err := os.RemoveAll(stageDir); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(stageDir, 0o755); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(outDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() || e.Name() == "port.json" {
+			continue
+		}
+		if err := copyFile(filepath.Join(outDir, e.Name()), filepath.Join(stageDir, e.Name())); err != nil {
+			return nil, err
+		}
+	}
+	if err := os.WriteFile(filepath.Join(stageDir, "devices.json"), devices, 0o644); err != nil {
+		return nil, err
+	}
+	devSum := sha256.Sum256(devices)
+	if err := writePortJSON(filepath.Join(outDir, "port.json"), filepath.Join(stageDir, "port.json"), hex.EncodeToString(devSum[:])); err != nil {
+		return nil, err
+	}
+
+	entries, err = os.ReadDir(stageDir)
+	if err != nil {
+		return nil, err
+	}
+	var files []bundlesource.LocalPackage
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		full := filepath.Join(stageDir, e.Name())
+		sum, err := fileSHA256(full)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, bundlesource.LocalPackage{Name: e.Name(), File: e.Name(), SHA256: sum, Path: full})
+	}
+	return files, nil
+}
+
+// notBuiltError is the stop for a run with an expert-mode port that has no
+// successful build on this PC for the node architecture.
+func notBuiltError(domain, arch string) error {
+	return &hostapi.Error{Code: "HA_EXPERT_NOT_BUILT", Detail: domain + " " + arch, Status: http.StatusConflict}
+}
+
+// writePortJSON copies port.json and sets devices_sha256 in the copy.
+func writePortJSON(src, dst, devicesSHA string) error {
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return fmt.Errorf("parsing %s: %w", src, err)
+	}
+	sum, err := json.Marshal(devicesSHA)
+	if err != nil {
+		return err
+	}
+	fields["devices_sha256"] = sum
+	out, err := json.MarshalIndent(fields, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, out, 0o644)
+}
+
+// copyFile copies src to dst.
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// fileSHA256 returns the hex SHA-256 of the file at path.
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // listHasStep reports whether the step list names the given step id.
 func listHasStep(list []bundle.StepEntry, id string) bool {
 	for _, step := range list {
@@ -249,4 +444,220 @@ func listHasStep(list []bundle.StepEntry, id string) bool {
 		}
 	}
 	return false
+}
+
+// expertBuildTimeout bounds one probe build of an expert-mode port.
+const expertBuildTimeout = 10 * time.Minute
+
+// Seams for the expert-mode builder on this PC; tests replace them.
+var (
+	findExpertPython   = expert.FindPython
+	ensureExpertVenv   = expert.EnsureVenv
+	fetchExpertBuilder = haports.FetchFile
+	expertComponents   = expert.Components
+	buildExpert        = expert.Build
+)
+
+var expertDomainRe = regexp.MustCompile(`^[a-z0-9_]+$`)
+
+// expertArch reports whether expert-mode ports exist for the node arch.
+func expertArch(arch string) bool {
+	return arch == "arm64" || arch == "amd64"
+}
+
+// ExpertPorts is the expert-mode offer: the Python of this PC, the integrations
+// the builder knows and the reports of the builds for the node arch. Without a
+// builder in the catalog, the component list stays empty.
+func (h *Host) ExpertPorts(ctx context.Context) (*hostapi.ExpertPortsView, error) {
+	manifest, bundleDir, err := h.loaded()
+	if err != nil {
+		return nil, err
+	}
+	view := &hostapi.ExpertPortsView{Status: "ok", Components: []hostapi.ExpertComponent{}, Builds: map[string]hostapi.ExpertReport{}}
+	if !expertArch(manifest.Arch) {
+		view.Status = "arch_unsupported"
+		return view, nil
+	}
+	py, err := findExpertPython(ctx, expert.ExecRunner)
+	if err != nil {
+		view.Status = "no_python"
+		return view, nil
+	}
+	view.Python = py.Version
+	view.Pretest = py.Minor >= 13
+	cacheDir, err := h.expertCacheRoot()
+	if err != nil {
+		return nil, err
+	}
+	view.Builds = expertBuildReports(cacheDir, manifest.Arch)
+
+	cat, err := h.haPortsCatalogOnce(ctx)
+	if status, ok := haPortsStatus(err); ok && status == "offline" {
+		view.Status = status
+		return view, nil
+	}
+	if err != nil {
+		return nil, haPortsFailure(err)
+	}
+	if cat.cat.Builder == nil {
+		return view, nil
+	}
+	vpy, err := h.expertBuilderPython(ctx, py, cat, manifest, bundleDir, cacheDir)
+	if err != nil {
+		return nil, err
+	}
+	comps, err := expertComponents(ctx, vpy, expert.ExecRunner)
+	if err != nil {
+		return nil, &hostapi.Error{Code: "EXPERT_BUILDER_FAILED", Detail: err.Error(), Status: http.StatusInternalServerError}
+	}
+	for _, c := range comps {
+		view.Components = append(view.Components, hostapi.ExpertComponent{Domain: c.Domain, Curated: c.Curated})
+	}
+	return view, nil
+}
+
+// BuildExpertPort runs the probe build of one expert-mode port and returns its
+// report. It takes up to expertBuildTimeout and refuses a second build while
+// one runs (BUSY).
+func (h *Host) BuildExpertPort(ctx context.Context, domain string) (*hostapi.ExpertReport, error) {
+	if !expertDomainRe.MatchString(domain) {
+		return nil, &hostapi.Error{Code: "BAD_REQUEST", Detail: "domain", Status: http.StatusBadRequest}
+	}
+	manifest, bundleDir, err := h.loaded()
+	if err != nil {
+		return nil, err
+	}
+	if !expertArch(manifest.Arch) {
+		return nil, &hostapi.Error{Code: "ARCH_UNSUPPORTED", Detail: manifest.Arch, Status: http.StatusConflict}
+	}
+	cacheDir, err := h.expertCacheRoot()
+	if err != nil {
+		return nil, err
+	}
+	release, err := h.beginExpertBuild()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
+	ctx, cancel := context.WithTimeout(ctx, expertBuildTimeout)
+	defer cancel()
+	py, err := findExpertPython(ctx, expert.ExecRunner)
+	if err != nil {
+		return nil, &hostapi.Error{Code: "NO_PYTHON", Detail: err.Error(), Status: http.StatusConflict}
+	}
+	cat, err := h.haPortsCatalogOnce(ctx)
+	if err != nil {
+		return nil, haPortsFailure(err)
+	}
+	if cat.cat.Builder == nil {
+		return nil, &hostapi.Error{Code: "EXPERT_BUILDER_MISSING", Status: http.StatusConflict}
+	}
+	vpy, err := h.expertBuilderPython(ctx, py, cat, manifest, bundleDir, cacheDir)
+	if err != nil {
+		return nil, err
+	}
+	rep, err := buildExpert(ctx, vpy, domain, manifest.Arch, cacheDir, expert.ExecRunner)
+	if err != nil {
+		return nil, &hostapi.Error{Code: "EXPERT_BUILD_FAILED", Detail: err.Error(), Status: http.StatusInternalServerError}
+	}
+	view := expertReportView(rep)
+	return &view, nil
+}
+
+// beginExpertBuild marks a build as running. The returned func clears the mark.
+func (h *Host) beginExpertBuild() (func(), error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.expertBuilding {
+		return nil, &hostapi.Error{Code: "BUSY", Status: http.StatusConflict}
+	}
+	h.expertBuilding = true
+	return func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.expertBuilding = false
+	}, nil
+}
+
+// expertCacheRoot is the cache of the expert-mode builds. Without a package
+// source there is nowhere to build.
+func (h *Host) expertCacheRoot() (string, error) {
+	dir := h.expertCacheDir()
+	if dir == "" {
+		return "", &hostapi.Error{Code: "NO_CACHE", Status: http.StatusInternalServerError}
+	}
+	return dir, nil
+}
+
+// expertBuilderPython returns the Python of the builder venv. The venv holds
+// the builder wheel from the catalog and the energy_node_common wheel of the
+// bundle, which is the layer the port is built against.
+func (h *Host) expertBuilderPython(ctx context.Context, py expert.PythonInfo, cat *haPortsCatalog, manifest *bundle.Manifest, bundleDir, cacheDir string) (string, error) {
+	builderPath, err := fetchExpertBuilder(ctx, haPortsClient, *cat.cat.Builder, filepath.Join(cacheDir, "ha-expert", "builder"))
+	if err != nil {
+		return "", haPortsFailure(err)
+	}
+	layerRel, layerSHA, err := layerWheel(manifest)
+	if err != nil {
+		return "", err
+	}
+	vpy, err := ensureExpertVenv(ctx, py, cacheDir,
+		expert.LocalFile{Path: builderPath, SHA256: cat.cat.Builder.SHA256},
+		expert.LocalFile{Path: filepath.Join(bundleDir, filepath.FromSlash(layerRel)), SHA256: layerSHA},
+		expert.ExecRunner)
+	if err != nil {
+		return "", &hostapi.Error{Code: "EXPERT_BUILDER_FAILED", Detail: err.Error(), Status: http.StatusInternalServerError}
+	}
+	return vpy, nil
+}
+
+// layerWheel finds the energy_node_common wheel in the bundle. With more than
+// one, the first by name wins, so the choice is the same on every run.
+func layerWheel(manifest *bundle.Manifest) (string, string, error) {
+	var found string
+	for rel := range manifest.Files {
+		if strings.HasPrefix(rel, "wheels/energy_node_common-") && strings.HasSuffix(rel, ".whl") {
+			if found == "" || rel < found {
+				found = rel
+			}
+		}
+	}
+	if found == "" {
+		return "", "", &hostapi.Error{Code: "EXPERT_LAYER_MISSING", Status: http.StatusInternalServerError}
+	}
+	return found, manifest.Files[found], nil
+}
+
+// expertBuildReports reads the reports of the builds for arch from the cache.
+// A file that does not parse is left out.
+func expertBuildReports(cacheDir, arch string) map[string]hostapi.ExpertReport {
+	out := map[string]hostapi.ExpertReport{}
+	suffix := "-" + arch + ".json"
+	matches, _ := filepath.Glob(filepath.Join(cacheDir, "ha-expert", "builds", "*"+suffix))
+	for _, file := range matches {
+		rep, err := expert.LoadReport(file)
+		if err != nil {
+			continue
+		}
+		domain := strings.TrimSuffix(filepath.Base(file), suffix)
+		out[domain] = expertReportView(rep)
+	}
+	return out
+}
+
+// expertReportView copies a builder report into the view. Its lists are never nil.
+func expertReportView(rep *expert.Report) hostapi.ExpertReport {
+	view := hostapi.ExpertReport{
+		Status: rep.Status, Domain: rep.Domain, Reason: rep.Reason, Detail: rep.Detail,
+		Warnings: rep.Warnings, MissingNames: rep.MissingNames, Pretest: rep.Pretest,
+		IssueURL: rep.IssueURL, PortDir: rep.PortDir,
+	}
+	if view.Warnings == nil {
+		view.Warnings = []string{}
+	}
+	if view.MissingNames == nil {
+		view.MissingNames = []string{}
+	}
+	return view
 }

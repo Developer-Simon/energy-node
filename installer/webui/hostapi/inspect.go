@@ -48,6 +48,72 @@ func (s *Server) handleHAPorts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+// handleExpertPorts answers GET /api/ha-ports/expert with the expert-mode offer.
+func (s *Server) handleExpertPorts(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", r.Method)
+		return
+	}
+	if !s.requireConnection(w) {
+		return
+	}
+	view, err := s.opts.Backend.ExpertPorts(r.Context())
+	if err != nil {
+		writeBackendError(w, err)
+		return
+	}
+	if view == nil {
+		writeError(w, http.StatusNotFound, "NO_PACKAGE", "")
+		return
+	}
+	if view.Components == nil {
+		view.Components = []ExpertComponent{}
+	}
+	if view.Builds == nil {
+		view.Builds = map[string]ExpertReport{}
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+// handleExpertBuild answers POST /api/ha-ports/expert/build with the report of
+// one probe build. It runs synchronously.
+func (s *Server) handleExpertBuild(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", r.Method)
+		return
+	}
+	if !s.requireConnection(w) {
+		return
+	}
+	var body struct {
+		Domain string `json:"domain"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		return
+	}
+	if body.Domain == "" {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "domain fehlt")
+		return
+	}
+	report, err := s.opts.Backend.BuildExpertPort(r.Context(), body.Domain)
+	if err != nil {
+		writeBackendError(w, err)
+		return
+	}
+	if report == nil {
+		writeError(w, http.StatusInternalServerError, "BACKEND_ERROR", "kein Bericht")
+		return
+	}
+	if report.Warnings == nil {
+		report.Warnings = []string{}
+	}
+	if report.MissingNames == nil {
+		report.MissingNames = []string{}
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
 func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", r.Method)
@@ -74,6 +140,9 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Steps   map[string]bool `json:"steps"`
 			HAPorts []string        `json:"ha_ports"`
+			// Fehlt ha_ports_expert ganz, bleiben die Expertenports unveraendert.
+			HAPortsExpert []string                   `json:"ha_ports_expert"`
+			ExpertDevices map[string]json.RawMessage `json:"ha_ports_expert_devices"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
@@ -87,7 +156,11 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 			// Ein Body ohne ha_ports waehlt keinen Port, er loescht die Auswahl.
 			body.HAPorts = []string{}
 		}
-		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps, body.HAPorts); err != nil {
+		var expert []string
+		if body.HAPortsExpert != nil {
+			expert = body.HAPortsExpert
+		}
+		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps, body.HAPorts, expert, body.ExpertDevices); err != nil {
 			writeBackendError(w, err)
 			return
 		}

@@ -72,6 +72,9 @@ type Host struct {
 
 	client  *transport.Client
 	pending *selection.Selection
+	// expertBuilding ist wahr, solange ein Probebau laeuft. Ein zweiter
+	// Bau bekommt BUSY.
+	expertBuilding bool
 
 	creds *savedCredentials
 
@@ -432,7 +435,7 @@ func (h *Host) Selection(ctx context.Context) (*hostapi.SelectionView, error) {
 	// erst auf das Geraet schreibt. Ohne diesen Zweig zeigte die Vorschau
 	// nach "Auswahl uebernehmen" wieder den alten Stand vom Node.
 	if pending := h.pendingSelection(); pending != nil {
-		return &hostapi.SelectionView{Steps: pending.Steps, HAPorts: pending.HAPorts, Source: "pending"}, nil
+		return selectionView(pending, "pending"), nil
 	}
 	if current := h.currentSelection(); current != nil {
 		return current, nil
@@ -442,7 +445,19 @@ func (h *Host) Selection(ctx context.Context) (*hostapi.SelectionView, error) {
 		return nil, err
 	}
 	defaults := selection.DefaultFor(manifest)
-	return &hostapi.SelectionView{Steps: defaults.Steps, HAPorts: defaults.HAPorts, Source: "manifest-default"}, nil
+	return selectionView(defaults, "manifest-default"), nil
+}
+
+// selectionView turns a selection into the view of the web UI. The lists
+// are never nil.
+func selectionView(sel *selection.Selection, source string) *hostapi.SelectionView {
+	return &hostapi.SelectionView{
+		Steps:         sel.Steps,
+		HAPorts:       sel.HAPorts,
+		Source:        source,
+		HAPortsExpert: selection.NormalizeHAPorts(sel.HAPortsExpert),
+		ExpertDevices: sel.ExpertDevices,
+	}
 }
 
 // pendingSelection liefert die gespeicherte, noch nicht gelaufene Auswahl
@@ -453,11 +468,45 @@ func (h *Host) pendingSelection() *selection.Selection {
 	return h.pending
 }
 
-func (h *Host) SaveSelection(ctx context.Context, stepsMap map[string]bool, haPorts []string) error {
+// SaveSelection keeps the selection for the next run. A nil expert list keeps
+// the expert-mode part of the current selection, the pending one or the
+// node's. Otherwise expert and devices replace it.
+func (h *Host) SaveSelection(ctx context.Context, stepsMap map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage) error {
+	next := &selection.Selection{Steps: stepsMap, HAPorts: haPorts}
+	if expert == nil {
+		if current := h.effectiveSelection(); current != nil {
+			next.HAPortsExpert = current.HAPortsExpert
+			next.ExpertDevices = current.ExpertDevices
+		}
+	} else {
+		next.HAPortsExpert = expert
+		next.ExpertDevices = devices
+	}
+	valid, err := selection.Validate(next)
+	if err != nil {
+		return selectionFailure(err)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.pending = &selection.Selection{Steps: stepsMap, HAPorts: selection.NormalizeHAPorts(haPorts)}
+	h.pending = valid
 	return nil
+}
+
+// effectiveSelection is the pending selection, or else the node's, or nil.
+func (h *Host) effectiveSelection() *selection.Selection {
+	if pending := h.pendingSelection(); pending != nil {
+		return pending
+	}
+	return nodeSelection(h)
+}
+
+// selectionFailure maps a refused selection to a 400 with its code.
+func selectionFailure(err error) error {
+	var selErr *selection.Error
+	if errors.As(err, &selErr) {
+		return &hostapi.Error{Code: selErr.Code, Detail: selErr.Detail, Status: http.StatusBadRequest}
+	}
+	return err
 }
 
 func (h *Host) Plan(ctx context.Context) (*hostapi.PlanView, error) {
@@ -514,12 +563,12 @@ func (h *Host) applyList(manifest *bundle.Manifest) []string {
 	if current == nil {
 		return nil
 	}
-	return ApplySteps(manifest, &selection.Selection{Steps: current.Steps, HAPorts: current.HAPorts}, pending)
+	return ApplySteps(manifest, current, pending)
 }
 
 // nodeSelection is a seam for tests; production always runs
-// (*Host).currentSelection, which reads the selection from the node.
-var nodeSelection = (*Host).currentSelection
+// (*Host).readNodeSelection, which reads the selection from the node.
+var nodeSelection = (*Host).readNodeSelection
 
 // applyEntries returns the manifest entries for ids, in the order of ids.
 func applyEntries(manifest *bundle.Manifest, ids []string) []bundle.StepEntry {
@@ -877,6 +926,16 @@ func (h *Host) connected() (*transport.Client, error) {
 // besteht. Fehlt die Datei auf dem Node oder besteht keine Verbindung, ist
 // das kein Fehler - eine frische Installation hat noch keine eigene Auswahl.
 func (h *Host) currentSelection() *hostapi.SelectionView {
+	sel := h.readNodeSelection()
+	if sel == nil {
+		return nil
+	}
+	return selectionView(sel, "node")
+}
+
+// readNodeSelection returns the whole selection.json of the node, expert-mode
+// entries included, or nil when it cannot be read.
+func (h *Host) readNodeSelection() *selection.Selection {
 	h.mu.Lock()
 	client := h.client
 	h.mu.Unlock()
@@ -898,7 +957,7 @@ func (h *Host) currentSelection() *hostapi.SelectionView {
 	if err != nil {
 		return nil
 	}
-	return &hostapi.SelectionView{Steps: sel.Steps, HAPorts: sel.HAPorts, Source: "node"}
+	return sel
 }
 
 // selectionForRun liefert die Auswahl, mit der der naechste Lauf startet:
@@ -908,8 +967,8 @@ func (h *Host) selectionForRun() *selection.Selection {
 	if pending := h.pendingSelection(); pending != nil {
 		return pending
 	}
-	if current := h.currentSelection(); current != nil {
-		return &selection.Selection{Steps: current.Steps, HAPorts: current.HAPorts}
+	if current := nodeSelection(h); current != nil {
+		return current
 	}
 	manifest, _, _ := h.loaded()
 	if manifest == nil {

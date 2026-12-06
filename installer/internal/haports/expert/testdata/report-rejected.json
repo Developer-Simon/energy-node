@@ -1,0 +1,11 @@
+{
+  "status": "rejected",
+  "domain": "hue",
+  "reason": "CURATED",
+  "detail": "hue is a curated port",
+  "warnings": [],
+  "missing_names": [],
+  "pretest": "skipped",
+  "issue_url": null,
+  "port_dir": null
+}

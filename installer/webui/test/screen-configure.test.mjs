@@ -420,3 +420,50 @@ test('Bewegung: die Feinabstimmung hat die x-transition-Klassen, der Hinweis kei
   assert.equal(hint.length, 2);
   assert.ok(hint.every((tag) => !tag.includes('x-transition')));
 });
+
+// Der Expertenbereich braucht einen Port-Schritt im Manifest, sonst bleibt er unsichtbar.
+const PORTS_MANIFEST = Object.assign({}, MODULE_MANIFEST, {
+  steps: MODULE_MANIFEST.steps.concat([{ id: '87', optional: true, ha_ports: true }]),
+});
+
+test('Expertenbereich: ohne nutzbaren Modus sind Domain-Feld und Probebau aus, Vorschlaege leer', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  const input = document.querySelector('.expert-search input');
+  const build = document.querySelector('.expert-build');
+  const components = [{ domain: 'nordpool', curated: false }];
+  for (const status of ['no_python', 'arch_unsupported', 'offline']) {
+    data().expertView = { status, python: '', pretest: false, components, builds: {} };
+    await settle();
+    assert.equal(input.disabled, true, `${status}: Domain-Feld aus`);
+    assert.equal(build.disabled, true, `${status}: Probebau aus`);
+    assert.equal(document.querySelectorAll('.expert-list li').length, 0, `${status}: keine Vorschlaege`);
+    assert.ok(document.querySelector('.expert-banner'), `${status}: Banner`);
+    assert.ok(document.querySelector('.expert-build').parentElement.nextElementSibling, `${status}: Grund unter dem Knopf`);
+  }
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components, builds: {} };
+  await settle();
+  assert.equal(input.disabled, false, 'ok: Domain-Feld an');
+  assert.equal(document.querySelectorAll('.expert-list li').length, 1, 'ok: der Vorschlag steht da');
+  assert.equal(document.querySelector('.expert-banner'), null, 'ok: kein Banner');
+});
+
+test('Expertenbereich: der Knopf Fehlerbericht erscheint bei jedem Bericht mit issue_url, auch abgelehnt', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'tesla_fleet';
+  const report = (issueUrl) => ({
+    status: 'rejected', reason: 'DEPENDENCIES', detail: 'needs other integrations', warnings: [],
+    missing_names: [], pretest: 'skipped', issue_url: issueUrl, port_dir: null,
+  });
+  data().expertReports = { tesla_fleet: report('https://github.com/Developer-Simon/energy-node-ha-ports/issues/new?title=x') };
+  await settle();
+  const issue = document.querySelector('.expert-issue button');
+  assert.ok(issue, 'der Knopf steht bei einem abgelehnten Bericht mit Link');
+  assert.equal(issue.textContent, 'Fehlerbericht erstellen');
+  assert.equal(document.querySelector('.expert-issue .hint').textContent, window.I18n.t('configure.expert.issue.hint'));
+  data().expertReports = { tesla_fleet: report(null) };
+  await settle();
+  assert.equal(document.querySelector('.expert-issue'), null, 'ohne Link kein Knopf');
+});

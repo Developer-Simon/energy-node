@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -94,8 +95,8 @@ func TestPlanCarriesApplyStepsOnlyForTheInstalledNodePackage(t *testing.T) {
 	previewPlan = func(context.Context, *transport.Client, string, string, string, *selection.Selection) (*steps.Plan, error) {
 		return &steps.Plan{}, nil
 	}
-	nodeSelection = func(*Host) *hostapi.SelectionView {
-		return &hostapi.SelectionView{Steps: map[string]bool{"81": false}, Source: "node"}
+	nodeSelection = func(*Host) *selection.Selection {
+		return &selection.Selection{Steps: map[string]bool{"81": false}}
 	}
 	m := applyTestManifest()
 	pending := selectionOf(map[string]bool{"81": true})
@@ -165,5 +166,45 @@ func TestApplyStepsIgnoresPortOrder(t *testing.T) {
 
 	if got := ApplySteps(m, before, after); got != nil {
 		t.Fatalf("ApplySteps = %v, want nil: the same ports in another order change nothing", got)
+	}
+}
+
+func TestApplyStepsAddsStep87ForExpertChange(t *testing.T) {
+	m := applyTestManifestWithPorts()
+	before := selectionWithPorts(map[string]bool{"81": true})
+	after := selectionWithPorts(map[string]bool{"81": true})
+	after.HAPortsExpert = []string{"xyz"}
+
+	if got, want := ApplySteps(m, before, after), []string{"65", "87"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ApplySteps = %v, want %v", got, want)
+	}
+
+	devicesOnly := selectionWithPorts(map[string]bool{"81": true})
+	devicesOnly.HAPortsExpert = []string{"xyz"}
+	devicesOnly.ExpertDevices = map[string]json.RawMessage{"xyz": json.RawMessage(`[{"name":"a"}]`)}
+	if got, want := ApplySteps(m, after, devicesOnly), []string{"65", "87"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("devices change: ApplySteps = %v, want %v", got, want)
+	}
+
+	// Whitespace in the devices file is no change.
+	reformatted := selectionWithPorts(map[string]bool{"81": true})
+	reformatted.HAPortsExpert = []string{"xyz"}
+	reformatted.ExpertDevices = map[string]json.RawMessage{"xyz": json.RawMessage("[ {\"name\": \"a\"} ]")}
+	if got := ApplySteps(m, devicesOnly, reformatted); got != nil {
+		t.Fatalf("reformatted devices: ApplySteps = %v, want nil", got)
+	}
+}
+
+func TestSelectionForRunKeepsNodeExpertPorts(t *testing.T) {
+	orig := nodeSelection
+	t.Cleanup(func() { nodeSelection = orig })
+	nodeSelection = func(*Host) *selection.Selection {
+		return &selection.Selection{Steps: map[string]bool{"81": true}, HAPortsExpert: []string{"xyz"},
+			ExpertDevices: map[string]json.RawMessage{"xyz": json.RawMessage(`[{"name":"a"}]`)}}
+	}
+	h := &Host{manifest: applyTestManifest(), bundleDir: t.TempDir()}
+	got := h.selectionForRun()
+	if !reflect.DeepEqual(got.HAPortsExpert, []string{"xyz"}) || got.ExpertDevices["xyz"] == nil {
+		t.Fatalf("selectionForRun dropped the node's expert ports: %+v", got)
 	}
 }

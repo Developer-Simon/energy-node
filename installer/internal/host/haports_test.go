@@ -2,6 +2,9 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -12,6 +15,7 @@ import (
 	"github.com/Developer-Simon/energy-node-installer/internal/bundle"
 	"github.com/Developer-Simon/energy-node-installer/internal/bundlesource"
 	"github.com/Developer-Simon/energy-node-installer/internal/haports"
+	"github.com/Developer-Simon/energy-node-installer/internal/haports/expert"
 	"github.com/Developer-Simon/energy-node-installer/internal/selection"
 	"github.com/Developer-Simon/energy-node-installer/internal/steps"
 	"github.com/Developer-Simon/energy-node-installer/internal/transport"
@@ -236,5 +240,122 @@ func TestRunWithoutStep87SkipsStaging(t *testing.T) {
 	}
 	if rec.runCalls != 1 {
 		t.Fatalf("runSteps calls = %d, want 1", rec.runCalls)
+	}
+}
+
+// expertBuildFixture writes a successful builder result for nina on arm64
+// under cache, the way expert.Build leaves it.
+func expertBuildFixture(t *testing.T, cache, status string) {
+	t.Helper()
+	outDir, reportPath := expert.BuildPaths(cache, "nina", "arm64")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	port := `{"format": 1, "expert": true, "domain": "nina", "version": "2026.12.0.post0"}`
+	if err := os.WriteFile(filepath.Join(outDir, "port.json"), []byte(port), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "energy_node_ha_nina.whl"), []byte("wheel"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	report := `{"status": "` + status + `", "domain": "nina", "reason": null, "detail": "", "warnings": [], "missing_names": [], "pretest": "ok", "issue_url": null, "port_dir": null}`
+	if err := os.WriteFile(reportPath, []byte(report), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// stagedExpert records the files of every expert-mode stage call by remote dir.
+func stagedExpert(t *testing.T, stub *haStubs) map[string][]bundlesource.LocalPackage {
+	t.Helper()
+	got := map[string][]bundlesource.LocalPackage{}
+	origStage := stagePackages
+	t.Cleanup(func() { stagePackages = origStage })
+	stagePackages = func(_ context.Context, _ *transport.Client, remoteDir string, pkgs []bundlesource.LocalPackage, _ func(int64, int64)) error {
+		stub.staged[remoteDir] = nil
+		for _, p := range pkgs {
+			stub.staged[remoteDir] = append(stub.staged[remoteDir], p.Name)
+		}
+		got[remoteDir] = pkgs
+		return nil
+	}
+	return got
+}
+
+func TestStageExpertWritesDevicesSha(t *testing.T) {
+	stub := stubHAPorts(t)
+	got := stagedExpert(t, stub)
+	cache := t.TempDir()
+	expertBuildFixture(t, cache, "ok")
+	h := &Host{cfg: Config{RemoteStateDir: "/s", Resolver: &bundlesource.Resolver{CacheDir: cache}}, manifest: haTestManifest("arm64", true), bundleDir: t.TempDir()}
+	devices := []byte(`[{"name": "Meter"}]`)
+	sel := &selection.Selection{Steps: map[string]bool{"87": true}, HAPortsExpert: []string{"nina"},
+		ExpertDevices: map[string]json.RawMessage{"nina": devices}}
+
+	if err := h.stageHAPorts(context.Background(), &transport.Client{}, sel, &recordingSink{}); err != nil {
+		t.Fatalf("stageHAPorts: %v", err)
+	}
+	files, ok := got["/s/ha-ports/expert/nina"]
+	if !ok {
+		t.Fatalf("no expert stage call, staged dirs: %v", stub.staged)
+	}
+	names := map[string]string{}
+	for _, f := range files {
+		names[f.Name] = f.Path
+	}
+	for _, want := range []string{"port.json", "devices.json", "energy_node_ha_nina.whl"} {
+		if _, ok := names[want]; !ok {
+			t.Fatalf("staged %v, missing %s", names, want)
+		}
+	}
+	raw, err := os.ReadFile(names["port.json"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var port struct {
+		DevicesSHA string `json:"devices_sha256"`
+	}
+	if err := json.Unmarshal(raw, &port); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(devices)
+	if port.DevicesSHA != hex.EncodeToString(sum[:]) {
+		t.Fatalf("devices_sha256 = %q, want the sha of devices.json", port.DevicesSHA)
+	}
+	if _, err := os.Stat(filepath.Join(cache, "ha-expert", "builds", "nina-arm64", "port.json")); err != nil {
+		t.Fatalf("build folder lost: %v", err)
+	}
+}
+
+func TestStageExpertNotBuiltStopsRun(t *testing.T) {
+	stub := stubHAPorts(t)
+	got := stagedExpert(t, stub)
+	cache := t.TempDir()
+	expertBuildFixture(t, cache, "failed")
+	h := &Host{cfg: Config{RemoteStateDir: "/s", Resolver: &bundlesource.Resolver{CacheDir: cache}}, manifest: haTestManifest("arm64", true), bundleDir: t.TempDir()}
+	sel := &selection.Selection{Steps: map[string]bool{"87": true}, HAPortsExpert: []string{"nina"},
+		ExpertDevices: map[string]json.RawMessage{"nina": json.RawMessage(`[{"name": "Meter"}]`)}}
+
+	err := h.stageHAPorts(context.Background(), &transport.Client{}, sel, &recordingSink{})
+	var hErr *hostapi.Error
+	if !errors.As(err, &hErr) || hErr.Code != "HA_EXPERT_NOT_BUILT" {
+		t.Fatalf("err = %v, want HA_EXPERT_NOT_BUILT", err)
+	}
+	if len(got) != 0 || len(stub.staged) != 0 {
+		t.Fatalf("a failed build still uploaded: %v", stub.staged)
+	}
+}
+
+func TestStageHAPortsRejectsConflict(t *testing.T) {
+	stub := stubHAPorts(t)
+	h := &Host{cfg: Config{RemoteStateDir: "/s"}, manifest: haTestManifest("arm64", true), bundleDir: t.TempDir()}
+	sel := &selection.Selection{Steps: map[string]bool{}, HAPorts: []string{"nina"}, HAPortsExpert: []string{"nina"}}
+
+	err := h.stageHAPorts(context.Background(), &transport.Client{}, sel, &recordingSink{})
+	var hErr *hostapi.Error
+	if !errors.As(err, &hErr) || hErr.Code != "HA_PORT_CONFLICT" {
+		t.Fatalf("err = %v, want HA_PORT_CONFLICT", err)
+	}
+	if len(stub.staged) != 0 || stub.catalogCalls != 0 {
+		t.Fatalf("a conflict still touched the node or the catalog: staged=%v catalog=%d", stub.staged, stub.catalogCalls)
 	}
 }

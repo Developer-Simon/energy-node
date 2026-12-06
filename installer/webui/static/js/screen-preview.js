@@ -252,7 +252,19 @@
           return Object.keys(steps || {}).filter(function (id) { return steps[id] === true; }).sort().join(',');
         };
         var ports = function (sel) { return ((sel && sel.ha_ports) || []).slice().sort().join(','); };
-        return on(before.steps) !== on(this.selection.steps) || ports(before) !== ports(this.selection);
+        // Expertenports: die Liste und die Geraetedateien (Inhalt, nicht Schreibweise).
+        var expert = function (sel) { return ((sel && sel.ha_ports_expert) || []).slice().sort().join(','); };
+        var devices = function (sel) {
+          var map = (sel && sel.ha_ports_expert_devices) || {};
+          return Object.keys(map).sort().map(function (domain) { return domain + '=' + JSON.stringify(map[domain]); }).join('|');
+        };
+        return on(before.steps) !== on(this.selection.steps) || ports(before) !== ports(this.selection) ||
+          expert(before) !== expert(this.selection) || devices(before) !== devices(this.selection);
+      },
+
+      // Die gewaehlten Expertenports, in der Zusammenfassung mit Kennzeichnung.
+      get expertPortList() {
+        return ((this.selection && this.selection.ha_ports_expert) || []).slice();
       },
 
       get note() {
@@ -402,7 +414,16 @@
         var shared = this.shell.shared;
         if (this.selectionChanged) {
           try {
-            shared.selection = await window.Api.put('/api/selection', { steps: shared.selectionAtEntry.steps, ha_ports: shared.selectionAtEntry.ha_ports || [] });
+            // Die gemerkten Werte gehen vollstaendig zurueck, auch leere: eine
+            // leere Liste oder Map leert den Expertenteil, ein fehlendes Feld
+            // liesse ihn stehen.
+            var entry = shared.selectionAtEntry;
+            shared.selection = await window.Api.put('/api/selection', {
+              steps: entry.steps,
+              ha_ports: entry.ha_ports || [],
+              ha_ports_expert: entry.ha_ports_expert || [],
+              ha_ports_expert_devices: entry.ha_ports_expert_devices || {},
+            });
           } catch (err) {
             this.shell.fail(err);
             return;

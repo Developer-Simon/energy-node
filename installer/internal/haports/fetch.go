@@ -209,6 +209,13 @@ func validSHA256(sum string) bool {
 	return err == nil && len(raw) == sha256.Size && strings.ToLower(sum) == sum
 }
 
+// FetchFile returns the cached path of one catalog file, downloading it when
+// the cache does not hold the right checksum. The expert-mode builder wheel
+// comes this way.
+func FetchFile(ctx context.Context, client *http.Client, f File, cacheDir string) (string, error) {
+	return fetchFile(ctx, client, f, cacheDir)
+}
+
 // fetchFile returns the cached path of f, downloading it first when the cache
 // does not hold a file with the right checksum. The download goes to a .part
 // file that is renamed only after its checksum matches.

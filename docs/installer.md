@@ -384,6 +384,61 @@ node finds no network, it opens this hotspot after 5 minutes, see
 [Settings: Network](dashboard/settings-network.md#emergency-hotspot). **Save log**
 writes the full log to a file.
 
+## Expert mode
+
+Expert mode builds a Home Assistant integration that is not in the curated
+list and runs it on the node. The integration is not signed. We check its code
+only with automated static checks and a live test on a node, so a passing test
+does not make an integration safe or supported. Use it only if you accept that
+risk.
+
+**Requirements.** The computer that runs the installer needs Python 3.12 or
+newer. For the pre-test on your computer, use Python 3.13. With Python 3.12 the
+pre-test is skipped, and the node checks the integration before it turns it on.
+
+**Steps.**
+
+1. Open **Expert mode** on the configuration screen and search for the domain of
+   the integration, for example `nina`. Domains are lowercase letters, digits
+   and underscores. A domain from the curated list is listed above and does not
+   need expert mode.
+2. Start the **Trial build**. It can take several minutes. The installer shows
+   the result when it is done.
+3. Enter the devices in **Devices as JSON**. The field takes a JSON list in the
+   format of a Home Assistant config entry, where each entry has an `id`, a
+   `name`, `data` and `options`:
+
+   ```json
+   [
+     {
+       "id": "1",
+       "name": "Balcony inverter",
+       "data": {"host": "192.168.1.20"},
+       "options": {}
+     }
+   ]
+   ```
+
+4. Select **Use integration**, confirm that you know the code is not checked,
+   and continue to the run as usual. The integration is installed with the
+   other steps, see [Run](#5-run).
+
+**If the test on the node fails.** The installer does not stop. The
+integration package stays installed and its service stays off. The log shows
+the reason and a link to the error report. The other steps of the run continue.
+
+**Error report.** **Create error report** opens GitHub with a prefilled draft.
+Nothing is sent until you confirm it on GitHub. The device file is never part
+of the report, so your device data stays on your computer.
+
+**Limits.**
+
+- Only 64-bit nodes are supported, arm64 and amd64.
+- Integrations that find devices through Bluetooth, Zeroconf, USB, DHCP, SSDP,
+  HomeKit or MQTT discovery do not work on the node.
+- An integration may only depend on the components `http`, `network` and
+  `zone`.
+
 ## Updating and diagnosing
 
 Once a node runs, the installer also updates it and checks it. Both have a

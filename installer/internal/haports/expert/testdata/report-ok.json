@@ -1,0 +1,11 @@
+{
+  "status": "ok",
+  "domain": "nina",
+  "reason": null,
+  "detail": "",
+  "warnings": ["push: iot_class is cloud_push"],
+  "missing_names": [],
+  "pretest": "ok",
+  "issue_url": null,
+  "port_dir": "/cache/ha-expert/builds/nina-arm64"
+}
