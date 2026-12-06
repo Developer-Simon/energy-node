@@ -125,3 +125,9 @@ def test_attr_id_import_is_not_missing(tmp_path):
         "from energy_node_common.ha.const import ATTR_ID\n", encoding="utf-8"
     )
     assert surface.missing_names_in_dir(folder) == []
+
+
+def test_sensor_device_class_has_enum():
+    from energy_node_common.ha.components.sensor import SensorDeviceClass
+
+    assert SensorDeviceClass.ENUM.value == "enum"
