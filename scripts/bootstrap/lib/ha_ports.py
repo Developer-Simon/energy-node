@@ -24,11 +24,52 @@ import re
 import sys
 from pathlib import Path
 
-from pip._vendor.packaging.specifiers import InvalidSpecifier, SpecifierSet
-from pip._vendor.packaging.version import InvalidVersion, Version
-
 LAYER_PACKAGE = "energy-node-common"
 DOMAIN_RE = re.compile(r"[a-z0-9_]{1,40}")
+
+
+_VERSION_RE = re.compile(r"\d+(\.\d+)*")
+_CLAUSE_RE = re.compile(r"(>=|<=|==|!=|>|<)\s*(\d+(?:\.\d+)*)")
+
+
+class InvalidVersion(ValueError):
+    pass
+
+
+class InvalidSpecifier(ValueError):
+    pass
+
+
+def Version(text):
+    """Release tuple of a plain dotted version. The bootstrap has no pip or packaging."""
+    if not isinstance(text, str) or not _VERSION_RE.fullmatch(text.strip()):
+        raise InvalidVersion(f"ungueltige Version {text!r}")
+    parts = [int(p) for p in text.strip().split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def SpecifierSet(text):
+    """Comma separated clauses like ">=3.8,<4" as (operator, version) pairs."""
+    if not isinstance(text, str):
+        raise InvalidSpecifier(f"ungueltige Angabe {text!r}")
+    clauses = []
+    for raw in text.split(","):
+        match = _CLAUSE_RE.fullmatch(raw.strip())
+        if not match:
+            raise InvalidSpecifier(f"ungueltige Angabe {text!r}")
+        clauses.append((match.group(1), Version(match.group(2))))
+    return clauses
+
+
+def _satisfies(version, clauses):
+    checks = {
+        ">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b,
+        "==": lambda a, b: a == b, "!=": lambda a, b: a != b,
+        ">": lambda a, b: a > b, "<": lambda a, b: a < b,
+    }
+    return all(checks[op](version, bound) for op, bound in clauses)
 
 
 class PlanError(Exception):
@@ -168,7 +209,7 @@ def _resolve(ports_dir, catalog, arch, domain):
     if port is None or arch not in port["arches"]:
         raise PlanError("HA_PORT_UNKNOWN", domain)
 
-    if Version(_python_version_text()) not in SpecifierSet(port["requires_python"]):
+    if not _satisfies(Version(_python_version_text()), SpecifierSet(port["requires_python"])):
         raise PlanError("HA_PORT_PYTHON_TOO_OLD", domain)
 
     if Version(installed_layer_version()) < Version(port["layer_min"]):
