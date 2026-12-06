@@ -23,6 +23,7 @@ import (
 	webui "github.com/Developer-Simon/energy-node-webui"
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
 	"github.com/Developer-Simon/energy-node-webui/hostapi/hostapitest"
+	"github.com/Developer-Simon/energy-node-webui/hostapi/hostapitest/fixtures"
 	"github.com/Developer-Simon/energy-node-webui/i18n"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/haports/expert"
@@ -56,9 +57,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Dieselben Vorlagen wie der Testwirt cmd/fakehost (Schritte, Auswahl,
+	// Vorprüfung, Home-Assistant-Ports), nur die Expertenports kommen vom echten Builder.
 	fake := hostapitest.NewFake()
+	fake.ManifestView = fixtures.Manifest(false)
 	fake.ManifestView.Arch = devArch
 	fake.Description.BundleArch = devArch
+	fake.PrecheckView = fixtures.Precheck()
+	fake.SelectionView = &hostapi.SelectionView{Steps: fixtures.DefaultSelection(), HAPorts: []string{}, Source: "manifest-default"}
+	fake.HAPortsView = fixtures.HAPorts("ha-ports-many")
 	fake.ExpertPortsFunc = w.ExpertPorts
 	fake.BuildExpertPortFunc = w.BuildExpertPort
 
