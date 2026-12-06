@@ -12,6 +12,8 @@ import signal
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent))
 
 import fake_port  # noqa: E402
@@ -50,6 +52,39 @@ def write_config(tmp_path: Path) -> Path:
 def write_devices(tmp_path: Path, data: dict) -> None:
     devices = {"devices": [{"id": "node1", "name": "Fake node", "data": data}]}
     (tmp_path / "ha_fake_devices.json").write_text(json.dumps(devices), encoding="utf-8")
+
+
+def test_load_devices_top_level_array(tmp_path):
+    path = tmp_path / "ha_fake_devices.json"
+    path.write_text(json.dumps([{"id": "node1", "data": {}}]), encoding="utf-8")
+    assert runner._load_devices(path) == [{"id": "node1", "data": {}}]
+
+
+def test_load_devices_legacy_object_still_works(tmp_path):
+    path = tmp_path / "ha_fake_devices.json"
+    path.write_text(json.dumps({"devices": [{"id": "node1"}]}), encoding="utf-8")
+    assert runner._load_devices(path) == [{"id": "node1"}]
+
+
+def test_load_devices_rejects_scalar(tmp_path):
+    path = tmp_path / "ha_fake_devices.json"
+    path.write_text(json.dumps("x"), encoding="utf-8")
+    with pytest.raises(ValueError, match="erwartet eine Liste"):
+        runner._load_devices(path)
+
+
+def test_run_exits_2_when_port_missing(tmp_path, capsys):
+    config = write_config(tmp_path)
+    args = runner.parse_args(["does_not_exist", "--config", str(config)])
+    (tmp_path / "ha_does_not_exist_devices.json").write_text(
+        json.dumps([{"id": "node1", "data": {}}]), encoding="utf-8")
+
+    def no_client(**kwargs):
+        raise AssertionError("MQTT client must not be built without the port")
+
+    code = asyncio.run(runner.run(args, client_factory=no_client))
+    assert code == 2
+    assert "Port does_not_exist ist nicht installiert (Paket energy_node_ha_does_not_exist fehlt)" in capsys.readouterr().err
 
 
 def _values(**extra) -> dict:

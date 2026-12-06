@@ -380,3 +380,30 @@ func TestSchemaAcceptsConfigWithoutRuntimeDir(t *testing.T) {
 		t.Fatalf("Load ohne runtime_dir: %v", err)
 	}
 }
+
+func TestSchemaAcceptsHAPortSection(t *testing.T) {
+	document := validDocument()
+	document["services"].(map[string]any)["ha_nordpool"] = map[string]any{"service_id": "ha_nordpool"}
+	if _, err := appconfig.Load(writeConfig(t, document)); err != nil {
+		t.Fatalf("Load mit HA-Port-Abschnitt: %v", err)
+	}
+}
+
+func TestSchemaRejectsUnknownService(t *testing.T) {
+	document := validDocument()
+	document["services"].(map[string]any)["foo"] = map[string]any{"service_id": "foo"}
+	if _, err := appconfig.Load(writeConfig(t, document)); err == nil {
+		t.Fatal("erwartete einen Schema-Fehler fuer den unbekannten Dienst foo")
+	}
+}
+
+func TestSchemaRejectsHAPortExtraField(t *testing.T) {
+	document := validDocument()
+	document["services"].(map[string]any)["ha_nordpool"] = map[string]any{
+		"service_id":      "ha_nordpool",
+		"poll_interval_s": 60,
+	}
+	if _, err := appconfig.Load(writeConfig(t, document)); err == nil {
+		t.Fatal("erwartete einen Schema-Fehler fuer ein Zusatzfeld in einem HA-Port-Abschnitt")
+	}
+}

@@ -62,6 +62,12 @@ func displayName(name string) (key, label string) {
 	if info, ok := displayNames[name]; ok {
 		return info.key, info.label
 	}
+	// Home Assistant port devices: ha_<domain>_devices.
+	if rest, ok := strings.CutPrefix(name, "ha_"); ok {
+		if domain, ok := strings.CutSuffix(rest, "_devices"); ok && domain != "" {
+			return "", "HA: " + domain
+		}
+	}
 	return "", name
 }
 
@@ -534,6 +540,13 @@ func checkSchemaKeywords(raw any, path string) error {
 			}
 		}
 	}
+	if patterns, ok := schema["patternProperties"].(map[string]any); ok {
+		for key, child := range patterns {
+			if err := checkSchemaKeywords(child, path+".patternProperties."+key); err != nil {
+				return err
+			}
+		}
+	}
 	for _, keyword := range []string{"items", "if", "then", "else"} {
 		if child, ok := schema[keyword]; ok {
 			if err := checkSchemaKeywords(child, path+"."+keyword); err != nil {
@@ -666,9 +679,17 @@ func applySchema(value, rawSchema any, path string) (map[string]bool, error) {
 				return nil, fmt.Errorf("%s.%s is required", path, required)
 			}
 		}
+		patterns, _ := schema["patternProperties"].(map[string]any)
 		if additional, ok := schema["additionalProperties"].(bool); ok && !additional {
 			for _, key := range sortedKeys(object) {
-				if _, exists := properties[key]; !exists {
+				if _, exists := properties[key]; exists {
+					continue
+				}
+				matched, err := matchingPatternSchemas(patterns, key)
+				if err != nil {
+					return nil, err
+				}
+				if len(matched) == 0 {
 					return nil, fmt.Errorf("%s.%s is not allowed", path, key)
 				}
 			}
@@ -677,6 +698,16 @@ func applySchema(value, rawSchema any, path string) (map[string]bool, error) {
 			if property, exists := properties[key]; exists {
 				evaluated[key] = true
 				if err := validateValue(object[key], property, path+"."+key); err != nil {
+					return nil, err
+				}
+			}
+			matched, err := matchingPatternSchemas(patterns, key)
+			if err != nil {
+				return nil, err
+			}
+			for _, sub := range matched {
+				evaluated[key] = true
+				if err := validateValue(object[key], sub, path+"."+key); err != nil {
 					return nil, err
 				}
 			}
@@ -737,6 +768,23 @@ func applySchema(value, rawSchema any, path string) (map[string]bool, error) {
 		}
 	}
 	return evaluated, nil
+}
+
+// matchingPatternSchemas returns the patternProperties subschemas whose
+// regular expression matches key, in pattern order. An invalid pattern is an
+// error, so a broken schema cannot silently accept keys.
+func matchingPatternSchemas(patterns map[string]any, key string) ([]any, error) {
+	var matched []any
+	for _, pattern := range sortedKeys(patterns) {
+		expr, err := compiledPattern(pattern)
+		if err != nil {
+			return nil, fmt.Errorf("invalid patternProperties pattern %q", pattern)
+		}
+		if expr.MatchString(key) {
+			matched = append(matched, patterns[pattern])
+		}
+	}
+	return matched, nil
 }
 
 // branchDeclarations collects the properties of every then/else branch,

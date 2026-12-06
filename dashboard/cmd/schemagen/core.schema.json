@@ -42,7 +42,18 @@
       "title": "Services",
       "additionalProperties": false,
       "required": [],
-      "properties": {}
+      "properties": {},
+      "patternProperties": {
+        "^ha_[a-z0-9_]+$": {
+          "title": "Home Assistant port",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["service_id"],
+          "properties": {
+            "service_id": {"type": "string", "pattern": "^ha_[a-z0-9_]+$", "title": "Service ID", "description": "Identifies the port in its MQTT topics."}
+          }
+        }
+      }
     },
     "installed_services": {
       "type": "object",

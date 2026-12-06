@@ -9,11 +9,18 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $1"; [ -n "${2:-}" ] && printf '%s\n' "$2"; exit 1; }
 
-# Stub systemctl. "is-enabled --quiet UNIT" exits 0 only for units listed in
+# Stub systemctl. "list-unit-files" prints LISTED_UNITS as enabled units and is
+# not logged. "is-enabled --quiet UNIT" exits 0 only for units listed in
 # ENABLED_UNITS. "VERB UNIT" is logged to SYSTEMCTL_LOG and exits 1 for units
 # listed in FAIL_UNITS.
 cat > "$tmp/systemctl" <<'SH'
 #!/bin/sh
+if [ "$1" = list-unit-files ]; then
+  for unit in $LISTED_UNITS; do
+    printf '%s enabled enabled\n' "$unit"
+  done
+  exit 0
+fi
 if [ "$1" = is-enabled ]; then
   for unit in $ENABLED_UNITS; do
     [ "$unit" = "$3" ] && exit 0
@@ -39,6 +46,9 @@ grep -q "^SYSTEMCTL=\"$tmp/systemctl\"" "$tmp/helper" || fail "test setup: SYSTE
 ALL_UNITS="automation.service battery-soc.service shelly-rpc.service trucki-http.service tuya.service apsystems-ez1.service"
 
 # run_case LABEL WANT_EXIT ENABLED_UNITS FAIL_UNITS ARGS...
+LISTED_UNITS=""
+export LISTED_UNITS
+
 run_case() {
   label="$1"; want="$2"; export ENABLED_UNITS="$3" FAIL_UNITS="$4"; shift 4
   rm -f "$SYSTEMCTL_LOG"
@@ -83,6 +93,38 @@ run_case "start with one failing unit" 1 "$ALL_UNITS" "tuya.service" start-servi
 want_calls "start with one failing unit" \
   "start automation.service" "start battery-soc.service" "start shelly-rpc.service" \
   "start trucki-http.service" "start tuya.service" "start apsystems-ez1.service"
+
+# Enabled Home Assistant port units are stopped and started after the fixed units
+LISTED_UNITS="energy-node-ha@nordpool.service"
+export LISTED_UNITS
+run_case "stop enabled port unit" 0 "energy-node-ha@nordpool.service" "" stop-services
+want_calls "stop enabled port unit" "stop energy-node-ha@nordpool.service"
+run_case "start enabled port unit" 0 "energy-node-ha@nordpool.service" "" start-services
+want_calls "start enabled port unit" "start energy-node-ha@nordpool.service"
+
+LISTED_UNITS="automation.service energy-node-ha@nordpool.service"
+export LISTED_UNITS
+run_case "stop fixed and port units" 0 "automation.service energy-node-ha@nordpool.service" "" stop-services
+want_calls "stop fixed and port units" "stop automation.service" "stop energy-node-ha@nordpool.service"
+
+# A port unit that fails does not stop the loop, and the verb exits non-zero
+run_case "stop with failing port unit" 1 "energy-node-ha@nordpool.service tuya.service" \
+  "energy-node-ha@nordpool.service" stop-services
+want_calls "stop with failing port unit" "stop tuya.service" "stop energy-node-ha@nordpool.service"
+
+# Names that do not match the domain pattern are dropped, even when enabled
+LISTED_UNITS="energy-node-ha@.service energy-node-ha@Nord.service energy-node-ha@a.b.service energy-node-ha@nord;rm.service energy-node-ha@$(printf 'a%.0s' $(seq 1 41)).service"
+export LISTED_UNITS
+run_case "stop drops invalid port names" 0 "$LISTED_UNITS" "" stop-services
+want_calls "stop drops invalid port names"
+
+# A disabled port unit is not stopped
+LISTED_UNITS="energy-node-ha@nordpool.service"
+export LISTED_UNITS
+run_case "stop with port disabled" 0 "" "" stop-services
+want_calls "stop with port disabled"
+LISTED_UNITS=""
+export LISTED_UNITS
 
 # Extra arguments and unknown verbs are rejected before systemctl is called
 run_case "stop with extra argument" 64 "$ALL_UNITS" "" stop-services extra

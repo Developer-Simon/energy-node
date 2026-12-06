@@ -496,3 +496,33 @@ func TestAutomationRulesSchemaPatternAcceptsCustomCategories(t *testing.T) {
 		t.Fatal("custom:Sauna accepted")
 	}
 }
+
+const patternPropertiesSchema = `{"type":"object","additionalProperties":false,"properties":{"services":{"type":"object","additionalProperties":false,"properties":{},"patternProperties":{"^ha_[a-z0-9_]+$":{"type":"object","additionalProperties":false,"required":["service_id"],"properties":{"service_id":{"type":"string","pattern":"^ha_[a-z0-9_]+$"}}}}}}}`
+
+func TestPatternPropertiesAcceptsMatchingKey(t *testing.T) {
+	data := []byte(`{"services":{"ha_nordpool":{"service_id":"ha_nordpool"}}}`)
+	if err := ValidateDocument(data, []byte(patternPropertiesSchema)); err != nil {
+		t.Fatalf("matching key rejected: %v", err)
+	}
+}
+
+func TestPatternPropertiesRejectsExtraFieldOnMatchingKey(t *testing.T) {
+	data := []byte(`{"services":{"ha_nordpool":{"service_id":"ha_nordpool","poll_interval_s":60}}}`)
+	if err := ValidateDocument(data, []byte(patternPropertiesSchema)); err == nil {
+		t.Fatal("extra field on a matching key was accepted")
+	}
+}
+
+func TestPatternPropertiesRejectsNonMatchingKey(t *testing.T) {
+	data := []byte(`{"services":{"foo":{"service_id":"foo"}}}`)
+	if err := ValidateDocument(data, []byte(patternPropertiesSchema)); err == nil {
+		t.Fatal("non-matching key was accepted under additionalProperties false")
+	}
+}
+
+func TestDisplayNameHAPort(t *testing.T) {
+	key, label := displayName("ha_nordpool_devices")
+	if key != "" || label != "HA: nordpool" {
+		t.Fatalf("displayName(ha_nordpool_devices) = (%q, %q), want (\"\", \"HA: nordpool\")", key, label)
+	}
+}

@@ -71,6 +71,8 @@ for file in "$boot"/8?-*.sh; do
   name="$(basename "$file")"
   # 89 ist das Beispiel (kein Dienst, scripts/bootstrap/89-example.sh).
   [ "$name" = 89-example.sh ] && continue
+  # 87 richtet die Home-Assistant-Ports ein (scripts/tests/test_bootstrap_ha_ports.sh), kein Dienst dieser Tabelle.
+  [ "$name" = 87-ha-ports.sh ] && continue
   printf '%s\n' "${TABLE[@]}" | grep -q "^$name:" \
     || fail "unbekanntes Dienst-Skript: $name"
 done

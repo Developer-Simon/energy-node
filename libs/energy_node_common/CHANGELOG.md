@@ -1,23 +1,29 @@
 # Changelog
 
-## v0.6.1-pre.1 (2026-12-06)
+## v0.6.1-pre.2 (2026-12-06)
 
 ### Features
 
+- **common:** add a Home Assistant compat layer for ported integrations (#319) (fb0eb1c)
+- **common:** read the devices file of a port as a top-level array (2218c4c)
+- **ha:** install and run Home Assistant ports on the node (#320)
 - **common:** cover the Home Assistant 2026.12 surface of forecast_solar and nordpool (97a3e7a)
-- **common:** add a Home Assistant compat layer for ported integrations (#319)
 
-## v0.6.0 (2026-12-06)
+### Fixes
+
+- **common:** use English in the devices loader docstring (ee1f54c)
+
+## v0.6.0 (2026-11-15)
 
 ### Features
 
+- **automation:** react to measurement chains in automations (#226) (0066f15)
+- **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
+- **performance:** show how much load the node puts on the device (#260) (b93bc98)
 - **common:** add the base modules of the HA compat layer (c1260f4)
 - **common:** add entities, coordinator and timers to the HA compat layer (f9b4f7e)
 - **common:** host HA integrations and map entities to MQTT discovery (c4a7204)
 - **common:** add the HA port runner and its systemd template (4a9d843)
-- **automation:** react to measurement chains in automations (#226) (0066f15)
-- **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
-- **performance:** show how much load the node puts on the device (#260) (b93bc98)
 - **common:** report the poll round duration in the service status (5a94108)
 - **performance:** add the poll floor and the budget setting (7f324af)
 

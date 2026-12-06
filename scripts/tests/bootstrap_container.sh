@@ -160,7 +160,15 @@ run_chain() {
 
 # --- erster Lauf: jeder Schritt meldet ok ---------------------------------
 run_chain "$tmp/lauf1.log"
+# 87-ha-ports.sh ist ohne gewaehlte Ports bewusst ein Skip-Schritt (eigener
+# Grund, in beiden Laeufen gleich); sein Ablauf mit Ports steht in
+# test_bootstrap_ha_ports.sh.
 for id in "${STEP_IDS[@]}"; do
+  if [ "$id" = "87" ]; then
+    grep -q '^##STEP 87 skip keine Ports gewählt$' "$tmp/lauf1.log" \
+      || fail "Schritt 87 im ersten Lauf nicht uebersprungen" "$(cat "$tmp/lauf1.log")"
+    continue
+  fi
   grep -q "^##STEP $id ok\$" "$tmp/lauf1.log" \
     || fail "Schritt $id im ersten Lauf nicht ok" "$(cat "$tmp/lauf1.log")"
 done
@@ -181,6 +189,11 @@ before="$(find "$tmp/root" -type f -exec sha256sum {} + | sort)"
 run_chain "$tmp/lauf2.log"
 for id in "${STEP_IDS[@]}"; do
   if [ "$id" = "65" ] || [ "$id" = "67" ]; then continue; fi
+  if [ "$id" = "87" ]; then
+    grep -q '^##STEP 87 skip keine Ports gewählt$' "$tmp/lauf2.log" \
+      || fail "Schritt 87 im zweiten Lauf nicht uebersprungen" "$(cat "$tmp/lauf2.log")"
+    continue
+  fi
   grep -q "^##STEP $id skip bereits erledigt\$" "$tmp/lauf2.log" \
     || fail "Schritt $id im zweiten Lauf nicht uebersprungen" "$(cat "$tmp/lauf2.log")"
 done

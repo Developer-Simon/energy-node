@@ -1,6 +1,11 @@
 # Changelog
 
-## v0.4.1 (2026-12-04)
+## v0.4.2-pre.1 (2026-12-06)
+
+### Features
+
+- **bundle:** add step 87 for Home Assistant ports (e5162ec)
+- **ha:** install and run Home Assistant ports on the node (#320)
 
 ### Fixes
 

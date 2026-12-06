@@ -1,10 +1,25 @@
 # Changelog
 
-## v0.4.1 (2026-12-04)
+## v0.4.2-pre.1 (2026-12-06)
+
+### Features
+
+- **ha:** install and run Home Assistant ports on the node (#320)
+- **bootstrap:** add the planner for Home Assistant port installs (e016b21)
+- **bootstrap:** install, update and remove Home Assistant ports in step 87 (4b598c4)
+- **dashboard:** list Home Assistant port units in diagnostics and service logs (4ab3000)
 
 ### Fixes
 
+- **bootstrap:** compare port versions without pip or packaging (7168aee)
+- **bootstrap:** stamp step 87 when no ports are selected (a6536f4)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
+- **bootstrap:** validate inputs of the port planner (55fa04e)
+- **bootstrap:** let step 87 remove ports without a catalog and replace changed wheels (7104e99)
+
+### Chores
+
+- **bootstrap:** add the Home Assistant ports signing key (adb2e5d)
 
 ## v0.4.0 (2026-11-20)
 

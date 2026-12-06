@@ -82,6 +82,12 @@ done
   || fail "signing public key not staged into the bundle"
 
 # --- Units sind gerendert --------------------------------------------------
+[[ -f "$out/ha/energy-node-ha@.service" ]] \
+  || fail "ha/energy-node-ha@.service fehlt im Bundle"
+grep -q '^User=pruef$' "$out/ha/energy-node-ha@.service" \
+  || fail "HA-Port-Unit nicht auf den Benutzer gerendert" "$(cat "$out/ha/energy-node-ha@.service")"
+grep -q '\benergynode\b' "$out/ha/energy-node-ha@.service" \
+  && fail "Platzhalter in der HA-Port-Unit" "$(cat "$out/ha/energy-node-ha@.service")"
 grep -q 'energynode' "$out/services/shelly/shelly-rpc.service" \
   && fail "Platzhalter in der Dienst-Unit" "$(cat "$out/services/shelly/shelly-rpc.service")"
 grep -q 'energynode' "$out/dashboard/energy-node-dashboard.service" \
@@ -98,7 +104,7 @@ get() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(
 [ "$(get 'd["target_user"]')" = pruef ] || fail "target_user falsch"
 [ "$(get 'd["target_base"]')" = /home/pruef ] || fail "target_base falsch"
 [ "$(get 'sorted(s["id"] for s in d["steps"])')" \
-  = "['10', '15', '17', '20', '30', '35', '40', '41', '50', '60', '65', '67', '70', '81', '82', '83', '84', '85', '88', '89']" ] \
+  = "['10', '15', '17', '20', '30', '35', '40', '41', '50', '60', '65', '67', '70', '81', '82', '83', '84', '85', '87', '88', '89']" ] \
   || fail "Schrittliste falsch" "$(get 'sorted(s["id"] for s in d["steps"])')"
 [ "$(get 'next(s["optional"] for s in d["steps"] if s["id"]=="40")')" = True ] \
   || fail "40 nicht optional"
@@ -110,6 +116,15 @@ get() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(
   || fail "Schritt 83 traegt kein kind=device"
 [ "$(get 'next(s["kind"] for s in d["steps"] if s["id"]=="88")')" = service ] \
   || fail "Schritt 88 traegt kein kind=service"
+# Schritt 87 richtet die HA-Ports ein: optional, Vorgabe an, mit ha_ports.
+[ "$(get 'next(s["optional"] for s in d["steps"] if s["id"]=="87")')" = True ] \
+  || fail "87 nicht optional"
+[ "$(get 'next(s["default"] for s in d["steps"] if s["id"]=="87")')" = True ] \
+  || fail "87 nicht standardmaessig an"
+[ "$(get 'next(s["ha_ports"] for s in d["steps"] if s["id"]=="87")')" = True ] \
+  || fail "87 traegt kein ha_ports=true"
+[ "$(get 'sorted(s["id"] for s in d["steps"] if s.get("ha_ports"))')" = "['87']" ] \
+  || fail "ha_ports steht an anderen Schritten"
 [ "$(get '"bootstrap" in d["components"]')" = True ] || fail "Bootstrap-Version fehlt"
 
 # --- Festlegungen: manifest.packages ist der Eintrag der Architektur ------

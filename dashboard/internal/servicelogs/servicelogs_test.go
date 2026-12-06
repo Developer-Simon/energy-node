@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -284,5 +286,64 @@ func TestReadRejectsInvalidQueryWithoutRunning(t *testing.T) {
 	}
 	if n := fake.callCount(); n != 0 {
 		t.Errorf("runner called %d times, want 0", n)
+	}
+}
+
+func writeManifest(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPortUnitsFromManifests(t *testing.T) {
+	dir := t.TempDir()
+	writeManifest(t, dir, "ha_nordpool.json", `{"service_id":"ha_nordpool","unit":"energy-node-ha@nordpool.service","ha_port":{}}`)
+	writeManifest(t, dir, "ha_plain.json", `{"service_id":"ha_plain","unit":"x.service"}`)
+	writeManifest(t, dir, "shelly.json", `{"service_id":"shelly","ha_port":{}}`)
+	got := PortUnits(dir)
+	if !slices.Equal(got, []string{"ha-nordpool"}) {
+		t.Fatalf("PortUnits() = %q, want [ha-nordpool]", got)
+	}
+	if got := PortUnits(filepath.Join(dir, "fehlt")); len(got) != 0 {
+		t.Fatalf("PortUnits(missing dir) = %q, want empty", got)
+	}
+}
+
+func TestValidateWithAcceptsPortKey(t *testing.T) {
+	q := Query{Unit: "ha-nordpool", SinceMinutes: 60, Lines: 200}
+	if err := q.ValidateWith([]string{"ha-nordpool"}); err != nil {
+		t.Fatalf("ValidateWith() = %v, want nil", err)
+	}
+}
+
+func TestValidateRejectsPortKeyWithoutExtra(t *testing.T) {
+	q := Query{Unit: "ha-nordpool", SinceMinutes: 60, Lines: 200}
+	if err := q.Validate(); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("Validate() = %v, want ErrInvalidQuery", err)
+	}
+	if err := q.ValidateWith(nil); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("ValidateWith(nil) = %v, want ErrInvalidQuery", err)
+	}
+}
+
+func TestValidateWithRejectsBadKey(t *testing.T) {
+	q := Query{Unit: "ha-../x", SinceMinutes: 60, Lines: 200}
+	if err := q.ValidateWith([]string{"ha-../x"}); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("ValidateWith() = %v, want ErrInvalidQuery", err)
+	}
+}
+
+func TestReadAcceptsPortUnitFromManifestDir(t *testing.T) {
+	dir := t.TempDir()
+	writeManifest(t, dir, "ha_nordpool.json", `{"service_id":"ha_nordpool","ha_port":{}}`)
+	fake := &fakeRunner{stdout: joinLines(fakeJournalLine(t, "s=1", "ok"))}
+	r := NewReader(fake, testHelper)
+	r.portManifestDir = dir
+	if _, err := r.Read(context.Background(), Query{Unit: "ha-nordpool", SinceMinutes: 60, Lines: 200}); err != nil {
+		t.Fatalf("Read() of port unit = %v, want nil", err)
+	}
+	if _, err := r.Read(context.Background(), Query{Unit: "ha-unbekannt", SinceMinutes: 60, Lines: 200}); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("Read() of unknown port unit = %v, want ErrInvalidQuery", err)
 	}
 }

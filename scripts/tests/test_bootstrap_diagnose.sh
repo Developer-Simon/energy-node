@@ -346,6 +346,18 @@ while IFS= read -r l; do
 done < <(EN_APT_GET="$tmp/bin/apt-get-slow" bash "$script" --stream)
 if [ -z "$first" ] || [ $(( (first - start) / 1000000 )) -ge 1500 ]; then fail "units kommt erst nach apt"; fi
 
+# --- Home-Assistant-Port: Unit aus ha_*.json erscheint ---------------------
+rm -f "$EN_STATE_DIR/selection.json"
+printf '{"service_id":"ha_nordpool","unit":"energy-node-ha@nordpool.service","ha_port":{}}\n' \
+  > "$tmp/root/etc/energy-node/manifests/ha_nordpool.json"
+out="$(ACTIVE="" LISTENING="" bash "$script")"
+[ "$(get 'd["units"]["energy-node-ha@nordpool.service"]')" = inactive ] \
+  || fail "Port-Unit aus ha_nordpool.json fehlt im Bericht" "$out"
+out="$(ACTIVE="energy-node-ha@nordpool.service" bash "$script")"
+[ "$(get 'd["units"]["energy-node-ha@nordpool.service"]')" = active ] \
+  || fail "aktive Port-Unit nicht als active gemeldet" "$out"
+rm -f "$tmp/root/etc/energy-node/manifests/ha_nordpool.json"
+
 # --- kaputter Node: trotzdem Exit 0 und vollstaendiges JSON --------------
 rm -rf "$tmp/root" "$tmp/state"
 set +e

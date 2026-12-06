@@ -38,7 +38,7 @@ BINARY_NAME="energy-node-dashboard"
 
 # Kern laeuft immer; optional ist waehlbar, Vorgabe an (E7).
 CORE_STEPS=(10 20 30 50 60 65 67)
-OPTIONAL_STEPS=(15 17 35 40 41 70 89)
+OPTIONAL_STEPS=(15 17 35 40 41 70 87 89)
 # 15 (Systempakete aktualisieren) ist optional mit Vorgabe an: abwaehlen
 # laesst nur die Pruefung uebrig (scripts/bootstrap/15-system-upgrade.sh).
 # Opt-in: optionale Schritte mit Vorgabe aus. 35 gibt den Port des Shelly-
@@ -47,6 +47,10 @@ OPTIONAL_STEPS=(15 17 35 40 41 70 89)
 # den Arbeitsspeicher: spart Schreibzyklen auf der SD-Karte, kostet aber die
 # Logs nach einem Neustart (scripts/bootstrap/17-journal-volatile.sh).
 OPT_IN_STEPS=(17 35)
+# ha_ports: optionale Schritte, die die Home-Assistant-Ports einrichten. Sie
+# stehen im Manifest mit "ha_ports": true, damit Installer und Oberflaeche sie
+# als Port-Schritte erkennen (87 richtet energy-node-ha@.service aus ha/ ein).
+HA_PORT_STEPS=(87)
 # first_install_only: Vorgabe an, aber nur bei der Erstinstallation. Ein Node,
 # der schon einen installierten Stand hat (installed-manifest.json), waehlt
 # den Schritt nicht von selbst neu dazu (plan.sh). 89 ist das Beispiel.
@@ -230,6 +234,13 @@ for entry in "${SERVICE_TABLE[@]}"; do
   cp "${src}/manifest.json" "${STAGE}/config/manifests/${service_id}.json"
 done
 
+# --- ha/ -------------------------------------------------------------------
+# Vorlage der Home-Assistant-Port-Unit; Schritt 87 installiert sie als
+# energy-node-ha@<port>.service. Ohne --user bleibt sie unveraendert.
+mkdir -p "${STAGE}/ha"
+stage_template "${REPO_ROOT}/libs/energy_node_common/systemd/energy-node-ha@.service" \
+  "${STAGE}/ha/energy-node-ha@.service"
+
 # --- config/ ---------------------------------------------------------------
 cp "${REPO_ROOT}/dashboard/internal/appconfig/energy-node.config.json" "${STAGE}/config/config.json"
 
@@ -267,7 +278,7 @@ ARCH="${ARCH}" VERSION="${VERSION}" BOOTSTRAP_VERSION="${BOOTSTRAP_VERSION}" PYT
 PACKAGES_JSON="${BUILD_DIR}/packages.json" WHEEL_PINS_JSON="${WHEEL_WORK}/pins.json" \
 BUNDLE_USER="${BUNDLE_USER}" BUNDLE_BASE="${BUNDLE_BASE}" REPO_ROOT="${REPO_ROOT}" \
 UNAME_MACHINES="$(arch_uname_machines "${ARCH}" | paste -sd, -)" \
-CORE_STEPS="${CORE_STEPS[*]}" OPTIONAL_STEPS="${OPTIONAL_STEPS[*]}" OPT_IN_STEPS="${OPT_IN_STEPS[*]}" \
+CORE_STEPS="${CORE_STEPS[*]}" OPTIONAL_STEPS="${OPTIONAL_STEPS[*]}" OPT_IN_STEPS="${OPT_IN_STEPS[*]}" HA_PORT_STEPS="${HA_PORT_STEPS[*]}" \
 FIRST_INSTALL_ONLY_STEPS="${FIRST_INSTALL_ONLY_STEPS[*]}" \
 SERVICE_ROWS="$(printf '%s\n' "${SERVICE_TABLE[@]}")" \
 SERVICE_STEP_ROWS="$(printf '%s\n' "${SERVICE_STEPS[@]}")" \
@@ -293,6 +304,7 @@ steps = []
 for step_id in os.environ["CORE_STEPS"].split():
     steps.append({"id": step_id, "optional": False})
 opt_in = set(os.environ["OPT_IN_STEPS"].split())
+ha_port = set(os.environ["HA_PORT_STEPS"].split())
 first_install_only = set(os.environ["FIRST_INSTALL_ONLY_STEPS"].split())
 requires = dict(row.split(":", 1) for row in os.environ["STEP_REQUIRES_ROWS"].splitlines() if row.strip())
 for step_id in os.environ["OPTIONAL_STEPS"].split():
@@ -301,6 +313,8 @@ for step_id in os.environ["OPTIONAL_STEPS"].split():
         entry["requires"] = requires[step_id]
     if step_id in first_install_only:
         entry["first_install_only"] = True
+    if step_id in ha_port:
+        entry["ha_ports"] = True
     if step_id in optional_dashboard_keys:
         entry["dashboard_key"] = optional_dashboard_keys[step_id]
     steps.append(entry)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -227,5 +228,52 @@ func TestServiceLogsHiddenWithoutReader(t *testing.T) {
 		if strings.HasPrefix(recorder.Header().Get("Content-Type"), "application/json") || strings.Contains(recorder.Body.String(), `"entries"`) || strings.Contains(recorder.Body.String(), `"units"`) {
 			t.Fatalf("%s served by a service log handler: %d %s", path, recorder.Code, recorder.Body.String())
 		}
+	}
+}
+
+func TestServiceLogUnitsListsPortUnits(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ha_nordpool.json"), []byte(`{"service_id":"ha_nordpool","unit":"energy-node-ha@nordpool.service","ha_port":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	previous := portManifestDir
+	portManifestDir = dir
+	t.Cleanup(func() { portManifestDir = previous })
+
+	router := newServiceLogsTestRouter(t, &fakeServiceLogReader{})
+	admin, _ := loginAsAdmin(t, router)
+	recorder := serviceLogsGet(t, router, "/api/v1/system/logs/units", admin)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var body struct {
+		Units []string `json:"units"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	want := append(slices.Clone(servicelogs.Units), "ha-nordpool")
+	if !slices.Equal(body.Units, want) {
+		t.Fatalf("units = %q, want %q", body.Units, want)
+	}
+}
+
+func TestServiceLogsAcceptsPortUnitQuery(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ha_nordpool.json"), []byte(`{"service_id":"ha_nordpool","ha_port":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	previous := portManifestDir
+	portManifestDir = dir
+	t.Cleanup(func() { portManifestDir = previous })
+
+	reader := &fakeServiceLogReader{}
+	router := newServiceLogsTestRouter(t, reader)
+	admin, _ := loginAsAdmin(t, router)
+	if recorder := serviceLogsGet(t, router, "/api/v1/system/logs?unit=ha-nordpool", admin); recorder.Code != http.StatusOK {
+		t.Fatalf("port unit status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if recorder := serviceLogsGet(t, router, "/api/v1/system/logs?unit=ha-unbekannt", admin); recorder.Code != http.StatusBadRequest {
+		t.Fatalf("unknown port unit status %d, want 400", recorder.Code)
 	}
 }
