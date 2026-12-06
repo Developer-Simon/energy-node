@@ -17,7 +17,7 @@
   // Gruppe je optionalem Systemschritt fuer die Konfiguration (Module). Die
   // Dienste mit service_id sind immer "services". Ein unbekannter Schritt
   // landet in "tuning", damit er nicht verschwindet.
-  var GROUP_OF = { '15': 'tuning', '17': 'tuning', '35': 'tuning', '41': 'tuning', '40': 'services', '70': 'services', '89': 'example' };
+  var GROUP_OF = { '15': 'tuning', '17': 'tuning', '35': 'tuning', '41': 'tuning', '40': 'services', '70': 'services', '87': 'ports', '89': 'example' };
   // Der Hinweis, der bei "Aus" oder bei der Vorgabe als Erstes steht.
   var DEFAULT_HINT = { services: '88', tuning: '17' };
   // Icon je Modul, aus dem Dashboard-Icon-Pool (Sprite oder energy-node:*).

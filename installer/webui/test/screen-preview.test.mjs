@@ -166,7 +166,7 @@ test('eine geaenderte Auswahl wird genannt und beim Abbrechen zurueckgeschrieben
 
   await screen.cancel();
   const put = calls.find((call) => call.key === 'PUT /api/selection');
-  assert.deepEqual(plain(put.body), { steps: SELECTION_NODE.steps });
+  assert.deepEqual(plain(put.body), { steps: SELECTION_NODE.steps, ha_ports: [] });
   assert.equal(shell.shared.selectionAtEntry, null);
   assert.equal(shell.screen, 'connect');
   assert.equal(shell.dir, 'back');
