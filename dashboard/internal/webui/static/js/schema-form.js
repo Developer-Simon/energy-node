@@ -223,6 +223,14 @@
     return merged;
   }
 
+  // The patternProperties schema for a key, or null. The pattern has to match
+  // the whole key, so a key like "xha_x" does not count for "^ha_".
+  function patternSchemaFor(schema, key) {
+    const patterns = schema.patternProperties || {};
+    const match = Object.keys(patterns).find(pattern => new RegExp(`^(?:${pattern})$`).test(key));
+    return match === undefined ? null : patterns[match];
+  }
+
   // Decides a condition like the server validator for the subset the
   // schemas use: required, const and enum. An absent value passes a
   // property rule, as JSON Schema's properties keyword does.
@@ -364,6 +372,16 @@
         rendered.set(propertyKey, child);
         if (requiredFields.has(propertyKey)) node.append(child); else optionalFields.append(child);
       });
+      // Keys that only a patternProperties entry declares (e.g. ha_<name>
+      // ports) render as plain children, so readNode writes them back.
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const declared = allProperties(schema);
+        Object.keys(value).forEach(childKey => {
+          if (Object.hasOwn(declared, childKey)) return;
+          const patternSchema = patternSchemaFor(schema, childKey);
+          if (patternSchema) node.append(renderNode(ctx, patternSchema, value[childKey], childKey, false, childKey));
+        });
+      }
       const branches = conditionalBranches(schema);
       const conditional = new Map();
       const lastBehind = new Map();
@@ -493,15 +511,21 @@
     if (!schema || value === null || typeof value !== 'object') return [];
     const found = [];
     if (schema.type === 'object' && !Array.isArray(value)) {
-      const known = new Set(Object.keys(allProperties(schema)));
-      if (schema.additionalProperties === false || schema.unevaluatedProperties === false) {
-        Object.keys(value).forEach(childKey => {
-          if (!known.has(childKey)) found.push(path ? `${path}.${childKey}` : childKey);
-        });
-      }
-      Object.entries(allProperties(schema)).forEach(([childKey, childSchema]) => {
+      const declared = allProperties(schema);
+      const closed = schema.additionalProperties === false || schema.unevaluatedProperties === false;
+      Object.keys(value).forEach(childKey => {
+        if (Object.hasOwn(declared, childKey) || patternSchemaFor(schema, childKey)) return;
+        if (closed) found.push(path ? `${path}.${childKey}` : childKey);
+      });
+      Object.entries(declared).forEach(([childKey, childSchema]) => {
         if (value[childKey] !== undefined) {
           found.push(...findUnknownKeys(childSchema, value[childKey], path ? `${path}.${childKey}` : childKey));
+        }
+      });
+      Object.keys(value).forEach(childKey => {
+        const patternSchema = Object.hasOwn(declared, childKey) ? null : patternSchemaFor(schema, childKey);
+        if (patternSchema) {
+          found.push(...findUnknownKeys(patternSchema, value[childKey], path ? `${path}.${childKey}` : childKey));
         }
       });
     } else if (schema.type === 'array' && Array.isArray(value)) {

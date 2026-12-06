@@ -160,6 +160,64 @@ test('findUnknownKeys is empty for a document that matches the schema', () => {
   assert.equal(SchemaForm.findUnknownKeys(appSchema, appValue).length, 0);
 });
 
+// Mirrors the services block: fixed properties plus ha_<name> ports.
+const portsSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    apsystems: { type: 'object', additionalProperties: false, properties: { host: { type: 'string' } } },
+  },
+  patternProperties: {
+    '^ha_[a-z0-9_]+$': {
+      type: 'object',
+      additionalProperties: false,
+      required: ['service_id'],
+      properties: { service_id: { type: 'string', pattern: '^ha_[a-z0-9_]+$', title: 'Service ID' } },
+    },
+  },
+};
+
+test('findUnknownKeys accepts a key matched by patternProperties', () => {
+  const { SchemaForm } = loadSchemaForm();
+  const value = { ha_forecast_solar: { service_id: 'ha_forecast_solar' } };
+  assert.equal(SchemaForm.findUnknownKeys(portsSchema, value).length, 0);
+});
+
+test('findUnknownKeys reports an extra field inside a pattern-matched entry', () => {
+  const { SchemaForm } = loadSchemaForm();
+  const value = { ha_forecast_solar: { service_id: 'ha_forecast_solar', colour: 'red' } };
+  assert.deepEqual(plain(SchemaForm.findUnknownKeys(portsSchema, value)), ['ha_forecast_solar.colour']);
+});
+
+test('findUnknownKeys still reports a key that no pattern matches', () => {
+  const { SchemaForm } = loadSchemaForm();
+  const value = { ha_forecast_solar: { service_id: 'ha_forecast_solar' }, Ha_Upper: { service_id: 'x' } };
+  assert.deepEqual(plain(SchemaForm.findUnknownKeys(portsSchema, value)), ['Ha_Upper']);
+});
+
+test('render and read keep a pattern-matched entry and its edits', () => {
+  const { SchemaForm, document } = loadSchemaForm();
+  const value = { ha_forecast_solar: { service_id: 'ha_forecast_solar' } };
+  const node = SchemaForm.renderNode(ctx, portsSchema, value, 'Dienste');
+  document.body.append(node);
+  const entry = node.querySelector(':scope > [data-schema-key="ha_forecast_solar"]');
+  assert.ok(entry, 'pattern key renders as a direct child of the object');
+  assert.equal(entry.querySelector('legend').textContent, 'ha_forecast_solar');
+  // apsystems is a fixed property and reads back as {} when absent, so only
+  // the pattern key is compared.
+  assert.deepEqual(plain(SchemaForm.readNode(node).ha_forecast_solar), value.ha_forecast_solar);
+  const control = entry.querySelector('[data-schema-key="service_id"] .schema-control');
+  control.value = 'ha_nordpool';
+  assert.deepEqual(plain(SchemaForm.readNode(node).ha_forecast_solar), { service_id: 'ha_nordpool' });
+});
+
+test('a pattern key absent from the value is not rendered', () => {
+  const { SchemaForm, document } = loadSchemaForm();
+  const node = SchemaForm.renderNode(ctx, portsSchema, { apsystems: {} }, 'Dienste');
+  document.body.append(node);
+  assert.equal(node.querySelector('[data-schema-key="ha_forecast_solar"]'), null);
+});
+
 test('control hook can replace the rendered input', () => {
   const { SchemaForm, document } = loadSchemaForm();
   const hookCtx = {
