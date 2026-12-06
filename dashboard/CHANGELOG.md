@@ -66,6 +66,7 @@
 
 - **dashboard:** record the cache-bust mark of the service logs panel (e643b1b)
 - **dashboard:** update the cache-bust history for the rebased branch (7b8a82c)
+- **demo:** seed an expert-mode port so the badge is visible (9d982c0)
 - **dashboard:** bump asset versions and document the device map card (fa9b369)
 
 ## v0.12.0 (2026-12-02)
