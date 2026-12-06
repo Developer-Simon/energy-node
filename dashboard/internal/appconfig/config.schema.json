@@ -270,6 +270,24 @@
     },
     "services": {
       "additionalProperties": false,
+      "patternProperties": {
+        "^ha_[a-z0-9_]+$": {
+          "additionalProperties": false,
+          "properties": {
+            "service_id": {
+              "description": "Identifies the port in its MQTT topics.",
+              "pattern": "^ha_[a-z0-9_]+$",
+              "title": "Service ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "service_id"
+          ],
+          "title": "Home Assistant port",
+          "type": "object"
+        }
+      },
       "properties": {
         "apsystems": {
           "additionalProperties": false,
