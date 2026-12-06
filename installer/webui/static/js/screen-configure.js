@@ -342,7 +342,7 @@
       // reasonText: der Grund eines abgelehnten oder fehlgeschlagenen Baus,
       // sonst der Bericht selbst.
       reasonText(report) {
-        var key = 'configure.expert.reason.' + report.reason;
+        var key = 'configure.expert.reason.' + String(report.reason || '').split(' ')[0];
         var text = report.reason ? window.I18n.t(key) : '';
         return text && text !== key ? text : (report.detail || report.reason || '');
       },
