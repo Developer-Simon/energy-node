@@ -33,3 +33,5 @@ class EntityCategory(StrEnum):
     DIAGNOSTIC = "diagnostic"
 
 CONF_CURRENCY = "currency"
+
+EVENT_CORE_CONFIG_UPDATE = "core_config_updated"

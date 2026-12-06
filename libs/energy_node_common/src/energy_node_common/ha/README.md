@@ -16,13 +16,15 @@ fails with `unsupported platform '<name>'`.
 
 Supported surface:
 
-- `core`: `HomeAssistant` (`loop`, `data`, `config`, `async_add_executor_job`, `async_create_task`), `callback`
-- `config_entries`: `ConfigEntry`, `ConfigSubentry`
+- `core`: `HomeAssistant` (`loop`, `data`, `config`, `bus`, `async_add_executor_job`, `async_create_task`), `callback`, `Event`, `CALLBACK_TYPE`
+- `config_entries`: `ConfigEntry` (with `state`), `ConfigEntryState`, `ConfigSubentry`
 - `const`, `exceptions` (`ConfigEntryError`, `ConfigEntryNotReady`, `ConfigEntryAuthFailed`, `HomeAssistantError`, `ServiceValidationError`)
 - `helpers.update_coordinator`: `DataUpdateCoordinator`, `CoordinatorEntity`, `UpdateFailed`
 - `helpers.entity`, `helpers.device_registry` (`DeviceInfo`, `DeviceEntryType`), `helpers.entity_platform`, `helpers.typing`, `helpers.config_validation`
 - `helpers.aiohttp_client.async_get_clientsession` (one session per config entry)
 - `helpers.event.async_track_point_in_utc_time`
+- `helpers.debounce.Debouncer`
+- `helpers.entity_registry` (empty registry, lookups return `None`)
 - `util` (`slugify`) and `util.dt` (`utcnow`, `get_time_zone`)
 - `components.sensor` and `components.binary_sensor` with their entity descriptions
 

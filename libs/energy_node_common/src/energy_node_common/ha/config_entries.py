@@ -1,10 +1,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum
 from types import MappingProxyType
 from typing import Any, Callable, Generic, TypeVar
 
 T = TypeVar("T")
+
+
+class ConfigEntryState(Enum):
+    """Lifecycle state of a config entry."""
+
+    LOADED = "loaded"
+    SETUP_ERROR = "setup_error"
+    MIGRATION_ERROR = "migration_error"
+    SETUP_RETRY = "setup_retry"
+    NOT_LOADED = "not_loaded"
+    FAILED_UNLOAD = "failed_unload"
+    SETUP_IN_PROGRESS = "setup_in_progress"
+    UNLOAD_IN_PROGRESS = "unload_in_progress"
 
 
 @dataclass
@@ -28,6 +42,7 @@ class ConfigEntry(Generic[T]):
     subentries: dict[str, ConfigSubentry] = field(default_factory=dict)
     version: int = 99
     runtime_data: Any = None
+    state: ConfigEntryState = ConfigEntryState.NOT_LOADED
     _on_unload: list[Callable] = field(default_factory=list)
 
     def get_subentries_of_type(self, subentry_type: str) -> list[ConfigSubentry]:

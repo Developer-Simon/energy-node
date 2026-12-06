@@ -14,7 +14,7 @@ from typing import Any
 
 from .. import mqtt as common_mqtt
 from ..discovery import availability_entity_config, entity_config, publish_discovery
-from .config_entries import ConfigEntry, ConfigSubentry
+from .config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
 from .core import Config, HomeAssistant
 from .helpers.update_coordinator import DataUpdateCoordinator
 from .util import slugify
@@ -159,6 +159,9 @@ class ConfigEntries:
     async def async_unload_platforms(self, entry, platforms) -> bool:
         return True
 
+    async def async_unload_platforms_or_raise(self, entry, platforms) -> None:
+        await self.async_unload_platforms(entry, platforms)
+
     def async_schedule_reload(self, entry_id: str) -> None:
         log.info("Reload requested for %s, restart the service to apply", entry_id)
 
@@ -186,8 +189,11 @@ async def run_integration(integration_package: str, domain: str, record: dict, c
     hass.config_entries = ConfigEntries(hass, integration, writer)
     entry = build_entry(domain, record)
     try:
-        if not await integration.async_setup_entry(hass, entry):
+        # Since HA 2026.12 async_setup_entry may return None on success.
+        if await integration.async_setup_entry(hass, entry) is False:
+            entry.state = ConfigEntryState.SETUP_ERROR
             raise RuntimeError(f"async_setup_entry for {domain} returned False")
+        entry.state = ConfigEntryState.LOADED
         if ready is not None:
             ready.set()
         await asyncio.Event().wait()
