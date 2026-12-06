@@ -251,7 +251,8 @@
         var on = function (steps) {
           return Object.keys(steps || {}).filter(function (id) { return steps[id] === true; }).sort().join(',');
         };
-        return on(before.steps) !== on(this.selection.steps);
+        var ports = function (sel) { return ((sel && sel.ha_ports) || []).slice().sort().join(','); };
+        return on(before.steps) !== on(this.selection.steps) || ports(before) !== ports(this.selection);
       },
 
       get note() {
@@ -401,7 +402,7 @@
         var shared = this.shell.shared;
         if (this.selectionChanged) {
           try {
-            shared.selection = await window.Api.put('/api/selection', { steps: shared.selectionAtEntry.steps });
+            shared.selection = await window.Api.put('/api/selection', { steps: shared.selectionAtEntry.steps, ha_ports: shared.selectionAtEntry.ha_ports || [] });
           } catch (err) {
             this.shell.fail(err);
             return;

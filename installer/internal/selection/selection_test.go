@@ -3,6 +3,7 @@ package selection_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/bundle"
@@ -77,5 +78,41 @@ func TestDefaultForUsesManifestDefaults(t *testing.T) {
 	// true for them regardless, and nothing should ever ask.
 	if _, present := s.Steps["10"]; present {
 		t.Fatalf("a core step must not appear in the selection")
+	}
+}
+
+func TestSaveNormalisesHAPorts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "selection.json")
+	original := &selection.Selection{
+		Steps:   map[string]bool{"40": true},
+		HAPorts: []string{"nordpool", "ecowitt", "nordpool", ""},
+	}
+	if err := selection.Save(path, original); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	loaded, err := selection.Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := []string{"ecowitt", "nordpool"}
+	if !reflect.DeepEqual(loaded.HAPorts, want) {
+		t.Fatalf("HAPorts = %v, want %v (sorted, without duplicates or blanks)", loaded.HAPorts, want)
+	}
+	if len(original.HAPorts) != 4 {
+		t.Fatalf("Save changed the caller's HAPorts to %v", original.HAPorts)
+	}
+}
+
+func TestLoadWithoutHAPorts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "selection.json")
+	if err := os.WriteFile(path, []byte(`{"steps":{"70":false}}`), 0o644); err != nil {
+		t.Fatalf("writing fixture: %v", err)
+	}
+	s, err := selection.Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.HAPorts == nil || len(s.HAPorts) != 0 {
+		t.Fatalf("HAPorts = %#v, want an empty non-nil list for an old selection.json", s.HAPorts)
 	}
 }

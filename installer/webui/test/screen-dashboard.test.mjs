@@ -149,7 +149,7 @@ test('Start speichert die Auswahl, startet den Lauf und vergisst die Passwoerter
   await screen.start();
 
   assert.deepEqual(calls.map((call) => call.key), ['PUT /api/selection', 'POST /api/run']);
-  assert.deepEqual(calls[0].body, { steps: INPUT.steps });
+  assert.deepEqual(calls[0].body, { steps: INPUT.steps, ha_ports: [] });
   const { dashboard_prefs: prefs, ...run } = calls[1].body;
   assert.deepEqual(run, {
     mode: 'install', mqtt_user: 'energynode', mqtt_password: 'mqtt-geheim', admin_password: 'admin-geheim',

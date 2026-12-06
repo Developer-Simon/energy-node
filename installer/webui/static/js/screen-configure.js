@@ -9,6 +9,13 @@
     return {
       manifest: null,
       steps: {},
+      haPorts: [],
+      portsView: null,
+      portFallbackIcon: 'M6 6h12v12H6zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3',
+      portOrder: [],
+      portsReturnFocus: null,
+      portsAll: false,
+      portsQuery: '',
       mqttUser: '',
       mqttPassword: '',
       adminPassword: '',
@@ -45,6 +52,7 @@
           }
           this.manifest = results[0];
           this.steps = Object.assign({}, results[1].steps);
+          this.haPorts = (results[1].ha_ports || []).slice();
           window.Services.dropUnmet(this.manifest, this.steps);
           // Ein allgemeines Bundle traegt kein Ziel: dann gilt der Benutzer,
           // mit dem die Verbindung besteht, und sein Heimatverzeichnis.
@@ -56,6 +64,7 @@
           var kept = this.shell.installInput;
           if (kept) {
             this.steps = Object.assign({}, kept.steps);
+            this.haPorts = (kept.haPorts || []).slice();
             this.mqttPassword = kept.mqttPassword;
             this.adminPassword = kept.adminPassword;
             this.hotspotPassword = kept.hotspotPassword || '';
@@ -64,6 +73,162 @@
           this.shell.fail(err);
         } finally {
           this.busy = false;
+        }
+        this.loadPorts();
+      },
+
+      // Die Home-Assistant-Ports haben eine eigene Karte (Schritt 87 mit
+      // ha_ports). Die Liste kommt getrennt und darf scheitern: ohne sie bleibt
+      // die Karte mit dem Hinweis "offline", die Installation selbst laeuft.
+      get hasPorts() {
+        var steps = (this.manifest && this.manifest.steps) || [];
+        return steps.some(function (step) { return !!step.ha_ports; });
+      },
+
+      async loadPorts() {
+        if (!this.hasPorts) {
+          return;
+        }
+        try {
+          this.portsView = await window.Api.get('/api/ha-ports');
+          this.sortPorts();
+        } catch (err) {
+          this.portsView = { status: 'offline', ports: [] };
+        }
+      },
+
+      get portsSelectedCount() {
+        return this.haPorts.length;
+      },
+
+      get portsStatusText() {
+        var view = this.portsView;
+        return view && view.status !== 'ok' ? window.I18n.t('configure.haports.status.' + view.status) : '';
+      },
+
+      // Titel und Beschreibung in der Oberflaechensprache, Rueckfall en, dann
+      // die Domain.
+      portText(map, fallback) {
+        var lang = window.I18n.lang;
+        return (map && (map[lang] || map.en)) || fallback;
+      },
+
+      portOn(port) {
+        return this.haPorts.indexOf(port.domain) !== -1;
+      },
+
+      portNote(port) {
+        if (!port.available) {
+          return window.I18n.t('configure.haports.reason.' + port.reason);
+        }
+        return port.update_available ? window.I18n.t('configure.haports.update', { version: port.version }) : '';
+      },
+
+      // Reihenfolge der Ports: gewaehlte zuerst, der Rest nach Titel. Sie wird
+      // nur beim Laden und beim Schliessen des Dialogs neu berechnet, nicht bei
+      // jedem Schalter: eine Kachel, die unter dem Finger wegspringt, ist
+      // schlimmer als eine, die erst spaeter nach vorn rutscht.
+      sortPorts() {
+        var self = this;
+        var list = this.portsView ? this.portsView.ports.slice() : [];
+        list.sort(function (a, b) {
+          var on = Number(self.portOn(b)) - Number(self.portOn(a));
+          return on || self.portText(a.title, a.domain).localeCompare(self.portText(b.title, b.domain));
+        });
+        this.portOrder = list.map(function (port) { return port.domain; });
+      },
+
+      get portsSorted() {
+        var rank = {};
+        this.portOrder.forEach(function (domain, at) { rank[domain] = at; });
+        var list = this.portsView ? this.portsView.ports.slice() : [];
+        return list.sort(function (a, b) {
+          return (rank[a.domain] === undefined ? 1e9 : rank[a.domain]) - (rank[b.domain] === undefined ? 1e9 : rank[b.domain]);
+        });
+      },
+
+      get portTiles() {
+        // Dienste und Ports teilen sich das Raster: 4 Spalten, 5 Reihen.
+        var room = Math.max(0, 20 - (this.mods ? this.mods.services.length : 0));
+        return this.portsSorted.slice(0, room);
+      },
+
+      get portsFiltered() {
+        var self = this;
+        var q = this.portsQuery.toLowerCase();
+        return this.portsSorted.filter(function (port) {
+          return !q || (port.domain + ' ' + self.portText(port.title, '') + ' ' + self.portText(port.description, '')).toLowerCase().indexOf(q) !== -1;
+        });
+      },
+
+      // flipPorts: mutate() aendert die Reihenfolge, die Kacheln gleiten von
+      // ihrem alten an den neuen Platz (FLIP, nur transform). Bei reduzierter
+      // Bewegung springen sie wie bisher.
+      flipPorts(mutate) {
+        var first = this.$root.querySelector('[data-port-tile]');
+        var grid = first && first.parentElement;
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!grid || reduce) {
+          mutate();
+          return;
+        }
+        var before = {};
+        grid.querySelectorAll('[data-port]').forEach(function (el) {
+          before[el.dataset.port] = el.getBoundingClientRect();
+        });
+        mutate();
+        this.$nextTick(function () {
+          grid.querySelectorAll('[data-port]').forEach(function (el) {
+            var from = before[el.dataset.port];
+            if (!from) {
+              return;
+            }
+            var to = el.getBoundingClientRect();
+            var dx = from.left - to.left;
+            var dy = from.top - to.top;
+            if (dx || dy) {
+              el.animate(
+                [{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }],
+                { duration: 280, easing: 'cubic-bezier(0.77, 0, 0.175, 1)' }
+              );
+            }
+          });
+        });
+      },
+
+      openAllPorts() {
+        this.portsReturnFocus = window.document.activeElement;
+        this.portsQuery = '';
+        this.portsAll = true;
+        var self = this;
+        this.$nextTick(function () {
+          if (self.$refs.portsSearch) {
+            self.$refs.portsSearch.focus();
+          }
+        });
+      },
+
+      closeAllPorts() {
+        if (!this.portsAll) {
+          return;
+        }
+        var self = this;
+        this.portsAll = false;
+        this.flipPorts(function () { self.sortPorts(); });
+        if (this.portsReturnFocus && this.portsReturnFocus.focus) {
+          this.portsReturnFocus.focus();
+        }
+      },
+
+      togglePort(port) {
+        if (!port.available) {
+          return;
+        }
+        var at = this.haPorts.indexOf(port.domain);
+        if (at === -1) {
+          this.haPorts = this.haPorts.concat([port.domain]).sort();
+        } else {
+          this.haPorts = this.haPorts.filter(function (domain) { return domain !== port.domain; });
         }
       },
 
@@ -135,6 +300,7 @@
         }
         this.shell.installInput = {
           steps: Object.assign({}, this.steps),
+          haPorts: this.haPorts.slice(),
           mqttUser: this.mqttUser,
           mqttPassword: this.mqttPassword,
           adminPassword: this.adminPassword,
@@ -152,7 +318,7 @@
         this.busy = true;
         this.shell.error = null;
         try {
-          this.shell.shared.selection = await window.Api.put('/api/selection', { steps: this.steps });
+          this.shell.shared.selection = await window.Api.put('/api/selection', { steps: this.steps, ha_ports: this.haPorts });
           this.shell.shared.servicesOnly = false;
           this.shell.back('preview');
         } catch (err) {

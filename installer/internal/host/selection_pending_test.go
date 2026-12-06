@@ -15,7 +15,7 @@ import (
 
 func TestSelectionPrefersThePendingSelectionOverTheNode(t *testing.T) {
 	h := &Host{client: &transport.Client{}}
-	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true, "35": false}); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true, "35": false}, []string{"nordpool"}); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 
@@ -28,6 +28,9 @@ func TestSelectionPrefersThePendingSelectionOverTheNode(t *testing.T) {
 	}
 	if !view.Steps["83"] || view.Steps["35"] {
 		t.Errorf("Steps = %v, want the saved selection back", view.Steps)
+	}
+	if len(view.HAPorts) != 1 || view.HAPorts[0] != "nordpool" {
+		t.Errorf("HAPorts = %v, want the saved ports back", view.HAPorts)
 	}
 }
 

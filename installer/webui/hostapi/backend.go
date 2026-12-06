@@ -160,6 +160,9 @@ type StepView struct {
 	Requires string `json:"requires,omitempty"`
 	// FirstInstallOnly: die Vorgabe "an" gilt nur bei der Erstinstallation.
 	FirstInstallOnly bool `json:"first_install_only,omitempty"`
+	// HAPorts markiert den Schritt der Home-Assistant-Ports (Schritt 87): die
+	// Oberflaeche zeigt dafuer eine eigene Karte statt eines Schalters.
+	HAPorts bool `json:"ha_ports,omitempty"`
 }
 
 // ManifestView ist der fuer die Oberflaeche interessante Teil des Manifests.
@@ -184,6 +187,9 @@ type ManifestView struct {
 // SelectionView ist die aktuelle Dienstauswahl samt ihrer Herkunft.
 type SelectionView struct {
 	Steps map[string]bool `json:"steps"`
+	// HAPorts sind die gewaehlten Home-Assistant-Ports (Domains). Nie null:
+	// ohne Auswahl ist die Liste leer.
+	HAPorts []string `json:"ha_ports"`
 	// Source ist "node" (selection.json lag auf dem Geraet),
 	// "manifest-default" (Erstinstallation: die Vorgaben des Manifests)
 	// oder "pending" (per PUT gespeichert, laeuft mit dem naechsten Lauf).
@@ -421,6 +427,30 @@ type Check struct {
 	Needs string `json:"needs,omitempty"`
 }
 
+// HAPortsView ist das Angebot der Home-Assistant-Ports. Status ist "ok",
+// "offline" (Katalog nicht erreichbar), "invalid" (Katalog fehlerhaft) oder
+// "arch_unsupported" (armv6). Ports ist nie nil.
+type HAPortsView struct {
+	Status string       `json:"status"`
+	Ports  []HAPortView `json:"ports"`
+}
+
+// HAPortView ist ein Port im Angebot. Reason nennt, warum er auf diesem Node
+// nicht laeuft (leer, wenn Available). Installed ist die installierte Version,
+// leer wenn keine.
+type HAPortView struct {
+	Domain      string            `json:"domain"`
+	Version     string            `json:"version"`
+	Title       map[string]string `json:"title"`
+	Description map[string]string `json:"description"`
+	// Icon ist der Pfad (d-Attribut, Raster 24x24) des Symbols, leer ohne.
+	Icon            string `json:"icon,omitempty"`
+	Available       bool   `json:"available"`
+	Reason          string `json:"reason"`
+	Installed       string `json:"installed"`
+	UpdateAvailable bool   `json:"update_available"`
+}
+
 // HotspotView ist die Antwort von GET /api/hotspot: Name und Passwort des
 // Notfall-Hotspots, nur fuer den Ergebnisbildschirm nach einer Installation.
 // Das Passwort ist das eigene Hotspot-Passwort des Nodes, kein Kundenpasswort.
@@ -484,12 +514,14 @@ type Backend interface {
 	Precheck(ctx context.Context) (*Precheck, error)
 	Manifest(ctx context.Context) (*ManifestView, error)
 	Selection(ctx context.Context) (*SelectionView, error)
-	SaveSelection(ctx context.Context, steps map[string]bool) error
+	SaveSelection(ctx context.Context, steps map[string]bool, haPorts []string) error
 	Plan(ctx context.Context) (*PlanView, error)
 	Run(ctx context.Context, req RunRequest, sink Sink) error
 	Diagnose(ctx context.Context) (*DiagnoseView, error)
 	// Hotspot liefert den Notfall-Hotspot; nil ohne hotspot.json.
 	Hotspot(ctx context.Context) (*HotspotView, error)
+	// HAPorts liefert das Angebot der Home-Assistant-Ports fuer den Node.
+	HAPorts(ctx context.Context) (*HAPortsView, error)
 }
 
 // Error ist ein Backend-Fehler mit sprachneutralem Code. Der Server bildet ihn

@@ -3,6 +3,8 @@ package hostapi_test
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
@@ -145,3 +147,114 @@ type plainErr string
 func (e plainErr) Error() string { return string(e) }
 
 func hostapitestErr(s string) error { return plainErr(s) }
+
+func TestSelectionPutSavesTheHAPorts(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+
+	rec := do(t, server, http.MethodPut, "/api/selection", `{"steps":{"40":true},"ha_ports":["nordpool"]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if !reflect.DeepEqual(fake.SavedHAPorts, []string{"nordpool"}) {
+		t.Errorf("the backend saved ports %v, want [nordpool]", fake.SavedHAPorts)
+	}
+}
+
+func TestSelectionPutWithoutHAPortsClearsThem(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+
+	rec := do(t, server, http.MethodPut, "/api/selection", `{"steps":{"40":true}}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if fake.SavedHAPorts == nil || len(fake.SavedHAPorts) != 0 {
+		t.Errorf("the backend saved ports %#v, want an empty list", fake.SavedHAPorts)
+	}
+	if !strings.Contains(rec.Body.String(), `"ha_ports":[]`) {
+		t.Errorf("body %s, want \"ha_ports\":[] and never null", rec.Body.String())
+	}
+}
+
+func TestHAPortsReturnsTheOfferInSnakeCase(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	fake.HAPortsView = &hostapi.HAPortsView{Status: "ok", Ports: []hostapi.HAPortView{
+		{Domain: "nordpool", Version: "2026.12.0.post1", Title: map[string]string{"de": "Nord Pool", "en": "Nord Pool"}, Available: true},
+		{Domain: "forecast_solar", Version: "1.0.0", Title: map[string]string{"de": "Forecast.Solar"}, Reason: "PYTHON_TOO_OLD", Installed: "0.9.0", UpdateAvailable: true},
+	}}
+	rec := do(t, server, http.MethodGet, "/api/ha-ports", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	if got["status"] != "ok" {
+		t.Errorf("status = %v, want ok", got["status"])
+	}
+	ports, _ := got["ports"].([]any)
+	if len(ports) != 2 {
+		t.Fatalf("ports = %v, want two entries", got["ports"])
+	}
+	first, _ := ports[0].(map[string]any)
+	if first["domain"] != "nordpool" || first["available"] != true || first["version"] != "2026.12.0.post1" {
+		t.Errorf("first port = %v", first)
+	}
+	second, _ := ports[1].(map[string]any)
+	if second["available"] != false || second["reason"] != "PYTHON_TOO_OLD" || second["installed"] != "0.9.0" || second["update_available"] != true {
+		t.Errorf("second port = %v", second)
+	}
+	for _, key := range []string{"domain", "version", "title", "description", "available", "reason", "installed", "update_available"} {
+		if _, ok := second[key]; !ok {
+			t.Errorf("second port lacks the key %q: %v", key, second)
+		}
+	}
+}
+
+func TestHAPortsWithoutPortsIsAnEmptyListNotNull(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	fake.HAPortsView = &hostapi.HAPortsView{Status: "offline"}
+	rec := do(t, server, http.MethodGet, "/api/ha-ports", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"ports":[]`) {
+		t.Errorf("body = %s, want ports as an empty list", rec.Body.String())
+	}
+}
+
+func TestHAPortsBackendErrorBecomesBackendError(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	fake.HAPortsErr = hostapitestErr("catalog fetch failed")
+	rec := do(t, server, http.MethodGet, "/api/ha-ports", "")
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	var payload map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &payload)
+	if payload["error"] != "BACKEND_ERROR" {
+		t.Errorf("payload = %v, want BACKEND_ERROR", payload)
+	}
+}
+
+func TestHAPortsIsRefusedWithoutAConnection(t *testing.T) {
+	server, _ := newTestServer(t, nil)
+	rec := do(t, server, http.MethodGet, "/api/ha-ports", "")
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409 NOT_CONNECTED", rec.Code)
+	}
+}
+
+func TestHAPortsRejectsOtherMethods(t *testing.T) {
+	server, _ := newTestServer(t, nil)
+	connectFirst(t, server)
+	rec := do(t, server, http.MethodPost, "/api/ha-ports", "")
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want 405", rec.Code)
+	}
+}

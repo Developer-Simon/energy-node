@@ -17,7 +17,7 @@
   // Gruppe je optionalem Systemschritt fuer die Konfiguration (Module). Die
   // Dienste mit service_id sind immer "services". Ein unbekannter Schritt
   // landet in "tuning", damit er nicht verschwindet.
-  var GROUP_OF = { '15': 'tuning', '17': 'tuning', '35': 'tuning', '41': 'tuning', '40': 'services', '70': 'services', '89': 'example' };
+  var GROUP_OF = { '15': 'tuning', '17': 'tuning', '35': 'tuning', '41': 'tuning', '40': 'services', '70': 'services', '87': 'ports', '89': 'example' };
   // Der Hinweis, der bei "Aus" oder bei der Vorgabe als Erstes steht.
   var DEFAULT_HINT = { services: '88', tuning: '17' };
   // Icon je Modul, aus dem Dashboard-Icon-Pool (Sprite oder energy-node:*).
@@ -108,7 +108,7 @@
       ((manifest && manifest.steps) || []).forEach(function (step) {
         if (step.service_id) {
           (step.kind === 'device' ? out.devices : out.services).push(step);
-        } else if (step.optional) {
+        } else if (step.optional && !step.ha_ports) {
           out.system.push(step);
         }
       });
@@ -167,11 +167,16 @@
     },
 
     // groupOfStep: in welcher Modul-Gruppe ein Schritt der Konfiguration
-    // steht. Ein Dienst (service_id) ist "services", sonst GROUP_OF, sonst
-    // "tuning". Der Name ist von groupOf (Diagnose, Stationen) verschieden.
+    // steht. Ein Dienst (service_id) ist "services", die Home-Assistant-Ports
+    // (ha_ports, Schritt 87) "ports" - die Port-Gruppe hat ihre eigene Karte
+    // und taucht in modules() nicht auf. Sonst GROUP_OF, sonst "tuning".
+    // Der Name ist von groupOf (Diagnose, Stationen) verschieden.
     groupOfStep: function (step) {
       if (step.service_id) {
         return 'services';
+      }
+      if (step.ha_ports) {
+        return 'ports';
       }
       return Object.prototype.hasOwnProperty.call(GROUP_OF, step.id) ? GROUP_OF[step.id] : 'tuning';
     },
@@ -214,6 +219,7 @@
     // (die Oberflaeche blendet sie aus). example: das Beispiel, null bei
     // einem Update. count zaehlt nur die Dienste, die das Manifest hat.
     // unavailable: "Nicht verfuegbar: ..." fuer die Feinabstimmung.
+    // Die Port-Gruppe (ha_ports) fehlt hier mit Absicht: sie hat eine eigene Karte.
     modules: function (manifest, selection, shell) {
       var steps = (manifest && manifest.steps) || [];
       var firstInstall = !!(shell.shared && shell.shared.firstInstall === true);

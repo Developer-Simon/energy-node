@@ -101,7 +101,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 	}
 
 	steps := map[string]bool{"35": true, "83": true}
-	if err := backend.SaveSelection(context.Background(), steps); err != nil {
+	if err := backend.SaveSelection(context.Background(), steps, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := webhookChecks()
@@ -109,7 +109,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 		t.Fatalf("with the opt-in: rule ok (retry 35) and listener as hint, got %+v", got)
 	}
 
-	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}); err != nil {
+	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := webhookChecks(); len(got) != 0 {
@@ -377,7 +377,7 @@ func TestTheNodePackageScenarioOffersApplySelection(t *testing.T) {
 		steps[id] = on
 	}
 	steps["81"] = false
-	if err := backend.SaveSelection(ctx, steps); err != nil {
+	if err := backend.SaveSelection(ctx, steps, nil); err != nil {
 		t.Fatal(err)
 	}
 	changed, err := backend.Plan(ctx)
@@ -386,5 +386,43 @@ func TestTheNodePackageScenarioOffersApplySelection(t *testing.T) {
 	}
 	if !reflect.DeepEqual(changed.ApplySteps, []string{"65", "81"}) {
 		t.Fatalf("apply steps = %v, want the changed 81 and 65 in manifest order", changed.ApplySteps)
+	}
+}
+
+// The standard scenario offers two Home Assistant ports: one installable and
+// one that needs a newer Python.
+func TestTheStandardScenarioOffersTwoHAPorts(t *testing.T) {
+	view, err := newScenario("vorlage", options{}).HAPorts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Status != "ok" || len(view.Ports) != 2 {
+		t.Fatalf("view = %+v, want status ok with two ports", view)
+	}
+	nordpool, solar := view.Ports[0], view.Ports[1]
+	if nordpool.Domain != "nordpool" || !nordpool.Available || nordpool.Version != "2026.12.0.post1" || nordpool.Installed != "" {
+		t.Errorf("nordpool = %+v", nordpool)
+	}
+	if nordpool.Title["de"] != "Nord Pool" || nordpool.Description["en"] != "Power prices for Germany and other zones" {
+		t.Errorf("nordpool texts = %+v / %+v", nordpool.Title, nordpool.Description)
+	}
+	if solar.Domain != "forecast_solar" || solar.Available || solar.Reason != "PYTHON_TOO_OLD" {
+		t.Errorf("forecast_solar = %+v", solar)
+	}
+	if solar.Title["en"] != "Forecast.Solar" || solar.Description["de"] != "Solarprognose für Ihre Anlage" {
+		t.Errorf("forecast_solar texts = %+v / %+v", solar.Title, solar.Description)
+	}
+}
+
+func TestTheHAPortsScenariosOfferNoPorts(t *testing.T) {
+	cases := map[string]string{"ha-ports-offline": "offline", "ha-ports-armv6": "arch_unsupported"}
+	for scenario, status := range cases {
+		view, err := newScenario(scenario, options{}).HAPorts(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.Status != status || view.Ports == nil || len(view.Ports) != 0 {
+			t.Errorf("%s: view = %+v, want status %s with no ports", scenario, view, status)
+		}
 	}
 }

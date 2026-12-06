@@ -105,7 +105,8 @@ type installedManifest struct {
 }
 
 type selectionFile struct {
-	Steps map[string]bool `json:"steps"`
+	Steps   map[string]bool `json:"steps"`
+	HAPorts []string        `json:"ha_ports,omitempty"`
 }
 
 // Host implements hostapi.Backend over a local job directory.
@@ -190,14 +191,18 @@ func (h *Host) Selection(context.Context) (*hostapi.SelectionView, error) {
 	if err := json.Unmarshal(raw, &sel); err != nil {
 		return nil, &hostapi.Error{Code: "SELECTION_UNREADABLE", Detail: err.Error()}
 	}
-	return &hostapi.SelectionView{Steps: sel.Steps, Source: "node"}, nil
+	ports := sel.HAPorts
+	if ports == nil {
+		ports = []string{}
+	}
+	return &hostapi.SelectionView{Steps: sel.Steps, HAPorts: ports, Source: "node"}, nil
 }
 
 // SaveSelection is a no-op error for this host: "Dienste ändern" during a
 // dashboard-hosted redeploy still only ever reads the node's own
 // selection.json (spec, Ablauf/Aktualisieren) -- there is deliberately no
 // path from this screen back into changing which optional services run.
-func (h *Host) SaveSelection(context.Context, map[string]bool) error {
+func (h *Host) SaveSelection(context.Context, map[string]bool, []string) error {
 	return &hostapi.Error{Code: "NOT_SUPPORTED", Status: http.StatusNotImplemented}
 }
 
@@ -338,6 +343,12 @@ func (h *Host) Changelog(context.Context) (*hostapi.ChangelogView, error) {
 		}
 	}
 	return view, nil
+}
+
+// HAPorts implements hostapi.Backend. The dashboard does not offer the
+// installer's Home Assistant ports, so it answers NOT_SUPPORTED.
+func (h *Host) HAPorts(context.Context) (*hostapi.HAPortsView, error) {
+	return nil, &hostapi.Error{Code: "NOT_SUPPORTED", Status: http.StatusNotImplemented}
 }
 
 // Hotspot implements hostapi.Backend: the emergency hotspot's name and password

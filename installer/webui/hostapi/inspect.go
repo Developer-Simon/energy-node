@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-// Die vier Endpunkte dieses Datei-Satzes veraendern auf dem Node nichts. Das
+// Die fuenf Endpunkte dieses Datei-Satzes veraendern auf dem Node nichts. Das
 // ist die technische Seite der Zusicherung aus dem Ablauf der Spec ("bis
 // hierher wird nichts veraendert") - kein Handler hier ruft Backend.Run auf.
 
@@ -23,6 +23,29 @@ func (s *Server) handlePrecheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
+}
+
+func (s *Server) handleHAPorts(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", r.Method)
+		return
+	}
+	if !s.requireConnection(w) {
+		return
+	}
+	view, err := s.opts.Backend.HAPorts(r.Context())
+	if err != nil {
+		writeBackendError(w, err)
+		return
+	}
+	if view == nil {
+		writeError(w, http.StatusNotFound, "NO_PACKAGE", "")
+		return
+	}
+	if view.Ports == nil {
+		view.Ports = []HAPortView{}
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +72,8 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, view)
 	case http.MethodPut:
 		var body struct {
-			Steps map[string]bool `json:"steps"`
+			Steps   map[string]bool `json:"steps"`
+			HAPorts []string        `json:"ha_ports"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
@@ -59,7 +83,11 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "steps fehlt")
 			return
 		}
-		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps); err != nil {
+		if body.HAPorts == nil {
+			// Ein Body ohne ha_ports waehlt keinen Port, er loescht die Auswahl.
+			body.HAPorts = []string{}
+		}
+		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps, body.HAPorts); err != nil {
 			writeBackendError(w, err)
 			return
 		}

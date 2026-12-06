@@ -4,8 +4,9 @@
     {{template "stepper"}}
 
     <div class="cols">
-      <template x-if="!servicesOnly">
-        <div class="stack">
+      <div class="stack">
+        <template x-if="!servicesOnly">
+          <div class="stack">
           <section class="card">
             <h2 class="card-h" x-text="t('configure.credentials.heading')"></h2>
             <p class="card-p" x-text="t('configure.credentials.text')"></p>
@@ -53,8 +54,41 @@
               </div>
             </div>
           </section>
-        </div>
-      </template>
+          </div>
+        </template>
+        <template x-if="mods">
+          <section class="card mods-card">
+            <div class="mods-head"><h2 class="card-h" x-text="t('configure.tuning.heading')"></h2></div>
+            <div class="mods">
+            <template x-for="mod in mods.tuning" :key="mod.id">
+              <button type="button" class="mod" role="switch" :class="{ on: mod.on }" :aria-checked="mod.on" :aria-describedby="'mod-hint-' + mod.id" @click="toggleModule(mod)" @focus="showHint(mod)" x-show="mod.available" x-transition:enter="mod-fade-enter" x-transition:enter-start="mod-fade-enter-start" x-transition:enter-end="mod-fade-enter-end" x-transition:leave="mod-fade-leave" x-transition:leave-start="mod-fade-leave-start" x-transition:leave-end="mod-fade-leave-end">
+                <span class="mod-ic">
+                  <template x-if="mod.icon === 'automation'">{{template "icon-mod-automation"}}</template>
+                  <template x-if="mod.icon === 'solar-panel'">{{template "icon-mod-solar-panel"}}</template>
+                  <template x-if="mod.icon === 'battery'">{{template "icon-mod-battery"}}</template>
+                  <template x-if="mod.icon === 'plug-smart'">{{template "icon-mod-plug-smart"}}</template>
+                  <template x-if="mod.icon === 'lightning-bolt-circle'">{{template "icon-mod-lightning-bolt-circle"}}</template>
+                  <template x-if="mod.icon === 'tuya'">{{template "icon-mod-tuya"}}</template>
+                  <template x-if="mod.icon === 'tailscale'">{{template "icon-mod-tailscale"}}</template>
+                  <template x-if="mod.icon === 'lock'">{{template "icon-mod-lock"}}</template>
+                  <template x-if="mod.icon === 'refresh'">{{template "icon-mod-refresh"}}</template>
+                  <template x-if="mod.icon === 'drive'">{{template "icon-mod-drive"}}</template>
+                  <template x-if="mod.icon === 'network'">{{template "icon-mod-network"}}</template>
+                  <template x-if="mod.icon === 'history'">{{template "icon-mod-history"}}</template>
+                  <template x-if="mod.icon === 'play'">{{template "icon-mod-play"}}</template>
+                  <template x-if="mod.icon === 'device'">{{template "icon-mod-device"}}</template>
+                </span>
+                <span class="mod-nm"><span class="mod-long" x-text="mod.name"></span><span class="mod-short" x-text="mod.short"></span></span>
+                <span class="mod-st" x-text="mod.state"></span>
+                <span class="sr-only" :id="'mod-hint-' + mod.id" x-text="mod.hint"></span>
+              </button>
+            </template>
+            </div>
+            <p class="mod-hint" aria-hidden="true" x-text="hintText.tuning"></p>
+            <template x-if="mods.unavailable"><p class="mods-na" x-text="mods.unavailable"></p></template>
+          </section>
+        </template>
+      </div>
 
       <template x-if="mods">
       <div class="stack">
@@ -85,38 +119,19 @@
               <span class="sr-only" :id="'mod-hint-' + mod.id" x-text="mod.hint"></span>
             </button>
           </template>
-          </div>
-          <p class="mod-hint" aria-hidden="true" x-text="hintText.services"></p>
-        </section>
-        <section class="card mods-card">
-          <div class="mods-head"><h2 class="card-h" x-text="t('configure.tuning.heading')"></h2></div>
-          <div class="mods">
-          <template x-for="mod in mods.tuning" :key="mod.id">
-            <button type="button" class="mod" role="switch" :class="{ on: mod.on }" :aria-checked="mod.on" :aria-describedby="'mod-hint-' + mod.id" @click="toggleModule(mod)" @focus="showHint(mod)" x-show="mod.available" x-transition:enter="mod-fade-enter" x-transition:enter-start="mod-fade-enter-start" x-transition:enter-end="mod-fade-enter-end" x-transition:leave="mod-fade-leave" x-transition:leave-start="mod-fade-leave-start" x-transition:leave-end="mod-fade-leave-end">
-              <span class="mod-ic">
-                <template x-if="mod.icon === 'automation'">{{template "icon-mod-automation"}}</template>
-                <template x-if="mod.icon === 'solar-panel'">{{template "icon-mod-solar-panel"}}</template>
-                <template x-if="mod.icon === 'battery'">{{template "icon-mod-battery"}}</template>
-                <template x-if="mod.icon === 'plug-smart'">{{template "icon-mod-plug-smart"}}</template>
-                <template x-if="mod.icon === 'lightning-bolt-circle'">{{template "icon-mod-lightning-bolt-circle"}}</template>
-                <template x-if="mod.icon === 'tuya'">{{template "icon-mod-tuya"}}</template>
-                <template x-if="mod.icon === 'tailscale'">{{template "icon-mod-tailscale"}}</template>
-                <template x-if="mod.icon === 'lock'">{{template "icon-mod-lock"}}</template>
-                <template x-if="mod.icon === 'refresh'">{{template "icon-mod-refresh"}}</template>
-                <template x-if="mod.icon === 'drive'">{{template "icon-mod-drive"}}</template>
-                <template x-if="mod.icon === 'network'">{{template "icon-mod-network"}}</template>
-                <template x-if="mod.icon === 'history'">{{template "icon-mod-history"}}</template>
-                <template x-if="mod.icon === 'play'">{{template "icon-mod-play"}}</template>
-                <template x-if="mod.icon === 'device'">{{template "icon-mod-device"}}</template>
-              </span>
-              <span class="mod-nm"><span class="mod-long" x-text="mod.name"></span><span class="mod-short" x-text="mod.short"></span></span>
-              <span class="mod-st" x-text="mod.state"></span>
-              <span class="sr-only" :id="'mod-hint-' + mod.id" x-text="mod.hint"></span>
+          <template x-for="port in portTiles" :key="port.domain">
+            <button type="button" class="mod" data-port-tile :data-port="port.domain" role="switch" :class="{ on: portOn(port), off: !port.available }" :aria-checked="portOn(port)" :aria-disabled="!port.available" :title="portText(port.description, '')" @click="togglePort(port)">
+              <span class="mod-ic"><svg viewBox="0 0 24 24" aria-hidden="true" class="mod-svg"><path :d="port.icon || portFallbackIcon"/></svg></span>
+              <span class="mod-nm" x-text="portText(port.title, port.domain)"></span>
+              <span class="mod-st" x-text="portNote(port) || (portOn(port) ? t('configure.haports.on') : t('configure.haports.off'))"></span>
             </button>
           </template>
           </div>
-          <p class="mod-hint" aria-hidden="true" x-text="hintText.tuning"></p>
-          <template x-if="mods.unavailable"><p class="mods-na" x-text="mods.unavailable"></p></template>
+          <template x-if="hasPorts && portsView && !portsView.ports.length"><p class="mods-na" x-text="portsStatusText"></p></template>
+          <template x-if="hasPorts && !portsView"><p class="mods-na" x-text="t('configure.haports.loading')"></p></template>
+          <template x-if="hasPorts && portsView && portsView.ports.length > portTiles.length"><button type="button" class="ports-all" @click="openAllPorts()"><span x-text="t('configure.haports.all', { n: portsView.ports.length })"></span>{{template "icon-chevron"}}</button></template>
+          <p class="mod-hint" aria-hidden="true" x-text="hintText.services"></p>
+          <template x-if="portsView && portsView.ports.length"><p class="hint" x-text="t('configure.haports.license')"></p></template>
         </section>
         <template x-if="mods.example">
           <label class="card ex" :class="{ on: mods.example.on }">
@@ -125,9 +140,41 @@
             <span class="settings-toggle"><input type="checkbox" role="switch" :checked="mods.example.on" :disabled="!mods.example.available" @change="toggleModule(mods.example)"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span>
           </label>
         </template>
-        <div class="later"><span x-text="t('configure.later.before')"></span><em x-text="t('configure.later.file')"></em><span x-text="t('configure.later.after')"></span></div>
       </div>
       </template>
+    </div>
+  </div>
+
+  <div class="ports-overlay" x-show="portsAll" x-cloak @click.self="closeAllPorts()" @keydown.escape.window="closeAllPorts()"
+       x-transition:enter="pd-t-enter" x-transition:enter-start="pd-t-from" x-transition:enter-end="pd-t-to"
+       x-transition:leave="pd-t-leave" x-transition:leave-start="pd-t-to" x-transition:leave-end="pd-t-from">
+    <div class="ports-dialog" role="dialog" aria-modal="true" aria-labelledby="ports-all-title">
+      <header class="pd-head">
+        <div class="pd-titles">
+          <h2 id="ports-all-title" x-text="t('configure.haports.heading')"></h2>
+          <p class="pd-sub" x-text="t('configure.haports.selected', { on: portsSelectedCount, total: portsView ? portsView.ports.length : 0 })"></p>
+        </div>
+        <button type="button" class="pd-close" @click="closeAllPorts()" :aria-label="t('action.close')">{{template "icon-close"}}</button>
+      </header>
+      <div class="pd-search"><input type="search" x-ref="portsSearch" x-model.trim="portsQuery" :placeholder="t('configure.haports.search')" :aria-label="t('configure.haports.search')" autocomplete="off" spellcheck="false"></div>
+      <div class="pd-list">
+        <template x-for="port in portsFiltered" :key="port.domain">
+          <label class="pd-row" :class="{ on: portOn(port), off: !port.available }">
+            <span class="pd-ic"><svg viewBox="0 0 24 24" aria-hidden="true" class="mod-svg"><path :d="port.icon || portFallbackIcon"/></svg></span>
+            <span class="pd-txt">
+              <span class="pd-t"><span x-text="portText(port.title, port.domain)"></span><span class="pd-v" x-text="port.version"></span></span>
+              <span class="pd-s" x-text="portText(port.description, '')"></span>
+              <template x-if="portNote(port)"><span class="pd-n" x-text="portNote(port)"></span></template>
+            </span>
+            <span class="settings-toggle"><input type="checkbox" role="switch" :checked="portOn(port)" :disabled="!port.available" @change="togglePort(port)"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span>
+          </label>
+        </template>
+        <template x-if="!portsFiltered.length"><p class="pd-empty" x-text="t('configure.haports.none')"></p></template>
+      </div>
+      <footer class="pd-foot">
+        <span class="pd-lic" x-text="t('configure.haports.license')"></span>
+        <button type="button" class="primary" @click="closeAllPorts()" x-text="t('action.close')"></button>
+      </footer>
     </div>
   </div>
 
