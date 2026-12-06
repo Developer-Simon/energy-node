@@ -11,6 +11,10 @@
 - **installer:** show Home Assistant ports in the service grid with a searchable list (88b3237)
 - **installer:** offer Home Assistant ports in the selection (#321)
 
+### Fixes
+
+- **installer:** keep the web UI tests and the draft in step with the ports grid (1048a5f)
+
 ### Refactors
 
 - **settings:** drop the status field chooser from settings and installer (1b4cce1)
