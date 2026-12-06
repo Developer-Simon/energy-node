@@ -13,6 +13,7 @@ type PortOffer struct {
 	Version     string
 	Title       map[string]string
 	Description map[string]string
+	Icon        string
 	Available   bool
 	Reason      string
 }
@@ -34,6 +35,7 @@ func Offer(c *Catalog, arch, pythonMinor, layerVersion string) []PortOffer {
 			Version:     p.Version,
 			Title:       p.Title,
 			Description: p.Description,
+			Icon:        p.Icon,
 		}
 		o.Reason = unavailableReason(p, arch, pythonMinor, layerVersion)
 		o.Available = o.Reason == ""

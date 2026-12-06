@@ -109,7 +109,6 @@
 .app[data-screen="configure"] .chipk.on{border-color:var(--accent-line);background:var(--accent-bg);color:var(--accent-soft)}
 .app[data-screen="configure"] .tog-t{font-size:.85rem;font-weight:600;color:var(--text-strong)}
 .app[data-screen="configure"] .tog-s{font-size:.755rem;color:var(--text-muted);line-height:1.42}
-.app[data-screen="configure"] .later{margin-top:.85rem;padding:.65rem .75rem;border-radius:var(--radius-sm);border:1px solid var(--border-soft); background:var(--sunken);font-size:.775rem;line-height:1.45;color:var(--text-subtle)}
 .app[data-screen="configure"] .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .app[data-screen="configure"] .mods-head{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem}
 .app[data-screen="configure"] .mods-count{font-size:.75rem;color:var(--text-muted);white-space:nowrap}
@@ -127,6 +126,55 @@
 .app[data-screen="configure"] .mod.on .mod-st{color:var(--accent-soft)}
 .app[data-screen="configure"] .mod-hint{margin:.5rem 0 0;padding:.45rem .65rem;border-radius:var(--radius-sm);border:1px solid var(--border-soft);background:var(--sunken);font-size:.75rem;line-height:1.45;color:var(--text-muted)}
 @media (max-width:399px){.app[data-screen="configure"] .mods{grid-template-columns:repeat(3,minmax(0,1fr))}.app[data-screen="configure"] .mod-long{display:none}.app[data-screen="configure"] .mod-short{display:inline}}
+.app[data-screen="configure"] .mod.off{cursor:default;opacity:.6}
+.app[data-screen="configure"] .mod[data-port-tile]{transition:background-color .15s ease,border-color .15s ease,opacity .2s cubic-bezier(.23,1,.32,1),transform .2s cubic-bezier(.23,1,.32,1)}
+@starting-style{.app[data-screen="configure"] .mod[data-port-tile]{opacity:0;transform:scale(.95)}}
+.app[data-screen="configure"] .mod.on .mod-ic{transition:background-color .15s ease,color .15s ease}
+.app[data-screen="configure"] .ports-all{display:inline-flex;align-items:center;gap:.25rem;margin:.55rem 0 0;padding:.3rem .5rem .3rem .65rem;border:0;border-radius:999px;background:transparent;color:var(--accent-soft);font:inherit;font-size:.78rem;font-weight:600;cursor:pointer;transition:background-color .15s ease,transform .1s cubic-bezier(.23,1,.32,1)}
+.app[data-screen="configure"] .ports-all svg{width:.8rem;height:.8rem;transition:transform .2s cubic-bezier(.23,1,.32,1)}
+.app[data-screen="configure"] .ports-all:active{transform:scale(.97)}
+@media (hover:hover) and (pointer:fine){.app[data-screen="configure"] .ports-all:hover{background:var(--accent-bg)}.app[data-screen="configure"] .ports-all:hover svg{transform:translateX(2px)}}
+.app[data-screen="configure"] .ports-all:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
+.app[data-screen="configure"] .ports-overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:1rem;background:color-mix(in srgb,var(--bg) 55%,transparent);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}
+.app[data-screen="configure"] .ports-dialog{width:min(34rem,100%);max-height:min(40rem,88vh);display:flex;flex-direction:column;border-radius:20px;border:1px solid var(--border);border-top-color:color-mix(in srgb,#fff 18%,var(--border));background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:0 28px 70px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.25);overflow:hidden}
+.app[data-screen="configure"] .pd-t-enter{transition:opacity .22s cubic-bezier(.23,1,.32,1)}
+.app[data-screen="configure"] .pd-t-leave{transition:opacity .16s cubic-bezier(.23,1,.32,1)}
+.app[data-screen="configure"] .pd-t-from{opacity:0}
+.app[data-screen="configure"] .pd-t-to{opacity:1}
+.app[data-screen="configure"] .pd-t-enter .ports-dialog{transition:transform .26s cubic-bezier(.23,1,.32,1)}
+.app[data-screen="configure"] .pd-t-leave .ports-dialog{transition:transform .16s cubic-bezier(.23,1,.32,1)}
+.app[data-screen="configure"] .pd-t-from .ports-dialog{transform:scale(.96) translateY(6px)}
+.app[data-screen="configure"] .pd-t-to .ports-dialog{transform:none}
+.app[data-screen="configure"] .pd-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:1.1rem 1.1rem .6rem 1.25rem}
+.app[data-screen="configure"] .pd-head h2{margin:0;font-size:1.05rem;line-height:1.2;letter-spacing:-.01em;color:var(--text-strong)}
+.app[data-screen="configure"] .pd-sub{margin:.2rem 0 0;font-size:.75rem;color:var(--text-muted)}
+.app[data-screen="configure"] .pd-close{flex:none;display:grid;place-items:center;width:1.75rem;height:1.75rem;padding:0;border:0;border-radius:50%;background:var(--track);color:var(--text-subtle);cursor:pointer;transition:background-color .15s ease,transform .1s cubic-bezier(.23,1,.32,1)}
+.app[data-screen="configure"] .pd-close svg{width:.8rem;height:.8rem}
+.app[data-screen="configure"] .pd-close:active{transform:scale(.92)}
+.app[data-screen="configure"] .pd-close:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
+.app[data-screen="configure"] .pd-search{padding:0 1.25rem .7rem}
+.app[data-screen="configure"] .pd-search input{width:100%;box-sizing:border-box;border-radius:10px;padding:.55rem .75rem;font-size:.85rem}
+.app[data-screen="configure"] .pd-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;padding:.35rem .75rem;border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft);overscroll-behavior:contain}
+.app[data-screen="configure"] .pd-row{display:flex;align-items:center;gap:.8rem;padding:.6rem .5rem;border-radius:12px;cursor:pointer;transition:background-color .15s ease,transform .1s cubic-bezier(.23,1,.32,1)}
+.app[data-screen="configure"] .pd-row:active{transform:scale(.99)}
+.app[data-screen="configure"] .pd-row.on{background:var(--accent-bg)}
+.app[data-screen="configure"] .pd-row.off{cursor:default;opacity:.6}
+@media (hover:hover) and (pointer:fine){.app[data-screen="configure"] .pd-row:not(.on):not(.off):hover{background:var(--panel-alt)}}
+.app[data-screen="configure"] .pd-ic{flex:none;display:grid;place-items:center;width:2.1rem;height:2.1rem;border-radius:.6rem;background:var(--track);color:var(--text-faint);transition:background-color .15s ease,color .15s ease}
+.app[data-screen="configure"] .pd-ic svg{width:1.1rem;height:1.1rem}
+.app[data-screen="configure"] .pd-row.on .pd-ic{background:var(--accent);color:var(--accent-ink)}
+.app[data-screen="configure"] .pd-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1rem}
+.app[data-screen="configure"] .pd-t{font-size:.86rem;font-weight:600;color:var(--text-strong)}
+.app[data-screen="configure"] .pd-v{margin-left:.45rem;font-size:.6875rem;font-weight:400;color:var(--text-muted)}
+.app[data-screen="configure"] .pd-s{font-size:.75rem;line-height:1.35;color:var(--text-muted)}
+.app[data-screen="configure"] .pd-n{font-size:.75rem;line-height:1.35;color:var(--accent-soft)}
+.app[data-screen="configure"] .pd-row.off .pd-n{color:var(--text-muted)}
+.app[data-screen="configure"] .pd-empty{margin:1.5rem 0;text-align:center;font-size:.8rem;color:var(--text-muted)}
+.app[data-screen="configure"] .pd-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1.25rem}
+.app[data-screen="configure"] .pd-lic{font-size:.7rem;line-height:1.35;color:var(--text-muted)}
+@media (prefers-reduced-motion:reduce){.app[data-screen="configure"] .pd-t-enter .ports-dialog,.app[data-screen="configure"] .pd-t-leave .ports-dialog{transition:none}.app[data-screen="configure"] .pd-t-from .ports-dialog{transform:none}@starting-style{.app[data-screen="configure"] .mod[data-port-tile]{transform:none}}}
+@media (prefers-reduced-transparency:reduce){.app[data-screen="configure"] .ports-overlay{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.6)}.app[data-screen="configure"] .ports-dialog{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--panel)}}
+@media (max-width:520px){.app[data-screen="configure"] .ports-overlay{align-items:flex-end;padding:0}.app[data-screen="configure"] .ports-dialog{width:100%;max-height:88vh;border-radius:20px 20px 0 0}.app[data-screen="configure"] .pd-t-from .ports-dialog{transform:translateY(24px)}}
 .app[data-screen="configure"] .ex{display:flex;align-items:center;gap:.7rem;padding:.7rem .75rem;border-radius:var(--radius-lg);cursor:pointer;background:var(--info-bg);border:1px solid var(--info-line)}
 .app[data-screen="configure"] .ex-ic{flex:none;display:grid;place-items:center;width:2.125rem;height:2.125rem;border-radius:.625rem;background:var(--info);color:var(--accent-ink)}
 .app[data-screen="configure"] .ex-ic svg{width:1.125rem;height:1.125rem;fill:currentColor;stroke:none}

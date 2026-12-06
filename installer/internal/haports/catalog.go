@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/bundle"
 )
@@ -44,6 +45,7 @@ type Port struct {
 	Arches         map[string][]File `json:"arches"`
 	Title          map[string]string `json:"-"`
 	Description    map[string]string `json:"-"`
+	Icon           string            `json:"-"`
 }
 
 // File is a downloadable wheel. Wheels of the port itself use Name as the
@@ -75,6 +77,10 @@ func Verify(raw, sig []byte, pub ed25519.PublicKey) error {
 
 // Parse decodes a format 2 catalog and fills each port's title and
 // description from its manifest.
+// iconPathRe is the only icon form the installer renders: the "d" attribute of
+// one SVG path on a 24x24 grid. Anything else is dropped, never rendered.
+var iconPathRe = regexp.MustCompile(`^[MmLlHhVvCcSsQqTtAaZz0-9 .,-]{1,1000}$`)
+
 func Parse(raw []byte) (*Catalog, error) {
 	var c Catalog
 	if err := json.Unmarshal(raw, &c); err != nil {
@@ -89,6 +95,7 @@ func Parse(raw []byte) (*Catalog, error) {
 			HAPort struct {
 				Title       map[string]string `json:"title"`
 				Description map[string]string `json:"description"`
+				Icon        string            `json:"icon"`
 			} `json:"ha_port"`
 		}
 		if len(p.Manifest) > 0 {
@@ -98,6 +105,9 @@ func Parse(raw []byte) (*Catalog, error) {
 		}
 		p.Title = m.HAPort.Title
 		p.Description = m.HAPort.Description
+		if iconPathRe.MatchString(m.HAPort.Icon) {
+			p.Icon = m.HAPort.Icon
+		}
 	}
 	return &c, nil
 }

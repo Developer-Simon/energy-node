@@ -160,6 +160,9 @@ type StepView struct {
 	Requires string `json:"requires,omitempty"`
 	// FirstInstallOnly: die Vorgabe "an" gilt nur bei der Erstinstallation.
 	FirstInstallOnly bool `json:"first_install_only,omitempty"`
+	// HAPorts markiert den Schritt der Home-Assistant-Ports (Schritt 87): die
+	// Oberflaeche zeigt dafuer eine eigene Karte statt eines Schalters.
+	HAPorts bool `json:"ha_ports,omitempty"`
 }
 
 // ManifestView ist der fuer die Oberflaeche interessante Teil des Manifests.
@@ -436,14 +439,16 @@ type HAPortsView struct {
 // nicht laeuft (leer, wenn Available). Installed ist die installierte Version,
 // leer wenn keine.
 type HAPortView struct {
-	Domain          string            `json:"domain"`
-	Version         string            `json:"version"`
-	Title           map[string]string `json:"title"`
-	Description     map[string]string `json:"description"`
-	Available       bool              `json:"available"`
-	Reason          string            `json:"reason"`
-	Installed       string            `json:"installed"`
-	UpdateAvailable bool              `json:"update_available"`
+	Domain      string            `json:"domain"`
+	Version     string            `json:"version"`
+	Title       map[string]string `json:"title"`
+	Description map[string]string `json:"description"`
+	// Icon ist der Pfad (d-Attribut, Raster 24x24) des Symbols, leer ohne.
+	Icon            string `json:"icon,omitempty"`
+	Available       bool   `json:"available"`
+	Reason          string `json:"reason"`
+	Installed       string `json:"installed"`
+	UpdateAvailable bool   `json:"update_available"`
 }
 
 // HotspotView ist die Antwort von GET /api/hotspot: Name und Passwort des

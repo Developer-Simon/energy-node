@@ -163,6 +163,7 @@ func (h *Host) HAPorts(ctx context.Context) (*hostapi.HAPortsView, error) {
 			Version:     o.Version,
 			Title:       o.Title,
 			Description: o.Description,
+			Icon:        o.Icon,
 			Available:   o.Available,
 			Reason:      o.Reason,
 		}
