@@ -103,6 +103,9 @@
               </div>
             </template>
           </div>
+          <ul class="expert-selected" x-show="expertPortList.length">
+            <template x-for="domain in expertPortList" :key="domain"><li><span x-text="domain"></span><span class="expert-tag" x-text="t('configure.expert.tag')"></span></li></template>
+          </ul>
           <template x-if="updatesLine">
             <p class="mod-hint"><template x-if="updatesLine.detail"><span class="svc-d" x-text="updatesLine.detail"></span></template><template x-if="updatesLine.check"><button type="button" class="svc-check" @click="checkUpdates()" x-text="t('system_updates.check')"></button></template></p>
           </template>
