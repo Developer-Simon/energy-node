@@ -49,8 +49,8 @@ def service_name(domain: str) -> str:
 def _load_devices(path: Path) -> list:
     """Return the device records; raise ValueError naming the problem.
 
-    The file is a top-level array. Das Altformat ``{"devices": [...]}`` wird
-    entfernt, sobald kein Node es mehr hat.
+    The file is a top-level array. The legacy format ``{"devices": [...]}`` is
+    removed once no node has it any more.
     """
     if not path.exists():
         return []
