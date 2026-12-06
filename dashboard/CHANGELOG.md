@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.1-pre.5 (2026-12-06)
+## v0.12.1-pre.6 (2026-12-06)
 
 ### Features
 
@@ -9,6 +9,7 @@
 - **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
 - **installer:** offer Home Assistant ports in the selection (#321) (9642317)
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
+- **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323)
 - **dashboard:** mark expert-mode ports as not signed (312a903)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
 - **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
@@ -31,6 +32,7 @@
 
 ### Fixes
 
+- **dashboard:** implement the expert-mode methods of the web UI backend (04b32e2)
 - **dashboard:** show port sections in the system settings form (1856b7d)
 - **energy:** show role edges with the data layer on the live core (124761f)
 - **overview:** make viewport attach idempotent (7d40301)

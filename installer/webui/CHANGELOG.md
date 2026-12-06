@@ -33,6 +33,7 @@
 ### Tests
 
 - **installer:** expect the expert-mode fields in the selection PUT (35e3087)
+- **installer:** add the expert-mode card to the configure reference (07f9d4c)
 
 ## v0.4.0 (2026-12-02)
 
