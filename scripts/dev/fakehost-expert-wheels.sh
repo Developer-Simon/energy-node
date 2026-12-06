@@ -1,21 +1,34 @@
 #!/usr/bin/env bash
 # Builds the two wheels for the dev fakehost with the expert-mode builder
 # (installer/cmd/fakehost-expert): the builder from the ports repo and the
-# energy_node_common layer from this repo. The ports repo is only read: the
-# builder is built from a copy, so its tree stays as it is.
+# energy_node_common layer. The ports repo is only read: the builder is built
+# from a copy, so its tree stays as it is.
 #
-# usage: scripts/dev/fakehost-expert-wheels.sh <ports-repo> <out-dir>
+# usage: scripts/dev/fakehost-expert-wheels.sh <ports-repo> <out-dir> [layer-repo]
+#   ports-repo  checkout of the ports repo (ha.json, rules.json, layer.json, ports/)
+#   out-dir     receives builder/ and layer/ with one wheel each
+#   layer-repo  checkout with libs/energy_node_common, default: the checkout
+#               this script lives in. Use it when this branch's layer is older
+#               than the one the builder needs (ha.surface).
 # PYTHON selects the interpreter, default .venv/bin/python of this repo or python3.
 set -euo pipefail
 
-if [ "$#" -ne 2 ]; then
-	echo "usage: $0 <ports-repo> <out-dir>" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+	echo "usage: $0 <ports-repo> <out-dir> [layer-repo]" >&2
 	exit 2
 fi
 ports="$(cd "$1" && pwd)"
 mkdir -p "$2"
 out="$(cd "$2" && pwd)"
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
+layer_repo="$repo"
+if [ "$#" -eq 3 ]; then
+	layer_repo="$(cd "$3" && pwd)"
+fi
+if [ ! -d "$layer_repo/libs/energy_node_common" ]; then
+	echo "error: $layer_repo/libs/energy_node_common fehlt" >&2
+	exit 1
+fi
 
 py="${PYTHON:-}"
 if [ -z "$py" ]; then
@@ -46,11 +59,11 @@ build_wheel() {
 	fi
 }
 
-# Layer: energy_node_common straight from this repo, copied so the build
+# Layer: energy_node_common from the layer checkout, copied so the build
 # leaves no build/ or egg-info folder behind.
 layer_src="$work/layer"
 mkdir -p "$layer_src"
-tar -C "$repo/libs/energy_node_common" -cf - . | tar -C "$layer_src" -xf -
+tar -C "$layer_repo/libs/energy_node_common" -cf - . | tar -C "$layer_src" -xf -
 rm -rf "$out/layer"
 build_wheel "$layer_src" "$out/layer"
 
