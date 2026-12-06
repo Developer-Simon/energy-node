@@ -26,6 +26,17 @@
       targetUser: '',
       targetBase: '',
       busy: false,
+      // Expertenmodus: Einklappen, Angebot und Probebau-Berichte je Domain,
+      // die gewaehlten Expertenports und ihre Geraetedateien als Text.
+      expertOpen: false,
+      expertView: null,
+      expertQuery: '',
+      expertDomain: '',
+      expertReports: {},
+      expertBusy: false,
+      expertConfirm: false,
+      expertPorts: [],
+      expertDeviceText: {},
 
       get shell() {
         return window.Installer.shell;
@@ -53,6 +64,13 @@
           this.manifest = results[0];
           this.steps = Object.assign({}, results[1].steps);
           this.haPorts = (results[1].ha_ports || []).slice();
+          this.expertPorts = (results[1].ha_ports_expert || []).slice();
+          var savedDevices = results[1].ha_ports_expert_devices || {};
+          var deviceText = {};
+          Object.keys(savedDevices).forEach(function (domain) {
+            deviceText[domain] = JSON.stringify(savedDevices[domain], null, 2);
+          });
+          this.expertDeviceText = deviceText;
           window.Services.dropUnmet(this.manifest, this.steps);
           // Ein allgemeines Bundle traegt kein Ziel: dann gilt der Benutzer,
           // mit dem die Verbindung besteht, und sein Heimatverzeichnis.
@@ -65,6 +83,8 @@
           if (kept) {
             this.steps = Object.assign({}, kept.steps);
             this.haPorts = (kept.haPorts || []).slice();
+            this.expertPorts = (kept.expertPorts || []).slice();
+            this.expertDeviceText = Object.assign({}, kept.expertDeviceText || {});
             this.mqttPassword = kept.mqttPassword;
             this.adminPassword = kept.adminPassword;
             this.hotspotPassword = kept.hotspotPassword || '';
@@ -232,6 +252,155 @@
         }
       },
 
+      get expertStatusText() {
+        var view = this.expertView;
+        if (!view || view.status === 'ok') {
+          return '';
+        }
+        if (view.status === 'no_python') {
+          var found = view.python ? window.I18n.t('configure.expert.python.found', { version: view.python }) : '';
+          return window.I18n.t('configure.expert.status.no_python') + (found ? ' ' + found : '');
+        }
+        return window.I18n.t('configure.haports.status.' + view.status);
+      },
+
+      // Der Expertenbereich laedt das Angebot erst beim Aufklappen. Fehlt es,
+      // bleibt der Bereich mit dem Hinweis "offline" stehen.
+      async loadExpert() {
+        try {
+          this.expertView = await window.Api.get('/api/ha-ports/expert');
+        } catch (err) {
+          this.expertView = { status: 'offline', python: '', pretest: false, components: [], builds: {} };
+        }
+        var builds = this.expertView.builds || {};
+        var reports = {};
+        Object.keys(builds).forEach(function (domain) {
+          reports[domain] = this.normalizeReport(builds[domain]);
+        }, this);
+        this.expertReports = reports;
+      },
+
+      toggleExpert() {
+        this.expertOpen = !this.expertOpen;
+        if (this.expertOpen && !this.expertView) {
+          this.loadExpert();
+        }
+      },
+
+      get expertSuggestions() {
+        return window.Services.expertSuggestions(this.expertView ? this.expertView.components : [], this.expertQuery);
+      },
+
+      get expertDomainError() {
+        return this.expertDomain && !window.Services.expertDomainValid(this.expertDomain) ? window.I18n.t('configure.expert.domain.invalid') : '';
+      },
+
+      get expertCanBuild() {
+        return !this.expertBusy && !this.busy && !!this.expertDomain && window.Services.expertDomainValid(this.expertDomain);
+      },
+
+      // syncExpertDomain: die Eingabe ist zugleich die Domain des Probebaus. Eine
+      // andere Domain verlangt die Bestaetigung neu.
+      syncExpertDomain() {
+        this.expertDomain = String(this.expertQuery || '').trim();
+        this.expertConfirm = false;
+      },
+
+      expertPick(domain) {
+        this.expertQuery = domain;
+        this.syncExpertDomain();
+      },
+
+      // normalizeReport: fehlende Listen kommen als null, die Oberflaeche rechnet mit leeren.
+      normalizeReport(report) {
+        report.warnings = report.warnings || [];
+        report.missing_names = report.missing_names || [];
+        return report;
+      },
+
+      get currentReport() {
+        return this.expertDomain ? (this.expertReports[this.expertDomain] || null) : null;
+      },
+
+      async expertBuild() {
+        if (!this.expertCanBuild) {
+          return;
+        }
+        var domain = this.expertDomain;
+        this.expertBusy = true;
+        this.expertConfirm = false;
+        this.shell.error = null;
+        try {
+          this.expertReports[domain] = this.normalizeReport(await window.Api.post('/api/ha-ports/expert/build', { domain: domain }));
+        } catch (err) {
+          this.shell.fail(err);
+        } finally {
+          this.expertBusy = false;
+        }
+      },
+
+      // reasonText: der Grund eines abgelehnten oder fehlgeschlagenen Baus,
+      // sonst der Bericht selbst.
+      reasonText(report) {
+        var key = 'configure.expert.reason.' + report.reason;
+        var text = report.reason ? window.I18n.t(key) : '';
+        return text && text !== key ? text : (report.detail || report.reason || '');
+      },
+
+      openIssue(report) {
+        if (report.issue_url) {
+          window.open(report.issue_url, '_blank', 'noopener');
+        }
+      },
+
+      expertText(domain) {
+        return this.expertDeviceText[domain] !== undefined ? this.expertDeviceText[domain] : window.Services.expertTemplate;
+      },
+
+      setExpertText(value) {
+        this.expertDeviceText[this.expertDomain] = value;
+      },
+
+      get expertTextValid() {
+        return window.Services.parseExpertDevices(this.expertText(this.expertDomain)) !== null;
+      },
+
+      // Alle gewaehlten Expertenports brauchen eine gueltige Geraeteliste.
+      get expertValid() {
+        var self = this;
+        return this.expertPorts.every(function (domain) {
+          return window.Services.parseExpertDevices(self.expertText(domain)) !== null;
+        });
+      },
+
+      expertOn(domain) {
+        return this.expertPorts.indexOf(domain) !== -1;
+      },
+
+      // Ein Expertenport laesst sich nur waehlen, wenn der Bau ok war, die
+      // Bestaetigung gesetzt ist und die Geraeteliste gilt. Abwaehlen geht immer.
+      toggleExpertPort(domain) {
+        if (this.expertOn(domain)) {
+          this.expertPorts = this.expertPorts.filter(function (item) { return item !== domain; });
+          return;
+        }
+        var report = this.expertReports[domain];
+        if (!report || report.status !== 'ok' || !this.expertConfirm || window.Services.parseExpertDevices(this.expertText(domain)) === null) {
+          return;
+        }
+        this.expertPorts = this.expertPorts.concat([domain]).sort();
+      },
+
+      // Die Geraetedateien der gewaehlten Expertenports als Objekt fuer die Auswahl.
+      expertDevicesPayload() {
+        var self = this;
+        var out = {};
+        this.expertPorts.forEach(function (domain) {
+          out[domain] = window.Services.parseExpertDevices(self.expertText(domain)) || [];
+        });
+        return out;
+      },
+
       // Die Module der Konfiguration (services, tuning, example), null ohne Manifest.
       get mods() {
         return this.manifest ? window.Services.modules(this.manifest, { steps: this.steps }, this.shell) : null;
@@ -284,11 +453,11 @@
 
       get canStart() {
         return !this.busy && !!this.manifest && !!this.mqttUser && !!this.mqttPassword &&
-          !!this.adminPassword && !!this.targetUser && !!this.targetBase && this.hotspotPasswordValid;
+          !!this.adminPassword && !!this.targetUser && !!this.targetBase && this.hotspotPasswordValid && this.expertValid;
       },
 
       get canApply() {
-        return !this.busy && !!this.manifest;
+        return !this.busy && !!this.manifest && this.expertValid;
       },
 
       // start reicht die Eingaben an das Dashboard weiter, dort beginnt der
@@ -301,6 +470,9 @@
         this.shell.installInput = {
           steps: Object.assign({}, this.steps),
           haPorts: this.haPorts.slice(),
+          expertPorts: this.expertPorts.slice(),
+          expertDeviceText: Object.assign({}, this.expertDeviceText),
+          expertDevices: this.expertDevicesPayload(),
           mqttUser: this.mqttUser,
           mqttPassword: this.mqttPassword,
           adminPassword: this.adminPassword,
@@ -318,7 +490,12 @@
         this.busy = true;
         this.shell.error = null;
         try {
-          this.shell.shared.selection = await window.Api.put('/api/selection', { steps: this.steps, ha_ports: this.haPorts });
+          this.shell.shared.selection = await window.Api.put('/api/selection', {
+            steps: this.steps,
+            ha_ports: this.haPorts,
+            ha_ports_expert: this.expertPorts,
+            ha_ports_expert_devices: this.expertDevicesPayload(),
+          });
           this.shell.shared.servicesOnly = false;
           this.shell.back('preview');
         } catch (err) {

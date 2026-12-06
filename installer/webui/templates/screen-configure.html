@@ -132,6 +132,48 @@
           <template x-if="hasPorts && portsView && portsView.ports.length > portTiles.length"><button type="button" class="ports-all" @click="openAllPorts()"><span x-text="t('configure.haports.all', { n: portsView.ports.length })"></span>{{template "icon-chevron"}}</button></template>
           <p class="mod-hint" aria-hidden="true" x-text="hintText.services"></p>
           <template x-if="portsView && portsView.ports.length"><p class="hint" x-text="t('configure.haports.license')"></p></template>
+          <template x-if="hasPorts">
+          <div class="expert">
+            <button type="button" class="ports-all expert-toggle" :aria-expanded="expertOpen" aria-controls="expert-panel" @click="toggleExpert()"><span x-text="t('configure.expert.heading')"></span>{{template "icon-chevron"}}</button>
+            <template x-if="expertPorts.length"><ul class="expert-selected"><template x-for="domain in expertPorts" :key="domain"><li><span x-text="domain"></span><span class="expert-tag" x-text="t('configure.expert.tag')"></span></li></template></ul></template>
+            <div class="expert-panel" id="expert-panel" x-show="expertOpen" x-cloak>
+              <p class="hint" x-text="t('configure.expert.notice')"></p>
+              <template x-if="expertView && expertView.status !== 'ok'"><p class="mods-na" x-text="expertStatusText"></p></template>
+              <template x-if="expertView && expertView.status === 'ok'">
+              <div class="expert-body">
+                <div class="expert-search">
+                  <input type="search" x-model="expertQuery" @input="syncExpertDomain()" :placeholder="t('configure.expert.search')" :aria-label="t('configure.expert.search')" autocomplete="off" spellcheck="false" :aria-invalid="!!expertDomainError">
+                  <button type="button" class="expert-build" :disabled="!expertCanBuild" @click="expertBuild()" x-text="t('configure.expert.build')"></button>
+                </div>
+                <p class="expert-err" x-show="expertDomainError" x-text="expertDomainError"></p>
+                <p class="hint" x-show="expertBusy" x-text="t('configure.expert.building')"></p>
+                <ul class="expert-list" x-show="expertSuggestions.length">
+                  <template x-for="item in expertSuggestions" :key="item.domain">
+                    <li><button type="button" class="expert-pick" :class="{ curated: item.curated }" :disabled="item.curated" @click="expertPick(item.domain)"><span x-text="item.domain"></span><span class="expert-note" x-show="item.curated" x-text="t('configure.expert.curated')"></span></button></li>
+                  </template>
+                </ul>
+                <template x-if="currentReport && currentReport.status === 'ok'">
+                <div class="expert-report">
+                  <template x-if="currentReport.warnings.length"><ul class="expert-warn"><template x-for="warning in currentReport.warnings" :key="warning"><li x-text="warning"></li></template></ul></template>
+                  <template x-if="currentReport.pretest === 'skipped'"><p class="hint" x-text="t('configure.expert.pretest_skipped')"></p></template>
+                  <label class="expert-confirm"><input type="checkbox" :checked="expertConfirm" @change="expertConfirm = $event.target.checked"><span x-text="t('configure.expert.confirm')"></span></label>
+                  <label class="expert-use" :class="{ off: !expertConfirm }"><span class="settings-toggle"><input type="checkbox" role="switch" :checked="expertOn(expertDomain)" :disabled="!expertConfirm || !expertTextValid" @change="toggleExpertPort(expertDomain)"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span><span x-text="t('configure.expert.use')"></span></label>
+                  <label class="field"><span class="lbl" x-text="t('configure.expert.devices')"></span><textarea class="expert-json" spellcheck="false" :value="expertText(expertDomain)" @input="setExpertText($event.target.value)"></textarea></label>
+                  <p class="expert-err" x-show="!expertTextValid" x-text="t('configure.expert.devices.invalid')"></p>
+                </div>
+                </template>
+                <template x-if="currentReport && currentReport.status !== 'ok'">
+                <div class="expert-report">
+                  <p class="expert-reason" x-text="reasonText(currentReport)"></p>
+                  <template x-if="currentReport.missing_names.length"><div><p class="hint" x-text="t('configure.expert.missing')"></p><ul class="expert-warn"><template x-for="name in currentReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
+                  <template x-if="currentReport.issue_url"><button type="button" class="expert-build" @click="openIssue(currentReport)" x-text="t('configure.expert.issue')"></button></template>
+                </div>
+                </template>
+              </div>
+              </template>
+            </div>
+          </div>
+          </template>
         </section>
         <template x-if="mods.example">
           <label class="card ex" :class="{ on: mods.example.on }">

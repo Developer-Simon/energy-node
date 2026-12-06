@@ -223,7 +223,12 @@
         this.busy = true;
         shell.error = null;
         try {
-          shell.shared.selection = await window.Api.put('/api/selection', { steps: input.steps, ha_ports: input.haPorts || [] });
+          shell.shared.selection = await window.Api.put('/api/selection', {
+            steps: input.steps,
+            ha_ports: input.haPorts || [],
+            ha_ports_expert: input.expertPorts || [],
+            ha_ports_expert_devices: input.expertDevices || {},
+          });
           var response = await window.Api.post('/api/run', {
             mode: 'install',
             mqtt_user: input.mqttUser,

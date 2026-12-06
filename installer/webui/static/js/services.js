@@ -280,6 +280,28 @@
       };
     },
 
+    // Expertenmodus: die Vorlage der Geraetedatei, die Pruefung der Domain
+    // (Kleinbuchstaben, Ziffern, Unterstrich) und der Geraeteliste (eine
+    // JSON-Liste, sonst null) sowie die Vorschlaege aus den Komponenten.
+    expertTemplate: '[{"id": "1", "name": "<Titel>", "data": {}, "options": {}}]',
+    expertDomainValid: function (domain) {
+      return /^[a-z0-9_]+$/.test(domain);
+    },
+    parseExpertDevices: function (text) {
+      try {
+        var value = JSON.parse(text);
+        return Array.isArray(value) ? value : null;
+      } catch (err) {
+        return null;
+      }
+    },
+    expertSuggestions: function (components, query) {
+      var q = String(query || '').toLowerCase();
+      return (components || []).filter(function (item) {
+        return !q || item.domain.indexOf(q) !== -1;
+      });
+    },
+
     groupOf: function (groups, stepId) {
       for (var i = 0; i < groups.length; i++) {
         if (groups[i].ids.indexOf(stepId) >= 0) {
