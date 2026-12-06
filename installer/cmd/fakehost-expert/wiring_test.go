@@ -89,7 +89,7 @@ func TestExpertHooksRunThroughTheRunner(t *testing.T) {
 	if !run.has("ha_ports_builder components --json") {
 		t.Errorf("components not run through the runner: %v", run.calls)
 	}
-	if !run.has("install --no-index " + builder + " " + layer) {
+	if !run.has("install --no-index --no-deps " + builder + " " + layer) {
 		t.Errorf("the two local wheels not installed: %v", run.calls)
 	}
 

@@ -62,7 +62,10 @@ func EnsureVenv(ctx context.Context, py PythonInfo, cacheDir string, builder, la
 	if out, err := run(ctx, py.Path, create...); err != nil {
 		return "", commandError("create venv", err, out)
 	}
-	if out, err := run(ctx, vpy, "-m", "pip", "install", "--no-index", builder.Path, layer.Path); err != nil {
+	// --no-deps: energy_node_common requires paho-mqtt, which is not in the
+	// venv yet and cannot come from the local wheels, so the dependencies
+	// are installed from the network below.
+	if out, err := run(ctx, vpy, "-m", "pip", "install", "--no-index", "--no-deps", builder.Path, layer.Path); err != nil {
 		return "", commandError("install builder wheels", err, out)
 	}
 	// energy_node_common imports paho-mqtt (slave.py), so it is needed next

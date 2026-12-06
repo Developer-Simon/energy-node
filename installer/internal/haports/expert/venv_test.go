@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/haports"
@@ -118,5 +119,32 @@ func TestEnsureVenvInstallsNetworkPackages(t *testing.T) {
 	want := []string{"aiohttp", "paho-mqtt"}
 	if len(pipNetwork) < 3 || pipNetwork[len(pipNetwork)-2] != want[0] || pipNetwork[len(pipNetwork)-1] != want[1] {
 		t.Fatalf("network pip install = %v, want it to end with %v", pipNetwork, want)
+	}
+}
+
+func TestEnsureVenvLocalWheelsWithoutDeps(t *testing.T) {
+	cache := t.TempDir()
+	srcDir := t.TempDir()
+	builderData := []byte("builder wheel")
+	layerData := []byte("layer wheel")
+	builder := writeLocal(t, srcDir, "builder.whl", builderData, sha256Hex(builderData))
+	layer := writeLocal(t, srcDir, "energy_node_common.whl", layerData, sha256Hex(layerData))
+
+	var localInstall []string
+	run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if len(args) >= 3 && args[0] == "-m" && args[1] == "venv" {
+			return nil, os.MkdirAll(args[2], 0o755)
+		}
+		if len(args) >= 4 && args[1] == "pip" && args[2] == "install" && args[3] == "--no-index" {
+			localInstall = args
+		}
+		return nil, nil
+	}
+	if _, err := EnsureVenv(context.Background(), PythonInfo{Path: "python3", Minor: 13}, cache, builder, layer, run); err != nil {
+		t.Fatalf("EnsureVenv: %v", err)
+	}
+	want := []string{"-m", "pip", "install", "--no-index", "--no-deps", builder.Path, layer.Path}
+	if !slices.Equal(localInstall, want) {
+		t.Fatalf("local install = %v, want %v", localInstall, want)
 	}
 }
