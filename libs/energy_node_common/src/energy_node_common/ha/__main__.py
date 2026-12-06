@@ -2,15 +2,17 @@
 
 Usage: ``python3 -m energy_node_common.ha <domain> [--config PATH] [--language de]``
 
-The devices file ``<devices_dir>/ha_<domain>_devices.json`` holds
-``{"devices": [...]}``, one record per device. Each record becomes one config
-entry of the integration. Follows the Home Assistant API surface.
+The devices file ``<devices_dir>/ha_<domain>_devices.json`` holds a top-level
+array with one record per device. Each record becomes one config entry of the
+integration. The older ``{"devices": [...]}`` object is still read until no
+node writes it any more. Follows the Home Assistant API surface.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib.util
 import json
 import logging
 import signal
@@ -45,18 +47,25 @@ def service_name(domain: str) -> str:
 
 
 def _load_devices(path: Path) -> list:
-    """Return the device records; raise ValueError naming the problem."""
+    """Return the device records; raise ValueError naming the problem.
+
+    The file is a top-level array. Das Altformat ``{"devices": [...]}`` wird
+    entfernt, sobald kein Node es mehr hat.
+    """
     if not path.exists():
         return []
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError(f"kein gueltiges JSON ({exc})") from exc
-    if not isinstance(document, dict):
-        raise ValueError("erwartet ein Objekt mit dem Schluessel 'devices'")
-    devices = document.get("devices", [])
-    if not isinstance(devices, list):
-        raise ValueError("'devices' ist keine Liste")
+    if isinstance(document, dict):
+        devices = document.get("devices", [])
+        if not isinstance(devices, list):
+            raise ValueError("'devices' ist keine Liste")
+    elif isinstance(document, list):
+        devices = document
+    else:
+        raise ValueError("erwartet eine Liste von Geräten (oder das Altformat mit 'devices')")
     for index, rec in enumerate(devices):
         if not isinstance(rec, dict) or "id" not in rec:
             raise ValueError(f"Gerät {index} ohne 'id'")
@@ -83,6 +92,10 @@ async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client)
         return 2
     if not devices:
         print(f"{devices_path}: keine Geräte konfiguriert", file=sys.stderr)
+        return 2
+    if importlib.util.find_spec(package_for(args.domain)) is None:
+        print(f"Port {args.domain} ist nicht installiert "
+              f"(Paket {package_for(args.domain)} fehlt)", file=sys.stderr)
         return 2
 
     outstation = f"outstation/{service}"

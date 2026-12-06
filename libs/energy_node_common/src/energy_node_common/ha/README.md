@@ -50,23 +50,23 @@ with `strings.json` as the last fallback. Entity names come from
 `entity.<platform>.<translation_key>.name`, placeholders included.
 
 The configuration lives in `ha_<domain>_devices.json` in the devices directory.
-Each record mirrors a Home Assistant config entry:
+It is a top-level array, and each record mirrors a Home Assistant config entry:
 
 ```json
-{
-  "devices": [
-    {
-      "id": "home",
-      "name": "Home",
-      "data": {"latitude": 52.5, "longitude": 13.4},
-      "options": {},
-      "subentries": [
-        {"type": "plane", "title": "South roof", "data": {"declination": 30}}
-      ]
-    }
-  ]
-}
+[
+  {
+    "id": "home",
+    "name": "Home",
+    "data": {"latitude": 52.5, "longitude": 13.4},
+    "options": {},
+    "subentries": [
+      {"type": "plane", "title": "South roof", "data": {"declination": 30}}
+    ]
+  }
+]
 ```
+
+The older `{"devices": [...]}` object is still read, but new files use the array.
 
 Subentries get the IDs `<id>_0`, `<id>_1` and so on.
 
@@ -82,7 +82,9 @@ The systemd template `energy-node-ha@.service` runs it as
 `energy-node-ha@<domain>.service` and restarts it after a failure. If setup
 fails, for example because the API is not reachable, the runner reports the
 service offline with the reason and exits with code 1. Without configured
-devices, or with a devices file it cannot read, it exits with code 2.
+devices, with a devices file it cannot read, or when the port package
+`energy_node_ha_<domain>` is not installed, it exits with code 2 before it
+connects to MQTT.
 
 ## Topics
 
