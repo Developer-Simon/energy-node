@@ -26,7 +26,7 @@ type LocalFile struct {
 }
 
 // EnsureVenv returns the Python of a builder venv that holds the builder
-// wheel, the layer wheel and aiohttp for the pretest. The venv lives under
+// wheel, the layer wheel, aiohttp and paho-mqtt for the pretest. The venv lives under
 // cacheDir and is reused while both wheel hashes stay the same.
 func EnsureVenv(ctx context.Context, py PythonInfo, cacheDir string, builder, layer LocalFile, run Runner) (string, error) {
 	if len(builder.SHA256) < 12 || len(layer.SHA256) < 12 {
@@ -65,8 +65,10 @@ func EnsureVenv(ctx context.Context, py PythonInfo, cacheDir string, builder, la
 	if out, err := run(ctx, vpy, "-m", "pip", "install", "--no-index", builder.Path, layer.Path); err != nil {
 		return "", commandError("install builder wheels", err, out)
 	}
-	if out, err := run(ctx, vpy, "-m", "pip", "install", "aiohttp"); err != nil {
-		return "", commandError("install aiohttp", err, out)
+	// energy_node_common imports paho-mqtt (slave.py), so it is needed next
+	// to aiohttp for the pretest.
+	if out, err := run(ctx, vpy, "-m", "pip", "install", "aiohttp", "paho-mqtt"); err != nil {
+		return "", commandError("install aiohttp and paho-mqtt", err, out)
 	}
 	if err := os.WriteFile(filepath.Join(dir, venvMarker), nil, 0o644); err != nil {
 		return "", err

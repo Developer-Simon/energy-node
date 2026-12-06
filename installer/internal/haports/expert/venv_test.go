@@ -91,3 +91,32 @@ func TestEnsureVenvBuilderHashMismatch(t *testing.T) {
 		t.Fatalf("venv directory left behind after hash mismatch: %v", entries)
 	}
 }
+
+func TestEnsureVenvInstallsNetworkPackages(t *testing.T) {
+	cache := t.TempDir()
+	srcDir := t.TempDir()
+	builderData := []byte("builder wheel")
+	layerData := []byte("layer wheel")
+	builder := writeLocal(t, srcDir, "builder.whl", builderData, sha256Hex(builderData))
+	layer := writeLocal(t, srcDir, "energy_node_common.whl", layerData, sha256Hex(layerData))
+
+	var pipNetwork []string
+	run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+		// Creating the venv leaves its directory behind, as the real command does.
+		if len(args) >= 3 && args[0] == "-m" && args[1] == "venv" {
+			return nil, os.MkdirAll(args[2], 0o755)
+		}
+		// The network install is the pip call that names no local wheel.
+		if len(args) >= 4 && args[1] == "pip" && args[2] == "install" && args[3] != "--no-index" {
+			pipNetwork = args
+		}
+		return nil, nil
+	}
+	if _, err := EnsureVenv(context.Background(), PythonInfo{Path: "python3", Minor: 13}, cache, builder, layer, run); err != nil {
+		t.Fatalf("EnsureVenv: %v", err)
+	}
+	want := []string{"aiohttp", "paho-mqtt"}
+	if len(pipNetwork) < 3 || pipNetwork[len(pipNetwork)-2] != want[0] || pipNetwork[len(pipNetwork)-1] != want[1] {
+		t.Fatalf("network pip install = %v, want it to end with %v", pipNetwork, want)
+	}
+}
