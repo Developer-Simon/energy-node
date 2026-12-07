@@ -547,3 +547,44 @@ test('Expertenbereich: ein veralteter Bau zeigt den Hinweis mit Neu-bauen-Knopf 
   assert.equal(document.querySelector('.expert-stale'), null, 'aktueller Bau ohne Hinweis');
   assert.equal(poolChip().style.display, 'none', 'Poolchip weg bei aktuell');
 });
+
+test('Expertenbereich: ein zweiter Ladeauftrag startet keine zweite Anfrage, solange die erste laeuft', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  let gets = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  window.fetch = async (url) => {
+    if (!String(url).endsWith('/api/ha-ports/expert')) {
+      throw new Error(`unexpected ${url}`);
+    }
+    gets++;
+    await gate;
+    return { ok: true, status: 200, json: async () => ({ status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} }) };
+  };
+  data().expertView = null;
+  data().loadExpert();
+  data().toggleExpert();
+  await settle();
+  assert.equal(gets, 1, 'nur eine Anfrage, solange die erste aussteht');
+  release();
+  await settle();
+  assert.equal(data().expertView.status, 'ok', 'die Antwort kommt an');
+});
+
+test('Expertenbereich: ein geladenes Angebot ersetzt einen Bericht aus dem Bau nicht', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  const report = (status) => ({
+    status, pretest: 'passed', warnings: [], missing_names: [], devices_hint: null, issue_url: null, port_dir: null,
+  });
+  window.fetch = async () => ({
+    ok: true, status: 200,
+    json: async () => ({ status: 'ok', python: '3.13.1', pretest: true, components: [], builds: { other_port: report('rejected'), sample_sensor: report('rejected') } }),
+  });
+  data().expertReports = { built_here: report('ok'), sample_sensor: report('ok') };
+  await data().loadExpert();
+  assert.equal(data().expertReports.built_here.status, 'ok', 'der Bericht aus dem Bau bleibt');
+  assert.equal(data().expertReports.other_port.status, 'rejected', 'ein geladener Bericht kommt dazu');
+  assert.equal(data().expertReports.sample_sensor.status, 'ok', 'der Bericht der Seite gewinnt');
+});

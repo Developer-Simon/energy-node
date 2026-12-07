@@ -34,6 +34,7 @@
       expertDomain: '',
       expertReports: {},
       expertBusy: false,
+      expertLoading: false,
       expertConfirm: false,
       expertPorts: [],
       expertDeviceText: {},
@@ -343,18 +344,27 @@
       // Der Expertenbereich laedt das Angebot beim Oeffnen der Seite, damit der
       // Zustand schon eingeklappt in der Karte steht. Scheitert es, zeigt die
       // Karte "Katalog nicht erreichbar".
+      // Ein zweiter Aufruf waehrend des Ladens startet keine zweite Anfrage.
+      // Berichte, die diese Seite schon hat (etwa aus einem Bau), gewinnen
+      // gegen das geladene Angebot.
       async loadExpert() {
+        if (this.expertLoading) {
+          return;
+        }
+        this.expertLoading = true;
         try {
           this.expertView = await window.Api.get('/api/ha-ports/expert');
         } catch (err) {
           this.expertView = { status: 'offline', python: '', pretest: false, components: [], builds: {} };
+        } finally {
+          this.expertLoading = false;
         }
         var builds = this.expertView.builds || {};
         var reports = {};
         Object.keys(builds).forEach(function (domain) {
           reports[domain] = this.normalizeReport(builds[domain]);
         }, this);
-        this.expertReports = reports;
+        this.expertReports = Object.assign(reports, this.expertReports);
       },
 
       toggleExpert() {
