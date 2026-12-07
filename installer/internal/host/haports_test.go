@@ -377,7 +377,12 @@ func hacsBuildFixture(t *testing.T, cache, portCommit string) {
 	if err := os.WriteFile(filepath.Join(outDir, "energy_node_ha_nina.whl"), []byte("wheel"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	report := `{"status": "ok", "domain": "nina", "reason": null, "detail": "", "warnings": [], "missing_names": [], "pretest": "skipped", "issue_url": null, "port_dir": "` + outDir + `"}`
+	// A Windows path needs escaping inside JSON, so marshal it.
+	portDir, err := json.Marshal(outDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := `{"status": "ok", "domain": "nina", "reason": null, "detail": "", "warnings": [], "missing_names": [], "pretest": "skipped", "issue_url": null, "port_dir": ` + string(portDir) + `}`
 	if err := os.WriteFile(reportPath, []byte(report), 0o644); err != nil {
 		t.Fatal(err)
 	}
