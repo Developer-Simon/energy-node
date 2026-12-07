@@ -359,7 +359,29 @@ test('expertTemplateFor setzt nur einfache, nicht geheime Vorgaben ein', () => {
   };
   const entry = JSON.parse(S.expertTemplateFor('tuya', hint, 'Tuya'))[0];
   assert.deepEqual(entry.data, { secret_key: null, name: 'x' });
-  assert.deepEqual(entry.options, { flag: false, zero: 0, obj: null });
+  assert.deepEqual(entry.options, { flag: false, zero: 0, obj: { a: 1 } });
+});
+
+test('expertTemplateFor uebernimmt verschachtelte Vorgaben als Kopie', () => {
+  const { S } = load();
+  const def = { headline_filter: '/(?!)/', area_filter: '.*', tags: ['a', null], deep: { on: false } };
+  const hint = {
+    keys: [{ key: 'filters', where: 'options', required: false, default: def, secret: false }],
+    warnings: [],
+  };
+  const entry = JSON.parse(S.expertTemplateFor('ha', hint, 'HA'))[0];
+  assert.deepEqual(entry.options, { filters: def });
+  assert.notEqual(entry.options.filters, def, 'die Vorlage ist eine Kopie der Vorgabe');
+  assert.deepEqual(entry.options.filters.tags, ['a', null]);
+});
+
+test('expertTemplateFor setzt keine verschachtelte geheime Vorgabe ein', () => {
+  const { S } = load();
+  const hint = {
+    keys: [{ key: 'auth', where: 'data', required: true, default: { token: 'x' }, secret: true }],
+    warnings: [],
+  };
+  assert.deepEqual(JSON.parse(S.expertTemplateFor('ha', hint, 'HA'))[0].data, { auth: null });
 });
 
 test('expertTemplateFor liefert ohne Hinweis die alte Vorlage', () => {
@@ -384,4 +406,7 @@ test('expertEmptyFields zaehlt leere Felder der ersten Geraeteliste', () => {
   ])), 1, '0 und false sind gefuellt, nur der leere String zaehlt');
   assert.equal(S.expertEmptyFields(JSON.stringify([{ id: '1', name: 'a' }])), 0, 'fehlendes data/options zaehlt nicht');
   assert.equal(S.expertEmptyFields('"text"'), 0);
+  assert.equal(S.expertEmptyFields(JSON.stringify([
+    { id: '1', name: 'a', data: { filters: { area: null, on: false } }, options: { tags: [null, '', 0, []], inner: {} } },
+  ])), 3, 'null und leerer Text in verschachtelten Objekten und Listen zaehlen, 0, false, {} und [] nicht');
 });

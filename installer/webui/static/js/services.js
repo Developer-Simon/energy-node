@@ -295,9 +295,8 @@
       hint.keys.forEach(function (item) {
         var value = null;
         var def = item.default;
-        if (def !== null && def !== undefined && !item.secret &&
-            (typeof def === 'string' || typeof def === 'number' || typeof def === 'boolean')) {
-          value = def;
+        if (def !== null && def !== undefined && !item.secret) {
+          value = JSON.parse(JSON.stringify(def));
         }
         if (item.where === 'options') {
           options[item.key] = value;
@@ -308,7 +307,8 @@
       return JSON.stringify([{ id: '1', name: title || domain, data: data, options: options }], null, 2);
     },
     // Zaehlt die leeren Felder (null oder leerer Text) in data und options
-    // des ersten Eintrags. Ungueltige Eingaben zaehlen als 0.
+    // des ersten Eintrags, auch in verschachtelten Objekten und Listen.
+    // Ungueltige Eingaben zaehlen als 0.
     expertEmptyFields: function (text) {
       var list;
       try {
@@ -319,17 +319,24 @@
       if (!Array.isArray(list) || !list.length || !list[0]) {
         return 0;
       }
+      var countEmpty = function (value) {
+        if (value === null || value === '') {
+          return 1;
+        }
+        if (!value || typeof value !== 'object') {
+          return 0;
+        }
+        return Object.keys(value).reduce(function (sum, key) {
+          return sum + countEmpty(value[key]);
+        }, 0);
+      };
       var count = 0;
       ['data', 'options'].forEach(function (part) {
         var values = list[0][part];
         if (!values || typeof values !== 'object') {
           return;
         }
-        Object.keys(values).forEach(function (key) {
-          if (values[key] === null || values[key] === '') {
-            count++;
-          }
-        });
+        count += countEmpty(values);
       });
       return count;
     },

@@ -420,7 +420,8 @@ pre-test is skipped, and the node checks the integration before it turns it on.
    ```
 
    After a successful trial build the field already contains the keys that the
-   integration reads from its configuration. Replace each `null` with your
+   integration reads from its configuration. Where the integration ships a
+   default value, it is already filled in. Replace each `null` with your own
    value. The list below the field explains the keys as far as the integration
    describes them, and a counter shows how many are still empty. Keys marked
    **secret** hold passwords or tokens, so do not share the device file. The
