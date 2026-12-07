@@ -1,0 +1,52 @@
+{
+  "1001": {
+    "full_name": "example-owner/alpha-meter",
+    "domain": "alpha_meter",
+    "manifest_name": "Alpha Meter",
+    "description": "Reads the fictional Alpha smart meter over HTTP",
+    "stargazers_count": 120,
+    "last_version": "v1.2.0",
+    "last_commit": "1111111111111111111111111111111111111111",
+    "topics": ["energy", "meter"]
+  },
+  "1002": {
+    "full_name": "example-owner/beta-inverter",
+    "domain": "beta",
+    "manifest_name": "Beta Inverter",
+    "description": "Fictional inverter with a local API",
+    "stargazers_count": 900,
+    "last_version": "",
+    "last_commit": "2222222222222222222222222222222222222222",
+    "topics": ["solar", "inverter"]
+  },
+  "1003": {
+    "full_name": "example-owner/gamma-tariff",
+    "domain": "gamma_tariff",
+    "manifest_name": "Gamma Tariff",
+    "description": "Fictional tariff prices for the beta region",
+    "stargazers_count": 40,
+    "last_version": "v0.3.1",
+    "last_commit": "3333333333333333333333333333333333333333",
+    "topics": ["tariff", "prices"]
+  },
+  "1004": {
+    "full_name": "example-owner/delta-helper",
+    "domain": "",
+    "manifest_name": "Delta Helper",
+    "description": "Entry without a domain, must be dropped",
+    "stargazers_count": 999,
+    "last_version": "v2.0.0",
+    "last_commit": "4444444444444444444444444444444444444444",
+    "topics": []
+  },
+  "1005": {
+    "full_name": "other-owner/epsilon-battery",
+    "domain": "beta_battery",
+    "manifest_name": "Epsilon Battery",
+    "description": "Fictional battery monitor",
+    "stargazers_count": 300,
+    "last_version": "v1.0.0",
+    "last_commit": "5555555555555555555555555555555555555555",
+    "topics": ["battery"]
+  }
+}
