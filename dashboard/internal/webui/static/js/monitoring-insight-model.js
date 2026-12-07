@@ -11,6 +11,7 @@
   // erste ISO-Woche jedes Monats, fuer die Achse
   const MONTH_WEEKS = [1, 5, 9, 14, 18, 23, 27, 31, 36, 40, 44, 49];
   const FORECAST_NEEDED = 14;
+  const FORECAST_MIN_COMPARED = 11;
 
   const metricOf = (id) => METRICS.find((m) => m.id === id) || METRICS[0];
 
@@ -137,36 +138,44 @@
   function forecastState(check) {
     const days = check.days || [];
     const needed = check.needed != null ? check.needed : FORECAST_NEEDED;
+    const minCompared = check.min_compared != null ? check.min_compared : FORECAST_MIN_COMPARED;
+    const cmp = days.filter((d) => !d.warmup);
     const n = days.length;
-    const maeF = days.reduce((sum, d) => sum + Math.abs(d.forecast_wh - d.actual_wh), 0) / Math.max(1, n);
-    const maeM = days.reduce((sum, d) => sum + Math.abs(d.season_wh - d.actual_wh), 0) / Math.max(1, n);
-    const hits = days.filter((d) => Math.abs(d.forecast_wh - d.actual_wh) < Math.abs(d.season_wh - d.actual_wh)).length;
+    const m = cmp.length;
+    const maeF = cmp.reduce((sum, d) => sum + Math.abs(d.forecast_wh - d.actual_wh), 0) / Math.max(1, m);
+    const maeM = cmp.reduce((sum, d) => sum + Math.abs(d.season_wh - d.actual_wh), 0) / Math.max(1, m);
+    const hits = cmp.filter((d) => Math.abs(d.forecast_wh - d.actual_wh) < Math.abs(d.season_wh - d.actual_wh)).length;
     let kind = 'forecast';
-    if (n < needed) kind = 'learning';
+    if (n < needed || m < minCompared) kind = 'learning';
     else if (maeF >= maeM) kind = 'median';
-    return { kind, maeF, maeM, hits, have: n, needed };
+    const left = Math.max(needed - n, minCompared - m, 0);
+    return { kind, maeF, maeM, hits, have: n, needed, compared: m, left, started: m > 0 || Boolean(check.today) };
   }
 
   // Tagesbalken Prognose gegen Messung, leere Plaetze bis needed.
-  function forecastChart(days, needed, width, narrow, fmt) {
+  function forecastChart(days, needed, width, narrow, fmt, today) {
     const W = width || 600; const H = narrow ? 150 : 176;
     const pad = { l: 34, r: 6, t: 8, b: 36 };
     const n = needed != null ? needed : FORECAST_NEEDED;
     const cw = (W - pad.l - pad.r) / n;
-    const max = days.reduce((top, d) => Math.max(top, d.forecast_wh, d.actual_wh, d.season_wh), 4000);
-    const top = Math.max(2000, Math.ceil(max / 2000) * 2000);
+    // Der offene Prognosetag von heute steht als letzte Spalte, ohne Messung.
+    const cols = today ? days.concat([{ day: today.day, forecast_wh: today.forecast_wh, pending: true }]) : days;
+    const max = cols.reduce((m, d) => Math.max(m, d.forecast_wh || 0, d.actual_wh || 0, d.season_wh || 0), 0);
+    const step = max <= 400 ? 200 : max <= 2000 ? 500 : max <= 4000 ? 1000 : 2000;
+    const top = Math.max(2 * step, Math.ceil(max / step) * step);
+    const label = (v) => (step < 1000 ? (fmt ? fmt(v / 1000, 1) : (v / 1000).toFixed(1)) : (fmt || intText)(v / 1000));
     const yv = (wh) => pad.t + (1 - wh / top) * (H - pad.t - pad.b);
     const bw = Math.min(14, cw * 0.28);
     const geo = { W, H, pad, cw };
 
     let s = '<svg class="mi-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">';
-    for (let v = 0; v <= top; v += 2000) {
+    for (let v = 0; v <= top; v += step) {
       s += '<line class="mi-grid" x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + yv(v).toFixed(1) + '" y2="' + yv(v).toFixed(1) + '"/>';
-      s += '<text class="mi-ylab" x="' + (pad.l - 6) + '" y="' + (yv(v) + 3.5).toFixed(1) + '">' + (fmt || intText)(v / 1000) + '</text>';
+      s += '<text class="mi-ylab" x="' + (pad.l - 6) + '" y="' + (yv(v) + 3.5).toFixed(1) + '">' + label(v) + '</text>';
     }
     s += '<g class="mi-cols">';
     for (let i = 0; i < n; i++) {
-      const d = days[i]; const cx = pad.l + cw * (i + 0.5);
+      const d = cols[i]; const cx = pad.l + cw * (i + 0.5);
       if (!d) {
         s += '<rect class="mi-slot" x="' + (cx - bw - 1).toFixed(1) + '" y="' + yv(top * 0.55).toFixed(1) + '" width="' + (2 * bw + 2).toFixed(1) + '" height="' + (yv(0) - yv(top * 0.55)).toFixed(1) + '" rx="3"/>';
         continue;
@@ -174,10 +183,13 @@
       const near = Math.abs(d.forecast_wh - d.actual_wh) < Math.abs(d.season_wh - d.actual_wh);
       s += '<g class="mi-col" data-i="' + i + '">';
       s += '<rect class="mi-hit" x="' + (cx - cw / 2).toFixed(1) + '" y="' + pad.t + '" width="' + cw.toFixed(1) + '" height="' + (H - pad.t) + '"/>';
-      s += '<rect class="mi-fc" x="' + (cx - bw - 1 + 0.75).toFixed(1) + '" y="' + yv(d.forecast_wh).toFixed(1) + '" width="' + (bw - 1.5).toFixed(1) + '" height="' + Math.max(0, yv(0) - yv(d.forecast_wh) - 0.75).toFixed(1) + '" rx="2"/>';
-      s += '<rect class="mi-act" x="' + (cx + 1).toFixed(1) + '" y="' + yv(d.actual_wh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (yv(0) - yv(d.actual_wh)).toFixed(1) + '" rx="2"/>';
-      s += '<line class="mi-med" x1="' + (cx - bw - 4).toFixed(1) + '" x2="' + (cx + bw + 4).toFixed(1) + '" y1="' + yv(d.season_wh).toFixed(1) + '" y2="' + yv(d.season_wh).toFixed(1) + '"/>';
-      s += '<circle class="mi-near' + (near ? ' is-fc' : '') + '" cx="' + cx.toFixed(1) + '" cy="' + (yv(0) + 9) + '" r="3"/>';
+      if (!d.warmup) s += '<rect class="mi-fc" x="' + (cx - bw - 1 + 0.75).toFixed(1) + '" y="' + yv(d.forecast_wh).toFixed(1) + '" width="' + (bw - 1.5).toFixed(1) + '" height="' + Math.max(0, yv(0) - yv(d.forecast_wh) - 0.75).toFixed(1) + '" rx="2"/>';
+      // Eine Messung von 0 Wh bleibt als kleiner Balken sichtbar.
+      if (!d.pending) s += '<rect class="mi-act" x="' + (cx + 1).toFixed(1) + '" y="' + (yv(0) - Math.max(2, yv(0) - yv(d.actual_wh))).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(2, yv(0) - yv(d.actual_wh)).toFixed(1) + '" rx="2"/>';
+      if (!d.warmup && !d.pending) {
+        s += '<line class="mi-med" x1="' + (cx - bw - 4).toFixed(1) + '" x2="' + (cx + bw + 4).toFixed(1) + '" y1="' + yv(d.season_wh).toFixed(1) + '" y2="' + yv(d.season_wh).toFixed(1) + '"/>';
+        s += '<circle class="mi-near' + (near ? ' is-fc' : '') + '" cx="' + cx.toFixed(1) + '" cy="' + (yv(0) + 9) + '" r="3"/>';
+      }
       const dt = new Date(d.day + 'T12:00:00');
       if (!narrow || i % 2 === 1) s += '<text class="mi-xlab" x="' + cx.toFixed(1) + '" y="' + (H - 6) + '">' + dt.getDate() + '.</text>';
       s += '</g>';

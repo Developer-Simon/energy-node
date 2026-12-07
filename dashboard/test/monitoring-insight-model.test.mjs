@@ -261,3 +261,35 @@ test('forecastChart uses the given fmt for the axis labels', () => {
   const out = M.forecastChart(days, 14, 600, false, (n) => 'X' + n);
   assert.ok(out.svg.includes('>X0<'), 'custom fmt on the first tick');
 });
+
+const warm = (day, actual) => ({ day, actual_wh: actual, forecast_wh: 0, season_wh: 0, warmup: true });
+
+test('forecastState counts warmup days as progress but not as comparisons', () => {
+  const s = M.forecastState({ days: [warm('2026-12-06', 100), warm('2026-12-07', 0)], needed: 14, min_compared: 11 });
+  assert.equal(s.kind, 'learning');
+  assert.equal(s.have, 2);
+  assert.equal(s.compared, 0);
+  assert.equal(s.left, 12);
+  assert.equal(s.started, false);
+  assert.equal(s.maeF, 0);
+  assert.equal(M.forecastState({ days: [], needed: 14, today: { day: '2026-12-09', forecast_wh: 300 } }).started, true);
+});
+
+test('forecastState stays learning with a full window of warmup days', () => {
+  const days = Array.from({ length: 14 }, (_, i) => warm(`2026-12-${String(i + 1).padStart(2, '0')}`, 100));
+  const s = M.forecastState({ days, needed: 14, min_compared: 11 });
+  assert.equal(s.kind, 'learning');
+  assert.equal(s.left, 11);
+});
+
+test('forecastChart draws warmup days and the open forecast of today', () => {
+  const count = (svg, cls) => svg.split('class="' + cls).length - 1;
+  const out = M.forecastChart([warm('2026-12-06', 0)], 14, 600, false, undefined, { day: '2026-12-09', forecast_wh: 100 });
+  assert.equal(count(out.svg, 'mi-act'), 1);
+  assert.equal(count(out.svg, 'mi-fc'), 1);
+  assert.equal(count(out.svg, 'mi-med'), 0);
+  assert.equal(count(out.svg, 'mi-near'), 0);
+  assert.equal(count(out.svg, 'mi-slot'), 12);
+  assert.ok(/class="mi-act"[^>]*height="2\.0"/.test(out.svg), 'a zero bar stays visible');
+  assert.ok(out.svg.includes('>0.2<'), 'small values get decimals');
+});
