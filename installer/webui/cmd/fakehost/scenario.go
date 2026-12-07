@@ -787,7 +787,7 @@ func fixtureHACS(name string) (*hostapi.HACSView, *hostapi.ExpertReport) {
 		return empty(), okReport()
 	case "ha-hacs-no-release":
 		report := okReport()
-		report.Warnings = []string{"NO_RELEASE", "NO_LICENSE"}
+		report.Warnings = []string{"NO_RELEASE: the repository has no release, the port follows the default branch", "NO_LICENSE: no license given"}
 		report.Source = &hostapi.ExpertReportSource{
 			Kind: "hacs", Repo: "o/nina", Listed: true, Commit: commitNew, ArchiveSHA256: archive,
 		}

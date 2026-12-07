@@ -497,6 +497,7 @@ test('hacsApplyReport: ein Core-Expertenport gleichen Namens bleibt unberuehrt',
 test('hacsWarning: bekannter Code zeigt den Katalogtext, unbekannter den Text selbst', () => {
   const { S, shell } = load();
   assert.equal(S.hacsWarning('NO_RELEASE: Keine Version', shell.t), 'kein Release, Entwicklungsstand');
+  assert.equal(S.hacsWarning('NO_LICENSE', shell.t), 'keine Lizenz angegeben');
   assert.equal(S.hacsWarning('SOMETHING_NEW: Neuer Text', shell.t), 'SOMETHING_NEW: Neuer Text');
   assert.equal(S.hacsWarning('ohne Doppelpunkt', shell.t), 'ohne Doppelpunkt');
 });

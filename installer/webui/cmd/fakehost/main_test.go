@@ -489,7 +489,8 @@ func TestTheHACSScenariosOfferTheDirectoryAndBuilds(t *testing.T) {
 	if noRelease.Source == nil || noRelease.Source.Release || noRelease.Source.Ref != nil || noRelease.Source.License != nil {
 		t.Errorf("ha-hacs-no-release source = %+v", noRelease.Source)
 	}
-	if !contains(noRelease.Warnings, "NO_RELEASE") || !contains(noRelease.Warnings, "NO_LICENSE") {
+	joined := strings.Join(noRelease.Warnings, "\n")
+	if !strings.Contains(joined, "NO_RELEASE: ") || !strings.Contains(joined, "NO_LICENSE: ") {
 		t.Errorf("ha-hacs-no-release warnings = %v", noRelease.Warnings)
 	}
 

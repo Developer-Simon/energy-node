@@ -497,7 +497,7 @@
     // sonst bleibt der Text, wie er kam.
     hacsWarning: function (text, t) {
       var at = String(text || '').indexOf(':');
-      var code = at === -1 ? '' : String(text).slice(0, at).trim();
+      var code = (at === -1 ? String(text || '') : String(text).slice(0, at)).trim();
       if (/^[A-Z_]+$/.test(code)) {
         var key = 'configure.hacs.warning.' + code;
         var out = t(key);
