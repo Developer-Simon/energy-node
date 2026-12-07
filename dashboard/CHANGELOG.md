@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.1-pre.6 (2026-12-06)
+## v0.12.1-pre.7 (2026-12-07)
 
 ### Features
 
@@ -10,6 +10,9 @@
 - **installer:** offer Home Assistant ports in the selection (#321) (9642317)
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
 - **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
+- **diag:** follow the sandboxed unit of HACS ports (75d6323)
+- **dashboard:** show HACS ports as experimental (67c69d9)
+- **ha:** The node can run community integrations from HACS as experimental ports, isolated from the rest of the system (#324)
 - **dashboard:** mark expert-mode ports as not signed (312a903)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
 - **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
@@ -66,6 +69,7 @@
 
 ### Chores
 
+- **dashboard:** bump the service log panel asset (2dba0e1)
 - **dashboard:** record the cache-bust mark of the service logs panel (e643b1b)
 - **dashboard:** update the cache-bust history for the rebased branch (7b8a82c)
 - **demo:** seed an expert-mode port so the badge is visible (9d982c0)
