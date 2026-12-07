@@ -252,8 +252,9 @@ func TestSurplusSelfCheckRecordsAndClosesDays(t *testing.T) {
 	nextDay := surplusDay(t, "2026-11-22", m, 0.9, shadeSite, loc)
 	in2 := forecastInput(t, append(all, nextDay), m, time.Date(2026, 11, 22, 12, 0, 0, 0, loc))
 	forecastRun(t, check, in2)
-	if len(check.days) != 1 || check.days[0].Day != "2026-11-21" {
-		t.Fatalf("closed days = %+v, want 2026-11-21", check.days)
+	last := check.days[len(check.days)-1]
+	if last.Day != "2026-11-21" || last.Warmup {
+		t.Fatalf("closed days = %+v, want 2026-11-21 last", check.days)
 	}
 	wantActual := 0.0
 	dayMidnight := time.Date(2026, 11, 21, 0, 0, 0, 0, loc)
@@ -261,8 +262,29 @@ func TestSurplusSelfCheckRecordsAndClosesDays(t *testing.T) {
 		az, el := sun.Position(shadeQuarterTime(dayMidnight, q), shadeSite.Lat, shadeSite.Lon)
 		wantActual += math.Max(0, m.Best(az, el, nil)*0.9-surplusLoadW) * shadeQuarterMin / 60
 	}
-	if math.Abs(check.days[0].Actual-wantActual) > 0.01*wantActual {
-		t.Errorf("actual = %.0f, want %.0f from 10:00", check.days[0].Actual, wantActual)
+	if math.Abs(last.Actual-wantActual) > 0.01*wantActual {
+		t.Errorf("actual = %.0f, want %.0f from 10:00", last.Actual, wantActual)
+	}
+}
+
+func TestSurplusSelfCheckBackfillsWarmupDays(t *testing.T) {
+	loc := berlinLoc(t)
+	m := surplusModel()
+	blind := surplusDay(t, "2026-11-18", m, 0.9, shadeSite, loc)
+	blind.Site.K = DayFile{}.Site.K // no weather factor at all
+	d19 := surplusDay(t, "2026-11-19", m, 0.9, shadeSite, loc)
+	d20 := surplusDay(t, "2026-11-20", m, 0.9, shadeSite, loc)
+	today := surplusDay(t, "2026-11-21", m, 0.9, shadeSite, loc)
+	in := forecastInput(t, []DayFile{blind, d19, d20, today}, m, time.Date(2026, 11, 21, 12, 0, 0, 0, loc))
+
+	check := LoadForecastCheck("", nil)
+	forecastRun(t, check, in)
+	got := check.Days()
+	if len(got) != 2 || got[0].Day != "2026-11-19" || got[1].Day != "2026-11-20" || !got[0].Warmup || !got[1].Warmup {
+		t.Fatalf("Days = %+v, want the warmup days 19 and 20", got)
+	}
+	if got[0].ActualWh <= 0 {
+		t.Errorf("actual = %v, want the measured rest from 10:00", got[0].ActualWh)
 	}
 }
 

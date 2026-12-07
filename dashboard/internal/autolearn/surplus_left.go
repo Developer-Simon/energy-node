@@ -328,6 +328,30 @@ func surplusSelfCheck(in *Input, check *ForecastCheck) {
 		rests := surplusPoolRests(in, m, r, day, forecastQuarter)
 		check.Close(day, actual, medianOrNaN(rests))
 	}
+	// Days before the first forecast that can serve as similar days count as
+	// warmup days. A day without a weather factor before 10:00 cannot.
+	for _, f := range surplusPool(in, today) {
+		if !hasMorningK(f) || !check.WantsWarmup(f.Day) {
+			continue
+		}
+		midnight, err := time.ParseInLocation(dayLayout, f.Day, loc)
+		if err != nil {
+			continue
+		}
+		if actual, ok := surplusConvert(f, m, r, loc, in.Doc.Location, midnight, forecastQuarter); ok {
+			check.AddWarmup(f.Day, actual)
+		}
+	}
+}
+
+// hasMorningK tells whether the day has a weather factor before the forecast.
+func hasMorningK(f *DayFile) bool {
+	for q := 0; q < forecastQuarter; q++ {
+		if f.Site.K[q] != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // surplusSeasonMedian is the median of the pool days' rest from now on, the
