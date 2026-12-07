@@ -395,6 +395,11 @@
       normalizeReport(report) {
         report.warnings = report.warnings || [];
         report.missing_names = report.missing_names || [];
+        report.devices_hint = report.devices_hint || null;
+        if (report.devices_hint) {
+          report.devices_hint.keys = report.devices_hint.keys || [];
+          report.devices_hint.warnings = report.devices_hint.warnings || [];
+        }
         return report;
       },
 
@@ -433,8 +438,43 @@
         }
       },
 
+      // Ohne gespeicherten Text: ein fertiger Bericht bringt seine Felder mit,
+      // sonst die alte Vorlage.
       expertText(domain) {
-        return this.expertDeviceText[domain] !== undefined ? this.expertDeviceText[domain] : window.Services.expertTemplate;
+        if (this.expertDeviceText[domain] !== undefined) {
+          return this.expertDeviceText[domain];
+        }
+        var report = this.expertReports[domain];
+        if (report && report.status === 'ok') {
+          return window.Services.expertTemplateFor(domain, report.devices_hint, domain);
+        }
+        return window.Services.expertTemplate;
+      },
+
+      // Die Felder der Komponente, nur bei einem ok-Bericht mit mindestens einem Schluessel.
+      get currentHint() {
+        var report = this.currentReport;
+        var hint = report && report.status === 'ok' ? report.devices_hint : null;
+        return hint && hint.keys.length ? hint : null;
+      },
+
+      get expertEmptyCount() {
+        return window.Services.expertEmptyFields(this.expertText(this.expertDomain));
+      },
+
+      get expertHasSecret() {
+        return !!this.currentHint && this.currentHint.keys.some(function (item) { return !!item.secret; });
+      },
+
+      // Die Liste ist nicht vollstaendig, wenn die Komponente Schluessel dynamisch liest.
+      get expertHintDynamic() {
+        var hint = this.currentReport && this.currentReport.devices_hint;
+        return !!hint && hint.warnings.indexOf('dynamic_access') !== -1;
+      },
+
+      get expertHintTruncated() {
+        var hint = this.currentReport && this.currentReport.devices_hint;
+        return !!hint && hint.warnings.indexOf('truncated') !== -1;
       },
 
       setExpertText(value) {

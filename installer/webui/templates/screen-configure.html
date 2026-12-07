@@ -168,8 +168,30 @@
                 <template x-if="currentReport.pretest === 'skipped'"><p class="hint" x-text="t('configure.expert.pretest_skipped')"></p></template>
                 <label class="expert-confirm"><input type="checkbox" :checked="expertConfirm" @change="expertConfirm = $event.target.checked"><span x-text="t('configure.expert.confirm')"></span></label>
                 <label class="expert-use" :class="{ off: !expertConfirm }"><span class="settings-toggle"><input type="checkbox" role="switch" :checked="expertOn(expertDomain)" :disabled="!expertConfirm || !expertTextValid" @change="toggleExpertPort(expertDomain)"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span><span x-text="t('configure.expert.use')"></span></label>
+                <p class="expert-empty" x-show="currentHint && expertEmptyCount > 0" x-text="t('configure.expert.hint.empty', { n: expertEmptyCount })"></p>
                 <label class="field"><span class="lbl" x-text="t('configure.expert.devices')"></span><textarea class="expert-json" spellcheck="false" :value="expertText(expertDomain)" @input="setExpertText($event.target.value)"></textarea></label>
                 <p class="expert-err" x-show="!expertTextValid" x-text="t('configure.expert.devices.invalid')"></p>
+                <template x-if="currentHint">
+                <div class="expert-hint">
+                  <h3 class="expert-hint-h" x-text="t('configure.expert.hint.heading')"></h3>
+                  <p class="hint" x-text="t('configure.expert.hint.intro')"></p>
+                  <ul class="expert-keys">
+                    <template x-for="item in currentHint.keys.slice(0, 40)" :key="item.key">
+                    <li>
+                      <span class="expert-key" x-text="item.key"></span>
+                      <span class="expert-chip" x-text="item.where"></span>
+                      <template x-if="item.required"><span class="expert-chip" x-text="t('configure.expert.hint.required')"></span></template>
+                      <template x-if="item.secret"><span class="expert-tag" x-text="t('configure.expert.hint.secret')"></span></template>
+                      <template x-if="item.label"><span class="expert-label" x-text="item.label"></span></template>
+                      <template x-if="item.description"><span class="expert-desc" x-text="item.description"></span></template>
+                    </li>
+                    </template>
+                  </ul>
+                  <p class="expert-warn-line" x-show="expertHasSecret" x-text="t('configure.expert.hint.secret_note')"></p>
+                  <p class="hint" x-show="expertHintTruncated" x-text="t('configure.expert.hint.truncated')"></p>
+                </div>
+                </template>
+                <p class="expert-warn-line" x-show="expertHintDynamic" x-text="t('configure.expert.hint.dynamic')"></p>
               </div>
               </template>
               <template x-if="currentReport && currentReport.status !== 'ok'">

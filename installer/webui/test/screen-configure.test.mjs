@@ -467,3 +467,62 @@ test('Expertenbereich: der Knopf Fehlerbericht erscheint bei jedem Bericht mit i
   await settle();
   assert.equal(document.querySelector('.expert-issue'), null, 'ohne Link kein Knopf');
 });
+
+// Der Hinweis der Komponente: die Felder stehen als Liste über der Geräteliste.
+const HINT_REPORT = {
+  status: 'ok', pretest: 'passed', warnings: [], missing_names: [], port_dir: null, issue_url: null,
+  devices_hint: {
+    keys: [
+      { key: 'host', where: 'data', required: true, secret: false, default: null, label: 'Rechner', description: 'Adresse im Netz' },
+      { key: 'token', where: 'options', required: false, secret: true, default: null, label: null, description: null },
+    ],
+    warnings: [],
+  },
+};
+
+test('Expertenbereich: ein Bericht mit Hinweis zeigt die Felder und die Vorlage nimmt die Schluessel auf', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  data().expertReports = { sample_sensor: HINT_REPORT };
+  await settle();
+  const hint = document.querySelector('.expert-hint');
+  assert.ok(hint, 'die Liste steht bei einem Bericht mit Hinweis');
+  assert.ok(hint.textContent.includes(window.I18n.t('configure.expert.hint.heading')), 'Überschrift da');
+  const rows = hint.querySelectorAll('.expert-keys li');
+  assert.equal(rows.length, 2, 'eine Zeile je Schluessel');
+  assert.ok(rows[0].textContent.includes('host'), 'Schluessel host');
+  assert.ok(rows[0].textContent.includes('Pflicht'), 'host ist Pflicht');
+  assert.ok(rows[0].textContent.includes('Rechner'), 'Bezeichnung');
+  assert.ok(rows[1].textContent.includes(window.I18n.t('configure.expert.hint.secret')), 'token ist geheim');
+  assert.ok(!rows[1].textContent.includes(window.I18n.t('configure.expert.hint.required')), 'token ist nicht Pflicht');
+  const text = document.querySelector('.expert-json').value;
+  assert.ok(text.includes('"host"') && text.includes('"token"'), 'die Vorlage enthaelt beide Schluessel');
+});
+
+test('Expertenbereich: ohne Hinweis gibt es keine Liste und die Vorlage bleibt die alte', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { devices_hint: null }) };
+  await settle();
+  assert.equal(document.querySelector('.expert-hint'), null, 'keine Liste');
+  assert.equal(document.querySelector('.expert-json').value, window.Services.expertTemplate);
+});
+
+test('Expertenbereich: die Zeile mit den leeren Feldern verschwindet, sobald alle Werte gesetzt sind', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  data().expertReports = { sample_sensor: HINT_REPORT };
+  await settle();
+  const empty = document.querySelector('.expert-empty');
+  assert.equal(empty.textContent, window.I18n.t('configure.expert.hint.empty', { n: 2 }));
+  assert.notEqual(empty.style.display, 'none', 'solange leer ist die Zeile sichtbar');
+  data().setExpertText(JSON.stringify([{ id: '1', name: 'sample_sensor', data: { host: '10.0.0.5' }, options: { token: 'abc' } }]));
+  await settle();
+  assert.equal(empty.style.display, 'none', 'alles gefuellt, Zeile weg');
+});
