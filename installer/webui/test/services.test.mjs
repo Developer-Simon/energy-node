@@ -434,3 +434,85 @@ test('expertFields und expertSetField: Abschnitte bekommen Unterfelder, Typen bl
   assert.equal(JSON.parse(text)[0].data.slots, null);
   assert.equal(S.expertSetField('kaputt', 'x', { where: 'data', path: ['a'] }, '1'), 'kaputt');
 });
+
+const SHA_OLD = 'a'.repeat(40);
+const SHA_NEW = 'b'.repeat(40);
+
+test('hacsSources nimmt nur die gewaehlten HACS-Ports mit ihrer Quelle', () => {
+  const { S } = load();
+  const sources = {
+    nina: { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW, confirmed_commit: SHA_NEW },
+    tesla: { kind: 'hacs', repo: 'o/tesla', commit: SHA_OLD, confirmed_commit: '' },
+  };
+  const out = S.hacsSources(['nina', 'core_expert'], sources);
+  assert.deepEqual(plain(out), { nina: { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW, confirmed_commit: SHA_NEW } });
+  assert.deepEqual(plain(S.hacsSources([], sources)), {}, 'ohne Auswahl leer, nie null');
+});
+
+test('hacsConfirmed gilt nur fuer den bestaetigten Commit', () => {
+  const { S } = load();
+  const sources = { nina: { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW, confirmed_commit: SHA_OLD } };
+  assert.equal(S.hacsConfirmed(sources, 'nina'), false);
+  sources.nina.confirmed_commit = SHA_NEW;
+  assert.equal(S.hacsConfirmed(sources, 'nina'), true);
+  assert.equal(S.hacsConfirmed(sources, 'fehlt'), false);
+});
+
+test('hacsApplyReport: neuer Commit nimmt den Port zurueck und loescht die Bestaetigung', () => {
+  const { S } = load();
+  const sources = { nina: { kind: 'hacs', repo: 'o/nina', commit: SHA_OLD, confirmed_commit: SHA_OLD } };
+  const report = { status: 'ok', domain: 'nina', source: { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW } };
+  const out = S.hacsApplyReport(['nina', 'core'], sources, report);
+  assert.deepEqual(plain(out.ports), ['core'], 'der Port ist nicht mehr gewaehlt');
+  assert.deepEqual(plain(out.sources.nina), { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW, confirmed_commit: '' });
+  assert.equal(S.hacsConfirmed(out.sources, 'nina'), false);
+});
+
+test('hacsApplyReport: gleicher Commit behaelt Auswahl und Bestaetigung', () => {
+  const { S } = load();
+  const sources = { nina: { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW, confirmed_commit: SHA_NEW } };
+  const report = { status: 'ok', domain: 'nina', source: { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW } };
+  const out = S.hacsApplyReport(['nina'], sources, report);
+  assert.deepEqual(plain(out.ports), ['nina']);
+  assert.equal(out.sources.nina.confirmed_commit, SHA_NEW);
+});
+
+test('hacsApplyReport: ein neuer HACS-Port startet unbestaetigt, ein Fehlschlag aendert nichts', () => {
+  const { S } = load();
+  const fresh = S.hacsApplyReport([], {}, { status: 'ok', domain: 'nina', source: { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW } });
+  assert.deepEqual(plain(fresh.ports), [], 'nicht automatisch gewaehlt');
+  assert.equal(fresh.sources.nina.confirmed_commit, '');
+  const failed = S.hacsApplyReport(['nina'], { nina: { kind: 'hacs', repo: 'o/nina', commit: SHA_OLD, confirmed_commit: SHA_OLD } }, { status: 'failed', domain: 'nina', source: null });
+  assert.deepEqual(plain(failed.ports), ['nina']);
+  assert.equal(failed.sources.nina.commit, SHA_OLD);
+});
+
+test('hacsApplyReport: ein Core-Expertenport gleichen Namens bleibt unberuehrt', () => {
+  const { S } = load();
+  const out = S.hacsApplyReport(['nina'], {}, { status: 'ok', domain: 'nina', source: { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW } });
+  assert.deepEqual(plain(out.ports), ['nina']);
+  assert.deepEqual(plain(out.sources), {});
+});
+
+test('hacsWarning: bekannter Code zeigt den Katalogtext, unbekannter den Text selbst', () => {
+  const { S, shell } = load();
+  assert.equal(S.hacsWarning('NO_RELEASE: Keine Version', shell.t), 'kein Release, Entwicklungsstand');
+  assert.equal(S.hacsWarning('SOMETHING_NEW: Neuer Text', shell.t), 'SOMETHING_NEW: Neuer Text');
+  assert.equal(S.hacsWarning('ohne Doppelpunkt', shell.t), 'ohne Doppelpunkt');
+});
+
+test('hacsReason: HACS-Grund zuerst, dann der Expertengrund, dann der Bericht', () => {
+  const { S, shell } = load();
+  assert.equal(S.hacsReason({ reason: 'GITHUB_NOT_FOUND', detail: 'x' }, shell.t), 'Das Repository wurde nicht gefunden.');
+  assert.equal(S.hacsReason({ reason: 'MISSING_NAMES' }, shell.t), 'Die Kompatibilitätsschicht des Nodes kennt einige Namen noch nicht, die diese Integration braucht.');
+  assert.equal(S.hacsReason({ reason: 'WAS_NEUES', detail: 'Details' }, shell.t), 'Details');
+});
+
+test('isGithubUrl oeffnet nur https-Links auf github.com', () => {
+  const { S } = load();
+  assert.equal(S.isGithubUrl('https://github.com/Developer-Simon/energy-node-ha-ports/issues/new?title=x'), true);
+  assert.equal(S.isGithubUrl('http://github.com/o/n'), false);
+  assert.equal(S.isGithubUrl('https://evil.example/github.com/o/n'), false);
+  assert.equal(S.isGithubUrl('javascript:alert(1)'), false);
+  assert.equal(S.isGithubUrl(null), false);
+});

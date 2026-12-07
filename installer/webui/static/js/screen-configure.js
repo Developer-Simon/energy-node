@@ -38,6 +38,16 @@
       expertConfirm: false,
       expertPorts: [],
       expertDeviceText: {},
+      // HACS (Projekt F): die Quelle je HACS-Port, die Suche im Verzeichnis und
+      // der letzte Probebau aus einem HACS-Repository.
+      expertSources: {},
+      hacsView: null,
+      hacsQuery: '',
+      hacsRepo: '',
+      hacsReport: null,
+      hacsBuildRepo: '',
+      hacsBusy: false,
+      hacsLoading: false,
       // Der Prompt fuer den Coding-Agenten: kurz "Kopiert", ohne Zwischenablage
       // der Text zum Markieren.
       expertPromptCopied: false,
@@ -70,6 +80,7 @@
           this.steps = Object.assign({}, results[1].steps);
           this.haPorts = (results[1].ha_ports || []).slice();
           this.expertPorts = (results[1].ha_ports_expert || []).slice();
+          this.expertSources = Object.assign({}, results[1].ha_ports_expert_sources || {});
           var savedDevices = results[1].ha_ports_expert_devices || {};
           var deviceText = {};
           Object.keys(savedDevices).forEach(function (domain) {
@@ -89,6 +100,7 @@
             this.steps = Object.assign({}, kept.steps);
             this.haPorts = (kept.haPorts || []).slice();
             this.expertPorts = (kept.expertPorts || []).slice();
+            this.expertSources = Object.assign({}, kept.expertSources || {});
             this.expertDeviceText = Object.assign({}, kept.expertDeviceText || {});
             this.mqttPassword = kept.mqttPassword;
             this.adminPassword = kept.adminPassword;
@@ -336,6 +348,7 @@
         this.closeAllPorts();
         this.expertOpen = true;
         this.expertPick(domain);
+        this.ensureHacs();
         var self = this;
         this.$nextTick(function () {
           var panel = self.$root.querySelector('#expert-panel');
@@ -376,6 +389,9 @@
         if (this.expertOpen && !this.expertView) {
           this.loadExpert();
         }
+        if (this.expertOpen) {
+          this.ensureHacs();
+        }
       },
 
       get expertSuggestions() {
@@ -412,6 +428,7 @@
         report.warnings = report.warnings || [];
         report.missing_names = report.missing_names || [];
         report.devices_hint = report.devices_hint || null;
+        report.domains = report.domains || [];
         if (report.devices_hint) {
           report.devices_hint.keys = report.devices_hint.keys || [];
           report.devices_hint.warnings = report.devices_hint.warnings || [];
@@ -449,7 +466,7 @@
       },
 
       openIssue(report) {
-        if (report.issue_url) {
+        if (window.Services.isGithubUrl(report.issue_url)) {
           window.open(report.issue_url, '_blank', 'noopener');
         }
       },
@@ -460,11 +477,22 @@
         if (this.expertDeviceText[domain] !== undefined) {
           return this.expertDeviceText[domain];
         }
-        var report = this.expertReports[domain];
+        var report = this.reportFor(domain);
         if (report && report.status === 'ok') {
           return window.Services.expertTemplateFor(domain, report.devices_hint, domain);
         }
         return window.Services.expertTemplate;
+      },
+
+      // Der Bericht einer Domain: ein Core-Probebau oder der letzte HACS-Bau.
+      // HACS-Berichte liegen nie in expertReports, sonst kaeme ein HACS-Port
+      // unbestaetigt in den Core-Pool.
+      reportFor(domain) {
+        if (this.expertReports[domain]) {
+          return this.expertReports[domain];
+        }
+        var hacs = this.hacsReport;
+        return hacs && hacs.domain === domain ? hacs : null;
       },
 
       // Die Felder der Komponente, nur bei einem ok-Bericht mit mindestens einem Schluessel.
@@ -523,7 +551,11 @@
       },
 
       setExpertText(value) {
-        this.expertDeviceText[this.expertDomain] = value;
+        this.setExpertTextFor(this.expertDomain, value);
+      },
+
+      setExpertTextFor(domain, value) {
+        this.expertDeviceText[domain] = value;
       },
 
       get expertTextValid() {
@@ -534,6 +566,9 @@
       get expertValid() {
         var self = this;
         return this.expertPorts.every(function (domain) {
+          if (window.Services.hacsIsSource(self.expertSources, domain) && !window.Services.hacsConfirmed(self.expertSources, domain)) {
+            return false;
+          }
           return window.Services.parseExpertDevices(self.expertText(domain)) !== null;
         });
       },
@@ -560,6 +595,187 @@
           return;
         }
         this.expertPorts = this.expertPorts.concat([domain]).sort();
+      },
+
+      // Die Kennzeichnung eines Expertenports: HACS-Ports tragen "HACS, experimentell,
+      // nicht signiert", alle anderen den Expertentext.
+      expertTagText(domain) {
+        return window.I18n.t(window.Services.hacsIsSource(this.expertSources, domain) ? 'configure.hacs.tag' : 'configure.expert.tag');
+      },
+
+      // HACS-Suche: das Verzeichnis laedt einmal, danach bei jeder Eingabe. Eine
+      // ueberholte Antwort (die Eingabe hat sich seither geaendert) wird verworfen.
+      ensureHacs() {
+        if (!this.hacsView && !this.hacsLoading) {
+          this.loadHacs('');
+        }
+      },
+
+      async loadHacs(query) {
+        var q = String(query || '').trim();
+        this.hacsLoading = true;
+        var view;
+        try {
+          view = await window.Api.get('/api/ha-ports/hacs?q=' + encodeURIComponent(q));
+        } catch (err) {
+          view = { status: 'offline', stale: false, fetched_at: '', results: [], builds: {}, updates: {} };
+        } finally {
+          this.hacsLoading = false;
+        }
+        if (q !== String(this.hacsQuery || '').trim()) {
+          return;
+        }
+        view.results = view.results || [];
+        view.updates = view.updates || {};
+        this.hacsView = view;
+      },
+
+      hacsSearch() {
+        this.loadHacs(this.hacsQuery);
+      },
+
+      get hacsOffline() {
+        return !!this.hacsView && this.hacsView.status === 'offline';
+      },
+
+      // Der Grund, warum ein Probebau nicht startet: der Rechner ohne Python oder
+      // ohne Unterstuetzung. Leer, wenn er startet.
+      get hacsBuildNote() {
+        var view = this.expertView;
+        if (!view || view.status === 'ok') {
+          return '';
+        }
+        return window.I18n.t(view.status === 'no_python' ? 'configure.expert.build.no_python' : 'configure.expert.build.unavailable');
+      },
+
+      get hacsCanBuild() {
+        return !this.hacsBusy && !this.busy && this.expertPythonOk && !this.hacsOffline && !!this.hacsRepo.trim();
+      },
+
+      get hacsDomain() {
+        return this.hacsReport && this.hacsReport.status === 'ok' ? this.hacsReport.domain : '';
+      },
+
+      get hacsHint() {
+        var report = this.hacsReport;
+        var hint = report && report.status === 'ok' ? report.devices_hint : null;
+        return hint && hint.keys.length ? hint : null;
+      },
+
+      get hacsHasSecret() {
+        return !!this.hacsHint && this.hacsHint.keys.some(function (item) { return !!item.secret; });
+      },
+
+      // Die gewaehlten HACS-Ports, fuer die Updatehinweise.
+      get hacsPorts() {
+        var self = this;
+        return this.expertPorts.filter(function (domain) {
+          return window.Services.hacsIsSource(self.expertSources, domain);
+        });
+      },
+
+      get hacsFields() {
+        return window.Services.expertFields(this.hacsHint, this.expertText(this.hacsDomain));
+      },
+
+      get hacsEmptyCount() {
+        return window.Services.expertEmptyFields(this.expertText(this.hacsDomain));
+      },
+
+      get hacsTextValid() {
+        return window.Services.parseExpertDevices(this.expertText(this.hacsDomain)) !== null;
+      },
+
+      hacsPick(repo) {
+        this.hacsRepo = repo;
+        this.hacsBuild(repo, null);
+      },
+
+      // hacsBuild: der Probebau eines HACS-Repositorys. Ein neuer Bericht kann
+      // den Port aus der Auswahl nehmen, wenn sich der Commit geaendert hat.
+      async hacsBuild(repo, domain) {
+        if (!repo || !this.hacsCanBuild) {
+          return;
+        }
+        this.hacsBusy = true;
+        this.hacsBuildRepo = repo;
+        this.shell.error = null;
+        try {
+          var report = this.normalizeReport(await window.Api.post('/api/ha-ports/hacs/build', { repo: repo, ref: null, domain: domain || null }));
+          this.hacsReport = report;
+          var next = window.Services.hacsApplyReport(this.expertPorts, this.expertSources, report);
+          this.expertPorts = next.ports;
+          this.expertSources = next.sources;
+        } catch (err) {
+          this.shell.fail(err);
+        } finally {
+          this.hacsBusy = false;
+        }
+      },
+
+      // Mehrere Integrationen im Repository: die Auswahl baut die gewaehlte Domain.
+      hacsChooseDomain(domain) {
+        this.hacsBuild(this.hacsBuildRepo, domain);
+      },
+
+      // Ein Update fuer einen gewaehlten HACS-Port: neu bauen mit der Quelle aus der Auswahl.
+      hacsUpdateAvailable(domain) {
+        return !!this.hacsView && this.hacsView.updates[domain] === 'hacs_update_available';
+      },
+
+      hacsRebuild(domain) {
+        var src = this.expertSources[domain];
+        if (src) {
+          this.hacsBuild(src.repo, domain);
+        }
+      },
+
+      hacsConfirmed(domain) {
+        return window.Services.hacsConfirmed(this.expertSources, domain);
+      },
+
+      // Das Kontrollkaestchen gilt fuer genau diesen Commit. Ohne Haken faellt
+      // der Port aus der Auswahl.
+      hacsSetConfirm(domain, checked) {
+        var src = this.expertSources[domain];
+        if (!src) {
+          return;
+        }
+        var next = Object.assign({}, this.expertSources);
+        next[domain] = Object.assign({}, src, { confirmed_commit: checked ? src.commit : '' });
+        this.expertSources = next;
+        if (!checked) {
+          this.expertPorts = this.expertPorts.filter(function (item) { return item !== domain; });
+        }
+      },
+
+      // Auswaehlen nur fuer den gerade gebauten, bestaetigten Commit. Abwaehlen geht immer.
+      hacsToggle(domain) {
+        if (this.expertOn(domain)) {
+          this.expertPorts = this.expertPorts.filter(function (item) { return item !== domain; });
+          return;
+        }
+        var report = this.hacsReport;
+        if (!report || report.status !== 'ok' || report.domain !== domain || !this.hacsConfirmed(domain) || !this.hacsTextValid) {
+          return;
+        }
+        this.expertPorts = this.expertPorts.concat([domain]).sort();
+      },
+
+      hacsSetField(domain, input, raw) {
+        this.setExpertTextFor(domain, window.Services.expertSetField(this.expertText(domain), domain, input, raw));
+      },
+
+      hacsWarningText(warning) {
+        return window.Services.hacsWarning(warning, function (key) { return window.I18n.t(key); });
+      },
+
+      hacsReasonText(report) {
+        return window.Services.hacsReason(report, function (key) { return window.I18n.t(key); });
+      },
+
+      hacsDate() {
+        return window.Format.day(this.hacsView && this.hacsView.fetched_at, window.I18n.lang);
       },
 
       // Die Geraetedateien der gewaehlten Expertenports als Objekt fuer die Auswahl.
@@ -622,6 +838,12 @@
         return value.length >= 8 && value.length <= 63 && /^[\x20-\x7e]+$/.test(value);
       },
 
+      // Die Quellen der gewaehlten HACS-Ports, sonst nichts. Jede Speicherung
+      // schickt sie mit, damit der Node die Bestaetigung pruefen kann.
+      expertSourcesPayload() {
+        return window.Services.hacsSources(this.expertPorts, this.expertSources);
+      },
+
       get canStart() {
         return !this.busy && !!this.manifest && !!this.mqttUser && !!this.mqttPassword &&
           !!this.adminPassword && !!this.targetUser && !!this.targetBase && this.hotspotPasswordValid && this.expertValid;
@@ -642,6 +864,7 @@
           steps: Object.assign({}, this.steps),
           haPorts: this.haPorts.slice(),
           expertPorts: this.expertPorts.slice(),
+          expertSources: this.expertSourcesPayload(),
           expertDeviceText: Object.assign({}, this.expertDeviceText),
           expertDevices: this.expertDevicesPayload(),
           mqttUser: this.mqttUser,
@@ -666,6 +889,7 @@
             ha_ports: this.haPorts,
             ha_ports_expert: this.expertPorts,
             ha_ports_expert_devices: this.expertDevicesPayload(),
+            ha_ports_expert_sources: this.expertSourcesPayload(),
           });
           this.shell.shared.servicesOnly = false;
           this.shell.back('preview');

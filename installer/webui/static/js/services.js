@@ -446,6 +446,87 @@
       });
     },
 
+    // HACS-Ports (Projekt F). Ein HACS-Port ist ein Expertenport mit einer
+    // Quelle je Domain: {kind, repo, commit, confirmed_commit}. Bestaetigt ist
+    // nur der Commit, den das Kontrollkaestchen gesehen hat.
+    hacsSources: function (ports, sources) {
+      var out = {};
+      (ports || []).forEach(function (domain) {
+        var src = sources && sources[domain];
+        if (src && src.kind === 'hacs') {
+          out[domain] = { kind: 'hacs', repo: src.repo, commit: src.commit, confirmed_commit: src.confirmed_commit || '' };
+        }
+      });
+      return out;
+    },
+    hacsIsSource: function (sources, domain) {
+      return !!sources && !!sources[domain] && sources[domain].kind === 'hacs';
+    },
+    hacsConfirmed: function (sources, domain) {
+      var src = sources && sources[domain];
+      return !!src && !!src.commit && src.confirmed_commit === src.commit;
+    },
+    // hacsApplyReport: ein neuer Probebau. Ein anderer Commit als bisher nimmt
+    // den Port aus der Auswahl und loescht die Bestaetigung. Ein Fehlschlag
+    // und ein Core-Expertenport gleichen Namens lassen alles, wie es ist.
+    hacsApplyReport: function (ports, sources, report) {
+      var nextPorts = (ports || []).slice();
+      var nextSources = Object.assign({}, sources || {});
+      if (!report || report.status !== 'ok' || !report.source || !report.domain) {
+        return { ports: nextPorts, sources: nextSources };
+      }
+      var domain = report.domain;
+      var prev = nextSources[domain];
+      var isHacs = !!prev && prev.kind === 'hacs';
+      if (nextPorts.indexOf(domain) !== -1 && !isHacs) {
+        return { ports: nextPorts, sources: nextSources };
+      }
+      var same = isHacs && prev.commit === report.source.commit;
+      nextSources[domain] = {
+        kind: 'hacs',
+        repo: report.source.repo,
+        commit: report.source.commit,
+        confirmed_commit: same ? prev.confirmed_commit : '',
+      };
+      if (!same) {
+        nextPorts = nextPorts.filter(function (item) { return item !== domain; });
+      }
+      return { ports: nextPorts, sources: nextSources };
+    },
+    // hacsWarning: "CODE: Text". Ein bekannter Code zeigt den Katalogtext,
+    // sonst bleibt der Text, wie er kam.
+    hacsWarning: function (text, t) {
+      var at = String(text || '').indexOf(':');
+      var code = at === -1 ? '' : String(text).slice(0, at).trim();
+      if (/^[A-Z_]+$/.test(code)) {
+        var key = 'configure.hacs.warning.' + code;
+        var out = t(key);
+        if (out !== key) {
+          return out;
+        }
+      }
+      return text;
+    },
+    // hacsReason: der Grund eines HACS-Berichts. Zuerst configure.hacs.reason,
+    // dann die Gruende des Expertenbereichs, sonst der Bericht selbst.
+    hacsReason: function (report, t) {
+      var code = String(report.reason || '').split(' ')[0];
+      if (code) {
+        var keys = ['configure.hacs.reason.' + code, 'configure.expert.reason.' + code];
+        for (var i = 0; i < keys.length; i++) {
+          var out = t(keys[i]);
+          if (out !== keys[i]) {
+            return out;
+          }
+        }
+      }
+      return report.detail || report.reason || '';
+    },
+    // Links aus Berichten gehen nur an https-Adressen auf github.com.
+    isGithubUrl: function (url) {
+      return typeof url === 'string' && /^https:\/\/github\.com\/[^\s]+$/.test(url);
+    },
+
     groupOf: function (groups, stepId) {
       for (var i = 0; i < groups.length; i++) {
         if (groups[i].ids.indexOf(stepId) >= 0) {

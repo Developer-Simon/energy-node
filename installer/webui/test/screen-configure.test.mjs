@@ -599,3 +599,65 @@ test('Expertenbereich: ein geladenes Angebot ersetzt einen Bericht aus dem Bau n
   assert.equal(data().expertReports.other_port.status, 'rejected', 'ein geladener Bericht kommt dazu');
   assert.equal(data().expertReports.sample_sensor.status, 'ok', 'der Bericht der Seite gewinnt');
 });
+
+// HACS (Projekt F): ein ok-Bericht aus einem Repository. Die Texte kommen fremd
+// und werden nur als Text gezeigt, der Commit steht im Bericht.
+const HACS_COMMIT = 'c'.repeat(40);
+const HACS_REPORT = {
+  status: 'ok', domain: 'nina', reason: null, detail: null, pretest: 'skipped', port_dir: null, issue_url: null,
+  warnings: ['NO_RELEASE: Keine Version', 'ODD_CODE: <img src=x>'], missing_names: [], domains: [],
+  devices_hint: null, stale: false,
+  source: { kind: 'hacs', repo: 'o/nina', listed: true, ref: null, commit: HACS_COMMIT, release: false, archive_sha256: 'd'.repeat(64), license: null },
+};
+const HACS_VIEW = {
+  status: 'ok', stale: false, fetched_at: '', builds: {}, updates: {},
+  results: [{ repo: 'o/nina', domain: 'nina', name: 'Nina', description: '<b>Text</b>', stars: 3, last_version: '1.2.0', last_commit: '', topics: [] }],
+};
+
+test('HACS-Bereich: ein ok-Bericht braucht die Bestaetigung, Warnungen und Fremdtexte bleiben Text', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().hacsView = structuredClone(HACS_VIEW);
+  window.Api.post = async () => structuredClone(HACS_REPORT);
+  data().hacsRepo = 'o/nina';
+  await data().hacsBuild('o/nina', null);
+  await settle();
+  const section = document.querySelector('.hacs');
+  assert.ok(section, 'der HACS-Bereich steht im Expertenbereich');
+  assert.equal(section.querySelector('.expert-list b'), null, 'die Beschreibung ist nur Text');
+  assert.ok(section.querySelector('.expert-list').textContent.includes('Nina'));
+  const warnings = [...section.querySelectorAll('.expert-warn li')].map((li) => li.textContent);
+  assert.equal(warnings[0], window.I18n.t('configure.hacs.warning.NO_RELEASE'), 'bekannter Code zeigt den Katalogtext');
+  assert.equal(warnings[1], 'ODD_CODE: <img src=x>', 'unbekannter Code zeigt den Text');
+  assert.equal(section.querySelector('.expert-warn img'), null, 'kein HTML aus dem Bericht');
+  assert.equal(section.querySelector('.expert-use input').disabled, true, 'ohne Bestaetigung kein Port');
+  section.querySelector('.expert-confirm input').click();
+  await settle();
+  assert.equal(section.querySelector('.expert-use input').disabled, false);
+  section.querySelector('.expert-use input').click();
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(data().expertPorts)), ['nina']);
+  assert.deepEqual(JSON.parse(JSON.stringify(data().expertSourcesPayload())), {
+    nina: { kind: 'hacs', repo: 'o/nina', commit: HACS_COMMIT, confirmed_commit: HACS_COMMIT },
+  });
+  assert.equal(document.querySelector('.expert-selected .expert-tag').textContent, window.I18n.t('configure.hacs.tag'), 'HACS-Kennzeichnung');
+});
+
+test('HACS-Bereich: ein neuer Commit nimmt den Port zurueck und loescht die Bestaetigung', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().hacsView = structuredClone(HACS_VIEW);
+  data().expertPorts = ['nina'];
+  data().expertSources = { nina: { kind: 'hacs', repo: 'o/nina', commit: 'a'.repeat(40), confirmed_commit: 'a'.repeat(40) } };
+  data().hacsRepo = 'o/nina';
+  const rebuilt = structuredClone(HACS_REPORT);
+  rebuilt.source.commit = 'b'.repeat(40);
+  window.Api.post = async () => rebuilt;
+  await data().hacsBuild('o/nina', null);
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(data().expertPorts)), [], 'nicht mehr gewaehlt');
+  assert.equal(data().expertSources.nina.confirmed_commit, '', 'Bestaetigung geloescht');
+  assert.equal(document.querySelector('.hacs .expert-use input').disabled, true);
+});

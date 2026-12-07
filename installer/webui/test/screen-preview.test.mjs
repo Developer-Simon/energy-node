@@ -166,7 +166,7 @@ test('eine geaenderte Auswahl wird genannt und beim Abbrechen zurueckgeschrieben
 
   await screen.cancel();
   const put = calls.find((call) => call.key === 'PUT /api/selection');
-  assert.deepEqual(plain(put.body), { steps: SELECTION_NODE.steps, ha_ports: [], ha_ports_expert: [], ha_ports_expert_devices: {} });
+  assert.deepEqual(plain(put.body), { steps: SELECTION_NODE.steps, ha_ports: [], ha_ports_expert: [], ha_ports_expert_devices: {}, ha_ports_expert_sources: {} });
   assert.equal(shell.shared.selectionAtEntry, null);
   assert.equal(shell.screen, 'connect');
   assert.equal(shell.dir, 'back');
@@ -447,7 +447,7 @@ test('beim Abbrechen kommen die Expertenfelder des Einstiegs wieder zurueck, auc
   assert.equal(screen.selectionChanged, true);
   await screen.cancel();
   const put = calls.find((call) => call.key === 'PUT /api/selection');
-  assert.deepEqual(plain(put.body), { steps: SELECTION_NODE.steps, ha_ports: [], ha_ports_expert: ['sample_sensor'], ha_ports_expert_devices: EXPERT_DEVICES });
+  assert.deepEqual(plain(put.body), { steps: SELECTION_NODE.steps, ha_ports: [], ha_ports_expert: ['sample_sensor'], ha_ports_expert_devices: EXPERT_DEVICES, ha_ports_expert_sources: {} });
 
   const second = await mount();
   second.shell.shared.selectionAtEntry = Object.assign(structuredClone(SELECTION_NODE), { ha_ports_expert: [], ha_ports_expert_devices: {} });
