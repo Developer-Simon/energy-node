@@ -4,7 +4,7 @@
 
 ### Fixes
 
-- **installer:** claim a root-owned wheels directory before staging (#317)
+- **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 
 ## v0.4.0 (2026-11-20)
 

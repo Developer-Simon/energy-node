@@ -4,8 +4,8 @@
 
 ### Fixes
 
+- **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **installer:** use the primary group when claiming the staging directory (737e97f)
-- **installer:** claim a root-owned wheels directory before staging (#317)
 
 ## v0.4.0 (2026-11-30)
 

@@ -25,10 +25,18 @@ type MonitoringForecast struct {
 // MonitoringForecastCheck is the forecast check of the monitoring page.
 // Days and Readers are never null.
 type MonitoringForecastCheck struct {
-	Needed    int                     `json:"needed"`
-	UseMedian bool                    `json:"use_median"`
-	Days      []autolearn.ForecastDay `json:"days"`
-	Readers   []autolearn.RuleRef     `json:"readers"`
+	Needed      int                      `json:"needed"`
+	MinCompared int                      `json:"min_compared"`
+	UseMedian   bool                     `json:"use_median"`
+	Today       *MonitoringForecastToday `json:"today,omitempty"`
+	Days        []autolearn.ForecastDay  `json:"days"`
+	Readers     []autolearn.RuleRef      `json:"readers"`
+}
+
+// MonitoringForecastToday is the forecast of today before it is compared.
+type MonitoringForecastToday struct {
+	Day        string  `json:"day"`
+	ForecastWh float64 `json:"forecast_wh"`
 }
 
 // MonitoringSeason is the season view of the monitoring page.

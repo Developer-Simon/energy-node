@@ -30,24 +30,31 @@ const (
 	forecastHour = 10
 	// forecastQuarter is the quarter of the forecast, 10:00 local time.
 	forecastQuarter = forecastHour * 60 / shadeQuarterMin
+	// ForecastMinCompared is the number of days with a forecast the verdict
+	// needs. The other days of the window may be warmup days.
+	ForecastMinCompared = 11
 )
 
 // forecastEntry is one finished day: the forecast taken at 10:00, the measured
-// rest from 10:00 and the season median of the rest from 10:00.
+// rest from 10:00 and the season median of the rest from 10:00. A warmup day
+// has only the measured rest.
 type forecastEntry struct {
 	Day      string  `json:"day"`
 	Forecast float64 `json:"forecast_wh"`
 	Actual   float64 `json:"actual_wh"`
 	Season   float64 `json:"season_wh"`
+	Warmup   bool    `json:"warmup,omitempty"`
 }
 
 // ForecastDay is one finished day of the check: the forecast of the rest of the
 // day from 10:00, the measured rest and the season median of the rest, in Wh.
+// A warmup day has only ActualWh.
 type ForecastDay struct {
 	Day        string  `json:"day"`
 	ForecastWh float64 `json:"forecast_wh"`
 	ActualWh   float64 `json:"actual_wh"`
 	SeasonWh   float64 `json:"season_wh"`
+	Warmup     bool    `json:"warmup,omitempty"`
 }
 
 // forecastFile is the content of forecast.json.
@@ -154,11 +161,64 @@ func (c *ForecastCheck) Close(day string, actualRestWh float64, seasonMedianRest
 	if math.IsNaN(seasonMedianRestWh) {
 		return
 	}
-	c.days = append(c.days, forecastEntry{Day: day, Forecast: fc, Actual: actualRestWh, Season: seasonMedianRestWh})
+	c.appendLocked(forecastEntry{Day: day, Forecast: fc, Actual: actualRestWh, Season: seasonMedianRestWh})
+}
+
+// appendLocked keeps the entry with the last forecastDays finished days.
+func (c *ForecastCheck) appendLocked(e forecastEntry) {
+	c.days = append(c.days, e)
 	sort.SliceStable(c.days, func(a, b int) bool { return c.days[a].Day < c.days[b].Day })
 	if n := len(c.days); n > forecastDays {
 		c.days = append([]forecastEntry(nil), c.days[n-forecastDays:]...)
 	}
+}
+
+// WantsWarmup tells whether day can be added as a warmup day: it is unknown,
+// lies before every forecast and would not drop out of the window at once.
+func (c *ForecastCheck) WantsWarmup(day string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.wantsWarmupLocked(day)
+}
+
+func (c *ForecastCheck) wantsWarmupLocked(day string) bool {
+	if c.recordedLocked(day) {
+		return false
+	}
+	if len(c.days) >= forecastDays && day < c.days[0].Day {
+		return false
+	}
+	for d := range c.pending {
+		if d <= day {
+			return false
+		}
+	}
+	for _, e := range c.days {
+		if !e.Warmup && e.Day <= day {
+			return false
+		}
+	}
+	return true
+}
+
+// AddWarmup keeps a day before the first forecast with its measured rest, so
+// the progress of the check is visible from the first day on.
+func (c *ForecastCheck) AddWarmup(day string, actualRestWh float64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.wantsWarmupLocked(day) {
+		return
+	}
+	c.appendLocked(forecastEntry{Day: day, Actual: actualRestWh, Warmup: true})
+	c.dirty = true
+}
+
+// PendingForecast returns the forecast of day that waits for the measurement.
+func (c *ForecastCheck) PendingForecast(day string) (float64, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.pending[day]
+	return v, ok
 }
 
 // Days returns a copy of the finished days, oldest first. It is never nil.
@@ -167,15 +227,15 @@ func (c *ForecastCheck) Days() []ForecastDay {
 	defer c.mu.Unlock()
 	out := make([]ForecastDay, 0, len(c.days))
 	for _, e := range c.days {
-		out = append(out, ForecastDay{Day: e.Day, ForecastWh: e.Forecast, ActualWh: e.Actual, SeasonWh: e.Season})
+		out = append(out, ForecastDay{Day: e.Day, ForecastWh: e.Forecast, ActualWh: e.Actual, SeasonWh: e.Season, Warmup: e.Warmup})
 	}
 	return out
 }
 
 // UseSeasonMedian tells whether the season median should replace the forecast.
-// It needs forecastDays finished days, and the mean absolute error of the
-// forecast must not be smaller than the mean absolute error of the season
-// median.
+// It needs forecastDays finished days, of which ForecastMinCompared have a
+// forecast. Warmup days are left out. The summed absolute error of the forecast
+// must not be smaller than the summed absolute error of the season median.
 func (c *ForecastCheck) UseSeasonMedian() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -183,12 +243,19 @@ func (c *ForecastCheck) UseSeasonMedian() bool {
 		return false
 	}
 	var fc, sm float64
+	n := 0
 	for _, e := range c.days {
+		if e.Warmup {
+			continue
+		}
 		fc += math.Abs(e.Forecast - e.Actual)
 		sm += math.Abs(e.Season - e.Actual)
+		n++
 	}
-	n := float64(len(c.days))
-	return fc/n >= sm/n
+	if n < ForecastMinCompared {
+		return false
+	}
+	return fc >= sm
 }
 
 // Save writes the check atomically, only when it changed since the last save.

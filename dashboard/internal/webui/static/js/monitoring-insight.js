@@ -8,7 +8,8 @@
 // monitoring.forecast.status.learning.title, monitoring.forecast.status.learning.text,
 // monitoring.forecast.status.median.title, monitoring.forecast.status.median.text,
 // monitoring.forecast.status.forecast.title, monitoring.forecast.status.forecast.text,
-// monitoring.forecast.verdict.forecast, monitoring.forecast.verdict.median,
+// monitoring.forecast.status.learning.text_start, monitoring.forecast.verdict.forecast,
+// monitoring.forecast.verdict.median, monitoring.forecast.verdict.pending, monitoring.forecast.verdict.warmup,
 // monitoring.season.note.off, monitoring.season.note.later,
 // monitoring.season.note.stats, monitoring.season.legend.gap, monitoring.season.range, monitoring.season.week,
 // monitoring.season.sum.lead, monitoring.season.sum.lead_mean, monitoring.season.sum.prev,
@@ -40,7 +41,7 @@
   const reduced = () => Boolean(window.matchMedia) && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const narrow = () => Boolean(window.matchMedia) && window.matchMedia('(max-width: 640px)').matches;
   // Achsenzahlen ueber I18n, ohne I18n bleibt der Standard der Modelle
-  const axisFmt = () => (window.I18n && window.I18n.formatNumber ? (n) => window.I18n.formatNumber(n, 0) : undefined);
+  const axisFmt = () => (window.I18n && window.I18n.formatNumber ? (n, d = 0) => window.I18n.formatNumber(n, d) : undefined);
   const num = (v, d) => (window.I18n && window.I18n.formatNumber ? window.I18n.formatNumber(v, d) : Number(v).toFixed(d));
   // Datum und Monatsnamen nur ueber I18n, damit Sprache und Zahlenformat der Oberflaeche gelten.
   // Ohne I18n bleibt ein schlichter Text (Jahr-Monat-Tag, Monatsnummer), kein eigenes Format.
@@ -118,6 +119,11 @@
       geo: null,
       get check() { return (this.data && this.data.forecast) || null; },
       get days() { return (this.check && this.check.days) || []; },
+      // Der offene Tag von heute steht als letzte Spalte, nur wenn ein Platz frei ist
+      get columns() {
+        const d = this.days; const today = this.check && this.check.today;
+        return today && d.length < this.needed ? d.concat([{ ...today, pending: true }]) : d;
+      },
       get readers() { return (this.check && this.check.readers) || []; },
       get state() { return this.check ? window.MonitoringInsight.forecastState(this.check) : null; },
       get needed() { return (this.data && this.data.forecast && this.data.forecast.needed) || 14; },
@@ -127,14 +133,17 @@
       get status() {
         const s = this.state; if (!s) return null;
         const params = s.kind === 'learning'
-          ? { needed: s.needed, left: s.needed - s.have }
-          : { days: s.have, forecast: this.kwh(s.maeF), median: this.kwh(s.maeM) };
+          ? { needed: s.needed, left: s.left }
+          : { days: s.compared, forecast: this.kwh(s.maeF), median: this.kwh(s.maeM) };
+        const textKey = s.kind === 'learning' && !s.started
+          ? 'monitoring.forecast.status.learning.text_start'
+          : STATUS_KEYS[s.kind].text;
         return {
           kind: s.kind,
           icon: FORECAST_ICONS[s.kind],
           tone: FORECAST_TONES[s.kind],
           title: t(STATUS_KEYS[s.kind].title),
-          text: t(STATUS_KEYS[s.kind].text, params),
+          text: t(textKey, params),
         };
       },
       get bars() {
@@ -148,7 +157,7 @@
       },
       get caption() {
         const s = this.state; if (!s) return '';
-        return t('monitoring.forecast.mae.caption', { hits: s.hits, days: s.have });
+        return t('monitoring.forecast.mae.caption', { hits: s.hits, days: s.compared });
       },
       get useText() {
         const names = this.readers.map((r) => r.name || r.id);
@@ -158,14 +167,16 @@
         const s = this.state; if (!s) return '';
         return t('monitoring.forecast.progress', { have: s.have, needed: s.needed });
       },
-      get selIndex() { return this.sel < 0 ? this.days.length - 1 : this.sel; },
-      get selDay() { return this.days[this.selIndex]; },
+      get selIndex() { return this.sel < 0 ? this.columns.length - 1 : this.sel; },
+      get selDay() { return this.columns[this.selIndex]; },
       get readTitle() {
         const d = this.selDay; if (!d) return '';
         return fmtDate(new Date(d.day + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' });
       },
       get readVerdict() {
         const d = this.selDay; if (!d) return '';
+        if (d.warmup) return t('monitoring.forecast.verdict.warmup');
+        if (d.pending) return t('monitoring.forecast.verdict.pending');
         const ef = Math.abs(d.forecast_wh - d.actual_wh);
         const em = Math.abs(d.season_wh - d.actual_wh);
         return t(ef < em ? 'monitoring.forecast.verdict.forecast' : 'monitoring.forecast.verdict.median',
@@ -203,7 +214,7 @@
         const el = this.$refs && this.$refs.plot; if (!el) return;
         const s = this.state;
         if (!s) { el.innerHTML = ''; this.geo = null; return; }
-        const chart = window.MonitoringInsight.forecastChart(this.days, s.needed, this.width || 600, narrow(), axisFmt());
+        const chart = window.MonitoringInsight.forecastChart(this.days, s.needed, this.width || 600, narrow(), axisFmt(), this.check.today);
         el.innerHTML = chart.svg;
         this.geo = chart.geo;
         this.mark();
@@ -220,8 +231,8 @@
         this.setDay(Math.floor((clientX - r.left - this.geo.pad.l) / this.geo.cw));
       },
       setDay(i) {
-        if (!this.days.length) return;
-        i = Math.max(0, Math.min(this.days.length - 1, i));
+        if (!this.columns.length) return;
+        i = Math.max(0, Math.min(this.columns.length - 1, i));
         if (i === this.selIndex) return;
         this.sel = i;
         this.mark();

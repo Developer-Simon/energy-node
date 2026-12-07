@@ -226,9 +226,9 @@
         </div>
         <div class="mi-read" aria-live="polite" x-show="selDay">
           <span class="mi-read-when"><span class="mi-read-title" x-text="readTitle"></span><span class="mi-read-range" x-text="readVerdict"></span></span>
-          <span class="mi-read-val"><span class="mi-read-yr">{{t "monitoring.forecast.read.forecast"}}</span><b x-text="selDay ? kwh(selDay.forecast_wh) : ''"></b></span>
-          <span class="mi-read-val"><span class="mi-read-yr">{{t "monitoring.forecast.read.actual"}}</span><b x-text="selDay ? kwh(selDay.actual_wh) : ''"></b></span>
-          <span class="mi-read-val"><span class="mi-read-yr">{{t "monitoring.forecast.read.median"}}</span><b x-text="selDay ? kwh(selDay.season_wh) : ''"></b></span>
+          <span class="mi-read-val" x-show="selDay && !selDay.warmup"><span class="mi-read-yr">{{t "monitoring.forecast.read.forecast"}}</span><b x-text="selDay && !selDay.warmup ? kwh(selDay.forecast_wh) : ''"></b></span>
+          <span class="mi-read-val" x-show="selDay && !selDay.pending"><span class="mi-read-yr">{{t "monitoring.forecast.read.actual"}}</span><b x-text="selDay && !selDay.pending ? kwh(selDay.actual_wh) : ''"></b></span>
+          <span class="mi-read-val" x-show="selDay && !selDay.warmup && !selDay.pending"><span class="mi-read-yr">{{t "monitoring.forecast.read.median"}}</span><b x-text="selDay && selDay.season_wh != null ? kwh(selDay.season_wh) : ''"></b></span>
         </div>
         <div class="mi-plot" x-ref="plot" tabindex="0" role="img" aria-label="{{t "monitoring.forecast.chart.label"}}" x-on:keydown="key($event)"></div>
         <ul class="mi-legend">

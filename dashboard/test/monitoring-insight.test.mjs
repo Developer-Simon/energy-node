@@ -320,3 +320,33 @@ test('monitoringYear falls back to the current week without data', () => {
   year.$refs = {};
   assert.equal(year.selWeek, 5);
 });
+
+test('monitoringForecast shows warmup progress without promising a forecast', async () => {
+  const days = [{ day: '2026-12-06', actual_wh: 100, forecast_wh: 0, season_wh: 0, warmup: true }];
+  const { component, dom } = forecastComponent({ forecast: { needed: 14, min_compared: 11, days, readers: [] } });
+  await component.load();
+  const t = (key, params) => dom.window.I18n.t(key, params);
+  assert.equal(component.status.text, t('monitoring.forecast.status.learning.text_start', { needed: 14, left: 13 }));
+  assert.equal(component.progress, t('monitoring.forecast.progress', { have: 1, needed: 14 }));
+  assert.equal(component.readVerdict, t('monitoring.forecast.verdict.warmup'));
+});
+
+test('monitoringForecast selects the open forecast of today', async () => {
+  const today = { day: '2026-12-09', forecast_wh: 300 };
+  const { component, dom } = forecastComponent({ forecast: { needed: 14, min_compared: 11, days: [], readers: [], today } });
+  await component.load();
+  assert.equal(component.selDay.pending, true);
+  assert.equal(component.readVerdict, dom.window.I18n.t('monitoring.forecast.verdict.pending'));
+  assert.equal(component.days.length, 0);
+});
+
+test('monitoringForecast has no free slot for today when all 14 days are finished', async () => {
+  const days = Array.from({ length: 14 }, (_, i) => ({
+    day: '2026-11-' + String(i + 1).padStart(2, '0'), forecast_wh: 100, actual_wh: 100, season_wh: 100,
+  }));
+  const today = { day: '2026-12-09', forecast_wh: 300 };
+  const { component } = forecastComponent({ forecast: { needed: 14, min_compared: 11, days, readers: [], today } });
+  await component.load();
+  assert.equal(component.columns.length, 14);
+  assert.equal(component.selDay.day, '2026-11-14');
+});
