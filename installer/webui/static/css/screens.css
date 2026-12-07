@@ -276,10 +276,17 @@
 .app[data-screen="configure"] .expert-raw summary svg{width:.9rem;height:.9rem;flex:none}
 .app[data-screen="configure"] .expert-raw[open] summary .man-chev{transform:rotate(90deg)}
 .app[data-screen="configure"] .expert-raw .expert-json{min-height:11rem}
-.app[data-screen="configure"] .hacs{display:flex;flex-direction:column;gap:.6rem;min-width:0;margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--border-soft)}
-.app[data-screen="configure"] .hacs .expert-hint-h{margin:0}
-.app[data-screen="configure"] .hacs-url{display:flex;flex-direction:column;gap:.35rem;min-width:0}
-.app[data-screen="configure"] .hacs-url .expert-search input:disabled{opacity:.5;cursor:not-allowed}
+/* Die zwei Quellen des Expertenbereichs (Home Assistant, HACS): je ein Bereich, der
+   beim Wechsel von der Seite gleitet. Verlassen geschieht sofort (x-show). */
+.app[data-screen="configure"] .expert-pane{display:grid;gap:.6rem;opacity:1;transform:translateX(0);transition:opacity .2s cubic-bezier(.23,1,.32,1),transform .2s cubic-bezier(.23,1,.32,1)}
+@starting-style{
+  .app[data-screen="configure"] .expert-pane[data-source="core"]{opacity:0;transform:translateX(-8px)}
+  .app[data-screen="configure"] .expert-pane[data-source="hacs"]{opacity:0;transform:translateX(8px)}
+}
+.app[data-screen="configure"] .expert-panel .segmented-option:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){
+  .app[data-screen="configure"] .expert-pane{transition:opacity .2s ease;transform:none}
+}
 @media (prefers-reduced-motion: reduce){.app[data-screen="configure"] .expert-prompt .expert-build:active{transform:none}}
 
 /* Ergaenzung preview: die Expertenports in der Zusammenfassung, gleiche Zeile wie im Konfigurationsbildschirm. */

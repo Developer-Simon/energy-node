@@ -522,6 +522,31 @@
       }
       return report.detail || report.reason || '';
     },
+    // hacsRepoFrom: das Suchfeld als Repository, owner/name oder die GitHub-Adresse
+    // (der Server nimmt beide). Sonst ''.
+    hacsRepoFrom: function (text) {
+      var value = String(text || '').trim();
+      var short = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+      var url = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+      return short.test(value) || url.test(value) ? value : '';
+    },
+    // defaultExpertSource: der Schalter startet bei HACS, wenn die Auswahl einen HACS-Port traegt.
+    defaultExpertSource: function (ports, sources) {
+      return (ports || []).some(function (domain) {
+        return Services.hacsIsSource(sources, domain);
+      }) ? 'hacs' : 'core';
+    },
+    // reportDetail: das Detail eines Fehlschlags, nur bei DEPENDENCIES, UNSUPPORTED_TYPE,
+    // HARDWARE_DISCOVERY und REQUIREMENTS, und nur wenn es nicht schon der Grundtext ist.
+    reportDetail: function (report, text) {
+      var code = String((report && report.reason) || '').split(' ')[0];
+      var detail = String((report && report.detail) || '');
+      var shown = ['DEPENDENCIES', 'UNSUPPORTED_TYPE', 'HARDWARE_DISCOVERY', 'REQUIREMENTS'].indexOf(code) !== -1;
+      return shown && detail && detail !== text ? detail : '';
+    },
+    needsStates: function (names) {
+      return (names || []).indexOf('helpers.event.async_track_state_change_event') !== -1;
+    },
     // Links aus Berichten gehen nur an https-Adressen auf github.com.
     isGithubUrl: function (url) {
       return typeof url === 'string' && /^https:\/\/github\.com\/[^\s]+$/.test(url);

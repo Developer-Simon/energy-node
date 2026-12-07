@@ -517,3 +517,43 @@ test('isGithubUrl oeffnet nur https-Links auf github.com', () => {
   assert.equal(S.isGithubUrl('javascript:alert(1)'), false);
   assert.equal(S.isGithubUrl(null), false);
 });
+
+test('hacsRepoFrom: owner/name und die GitHub-Adresse sind Repositorys, alles andere nicht', () => {
+  const { S } = load();
+  assert.equal(S.hacsRepoFrom(' o/nina '), 'o/nina');
+  assert.equal(S.hacsRepoFrom('https://github.com/o/nina'), 'https://github.com/o/nina');
+  assert.equal(S.hacsRepoFrom('nina'), '');
+  assert.equal(S.hacsRepoFrom('o/nina/extra'), '');
+  assert.equal(S.hacsRepoFrom('http://github.com/o/nina'), '');
+  assert.equal(S.hacsRepoFrom(''), '');
+  assert.equal(S.hacsRepoFrom(undefined), '');
+});
+
+test('defaultExpertSource: ein gespeicherter HACS-Port schaltet auf HACS, sonst Home Assistant', () => {
+  const { S } = load();
+  const sources = { nina: { kind: 'hacs', repo: 'o/nina', commit: SHA_NEW, confirmed_commit: SHA_NEW } };
+  assert.equal(S.defaultExpertSource(['nina'], sources), 'hacs');
+  assert.equal(S.defaultExpertSource(['core_expert'], sources), 'core');
+  assert.equal(S.defaultExpertSource([], {}), 'core');
+  assert.equal(S.defaultExpertSource(['nina'], {}), 'core', 'ein Core-Port gleichen Namens zaehlt nicht');
+});
+
+test('reportDetail: das Detail nur bei den vier Gruenden und nie doppelt zum Grundtext', () => {
+  const { S } = load();
+  const failed = { reason: 'DEPENDENCIES', detail: 'pip: Fehler 42' };
+  assert.equal(S.reportDetail(failed, 'Abhaengigkeiten fehlen'), 'pip: Fehler 42');
+  assert.equal(S.reportDetail({ reason: 'UNSUPPORTED_TYPE', detail: 'x' }, 'anders'), 'x');
+  assert.equal(S.reportDetail({ reason: 'HARDWARE_DISCOVERY', detail: 'x' }, 'anders'), 'x');
+  assert.equal(S.reportDetail({ reason: 'REQUIREMENTS', detail: 'x' }, 'anders'), 'x');
+  assert.equal(S.reportDetail({ reason: 'MISSING_NAMES', detail: 'x' }, 'anders'), '');
+  assert.equal(S.reportDetail({ reason: 'DEPENDENCIES', detail: 'x' }, 'x'), '', 'gleich wie der Grundtext: nicht doppelt');
+  assert.equal(S.reportDetail({ reason: 'DEPENDENCIES', detail: '' }, 'anders'), '');
+});
+
+test('needsStates: der eine Name verlangt den Hinweis auf Zustandsaenderungen', () => {
+  const { S } = load();
+  assert.equal(S.needsStates(['helpers.event.async_track_state_change_event']), true);
+  assert.equal(S.needsStates(['x', 'helpers.event.async_track_state_change_event']), true);
+  assert.equal(S.needsStates(['x']), false);
+  assert.equal(S.needsStates(undefined), false);
+});

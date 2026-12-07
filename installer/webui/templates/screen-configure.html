@@ -146,14 +146,29 @@
           <template x-if="expertPorts.length"><ul class="expert-selected"><template x-for="domain in expertPorts" :key="domain"><li><span x-text="domain"></span><span class="expert-tag" x-text="expertTagText(domain)"></span></li></template></ul></template>
           <button type="button" class="expert-toggle" :aria-expanded="expertOpen" aria-controls="expert-panel" @click="toggleExpert()"><span x-text="expertOpen ? t('configure.expert.close') : t('configure.expert.open')"></span>{{template "icon-chevron"}}</button>
           <div class="expert-panel" id="expert-panel" x-show="expertOpen" x-cloak>
-            <p class="hint" x-text="t('configure.expert.notice')"></p>
-            <template x-if="expertBanner"><div class="media-notice expert-banner" role="status"><span class="media-notice-ic">{{template "icon-warn"}}</span><span class="media-notice-b"><span class="media-notice-t" x-text="expertBanner.title"></span><span class="media-notice-s" x-text="expertBanner.text"></span></span></div></template>
-            <template x-if="expertView">
             <div class="expert-body">
-              <div class="expert-search">
-                <input type="search" x-model="expertQuery" @input="syncExpertDomain()" :placeholder="t('configure.expert.search')" :aria-label="t('configure.expert.search')" autocomplete="off" spellcheck="false" :disabled="!expertPythonOk" :aria-invalid="!!expertDomainError">
-                <button type="button" class="expert-build" :disabled="!expertCanBuild" @click="expertBuild()" x-text="t('configure.expert.build')"></button>
+            <div class="field">
+              <span class="lbl" id="expert-source-label" x-text="t('configure.expert.source.label')"></span>
+              <div class="segmented" role="radiogroup" aria-labelledby="expert-source-label">
+                <span class="segmented-thumb" aria-hidden="true"></span>
+                <div class="segmented-option" :class="{ on: expertSource === 'core' }" role="radio" tabindex="0" :aria-checked="expertSource === 'core'"
+                     @click="setExpertSource('core')" @keydown.enter.prevent="setExpertSource('core')" @keydown.space.prevent="setExpertSource('core')"
+                     x-text="t('configure.expert.source.core')"></div>
+                <div class="segmented-option" :class="{ on: expertSource === 'hacs' }" role="radio" tabindex="0" :aria-checked="expertSource === 'hacs'"
+                     @click="setExpertSource('hacs')" @keydown.enter.prevent="setExpertSource('hacs')" @keydown.space.prevent="setExpertSource('hacs')"
+                     x-text="t('configure.expert.source.hacs')"></div>
               </div>
+            </div>
+            <div class="expert-head">
+              <p class="hint" x-text="expertSource === 'hacs' ? t('configure.hacs.notice') : t('configure.expert.notice')"></p>
+              <span class="expert-tag" x-show="expertSource === 'hacs'" x-text="t('configure.hacs.tag')"></span>
+            </div>
+            <template x-if="expertBanner"><div class="media-notice expert-banner" role="status"><span class="media-notice-ic">{{template "icon-warn"}}</span><span class="media-notice-b"><span class="media-notice-t" x-text="expertBanner.title"></span><span class="media-notice-s" x-text="expertBanner.text"></span></span></div></template>
+              <div class="expert-search">
+                <input type="search" :value="searchText" @input="setSearchText($event.target.value)" :placeholder="expertSource === 'hacs' ? t('configure.hacs.search') : t('configure.expert.search')" :aria-label="expertSource === 'hacs' ? t('configure.hacs.search') : t('configure.expert.search')" autocomplete="off" spellcheck="false" :disabled="expertSource === 'hacs' ? hacsOffline : !expertPythonOk" :aria-invalid="expertSource === 'core' && !!expertDomainError">
+                <button type="button" class="expert-build" :disabled="!searchCanBuild" @click="searchBuild()" x-text="t('configure.expert.build')"></button>
+              </div>
+              <div class="expert-pane" data-source="core" x-show="expertSource === 'core'">
               <p class="expert-err" x-show="expertDomainError" x-text="expertDomainError"></p>
               <p class="hint" x-show="expertBuildReason" x-text="expertBuildReason"></p>
               <p class="hint" x-show="expertBusy" x-text="t('configure.expert.building')"></p>
@@ -165,7 +180,7 @@
               <template x-if="currentReport && currentReport.status === 'ok'">
               <div class="expert-report">
                 <template x-if="expertStale(expertDomain)"><div class="expert-stale"><span class="expert-tag expert-tag--wrap" x-text="t('configure.expert.stale')"></span><button type="button" class="expert-build" :disabled="!expertCanBuild" @click="expertBuild()" x-text="t('configure.expert.rebuild')"></button></div></template>
-                <template x-if="currentReport.warnings.length"><ul class="expert-warn"><template x-for="warning in currentReport.warnings" :key="warning"><li x-text="warning"></li></template></ul></template>
+                <template x-if="currentReport.warnings.length"><ul class="expert-warn"><template x-for="warning in currentReport.warnings" :key="warning"><li x-text="hacsWarningText(warning)"></li></template></ul></template>
                 <template x-if="currentReport.pretest === 'skipped'"><p class="hint" x-text="t('configure.expert.pretest_skipped')"></p></template>
                 <template x-if="currentHint">
                 <section class="expert-hint">
@@ -213,7 +228,8 @@
               <template x-if="currentReport && currentReport.status !== 'ok'">
               <div class="expert-report">
                 <p class="expert-reason" x-text="reasonText(currentReport)"></p>
-                <template x-if="currentReport.missing_names.length"><div><p class="hint" x-text="t('configure.expert.missing')"></p><ul class="expert-warn"><template x-for="name in currentReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
+                <p class="hint" x-show="expertDetail(currentReport, reasonText(currentReport))" x-text="expertDetail(currentReport, reasonText(currentReport))"></p>
+                <template x-if="currentReport.missing_names.length"><div><p class="hint" x-text="t('configure.expert.missing')"></p><template x-if="needsStates(currentReport)"><p class="hint" x-text="t('configure.expert.needs_states')"></p></template><ul class="expert-warn"><template x-for="name in currentReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
               </div>
               </template>
               <template x-if="currentReport && currentReport.issue_url">
@@ -223,17 +239,7 @@
               </div>
               </template>
             </div>
-            </template>
-          <section class="hacs" aria-labelledby="hacs-heading">
-            <div class="expert-head">
-              <h3 class="expert-hint-h" id="hacs-heading" x-text="t('configure.hacs.heading')"></h3>
-              <span class="expert-tag" x-text="t('configure.hacs.tag')"></span>
-            </div>
-            <p class="hint" x-text="t('configure.hacs.notice')"></p>
-            <div class="expert-body">
-              <div class="expert-search">
-                <input type="search" x-model="hacsQuery" @input="hacsSearch()" :placeholder="t('configure.hacs.search')" :aria-label="t('configure.hacs.search')" autocomplete="off" spellcheck="false">
-              </div>
+            <div class="expert-pane" data-source="hacs" x-show="expertSource === 'hacs'">
               <template x-if="hacsView && hacsView.stale"><p class="hint" x-text="t('configure.hacs.stale', { date: hacsDate() })"></p></template>
               <template x-if="hacsView && hacsView.results.length">
               <ul class="expert-list">
@@ -244,13 +250,6 @@
               </template>
               <template x-if="hacsView && hacsQuery.trim() && !hacsView.results.length"><p class="hint" x-text="t('configure.hacs.search.empty')"></p></template>
               <template x-if="hacsOffline"><p class="hint" x-text="t('configure.hacs.offline')"></p></template>
-              <div class="hacs-url">
-                <span class="lbl" id="hacs-url-label" x-text="t('configure.hacs.url.label')"></span>
-                <div class="expert-search">
-                  <input type="text" x-model.trim="hacsRepo" aria-labelledby="hacs-url-label" :placeholder="t('configure.hacs.url.placeholder')" :disabled="hacsOffline" autocomplete="off" spellcheck="false">
-                  <button type="button" class="expert-build" :disabled="!hacsCanBuild" @click="hacsBuild(hacsRepo, null)" x-text="t('configure.expert.build')"></button>
-                </div>
-              </div>
               <p class="hint" x-show="hacsBuildNote" x-text="hacsBuildNote"></p>
               <p class="hint" x-show="hacsBusy" x-text="t('configure.expert.building')"></p>
               <template x-for="domain in hacsPorts" :key="'hacs-' + domain">
@@ -305,6 +304,7 @@
               <template x-if="hacsReport && hacsReport.status !== 'ok'">
               <div class="expert-report">
                 <p class="expert-reason" x-text="hacsReasonText(hacsReport)"></p>
+                <p class="hint" x-show="expertDetail(hacsReport, hacsReasonText(hacsReport))" x-text="expertDetail(hacsReport, hacsReasonText(hacsReport))"></p>
                 <template x-if="hacsReport.domains && hacsReport.domains.length">
                 <div>
                   <p class="hint" x-text="t('configure.hacs.domains')"></p>
@@ -313,7 +313,7 @@
                   </div>
                 </div>
                 </template>
-                <template x-if="hacsReport.missing_names && hacsReport.missing_names.length"><div><p class="hint" x-text="t('configure.expert.missing')"></p><ul class="expert-warn"><template x-for="name in hacsReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
+                <template x-if="hacsReport.missing_names && hacsReport.missing_names.length"><div><p class="hint" x-text="t('configure.expert.missing')"></p><template x-if="needsStates(hacsReport)"><p class="hint" x-text="t('configure.expert.needs_states')"></p></template><ul class="expert-warn"><template x-for="name in hacsReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
                 <template x-if="hacsReport.issue_url">
                 <div class="expert-issue">
                   <button type="button" class="expert-build" @click="openIssue(hacsReport)" x-text="t('configure.expert.issue')"></button>
@@ -323,7 +323,7 @@
               </div>
               </template>
             </div>
-          </section>
+            </div>
           </div>
         </section>
         </template>

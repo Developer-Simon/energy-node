@@ -41,9 +41,10 @@
       // HACS (Projekt F): die Quelle je HACS-Port, die Suche im Verzeichnis und
       // der letzte Probebau aus einem HACS-Repository.
       expertSources: {},
+      // Der Schalter zwischen Home Assistant und HACS, und je Quelle ihr eigener Suchtext.
+      expertSource: 'core',
       hacsView: null,
       hacsQuery: '',
-      hacsRepo: '',
       hacsReport: null,
       hacsBuildRepo: '',
       hacsBusy: false,
@@ -106,6 +107,7 @@
             this.adminPassword = kept.adminPassword;
             this.hotspotPassword = kept.hotspotPassword || '';
           }
+          this.expertSource = (kept && kept.expertSource) || window.Services.defaultExpertSource(this.expertPorts, this.expertSources);
         } catch (err) {
           this.shell.fail(err);
         } finally {
@@ -409,6 +411,41 @@
         return !this.expertBusy && !this.busy && this.expertPythonOk && !!this.expertDomain && window.Services.expertDomainValid(this.expertDomain);
       },
 
+      // Das eine Suchfeld gehoert zur gewaehlten Quelle: Home Assistant oder HACS.
+      get searchText() {
+        return this.expertSource === 'hacs' ? this.hacsQuery : this.expertQuery;
+      },
+
+      setSearchText(value) {
+        if (this.expertSource === 'hacs') {
+          this.hacsQuery = value;
+          this.hacsSearch();
+          return;
+        }
+        this.expertQuery = value;
+        this.syncExpertDomain();
+      },
+
+      get searchCanBuild() {
+        return this.expertSource === 'hacs' ? this.hacsCanBuild : this.expertCanBuild;
+      },
+
+      searchBuild() {
+        if (this.expertSource === 'hacs') {
+          this.hacsBuild(this.hacsRepoText, null);
+          return;
+        }
+        this.expertBuild();
+      },
+
+      // Der Schalter aendert nur die Ansicht. Auswahl und laufender Bau bleiben.
+      setExpertSource(source) {
+        this.expertSource = source;
+        if (source === 'hacs') {
+          this.ensureHacs();
+        }
+      },
+
       // syncExpertDomain: die Eingabe ist zugleich die Domain des Probebaus. Eine
       // andere Domain verlangt die Bestaetigung neu.
       syncExpertDomain() {
@@ -463,6 +500,15 @@
         var key = 'configure.expert.reason.' + String(report.reason || '').split(' ')[0];
         var text = report.reason ? window.I18n.t(key) : '';
         return text && text !== key ? text : (report.detail || report.reason || '');
+      },
+
+      // Das Detail eines Fehlschlags, sonst ''. Die Oberflaeche zeigt es unter dem Grund.
+      expertDetail(report, text) {
+        return window.Services.reportDetail(report, text);
+      },
+
+      needsStates(report) {
+        return window.Services.needsStates(report && report.missing_names);
       },
 
       openIssue(report) {
@@ -654,8 +700,12 @@
         return !this.hacsBusy && !this.busy && this.expertPythonOk && !this.hacsOffline;
       },
 
+      get hacsRepoText() {
+        return window.Services.hacsRepoFrom(this.hacsQuery);
+      },
+
       get hacsCanBuild() {
-        return this.hacsReady && !!this.hacsRepo.trim();
+        return this.hacsReady && !!this.hacsRepoText;
       },
 
       get hacsDomain() {
@@ -693,7 +743,6 @@
       },
 
       hacsPick(repo) {
-        this.hacsRepo = repo;
         this.hacsBuild(repo, null);
       },
 
@@ -867,6 +916,7 @@
           return;
         }
         this.shell.installInput = {
+          expertSource: this.expertSource,
           steps: Object.assign({}, this.steps),
           haPorts: this.haPorts.slice(),
           expertPorts: this.expertPorts.slice(),
