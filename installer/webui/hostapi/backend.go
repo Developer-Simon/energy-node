@@ -490,6 +490,9 @@ type ExpertReport struct {
 	// DevicesHint sagt, was der Nutzer beim Geraet eintragen muss. Nil bei
 	// Berichten ohne Hinweis (aeltere Builder).
 	DevicesHint *DevicesHint `json:"devices_hint"`
+	// Stale sagt, dass ein Build aus dem Cache mit anderen Wheels gebaut wurde
+	// als die aktuellen. Ein veralteter Build ist kein Fehler.
+	Stale bool `json:"stale"`
 }
 
 // DevicesHint sind die Angaben, die ein Expertenport beim Geraet braucht,

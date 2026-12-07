@@ -197,7 +197,11 @@ func TestExpertPortsListsComponentsAndTheBuildsOfTheNodeArch(t *testing.T) {
 	if err := os.MkdirAll(buildsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	report := `{"status":"ok","domain":"sample","reason":null,"detail":"","warnings":[],"missing_names":[],"pretest":"ok","issue_url":null,"port_dir":null}`
+	port := filepath.Join(buildsDir, "sample-arm64")
+	if err := os.MkdirAll(port, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	report := `{"status":"ok","domain":"sample","reason":null,"detail":"","warnings":[],"missing_names":[],"pretest":"ok","issue_url":null,"port_dir":"` + port + `"}`
 	if err := os.WriteFile(filepath.Join(buildsDir, "sample-arm64.json"), []byte(report), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -269,5 +273,64 @@ func TestBuildExpertReleasesTheBuildSlot(t *testing.T) {
 	}
 	if _, err := h.BuildExpertPort(context.Background(), "sample"); err != nil {
 		t.Fatalf("second build after the first one ended: %v", err)
+	}
+}
+
+// cachedBuildReport puts an ok build of arm64 with an existing port folder
+// into the cache. extra adds fields and starts with a comma.
+func cachedBuildReport(t *testing.T, cache, domain, extra string) {
+	t.Helper()
+	builds := filepath.Join(cache, "ha-expert", "builds")
+	port := filepath.Join(builds, domain+"-arm64")
+	if err := os.MkdirAll(port, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"status":"ok","domain":"` + domain + `","port_dir":"` + port + `"` + extra + `}`
+	if err := os.WriteFile(filepath.Join(builds, domain+"-arm64.json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExpertPortsViewIncludesCachedBuilds(t *testing.T) {
+	stubExpert(t)
+	h := expertHost(t, "arm64")
+	cache := h.expertCacheDir()
+	builder := strings.Repeat("b", 64)
+	layer := strings.Repeat("c", 64)
+	cachedBuildReport(t, cache, "current", `,"builder_sha":"`+builder+`","layer_sha":"`+layer+`"`)
+	cachedBuildReport(t, cache, "old", `,"builder_sha":"`+strings.Repeat("a", 64)+`","layer_sha":"`+layer+`"`)
+	cachedBuildReport(t, cache, "unstamped", "")
+
+	view, err := h.ExpertPorts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Builds) != 3 {
+		t.Fatalf("builds = %+v, want the three cached builds", view.Builds)
+	}
+	if view.Builds["current"].Stale || view.Builds["current"].Status != "ok" {
+		t.Errorf("current = %+v, want ok and not stale", view.Builds["current"])
+	}
+	if !view.Builds["old"].Stale || !view.Builds["unstamped"].Stale {
+		t.Errorf("old = %+v, unstamped = %+v, want both stale", view.Builds["old"], view.Builds["unstamped"])
+	}
+}
+
+func TestSessionBuildWinsOverCache(t *testing.T) {
+	st := stubExpert(t)
+	h := expertHost(t, "arm64")
+	cachedBuildReport(t, h.expertCacheDir(), "sample", "")
+	st.buildReport = &expert.Report{Status: "failed", Detail: "build broke"}
+	if _, err := h.BuildExpertPort(context.Background(), "sample"); err != nil {
+		t.Fatal(err)
+	}
+
+	view, err := h.ExpertPorts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := view.Builds["sample"]
+	if got.Status != "failed" || got.Detail != "build broke" || got.Stale {
+		t.Errorf("sample = %+v, want the failed build of this session, not stale", got)
 	}
 }

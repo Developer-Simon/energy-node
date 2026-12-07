@@ -134,3 +134,115 @@ func TestComponentsParsesList(t *testing.T) {
 		t.Fatalf("comps = %+v", comps)
 	}
 }
+
+// writeBuildReport puts the builder report of one build into the cache.
+func writeBuildReport(t *testing.T, cache, domain, arch, body string) {
+	t.Helper()
+	dir := filepath.Join(cache, "ha-expert", "builds")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, domain+"-"+arch+".json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// buildBody is the report of a build whose port folder exists. extra adds
+// fields and starts with a comma.
+func buildBody(t *testing.T, cache, domain, arch, status, extra string) string {
+	t.Helper()
+	port := filepath.Join(cache, "ha-expert", "builds", domain+"-"+arch)
+	if err := os.MkdirAll(port, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return `{"status":"` + status + `","domain":"` + domain + `","port_dir":"` + port + `"` + extra + `}`
+}
+
+func TestLoadReportsKeepsOkOnly(t *testing.T) {
+	cache := t.TempDir()
+	writeBuildReport(t, cache, "nina", "arm64", buildBody(t, cache, "nina", "arm64", "ok", ""))
+	writeBuildReport(t, cache, "bad", "arm64", buildBody(t, cache, "bad", "arm64", "failed", ""))
+	writeBuildReport(t, cache, "rej", "arm64", buildBody(t, cache, "rej", "arm64", "rejected", ""))
+	reports, err := LoadReports(cache, "arm64")
+	if err != nil {
+		t.Fatalf("LoadReports: %v", err)
+	}
+	if len(reports) != 1 || reports["nina"].Status != "ok" {
+		t.Errorf("reports = %+v, want only the ok build of nina", reports)
+	}
+}
+
+func TestLoadReportsSkipsMissingPortDir(t *testing.T) {
+	cache := t.TempDir()
+	writeBuildReport(t, cache, "nulldir", "arm64", `{"status":"ok","domain":"nulldir","port_dir":null}`)
+	writeBuildReport(t, cache, "gone", "arm64", `{"status":"ok","domain":"gone","port_dir":"`+filepath.Join(cache, "gone")+`"}`)
+	plain := filepath.Join(cache, "plain")
+	if err := os.WriteFile(plain, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeBuildReport(t, cache, "plain", "arm64", `{"status":"ok","domain":"plain","port_dir":"`+plain+`"}`)
+	reports, err := LoadReports(cache, "arm64")
+	if err != nil {
+		t.Fatalf("LoadReports: %v", err)
+	}
+	if len(reports) != 0 {
+		t.Errorf("reports = %+v, want none", reports)
+	}
+}
+
+func TestLoadReportsSkipsBrokenFile(t *testing.T) {
+	cache := t.TempDir()
+	writeBuildReport(t, cache, "broken", "arm64", "{not json")
+	writeBuildReport(t, cache, "nina", "arm64", buildBody(t, cache, "nina", "arm64", "ok", ""))
+	reports, err := LoadReports(cache, "arm64")
+	if err != nil {
+		t.Fatalf("a broken file must not be an error: %v", err)
+	}
+	if len(reports) != 1 || reports["nina"].Status != "ok" {
+		t.Errorf("reports = %+v, want only nina", reports)
+	}
+}
+
+func TestLoadReportsOtherArchIgnored(t *testing.T) {
+	cache := t.TempDir()
+	writeBuildReport(t, cache, "nina", "amd64", buildBody(t, cache, "nina", "amd64", "ok", ""))
+	reports, err := LoadReports(cache, "arm64")
+	if err != nil {
+		t.Fatalf("LoadReports: %v", err)
+	}
+	if reports == nil || len(reports) != 0 {
+		t.Errorf("reports = %+v, want an empty map for arm64", reports)
+	}
+	reports, err = LoadReports(t.TempDir(), "arm64")
+	if err != nil || reports == nil || len(reports) != 0 {
+		t.Errorf("missing builds folder: reports = %+v, err = %v, want an empty map", reports, err)
+	}
+}
+
+func TestReportStaleWhenHashDiffers(t *testing.T) {
+	cached := map[string]Report{
+		"same":    {Status: "ok", Domain: "same", BuilderSHA: "b1", LayerSHA: "l1"},
+		"builder": {Status: "ok", Domain: "builder", BuilderSHA: "b0", LayerSHA: "l1"},
+		"layer":   {Status: "ok", Domain: "layer", BuilderSHA: "b1", LayerSHA: "l0"},
+	}
+	got := ViewBuilds(cached, nil, "b1", "l1")
+	if got["same"].Stale {
+		t.Errorf("same = %+v, want not stale", got["same"])
+	}
+	if !got["builder"].Stale || !got["layer"].Stale {
+		t.Errorf("builder = %+v, layer = %+v, want stale", got["builder"], got["layer"])
+	}
+}
+
+func TestReportStaleWhenHashMissing(t *testing.T) {
+	cached := map[string]Report{"nohash": {Status: "ok", Domain: "nohash"}}
+	if got := ViewBuilds(cached, nil, "b1", "l1"); !got["nohash"].Stale {
+		t.Errorf("a build without hashes must be stale: %+v", got["nohash"])
+	}
+	if got := ViewBuilds(cached, nil, "", ""); got["nohash"].Stale {
+		t.Errorf("unknown current hashes must not mark a build stale: %+v", got["nohash"])
+	}
+	if got := ViewBuilds(cached, nil, "b1", ""); got["nohash"].Stale {
+		t.Errorf("unknown layer hash must not mark a build stale: %+v", got["nohash"])
+	}
+}

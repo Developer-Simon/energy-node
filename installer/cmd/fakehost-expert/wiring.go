@@ -8,9 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 	"sync"
 	"time"
 
@@ -35,6 +33,9 @@ type wiring struct {
 	cacheDir string
 	run      expert.Runner
 	building sync.Mutex
+	// session holds the reports of the builds of this run, keyed by domain.
+	sessMu  sync.Mutex
+	session map[string]expert.Report
 }
 
 // newWiring hashes both wheels and returns the wiring. Missing files are an error.
@@ -52,6 +53,7 @@ func newWiring(builderPath, layerPath, cacheDir string, run expert.Runner) (*wir
 		layer:    expert.LocalFile{Path: layerPath, SHA256: layerSHA},
 		cacheDir: cacheDir,
 		run:      run,
+		session:  map[string]expert.Report{},
 	}, nil
 }
 
@@ -104,22 +106,35 @@ func (w *wiring) BuildExpertPort(ctx context.Context, domain string) (*hostapi.E
 	if err != nil {
 		return nil, &hostapi.Error{Code: "EXPERT_BUILD_FAILED", Detail: err.Error(), Status: http.StatusInternalServerError}
 	}
+	w.remember(domain, rep)
 	view := reportView(rep)
 	return &view, nil
 }
 
-// builds reads the reports of earlier builds for devArch from the cache.
-// A file that does not parse is left out.
+// remember keeps the report of a build of this run. An ok build is stamped
+// with the hashes of the wheels it was made from, a failed stamp is ignored.
+func (w *wiring) remember(domain string, rep *expert.Report) {
+	if rep.Status == "ok" && expert.StampReport(w.cacheDir, domain, devArch, w.builder.SHA256, w.layer.SHA256) == nil {
+		rep.BuilderSHA, rep.LayerSHA = w.builder.SHA256, w.layer.SHA256
+	}
+	w.sessMu.Lock()
+	defer w.sessMu.Unlock()
+	w.session[domain] = *rep
+}
+
+// builds lists the builds of devArch from the cache and this run. The hashes
+// of the wheels are known here, so stale builds are marked.
 func (w *wiring) builds() map[string]hostapi.ExpertReport {
-	out := map[string]hostapi.ExpertReport{}
-	suffix := "-" + devArch + ".json"
-	matches, _ := filepath.Glob(filepath.Join(w.cacheDir, "ha-expert", "builds", "*"+suffix))
-	for _, file := range matches {
-		rep, err := expert.LoadReport(file)
-		if err != nil {
-			continue
-		}
-		out[strings.TrimSuffix(filepath.Base(file), suffix)] = reportView(rep)
+	cached, err := expert.LoadReports(w.cacheDir, devArch)
+	if err != nil {
+		cached = map[string]expert.Report{}
+	}
+	w.sessMu.Lock()
+	defer w.sessMu.Unlock()
+	reports := expert.ViewBuilds(cached, w.session, w.builder.SHA256, w.layer.SHA256)
+	out := make(map[string]hostapi.ExpertReport, len(reports))
+	for domain, rep := range reports {
+		out[domain] = reportView(&rep)
 	}
 	return out
 }
@@ -130,6 +145,7 @@ func reportView(rep *expert.Report) hostapi.ExpertReport {
 		Status: rep.Status, Domain: rep.Domain, Reason: rep.Reason, Detail: rep.Detail,
 		Warnings: rep.Warnings, MissingNames: rep.MissingNames, Pretest: rep.Pretest,
 		IssueURL: rep.IssueURL, PortDir: rep.PortDir, DevicesHint: expert.DevicesHintView(rep.DevicesHint),
+		Stale: rep.Stale,
 	}
 	if view.Warnings == nil {
 		view.Warnings = []string{}
