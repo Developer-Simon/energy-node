@@ -487,6 +487,28 @@ type ExpertReport struct {
 	Pretest      string   `json:"pretest"`
 	IssueURL     *string  `json:"issue_url"`
 	PortDir      *string  `json:"port_dir"`
+	// DevicesHint sagt, was der Nutzer beim Geraet eintragen muss. Nil bei
+	// Berichten ohne Hinweis (aeltere Builder).
+	DevicesHint *DevicesHint `json:"devices_hint"`
+}
+
+// DevicesHint sind die Angaben, die ein Expertenport beim Geraet braucht,
+// und Warnungen dazu. Die Oberflaeche zeigt sie vor dem Einrichten an.
+type DevicesHint struct {
+	Keys     []HintKey `json:"keys"`
+	Warnings []string  `json:"warnings"`
+}
+
+// HintKey ist ein Schluessel der Geraeteangaben. Where nennt den Ort in der
+// Geraetedatei, Secret markiert Geheimnisse, Default ist der Vorschlag als JSON.
+type HintKey struct {
+	Key         string          `json:"key"`
+	Where       string          `json:"where"`
+	Required    bool            `json:"required"`
+	Default     json.RawMessage `json:"default"`
+	Secret      bool            `json:"secret"`
+	Label       *string         `json:"label"`
+	Description *string         `json:"description"`
 }
 
 // HotspotView ist die Antwort von GET /api/hotspot: Name und Passwort des

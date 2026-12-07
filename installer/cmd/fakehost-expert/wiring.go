@@ -129,7 +129,7 @@ func reportView(rep *expert.Report) hostapi.ExpertReport {
 	view := hostapi.ExpertReport{
 		Status: rep.Status, Domain: rep.Domain, Reason: rep.Reason, Detail: rep.Detail,
 		Warnings: rep.Warnings, MissingNames: rep.MissingNames, Pretest: rep.Pretest,
-		IssueURL: rep.IssueURL, PortDir: rep.PortDir,
+		IssueURL: rep.IssueURL, PortDir: rep.PortDir, DevicesHint: expert.DevicesHintView(rep.DevicesHint),
 	}
 	if view.Warnings == nil {
 		view.Warnings = []string{}

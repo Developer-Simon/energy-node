@@ -162,3 +162,36 @@ func TestSelectionPutWithoutExpertFieldsKeepsTheExpertPart(t *testing.T) {
 		t.Errorf("expert part was set although the body has no ha_ports_expert")
 	}
 }
+
+func TestExpertReportJSONKeepsHint(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	label := "Host"
+	fake.BuildReport = &hostapi.ExpertReport{
+		Status: "ok", Pretest: "ok", Warnings: []string{}, MissingNames: []string{},
+		DevicesHint: &hostapi.DevicesHint{
+			Keys:     []hostapi.HintKey{{Key: "host", Where: "data", Required: true, Default: json.RawMessage(`"10.0.0.1"`), Label: &label}},
+			Warnings: []string{},
+		},
+	}
+	rec := do(t, server, http.MethodPost, "/api/ha-ports/expert/build", `{"domain":"sample"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	hint, _ := got["devices_hint"].(map[string]any)
+	keys, _ := hint["keys"].([]any)
+	if len(keys) != 1 {
+		t.Fatalf("devices_hint = %v, want one key", got["devices_hint"])
+	}
+	first, _ := keys[0].(map[string]any)
+	if first["key"] != "host" || first["where"] != "data" || first["required"] != true || first["default"] != "10.0.0.1" || first["label"] != "Host" || first["description"] != nil || first["secret"] != false {
+		t.Errorf("key = %v", first)
+	}
+	if warnings, ok := hint["warnings"].([]any); !ok || warnings == nil {
+		t.Errorf("warnings = %v, want an empty list", hint["warnings"])
+	}
+}

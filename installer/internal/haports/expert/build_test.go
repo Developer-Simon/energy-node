@@ -59,6 +59,42 @@ func TestBuildParsesReport(t *testing.T) {
 	}
 }
 
+func TestBuildParsesDevicesHint(t *testing.T) {
+	var calls [][]string
+	rep, err := Build(context.Background(), "/venv/bin/python", "nina", "arm64", t.TempDir(), reportRunner(t, "report-hint.json", nil, &calls))
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	hint := rep.DevicesHint
+	if hint == nil || len(hint.Keys) != 2 {
+		t.Fatalf("devices_hint = %+v, want two keys", hint)
+	}
+	host, key := hint.Keys[0], hint.Keys[1]
+	if host.Key != "host" || host.Where != "data" || !host.Required || host.Secret {
+		t.Errorf("host key = %+v", host)
+	}
+	if host.Label == nil || *host.Label != "Host" || host.Description == nil {
+		t.Errorf("host label/description = %v / %v", host.Label, host.Description)
+	}
+	if key.Key != "api_key" || !key.Secret || key.Label == nil || key.Description != nil {
+		t.Errorf("api_key key = %+v", key)
+	}
+	if !reflect.DeepEqual(hint.Warnings, []string{"nina: Geraet ohne Standort"}) {
+		t.Errorf("warnings = %v", hint.Warnings)
+	}
+}
+
+func TestBuildAcceptsReportWithoutHint(t *testing.T) {
+	var calls [][]string
+	rep, err := Build(context.Background(), "/venv/bin/python", "nina", "arm64", t.TempDir(), reportRunner(t, "report-ok.json", nil, &calls))
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if rep.DevicesHint != nil {
+		t.Fatalf("devices_hint = %+v, want nil for an old report", rep.DevicesHint)
+	}
+}
+
 func TestBuildRejectedExitCode2(t *testing.T) {
 	var calls [][]string
 	// Exit code 2 reaches the runner as an error, but the report is the result.

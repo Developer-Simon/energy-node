@@ -6,21 +6,45 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/Developer-Simon/energy-node-webui/hostapi"
 )
 
 // Report is the result of one builder run, read from the file that
 // `expert --report` writes. Nullable fields are pointers so that null stays
 // null when the report goes on to the web UI.
 type Report struct {
-	Status       string   `json:"status"`
-	Domain       string   `json:"domain"`
-	Reason       *string  `json:"reason"`
-	Detail       string   `json:"detail"`
-	Warnings     []string `json:"warnings"`
-	MissingNames []string `json:"missing_names"`
-	Pretest      string   `json:"pretest"`
-	IssueURL     *string  `json:"issue_url"`
-	PortDir      *string  `json:"port_dir"`
+	Status       string       `json:"status"`
+	Domain       string       `json:"domain"`
+	Reason       *string      `json:"reason"`
+	Detail       string       `json:"detail"`
+	Warnings     []string     `json:"warnings"`
+	MissingNames []string     `json:"missing_names"`
+	Pretest      string       `json:"pretest"`
+	IssueURL     *string      `json:"issue_url"`
+	PortDir      *string      `json:"port_dir"`
+	DevicesHint  *DevicesHint `json:"devices_hint"`
+}
+
+// DevicesHint and HintKey are the web UI types, the builder report carries them as is.
+type (
+	DevicesHint = hostapi.DevicesHint
+	HintKey     = hostapi.HintKey
+)
+
+// DevicesHintView copies a hint for the web UI. Its lists are never nil.
+func DevicesHintView(h *DevicesHint) *DevicesHint {
+	if h == nil {
+		return nil
+	}
+	view := *h
+	if view.Keys == nil {
+		view.Keys = []HintKey{}
+	}
+	if view.Warnings == nil {
+		view.Warnings = []string{}
+	}
+	return &view
 }
 
 // Component is one integration the builder knows. Curated ones ship with
