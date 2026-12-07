@@ -204,8 +204,8 @@ func TestServiceLogUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 	var keys map[string]json.RawMessage
-	if err := json.Unmarshal(recorder.Body.Bytes(), &keys); err != nil || len(keys) != 7 {
-		t.Fatalf("units body has %d keys, want 7: %s", len(keys), recorder.Body.String())
+	if err := json.Unmarshal(recorder.Body.Bytes(), &keys); err != nil || len(keys) != 8 {
+		t.Fatalf("units body has %d keys, want 8: %s", len(keys), recorder.Body.String())
 	}
 	if !slices.Equal(body.Units, servicelogs.Units) || !slices.Equal(body.SinceMinutes, servicelogs.SinceMinutes) || !slices.Equal(body.Lines, servicelogs.LineLimits) {
 		t.Fatalf("allowlists differ: %s", recorder.Body.String())
@@ -289,6 +289,57 @@ func TestServiceLogUnitsListsExpertPortUnits(t *testing.T) {
 	}
 	if !slices.Contains(body.Units, "ha-plain") {
 		t.Fatalf("units = %q, want ha-plain listed as a port unit", body.Units)
+	}
+}
+
+func TestServiceLogUnitsListsHacsPortUnits(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ha_hacsone.json"), []byte(`{"service_id":"ha_hacsone","unit":"energy-node-ha-hacs@hacsone.service","ha_port":{"expert":true,"hacs":true}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ha_nordpool.json"), []byte(`{"service_id":"ha_nordpool","unit":"energy-node-ha@nordpool.service","ha_port":{"expert":true}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	previous := portManifestDir
+	portManifestDir = dir
+	t.Cleanup(func() { portManifestDir = previous })
+
+	router := newServiceLogsTestRouter(t, &fakeServiceLogReader{})
+	admin, _ := loginAsAdmin(t, router)
+	recorder := serviceLogsGet(t, router, "/api/v1/system/logs/units", admin)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var body struct {
+		ExpertUnits []string `json:"expert_units"`
+		HacsUnits   []string `json:"hacs_units"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(body.HacsUnits, []string{"ha-hacsone"}) {
+		t.Fatalf("hacs_units = %q, want [ha-hacsone]", body.HacsUnits)
+	}
+	if !slices.Equal(body.ExpertUnits, []string{"ha-hacsone", "ha-nordpool"}) {
+		t.Fatalf("expert_units = %q, want HACS port kept in expert_units", body.ExpertUnits)
+	}
+}
+
+func TestServiceLogUnitsHacsUnitsIsEmptyArray(t *testing.T) {
+	dir := t.TempDir()
+	previous := portManifestDir
+	portManifestDir = dir
+	t.Cleanup(func() { portManifestDir = previous })
+
+	router := newServiceLogsTestRouter(t, &fakeServiceLogReader{})
+	admin, _ := loginAsAdmin(t, router)
+	recorder := serviceLogsGet(t, router, "/api/v1/system/logs/units", admin)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(recorder.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if string(raw["hacs_units"]) != "[]" {
+		t.Fatalf("hacs_units = %s, want []", raw["hacs_units"])
 	}
 }
 

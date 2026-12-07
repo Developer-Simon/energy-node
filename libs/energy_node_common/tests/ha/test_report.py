@@ -54,3 +54,18 @@ def test_issue_url_length_capped_with_long_error():
     error = "€" * 5000
     url = issue_url("forecast_solar", "2026.12.0", "3.13.1", [], error)
     assert len(url) <= 7500
+
+
+def test_issue_url_custom_title_and_label():
+    url = issue_url(
+        "hacs_node",
+        "2026.12.0",
+        "3.13.1",
+        [],
+        "error text",
+        title="HACS: hacs_node fails on HA 2026.12.0",
+        label="hacs",
+    )
+    fields = parse(url)
+    assert fields["title"] == "HACS: hacs_node fails on HA 2026.12.0"
+    assert fields["labels"] == "hacs"

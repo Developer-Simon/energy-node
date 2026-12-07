@@ -8,8 +8,12 @@ pip._vendor.packaging. Unterbefehle:
       Prueft die Auswahl gegen den Katalog (ha_ports) und die Expertenports
       (ha_ports_expert, Ablage <ha-ports-dir>/expert/<domain>/) und schreibt
       Manifeste nach <out-dir>. Ausgabe je Zeile:
-      install<TAB>domain<TAB>wheel<TAB>changed<TAB>expert<TAB>devices
-      oder remove<TAB>domain. Kuratierte Zeilen haben expert 0 und devices 0.
+      install<TAB>domain<TAB>wheel<TAB>changed<TAB>expert<TAB>devices<TAB>unit
+      oder remove<TAB>domain<TAB>unit. Kuratierte Zeilen haben expert 0 und devices 0.
+      unit ist ha oder ha-hacs (Art der Unit, aus port.json "source").
+      Wechselt die Art eines installierten Ports, kommt vorher eine Zeile
+      oldunit<TAB>domain<TAB>unit mit der alten Art. Fehlt das Feld im
+      installierten Stand, gilt ha.
       devices-dir (Standard <ha-ports-dir>/expert) enthaelt <domain>/devices.json.
       Fehler: eine Zeile FEHLER <CODE> <detail> auf stderr, Exit 1, und nichts
       wird nach <out-dir> geschrieben.
@@ -20,8 +24,9 @@ pip._vendor.packaging. Unterbefehle:
 
   record <installed-json> <ha-ports-dir> <domain>... [--smoke <domain>=<ok|network|failed>]...
       Schreibt den installierten Stand fuer genau diese Domains. Domains mit
-      <ha-ports-dir>/expert/<domain>/port.json bekommen expert, smoke und
-      devices_sha256. Ohne --smoke gilt "failed".
+      <ha-ports-dir>/expert/<domain>/port.json bekommen expert, smoke,
+      devices_sha256 und deps_sha256. HACS-Ports bekommen zusaetzlich source.
+      Jeder Port bekommt unit. Ohne --smoke gilt "failed".
 """
 import hashlib
 import importlib.metadata
@@ -201,6 +206,51 @@ def _installed_ports(installed_file):
 
 EXPERT_DIR = "expert"
 SMOKE_RESULTS = ("ok", "network", "failed")
+HACS_REPO_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+COMMIT_RE = re.compile(r"[0-9a-fA-F]{40}")
+HACS_UNIT_PREFIX = "energy-node-ha-hacs@"
+
+
+def _unit_kind(port):
+    """ha-hacs bei HACS-Ports (source in port.json), sonst ha."""
+    return "ha-hacs" if "source" in port else "ha"
+
+
+def _unit_name(kind, domain):
+    prefix = HACS_UNIT_PREFIX if kind == "ha-hacs" else "energy-node-ha@"
+    return f"{prefix}{domain}.service"
+
+
+def _with_unit(manifest, unit):
+    """Manifest mit dem Feld unit, das diagnose.sh liest (mit .service, wie im Stand)."""
+    return {**manifest, "unit": unit}
+
+
+def _installed_kind(entry):
+    """Art der Unit aus dem installierten Stand. Fehlt das Feld, gilt ha."""
+    unit = entry.get("unit")
+    if isinstance(unit, str) and unit.startswith(HACS_UNIT_PREFIX):
+        return "ha-hacs"
+    return "ha"
+
+
+def _deps_same(entry, port):
+    """Vergleicht die Hashes der Abhaengigkeiten mit dem installierten Stand.
+    Fehlt die Liste im Stand, gilt sie als geaendert."""
+    installed = entry.get("deps_sha256")
+    if not isinstance(installed, list):
+        return False
+    wanted = sorted(dep["sha256"].lower() for dep in port["deps"])
+    return sorted(str(item).lower() for item in installed) == wanted
+
+
+def _kind_lines(domain, kind, installed_ports):
+    """oldunit-Zeile, wenn ein installierter Port die Art der Unit wechselt."""
+    if domain in installed_ports:
+        old = _installed_kind(installed_ports[domain])
+        if old != kind:
+            return [f"oldunit\t{domain}\t{old}"]
+    return []
 
 
 def _check_file(ports_dir, entry):
@@ -276,6 +326,14 @@ def _load_expert(ports_dir, domain):
             raise invalid()
         built = _require(port, "built", dict, "port.json")
         _require(built, "arch", str, "port.json.built")
+        if "source" in port:
+            source = port["source"]
+            if not isinstance(source, dict) or source.get("kind") != "hacs":
+                raise invalid()
+            if not isinstance(source.get("repo"), str) or not HACS_REPO_RE.fullmatch(source["repo"]):
+                raise invalid()
+            if not isinstance(source.get("commit"), str) or not COMMIT_RE.fullmatch(source["commit"]):
+                raise invalid()
         Version(port["version"])
         Version(port["layer_min"])
         SpecifierSet(port["requires_python"])
@@ -299,7 +357,8 @@ def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir, d
     if not selected and not expert:
         # Ohne Auswahl braucht der Planer keinen Katalog: Abwahl geht auch,
         # wenn ha-ports/ fehlt.
-        return [f"remove\t{domain}" for domain in sorted(installed_ports)]
+        return [f"remove\t{domain}\t{_installed_kind(entry)}"
+                for domain, entry in sorted(installed_ports.items())]
 
     arch = _load_json(bundle_manifest).get("arch", "")
     devices_root = Path(devices_dir) if devices_dir else Path(ports_dir) / EXPERT_DIR
@@ -322,33 +381,40 @@ def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir, d
     for domain, port in resolved:
         installed_sha = str((installed_ports.get(domain) or {}).get("wheel_sha256") or "")
         changed = 0 if installed_sha.lower() == port["wheel"]["sha256"].lower() else 1
-        lines.append(f"install\t{domain}\t{port['wheel']['filename']}\t{changed}\t0\t0")
+        kind = _unit_kind(port)
+        lines += _kind_lines(domain, kind, installed_ports)
+        lines.append(f"install\t{domain}\t{port['wheel']['filename']}\t{changed}\t0\t0\t{kind}")
     for domain, port in expert_resolved:
         entry = installed_ports.get(domain) or {}
         installed_sha = str(entry.get("wheel_sha256") or "")
         changed = 0 if installed_sha.lower() == port["wheel"]["sha256"].lower() else 1
+        kind = _unit_kind(port)
+        if kind == "ha-hacs" and not _deps_same(entry, port):
+            changed = 1
         installed_devices = str(entry.get("devices_sha256") or "")
         devices_file = devices_root / domain / "devices.json"
         devices_same = installed_devices.lower() == port["devices_sha256"].lower()
         devices = 0 if devices_same and devices_file.is_file() else 1
         wheel_rel = f"{EXPERT_DIR}/{domain}/{port['wheel']['filename']}"
-        lines.append(f"install\t{domain}\t{wheel_rel}\t{changed}\t1\t{devices}")
+        lines += _kind_lines(domain, kind, installed_ports)
+        lines.append(f"install\t{domain}\t{wheel_rel}\t{changed}\t1\t{devices}\t{kind}")
     for domain in sorted(installed_ports):
         if domain not in selected and domain not in expert:
-            lines.append(f"remove\t{domain}")
+            lines.append(f"remove\t{domain}\t{_installed_kind(installed_ports[domain])}")
 
     out_dir = Path(out_dir)
     (out_dir / "manifests").mkdir(parents=True, exist_ok=True)
     (out_dir / "schemas").mkdir(parents=True, exist_ok=True)
     for domain, port in resolved:
         (out_dir / "manifests" / f"ha_{domain}.json").write_text(
-            _dump_json(port["manifest"]), encoding="utf-8")
+            _dump_json(_with_unit(port["manifest"], _unit_name("ha", domain))), encoding="utf-8")
         (out_dir / "schemas" / f"ha_{domain}_devices.schema.json").write_text(
             _dump_json(port["schema"]), encoding="utf-8")
     for domain, port in expert_resolved:
         # Expertenports haben kein Schema: das Dashboard faellt auf den JSON-Editor zurueck.
+        unit = _unit_name(_unit_kind(port), domain)
         (out_dir / "manifests" / f"ha_{domain}.json").write_text(
-            _dump_json(port["manifest"]), encoding="utf-8")
+            _dump_json(_with_unit(port["manifest"], unit)), encoding="utf-8")
     return lines
 
 
@@ -410,14 +476,19 @@ def _record(installed_file, ports_dir, domains, smoke=None):
                 "expert": True,
                 "smoke": smoke.get(domain, "failed"),
                 "devices_sha256": port["devices_sha256"].lower(),
+                "deps_sha256": sorted(dep["sha256"].lower() for dep in port["deps"]),
+                "unit": _unit_name(_unit_kind(port), domain),
             }
+            if "source" in port:
+                ports[domain]["source"] = port["source"]
             continue
         if catalog is None:
             catalog = _load_catalog(ports_dir)
         port = _find_port(catalog, domain)
         if port is None:
             raise PlanError("HA_PORT_UNKNOWN", domain)
-        ports[domain] = {"version": port["version"], "wheel_sha256": port["wheel"]["sha256"].lower()}
+        ports[domain] = {"version": port["version"], "wheel_sha256": port["wheel"]["sha256"].lower(),
+                         "unit": _unit_name("ha", domain)}
     # catalog_tag nennt den Katalog; ohne Katalogports bleibt er leer.
     tag = catalog["tag"] if catalog is not None else ""
     state = {"catalog_tag": tag, "ports": ports}

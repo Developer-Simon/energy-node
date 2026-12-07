@@ -17,6 +17,7 @@ import json
 import logging
 import signal
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Sequence
 
@@ -35,6 +36,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--config", default=appconfig.DEFAULT_CONFIG_PATH,
                         help="path to config.json")
     parser.add_argument("--language", default="de", help="translation language")
+    parser.add_argument("--devices", default=None, metavar="FILE",
+                        help="devices file, overrides the one from the config")
+    parser.add_argument("--mqtt-password-file", default=None, metavar="FILE",
+                        help="MQTT password file, overrides mqtt.password_file")
     return parser.parse_args(argv)
 
 
@@ -75,7 +80,10 @@ def _load_devices(path: Path) -> list:
 async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client) -> int:
     try:
         config = appconfig.load(args.config)
-        password = config.mqtt.password()
+        mqtt = config.mqtt
+        if args.mqtt_password_file is not None:
+            mqtt = replace(mqtt, password_file=args.mqtt_password_file)
+        password = mqtt.password()
     except appconfig.ConfigError as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -84,7 +92,8 @@ async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client)
                         format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
     service = service_name(args.domain)
-    devices_path = config.devices_config(service)
+    devices_path = (Path(args.devices) if args.devices is not None
+                    else config.devices_config(service))
     try:
         devices = _load_devices(devices_path)
     except ValueError as exc:

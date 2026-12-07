@@ -17,7 +17,9 @@ cat > "$tmp/systemctl" <<'SH'
 #!/bin/sh
 if [ "$1" = list-unit-files ]; then
   for unit in $LISTED_UNITS; do
-    printf '%s enabled enabled\n' "$unit"
+    case "$unit" in
+      $2) printf '%s enabled enabled\n' "$unit" ;;
+    esac
   done
   exit 0
 fi
@@ -123,6 +125,28 @@ LISTED_UNITS="energy-node-ha@nordpool.service"
 export LISTED_UNITS
 run_case "stop with port disabled" 0 "" "" stop-services
 want_calls "stop with port disabled"
+LISTED_UNITS=""
+export LISTED_UNITS
+
+# HACS port units follow the same rules and use their own template
+LISTED_UNITS="energy-node-ha-hacs@hx.service energy-node-ha@nordpool.service"
+export LISTED_UNITS
+run_case "stop enabled hacs port unit" 0 "energy-node-ha-hacs@hx.service" "" stop-services
+want_calls "stop enabled hacs port unit" "stop energy-node-ha-hacs@hx.service"
+run_case "start enabled hacs port unit" 0 "energy-node-ha-hacs@hx.service" "" start-services
+want_calls "start enabled hacs port unit" "start energy-node-ha-hacs@hx.service"
+
+# Core and HACS port units are both stopped, core first
+run_case "stop core and hacs port units" 0 \
+  "energy-node-ha@nordpool.service energy-node-ha-hacs@hx.service" "" stop-services
+want_calls "stop core and hacs port units" \
+  "stop energy-node-ha@nordpool.service" "stop energy-node-ha-hacs@hx.service"
+
+# The HACS template and invalid HACS names are dropped, even when enabled
+LISTED_UNITS="energy-node-ha-hacs@.service energy-node-ha-hacs@Hx.service energy-node-ha-hacs@a.b.service energy-node-ha-hacs@hx;rm.service"
+export LISTED_UNITS
+run_case "stop drops invalid hacs names" 0 "$LISTED_UNITS" "" stop-services
+want_calls "stop drops invalid hacs names"
 LISTED_UNITS=""
 export LISTED_UNITS
 

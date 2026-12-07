@@ -1,0 +1,18 @@
+[Unit]
+Description=energy-node HACS port %i
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Kein User=: DynamicUser=yes in ha-hacs-sandbox.conf vergibt einen eigenen
+# Benutzer. Die Sandbox-Eigenschaften setzt Schritt 87 an der Zeile @SANDBOX@.
+@SANDBOX@
+# Konfiguration liegt in /etc/energy-node/config.json. Gerätedatei und
+# MQTT-Passwort kommen als Credentials, das Verzeichnis der Gerätedatei ist gesperrt.
+ExecStart=/usr/bin/python3 -m energy_node_common.ha %i --config /etc/energy-node/config.json --devices ${CREDENTIALS_DIRECTORY}/devices --mqtt-password-file ${CREDENTIALS_DIRECTORY}/mqtt-password
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

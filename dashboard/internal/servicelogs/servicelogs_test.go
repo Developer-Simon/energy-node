@@ -326,6 +326,22 @@ func TestPortExpertUnitsFromManifests(t *testing.T) {
 	}
 }
 
+func TestPortHacsUnitsFromManifests(t *testing.T) {
+	dir := t.TempDir()
+	writeManifest(t, dir, "ha_hacsone.json", `{"service_id":"ha_hacsone","unit":"x.service","ha_port":{"expert":true,"hacs":true}}`)
+	writeManifest(t, dir, "ha_nordpool.json", `{"service_id":"ha_nordpool","unit":"x.service","ha_port":{"expert":true}}`)
+	writeManifest(t, dir, "ha_hacsfalse.json", `{"service_id":"ha_hacsfalse","ha_port":{"expert":true,"hacs":false}}`)
+	if got := PortHacsUnits(dir); !slices.Equal(got, []string{"ha-hacsone"}) {
+		t.Fatalf("PortHacsUnits() = %q, want [ha-hacsone]", got)
+	}
+	if got := PortExpertUnits(dir); !slices.Equal(got, []string{"ha-hacsfalse", "ha-hacsone", "ha-nordpool"}) {
+		t.Fatalf("PortExpertUnits() = %q, want the HACS port kept in expert units", got)
+	}
+	if got := PortHacsUnits(filepath.Join(dir, "fehlt")); got == nil || len(got) != 0 {
+		t.Fatalf("PortHacsUnits(missing dir) = %#v, want empty", got)
+	}
+}
+
 func TestValidateWithAcceptsPortKey(t *testing.T) {
 	q := Query{Unit: "ha-nordpool", SinceMinutes: 60, Lines: 200}
 	if err := q.ValidateWith([]string{"ha-nordpool"}); err != nil {

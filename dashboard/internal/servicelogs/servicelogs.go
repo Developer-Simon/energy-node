@@ -91,11 +91,13 @@ type Runner interface {
 }
 
 // portManifest is one ha_<domain>.json manifest in a port manifest directory
-// that carries an ha_port entry: its journal unit and whether it is an
-// expert-mode port (ha_port.expert == true, not signed).
+// that carries an ha_port entry: its journal unit, whether it is an
+// expert-mode port (ha_port.expert == true, not signed) and whether it is a
+// HACS port (ha_port.hacs == true, also expert).
 type portManifest struct {
 	unit   string
 	expert bool
+	hacs   bool
 }
 
 // portManifests reads ha_<domain>.json in manifestDir. A missing directory
@@ -118,18 +120,24 @@ func portManifests(manifestDir string) []portManifest {
 		}
 		domain := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "ha_"), ".json")
 		if unit := "ha-" + domain; portKeyPattern.MatchString(unit) {
-			found = append(found, portManifest{unit: unit, expert: isExpertPort(port)})
+			expert, hacs := portFlags(port)
+			found = append(found, portManifest{unit: unit, expert: expert, hacs: hacs})
 		}
 	}
 	return found
 }
 
-// isExpertPort reports whether an ha_port entry marks an expert-mode port.
-func isExpertPort(raw json.RawMessage) bool {
+// portFlags reports whether an ha_port entry marks an expert-mode port and
+// whether it marks a HACS port.
+func portFlags(raw json.RawMessage) (expert, hacs bool) {
 	var port struct {
 		Expert bool `json:"expert"`
+		HACS   bool `json:"hacs"`
 	}
-	return json.Unmarshal(raw, &port) == nil && port.Expert
+	if json.Unmarshal(raw, &port) != nil {
+		return false, false
+	}
+	return port.Expert, port.HACS
 }
 
 // PortUnits returns ha-<domain> for every ha_<domain>.json manifest in
@@ -148,6 +156,18 @@ func PortExpertUnits(manifestDir string) []string {
 	units := []string{}
 	for _, manifest := range portManifests(manifestDir) {
 		if manifest.expert {
+			units = append(units, manifest.unit)
+		}
+	}
+	return units
+}
+
+// PortHacsUnits returns the port units of PortUnits whose manifest marks them
+// as HACS ports. They are expert ports too, see PortExpertUnits.
+func PortHacsUnits(manifestDir string) []string {
+	units := []string{}
+	for _, manifest := range portManifests(manifestDir) {
+		if manifest.hacs {
 			units = append(units, manifest.unit)
 		}
 	}

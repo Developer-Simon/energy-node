@@ -240,6 +240,12 @@ done
 mkdir -p "${STAGE}/ha"
 stage_template "${REPO_ROOT}/libs/energy_node_common/systemd/energy-node-ha@.service" \
   "${STAGE}/ha/energy-node-ha@.service"
+# HACS-Ports: gehaertete Unit ohne User= (DynamicUser) mit der Sandbox-Vorlage,
+# die Schritt 87 an der Zeile @SANDBOX@ einsetzt.
+stage_template "${REPO_ROOT}/libs/energy_node_common/systemd/energy-node-ha-hacs@.service" \
+  "${STAGE}/ha/energy-node-ha-hacs@.service"
+cp "${REPO_ROOT}/libs/energy_node_common/systemd/ha-hacs-sandbox.conf" \
+  "${STAGE}/ha/ha-hacs-sandbox.conf"
 
 # --- config/ ---------------------------------------------------------------
 cp "${REPO_ROOT}/dashboard/internal/appconfig/energy-node.config.json" "${STAGE}/config/config.json"

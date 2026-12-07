@@ -118,6 +118,33 @@ test('isExpert follows expert_units of the selected unit', async () => {
   assert.equal(component.isExpert(), false);
 });
 
+test('isHacs follows hacs_units of the selected unit', async () => {
+  const units = { ...UNITS, units: ['dashboard', 'ha-hacsone', 'ha-nordpool'], expert_units: ['ha-hacsone', 'ha-nordpool'], hacs_units: ['ha-hacsone'] };
+  const { fetchImpl } = routedFetch({
+    logs: [json({ entries: [], cursor: '', limited: false })],
+    units,
+  });
+  const { component } = createServiceLogsPanel({ fetchImpl });
+  await component.init();
+  assert.equal(component.isHacs(), false);
+  component.unit = 'ha-hacsone';
+  assert.equal(component.isHacs(), true);
+  assert.equal(component.isExpert(), true);
+  component.unit = 'ha-nordpool';
+  assert.equal(component.isHacs(), false);
+  assert.equal(component.isExpert(), true);
+});
+
+test('isHacs is false without hacs_units in the answer', async () => {
+  const { fetchImpl } = routedFetch({
+    logs: [json({ entries: [], cursor: '', limited: false })],
+  });
+  const { component } = createServiceLogsPanel({ fetchImpl });
+  await component.init();
+  component.unit = 'ha-hacsone';
+  assert.equal(component.isHacs(), false);
+});
+
 test('isExpert is false without expert_units in the answer', async () => {
   const { fetchImpl } = routedFetch({
     logs: [json({ entries: [], cursor: '', limited: false })],

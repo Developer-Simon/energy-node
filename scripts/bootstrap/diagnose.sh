@@ -218,7 +218,21 @@ for domain in sorted(ports):
     entry = ports[domain] if isinstance(ports[domain], dict) else {}
     expert = "yes" if entry.get("expert") is True else "no"
     smoke = entry.get("smoke") or "-"
-    print("%s\t" % domain + "expert=%s smoke=%s" % (expert, smoke))
+    source = entry.get("source")
+    if source:
+        kind = "hacs"
+        repo, commit = "-", "-"
+        if isinstance(source, dict):
+            repo = str(source.get("repo") or "-")
+            commit = str(source.get("commit") or "-")[:7]
+    else:
+        kind = "core" if entry.get("expert") is True else "catalog"
+        repo = commit = "-"
+    unit = entry.get("unit")
+    if not isinstance(unit, str) or not unit:
+        unit = "energy-node-ha@%s.service" % domain
+    print("%s\t" % domain + "expert=%s smoke=%s source=%s repo=%s commit=%s unit=%s"
+          % (expert, smoke, kind, repo, commit, unit))
 ' "${EN_STATE_DIR}/ha-ports-installed.json")
   fi
   section config

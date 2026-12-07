@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "HACS-Integrationen als experimentelle, abgeschottete Ports auf dem Node ausführen"
+  },
+  "en": {
+    "*": "Run HACS integrations on the node as experimental, isolated ports"
+  }
+}

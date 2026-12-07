@@ -28,6 +28,12 @@ JOURNALCTL="/usr/bin/journalctl"
 # with a temp dir, so keep the assignment on one line.
 HA_MANIFEST_DIR="/etc/energy-node/manifests"
 
+# Root-owned folder of the HACS ports: a domain with a folder here runs in the
+# sandboxed energy-node-ha-hacs@ unit. The test
+# scripts/tests/test_bootstrap_dashboard_read_journal.sh replaces this line with
+# a temp dir, so keep the assignment on one line.
+HA_HACS_DIR="/opt/energy-node-ha-hacs"
+
 # systemctl binary for stop-services and start-services. The test
 # scripts/tests/test_system_action_services.sh replaces this line with a
 # stub, so keep the assignment on one line.
@@ -224,7 +230,11 @@ read_journal() {
       domain="${key#ha-}"
       ha_domain_ok "$domain" || exit 65
       [ -f "$HA_MANIFEST_DIR/ha_${domain}.json" ] || exit 65
-      unit="energy-node-ha@${domain}.service"
+      if [ -d "$HA_HACS_DIR/$domain" ]; then
+        unit="energy-node-ha-hacs@${domain}.service"
+      else
+        unit="energy-node-ha@${domain}.service"
+      fi
       ;;
     *) exit 65 ;;
   esac
@@ -307,20 +317,29 @@ service_units() {
   ha_port_units
 }
 
-# ha_port_units prints every enabled energy-node-ha@<domain>.service whose
-# domain passes ha_domain_ok. Any other name, including the template unit
-# itself, is dropped.
+# ha_port_units prints every enabled energy-node-ha@<domain>.service and every
+# enabled energy-node-ha-hacs@<domain>.service whose domain passes ha_domain_ok.
+# Any other name, including the template units themselves, is dropped.
 ha_port_units() {
-  "$SYSTEMCTL" list-unit-files 'energy-node-ha@*.service' --state=enabled --no-legend 2>/dev/null \
+  ha_port_units_of 'energy-node-ha@*.service' 'energy-node-ha@'
+  ha_port_units_of 'energy-node-ha-hacs@*.service' 'energy-node-ha-hacs@'
+}
+
+# ha_port_units_of PATTERN PREFIX prints the enabled units matching PATTERN
+# whose domain passes ha_domain_ok, as PREFIX<domain>.service.
+ha_port_units_of() {
+  pattern="$1"
+  prefix="$2"
+  "$SYSTEMCTL" list-unit-files "$pattern" --state=enabled --no-legend 2>/dev/null \
     | while read -r unit _; do
       case "$unit" in
-        energy-node-ha@*.service) : ;;
+        "$prefix"*.service) : ;;
         *) continue ;;
       esac
-      domain="${unit#energy-node-ha@}"
+      domain="${unit#"$prefix"}"
       domain="${domain%.service}"
       if ha_domain_ok "$domain"; then
-        printf '%s\n' "energy-node-ha@${domain}.service"
+        printf '%s%s.service\n' "$prefix" "$domain"
       fi
     done
 }

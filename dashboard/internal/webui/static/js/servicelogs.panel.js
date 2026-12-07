@@ -20,6 +20,7 @@
     canView: false,
     options: null,
     expertUnits: [],
+    hacsUnits: [],
     unit: 'dashboard',
     since: 60,
     lines: 200,
@@ -45,6 +46,7 @@
         if (!this.canView) return;
         this.options = await requestJSON('/api/v1/system/logs/units');
         this.expertUnits = this.options.expert_units || [];
+        this.hacsUnits = this.options.hacs_units || [];
         this.unit = this.options.default_unit || this.unit;
         this.since = this.options.default_since_minutes || this.since;
         this.lines = this.options.default_lines || this.lines;
@@ -56,6 +58,10 @@
 
     isExpert() {
       return this.expertUnits.includes(this.unit);
+    },
+
+    isHacs() {
+      return this.hacsUnits.includes(this.unit);
     },
 
     requestParams(cursor) {

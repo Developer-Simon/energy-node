@@ -359,11 +359,12 @@ out="$(ACTIVE="energy-node-ha@nordpool.service" bash "$script")"
 rm -f "$tmp/root/etc/energy-node/manifests/ha_nordpool.json"
 
 # --- Home-Assistant-Ports: expert und Smoke-Befund je Port ---------------
-printf '{"catalog_tag":"","ports":{"nordpool":{"version":"1","wheel_sha256":"ab","expert":true,"smoke":"ok","devices_sha256":"cd"},"plain":{"version":"1","wheel_sha256":"ef"}}}\n' \
+printf '{"catalog_tag":"","ports":{"nordpool":{"version":"1","wheel_sha256":"ab","expert":true,"smoke":"ok","devices_sha256":"cd"},"plain":{"version":"1","wheel_sha256":"ef"},"hx":{"version":"1","wheel_sha256":"12","expert":true,"smoke":"network","unit":"energy-node-ha-hacs@hx.service","source":{"kind":"hacs","repo":"owner/name","commit":"0123456789abcdef0123456789abcdef01234567"}}}}\n' \
   > "$EN_STATE_DIR/ha-ports-installed.json"
 out="$(ACTIVE="" LISTENING="" bash "$script")"
-[ "$(get 'd["ha_ports"]["nordpool"]')" = "expert=yes smoke=ok" ] || fail "Expertenport nicht gekennzeichnet" "$out"
-[ "$(get 'd["ha_ports"]["plain"]')" = "expert=no smoke=-" ] || fail "kuratierter Port falsch gekennzeichnet" "$out"
+[ "$(get 'd["ha_ports"]["nordpool"]')" = "expert=yes smoke=ok source=core repo=- commit=- unit=energy-node-ha@nordpool.service" ] || fail "Expertenport nicht gekennzeichnet" "$out"
+[ "$(get 'd["ha_ports"]["plain"]')" = "expert=no smoke=- source=catalog repo=- commit=- unit=energy-node-ha@plain.service" ] || fail "kuratierter Port falsch gekennzeichnet" "$out"
+[ "$(get 'd["ha_ports"]["hx"]')" = "expert=yes smoke=network source=hacs repo=owner/name commit=0123456 unit=energy-node-ha-hacs@hx.service" ] || fail "HACS-Port nicht gekennzeichnet" "$out"
 rm -f "$EN_STATE_DIR/ha-ports-installed.json"
 
 # --- kaputter Node: trotzdem Exit 0 und vollstaendiges JSON --------------

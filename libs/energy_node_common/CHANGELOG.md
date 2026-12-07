@@ -1,12 +1,15 @@
 # Changelog
 
-## v0.6.1-pre.3 (2026-12-06)
+## v0.6.1-pre.4 (2026-12-07)
 
 ### Features
 
 - **common:** add a Home Assistant compat layer for ported integrations (#319) (fb0eb1c)
 - **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
+- **ha:** check module aliases and allow custom issue titles and labels (a1754ae)
+- **ha:** add a sandboxed unit for HACS ports and runner overrides for credentials (bab76fc)
+- **ha:** Run HACS integrations on the node as experimental, isolated ports (#324)
 - **ha:** move the port smoke test into the layer and report missing names (bbbc84b)
 - **ha:** add ATTR_ID to the compat layer constants (69d1179)
 - **ha:** add SensorDeviceClass.ENUM to the compat layer (ab41be6)
@@ -15,6 +18,7 @@
 
 ### Fixes
 
+- **ha:** avoid false missing names for shadowed or written aliases (1465a93)
 - **common:** use English in the devices loader docstring (ee1f54c)
 
 ## v0.6.0 (2026-11-15)
