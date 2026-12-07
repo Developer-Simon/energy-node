@@ -661,3 +661,11 @@ test('HACS-Bereich: ein neuer Commit nimmt den Port zurueck und loescht die Best
   assert.equal(data().expertSources.nina.confirmed_commit, '', 'Bestaetigung geloescht');
   assert.equal(document.querySelector('.hacs .expert-use input').disabled, true);
 });
+
+test('ein Suchtreffer startet den Probebau auch bei leerem Adressfeld', async () => {
+  const { screen } = await mount();
+  screen.expertView = { status: 'ok' };
+  screen.hacsRepo = '';
+  assert.equal(screen.hacsReady, true);
+  assert.equal(screen.hacsCanBuild, false);
+});

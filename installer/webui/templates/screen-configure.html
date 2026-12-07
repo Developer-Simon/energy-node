@@ -238,7 +238,7 @@
               <template x-if="hacsView && hacsView.results.length">
               <ul class="expert-list">
                 <template x-for="entry in hacsView.results" :key="entry.repo">
-                  <li><button type="button" class="expert-pick" :disabled="!hacsCanBuild" @click="hacsPick(entry.repo)"><span x-text="entry.name || entry.domain"></span><span class="expert-note" x-text="[entry.repo, t('configure.hacs.stars', { n: entry.stars }), entry.last_version ? t('configure.hacs.version', { version: entry.last_version }) : ''].filter(Boolean).join(' · ')"></span><span class="expert-note" x-show="entry.description" x-text="entry.description"></span></button></li>
+                  <li><button type="button" class="expert-pick" :disabled="!hacsReady" @click="hacsPick(entry.repo)"><span x-text="entry.name || entry.domain"></span><span class="expert-note" x-text="[entry.repo, t('configure.hacs.stars', { n: entry.stars }), entry.last_version ? t('configure.hacs.version', { version: entry.last_version }) : ''].filter(Boolean).join(' · ')"></span><span class="expert-note" x-show="entry.description" x-text="entry.description"></span></button></li>
                 </template>
               </ul>
               </template>
@@ -256,7 +256,7 @@
               <template x-for="domain in hacsPorts" :key="'hacs-' + domain">
               <div class="expert-stale" x-show="hacsUpdateAvailable(domain)">
                 <span class="expert-tag expert-tag--wrap" x-text="t('configure.hacs.update')"></span>
-                <button type="button" class="expert-build" :disabled="!hacsCanBuild" @click="hacsRebuild(domain)" x-text="t('configure.expert.rebuild')"></button>
+                <button type="button" class="expert-build" :disabled="!hacsReady" @click="hacsRebuild(domain)" x-text="t('configure.expert.rebuild')"></button>
               </div>
               </template>
               <template x-if="hacsReport && hacsReport.status === 'ok' && hacsReport.source">
@@ -309,7 +309,7 @@
                 <div>
                   <p class="hint" x-text="t('configure.hacs.domains')"></p>
                   <div class="expert-search">
-                    <template x-for="domain in hacsReport.domains" :key="domain"><button type="button" class="expert-build" :disabled="!hacsCanBuild" @click="hacsChooseDomain(domain)" x-text="domain"></button></template>
+                    <template x-for="domain in hacsReport.domains" :key="domain"><button type="button" class="expert-build" :disabled="!hacsReady" @click="hacsChooseDomain(domain)" x-text="domain"></button></template>
                   </div>
                 </div>
                 </template>

@@ -648,8 +648,14 @@
         return window.I18n.t(view.status === 'no_python' ? 'configure.expert.build.no_python' : 'configure.expert.build.unavailable');
       },
 
+      // Bereit fuer einen Probebau. Treffer, Domainwahl und Neu bauen bringen ihr
+      // Repository selbst mit, nur der Knopf am Adressfeld braucht dort eines.
+      get hacsReady() {
+        return !this.hacsBusy && !this.busy && this.expertPythonOk && !this.hacsOffline;
+      },
+
       get hacsCanBuild() {
-        return !this.hacsBusy && !this.busy && this.expertPythonOk && !this.hacsOffline && !!this.hacsRepo.trim();
+        return this.hacsReady && !!this.hacsRepo.trim();
       },
 
       get hacsDomain() {
@@ -694,7 +700,7 @@
       // hacsBuild: der Probebau eines HACS-Repositorys. Ein neuer Bericht kann
       // den Port aus der Auswahl nehmen, wenn sich der Commit geaendert hat.
       async hacsBuild(repo, domain) {
-        if (!repo || !this.hacsCanBuild) {
+        if (!repo || !this.hacsReady) {
           return;
         }
         this.hacsBusy = true;
