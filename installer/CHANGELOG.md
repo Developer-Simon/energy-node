@@ -32,6 +32,10 @@
 - **installer:** give the expert fakehost the scenario fixtures (6ba05b6)
 - **installer:** use the primary group when claiming the staging directory (737e97f)
 
+### Tests
+
+- **installer:** write port folders into the report JSON with forward slashes (740eafc)
+
 ## v0.4.0 (2026-11-30)
 
 ### Features
