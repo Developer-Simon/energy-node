@@ -419,13 +419,13 @@ pre-test is skipped, and the node checks the integration before it turns it on.
    ]
    ```
 
-   After a successful trial build the field is prefilled with the keys the
-   integration reads from its config entry. The keys come from its code, the
-   values you fill in yourself. Below the field the installer lists each key
-   with its label and description, and shows how many fields are still empty.
-   Keys marked **secret** hold passwords or tokens, so never share the device
-   file. If the integration reads keys dynamically, the installer says that the
-   list is not complete.
+   After a successful trial build the field already contains the keys that the
+   integration reads from its configuration. Replace each `null` with your
+   value. The list below the field explains the keys as far as the integration
+   describes them, and a counter shows how many are still empty. Keys marked
+   **secret** hold passwords or tokens, so do not share the device file. The
+   list can be incomplete if the integration works out some keys only while it
+   runs.
 
 4. Select **Use integration**, confirm that you know the code is not checked,
    and continue to the run as usual. The integration is installed with the
