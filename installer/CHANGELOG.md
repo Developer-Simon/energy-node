@@ -39,6 +39,7 @@
 
 ### Tests
 
+- **installer:** escape the build folder in the HACS report fixture for Windows (2362cb3)
 - **installer:** write port folders into the report JSON with forward slashes (740eafc)
 
 ## v0.4.0 (2026-11-30)
