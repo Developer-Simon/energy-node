@@ -340,6 +340,94 @@
       });
       return count;
     },
+    // Die Eingabefelder zu den Hinweisen: je Schluessel eine Gruppe, ein
+    // Abschnitt (Objekt) bekommt ein Feld je Unterschluessel. Die Werte kommen
+    // aus dem ersten Eintrag des JSON, das die einzige Quelle bleibt.
+    expertFields: function (hint, text) {
+      if (!hint || !hint.keys) {
+        return [];
+      }
+      var list = Services.parseExpertDevices(text);
+      var first = (list && list[0]) || {};
+      var isObject = function (value) {
+        return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0;
+      };
+      var shown = function (value) {
+        if (value === null || value === undefined) {
+          return '';
+        }
+        return typeof value === 'object' ? JSON.stringify(value) : String(value);
+      };
+      return hint.keys.slice(0, 40).map(function (item) {
+        var part = first[item.where] || {};
+        var value = part[item.key];
+        // Unterfelder nur fuer Abschnitte, die die Integration selbst so
+        // vorgibt. Ein getipptes Objekt bleibt ein Feld mit JSON.
+        var nested = null;
+        if (isObject(item.default) && (value === undefined || isObject(value))) {
+          nested = Object.assign({}, item.default, value || {});
+        }
+        var paths = nested ? Object.keys(nested).map(function (name) { return [item.key, name]; }) : [[item.key]];
+        return {
+          id: item.where + '.' + item.key,
+          key: item.key,
+          title: item.label || item.key,
+          showKey: !!item.label,
+          description: item.description || '',
+          required: !!item.required,
+          secret: !!item.secret,
+          nested: !!nested,
+          inputs: paths.map(function (path) {
+            var current = path.length > 1 ? (value || {})[path[1]] : value;
+            return { id: item.where + '.' + path.join('.'), where: item.where, path: path, name: path[path.length - 1], value: shown(current), secret: !!item.secret };
+          }),
+        };
+      });
+    },
+    // Setzt einen Feldwert in das JSON. Leer wird null. Text bleibt Text, wenn
+    // das Feld geheim ist oder bisher Text enthielt, sonst gilt gueltiges JSON
+    // (Zahl, true, Liste, Objekt) als solches. Ungueltiges JSON bleibt wie es ist.
+    expertSetField: function (text, domain, input, raw) {
+      var list = Services.parseExpertDevices(text);
+      if (list === null) {
+        return text;
+      }
+      if (!list.length || !list[0] || typeof list[0] !== 'object') {
+        list = [{ id: '1', name: domain, data: {}, options: {} }];
+      }
+      var node = list[0][input.where] = list[0][input.where] || {};
+      var path = input.path;
+      for (var i = 0; i < path.length - 1; i++) {
+        if (!node[path[i]] || typeof node[path[i]] !== 'object') {
+          node[path[i]] = {};
+        }
+        node = node[path[i]];
+      }
+      var last = path[path.length - 1];
+      var value = raw === '' ? null : raw;
+      if (value !== null && !input.secret && typeof node[last] !== 'string') {
+        try {
+          value = JSON.parse(raw);
+        } catch (err) {
+          value = raw;
+        }
+      }
+      node[last] = value;
+      return JSON.stringify(list, null, 2);
+    },
+    // Die Angaben fuer den Prompt an einen Coding-Agenten. Nur die Hinweise und
+    // die leere Vorlage, nie die eingetragenen Werte.
+    expertPromptParams: function (domain, hint) {
+      var keys = ((hint && hint.keys) || []).map(function (item) {
+        var line = '- ' + item.where + '.' + item.key + (item.required ? ' (required)' : ' (optional)') + (item.secret ? ' (secret)' : '');
+        var text = [item.label, item.description].filter(Boolean).join(': ');
+        return text ? line + ' ' + text : line;
+      });
+      var template = hint && hint.keys && hint.keys.length
+        ? Services.expertTemplateFor(domain, hint, domain)
+        : Services.expertTemplate;
+      return { domain: domain, keys: keys.join('\n') || '-', template: template };
+    },
     expertDomainValid: function (domain) {
       return /^[a-z0-9_]+$/.test(domain);
     },

@@ -38,6 +38,10 @@
       expertConfirm: false,
       expertPorts: [],
       expertDeviceText: {},
+      // Der Prompt fuer den Coding-Agenten: kurz "Kopiert", ohne Zwischenablage
+      // der Text zum Markieren.
+      expertPromptCopied: false,
+      expertPromptText: '',
 
       get shell() {
         return window.Installer.shell;
@@ -393,6 +397,8 @@
       // andere Domain verlangt die Bestaetigung neu.
       syncExpertDomain() {
         this.expertDomain = String(this.expertQuery || '').trim();
+        this.expertPromptText = '';
+        this.expertPromptCopied = false;
         this.expertConfirm = false;
       },
 
@@ -485,6 +491,35 @@
       get expertHintTruncated() {
         var hint = this.currentReport && this.currentReport.devices_hint;
         return !!hint && hint.warnings.indexOf('truncated') !== -1;
+      },
+
+      get expertFields() {
+        return window.Services.expertFields(this.currentHint, this.expertText(this.expertDomain));
+      },
+
+      setExpertField(input, raw) {
+        this.setExpertText(window.Services.expertSetField(this.expertText(this.expertDomain), this.expertDomain, input, raw));
+      },
+
+      async copyExpertPrompt() {
+        var domain = this.expertDomain;
+        var report = this.currentReport;
+        var text = window.I18n.t('configure.expert.prompt.text', window.Services.expertPromptParams(domain, report && report.devices_hint));
+        try {
+          if (!window.navigator.clipboard || !window.navigator.clipboard.writeText) {
+            this.expertPromptText = text;
+            return;
+          }
+          await window.navigator.clipboard.writeText(text);
+        } catch (err) {
+          this.expertPromptText = text;
+          return;
+        }
+        var self = this;
+        this.expertPromptText = '';
+        this.expertPromptCopied = true;
+        window.clearTimeout(this.expertPromptTimer);
+        this.expertPromptTimer = window.setTimeout(function () { self.expertPromptCopied = false; }, 2000);
       },
 
       setExpertText(value) {

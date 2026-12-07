@@ -410,3 +410,27 @@ test('expertEmptyFields zaehlt leere Felder der ersten Geraeteliste', () => {
     { id: '1', name: 'a', data: { filters: { area: null, on: false } }, options: { tags: [null, '', 0, []], inner: {} } },
   ])), 3, 'null und leerer Text in verschachtelten Objekten und Listen zaehlen, 0, false, {} und [] nicht');
 });
+
+test('expertFields und expertSetField: Abschnitte bekommen Unterfelder, Typen bleiben erhalten', () => {
+  const { window } = loadScripts(['i18n.js', 'services.js']);
+  const S = window.Services;
+  const hint = { warnings: [], keys: [
+    { key: 'filters', where: 'data', required: true, default: { area: '.*' } },
+    { key: 'slots', where: 'data', required: true, default: 5 },
+    { key: 'pin', where: 'data', required: true, default: null, secret: true },
+    { key: 'regions', where: 'data', required: true, default: null },
+  ] };
+  let text = S.expertTemplateFor('x', hint, 'x');
+  const inputs = () => S.expertFields(hint, text).flatMap((field) => field.inputs);
+  assert.deepEqual(Array.from(inputs(), (i) => i.id), ['data.filters.area', 'data.slots', 'data.pin', 'data.regions']);
+  const set = (id, raw) => { text = S.expertSetField(text, 'x', inputs().find((i) => i.id === id), raw); };
+  set('data.filters.area', '12');
+  set('data.slots', '7');
+  set('data.pin', '1234');
+  set('data.regions', '{"1": "Ort"}');
+  assert.deepEqual(JSON.parse(text)[0].data, { filters: { area: '12' }, slots: 7, pin: '1234', regions: { 1: 'Ort' } });
+  assert.equal(inputs().find((i) => i.id === 'data.regions').value, '{"1":"Ort"}', 'ein getipptes Objekt bleibt ein Feld');
+  set('data.slots', '');
+  assert.equal(JSON.parse(text)[0].data.slots, null);
+  assert.equal(S.expertSetField('kaputt', 'x', { where: 'data', path: ['a'] }, '1'), 'kaputt');
+});

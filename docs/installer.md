@@ -404,9 +404,20 @@ pre-test is skipped, and the node checks the integration before it turns it on.
    need expert mode.
 2. Start the **Trial build**. It can take several minutes. The installer shows
    the result when it is done.
-3. Enter the devices in **Devices as JSON**. The field takes a JSON list in the
-   format of a Home Assistant config entry, where each entry has an `id`, a
-   `name`, `data` and `options`:
+3. Fill in the fields under **Device settings**. After a successful trial build
+   there is one field for each key that the integration reads from its
+   configuration. Where the integration ships a default value, it is already
+   filled in. Hidden fields hold passwords or tokens. The list can be
+   incomplete if the integration works out some keys only while it runs.
+
+   If you are not sure what a field needs, select **Copy prompt for a coding
+   agent** and paste it into the agent you use. The prompt contains the keys and
+   an empty template, never the values you typed.
+
+   **Edit as JSON** shows the same data as a list in the format of a Home
+   Assistant config entry, where each entry has an `id`, a `name`, `data` and
+   `options`. Use it for a second device or for values the fields cannot
+   express:
 
    ```json
    [
@@ -418,15 +429,6 @@ pre-test is skipped, and the node checks the integration before it turns it on.
      }
    ]
    ```
-
-   After a successful trial build the field already contains the keys that the
-   integration reads from its configuration. Where the integration ships a
-   default value, it is already filled in. Replace each `null` with your own
-   value. The list below the field explains the keys as far as the integration
-   describes them, and a counter shows how many are still empty. Keys marked
-   **secret** hold passwords or tokens, so do not share the device file. The
-   list can be incomplete if the integration works out some keys only while it
-   runs.
 
 4. Select **Use integration**, confirm that you know the code is not checked,
    and continue to the run as usual. The integration is installed with the

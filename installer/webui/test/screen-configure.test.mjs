@@ -490,13 +490,25 @@ test('Expertenbereich: ein Bericht mit Hinweis zeigt die Felder und die Vorlage 
   const hint = document.querySelector('.expert-hint');
   assert.ok(hint, 'die Liste steht bei einem Bericht mit Hinweis');
   assert.ok(hint.textContent.includes(window.I18n.t('configure.expert.hint.heading')), 'Überschrift da');
-  const rows = hint.querySelectorAll('.expert-keys li');
-  assert.equal(rows.length, 2, 'eine Zeile je Schluessel');
+  const rows = hint.querySelectorAll('.expert-field');
+  assert.equal(rows.length, 2, 'ein Feld je Schluessel');
   assert.ok(rows[0].textContent.includes('host'), 'Schluessel host');
-  assert.ok(rows[0].textContent.includes('Pflicht'), 'host ist Pflicht');
   assert.ok(rows[0].textContent.includes('Rechner'), 'Bezeichnung');
-  assert.ok(rows[1].textContent.includes(window.I18n.t('configure.expert.hint.secret')), 'token ist geheim');
-  assert.ok(!rows[1].textContent.includes(window.I18n.t('configure.expert.hint.required')), 'token ist nicht Pflicht');
+  assert.ok(!rows[0].textContent.includes(window.I18n.t('configure.expert.hint.optional')), 'host ist Pflicht');
+  assert.ok(rows[1].textContent.includes(window.I18n.t('configure.expert.hint.optional')), 'token ist optional');
+  assert.equal(rows[0].querySelector('input').type, 'text');
+  assert.equal(rows[1].querySelector('input').type, 'password', 'geheime Werte sind verdeckt');
+  const input = rows[0].querySelector('input');
+  input.value = '10.0.0.5';
+  input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await settle();
+  assert.ok(document.querySelector('.expert-json').value.includes('"host": "10.0.0.5"'), 'das Feld schreibt ins JSON');
+  let copied = '';
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (value) => { copied = value; } } });
+  document.querySelector('.expert-prompt button').click();
+  await settle();
+  assert.ok(copied.includes('sample_sensor') && copied.includes('data.host'), 'Domain und Schluessel im Prompt');
+  assert.ok(!copied.includes('10.0.0.5'), 'eingetragene Werte bleiben draussen');
   const text = document.querySelector('.expert-json').value;
   assert.ok(text.includes('"host"') && text.includes('"token"'), 'die Vorlage enthaelt beide Schluessel');
 });
@@ -512,19 +524,18 @@ test('Expertenbereich: ohne Hinweis gibt es keine Liste und die Vorlage bleibt d
   assert.equal(document.querySelector('.expert-json').value, window.Services.expertTemplate);
 });
 
-test('Expertenbereich: die Zeile mit den leeren Feldern verschwindet, sobald alle Werte gesetzt sind', async () => {
+test('Expertenbereich: der Zaehler meldet alles ausgefuellt, sobald alle Werte gesetzt sind', async () => {
   const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
   const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().expertDomain = 'sample_sensor';
   data().expertReports = { sample_sensor: HINT_REPORT };
   await settle();
-  const empty = document.querySelector('.expert-empty');
-  assert.equal(empty.textContent, window.I18n.t('configure.expert.hint.empty', { n: 2 }));
-  assert.notEqual(empty.style.display, 'none', 'solange leer ist die Zeile sichtbar');
+  const count = document.querySelector('.expert-count');
+  assert.equal(count.textContent, window.I18n.t('configure.expert.hint.empty', { n: 2 }));
   data().setExpertText(JSON.stringify([{ id: '1', name: 'sample_sensor', data: { host: '10.0.0.5' }, options: { token: 'abc' } }]));
   await settle();
-  assert.equal(empty.style.display, 'none', 'alles gefuellt, Zeile weg');
+  assert.equal(count.textContent, window.I18n.t('configure.expert.hint.complete'));
 });
 
 test('Expertenbereich: ein veralteter Bau zeigt den Hinweis mit Neu-bauen-Knopf und den Chip in der Poolzeile', async () => {

@@ -167,32 +167,47 @@
                 <template x-if="expertStale(expertDomain)"><div class="expert-stale"><span class="expert-tag expert-tag--wrap" x-text="t('configure.expert.stale')"></span><button type="button" class="expert-build" :disabled="!expertCanBuild" @click="expertBuild()" x-text="t('configure.expert.rebuild')"></button></div></template>
                 <template x-if="currentReport.warnings.length"><ul class="expert-warn"><template x-for="warning in currentReport.warnings" :key="warning"><li x-text="warning"></li></template></ul></template>
                 <template x-if="currentReport.pretest === 'skipped'"><p class="hint" x-text="t('configure.expert.pretest_skipped')"></p></template>
-                <label class="expert-confirm"><input type="checkbox" :checked="expertConfirm" @change="expertConfirm = $event.target.checked"><span x-text="t('configure.expert.confirm')"></span></label>
-                <label class="expert-use" :class="{ off: !expertConfirm }"><span class="settings-toggle"><input type="checkbox" role="switch" :checked="expertOn(expertDomain)" :disabled="!expertConfirm || !expertTextValid" @change="toggleExpertPort(expertDomain)"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span><span x-text="t('configure.expert.use')"></span></label>
-                <p class="expert-empty" x-show="currentHint && expertEmptyCount > 0" x-text="t('configure.expert.hint.empty', { n: expertEmptyCount })"></p>
-                <label class="field"><span class="lbl" x-text="t('configure.expert.devices')"></span><textarea class="expert-json" spellcheck="false" :value="expertText(expertDomain)" @input="setExpertText($event.target.value)"></textarea></label>
-                <p class="expert-err" x-show="!expertTextValid" x-text="t('configure.expert.devices.invalid')"></p>
                 <template x-if="currentHint">
-                <div class="expert-hint">
-                  <h3 class="expert-hint-h" x-text="t('configure.expert.hint.heading')"></h3>
-                  <p class="hint" x-text="t('configure.expert.hint.intro')"></p>
-                  <ul class="expert-keys">
-                    <template x-for="item in currentHint.keys.slice(0, 40)" :key="item.where + '.' + item.key">
-                    <li>
-                      <span class="expert-key" x-text="item.key"></span>
-                      <span class="expert-chip" x-text="item.where"></span>
-                      <template x-if="item.required"><span class="expert-chip" x-text="t('configure.expert.hint.required')"></span></template>
-                      <template x-if="item.secret"><span class="expert-tag" x-text="t('configure.expert.hint.secret')"></span></template>
-                      <template x-if="item.label"><span class="expert-label" x-text="item.label"></span></template>
-                      <template x-if="item.description"><span class="expert-desc" x-text="item.description"></span></template>
+                <section class="expert-hint">
+                  <div class="expert-hint-head">
+                    <h3 class="expert-hint-h" x-text="t('configure.expert.hint.heading')"></h3>
+                    <span class="expert-count" :class="{ done: expertEmptyCount === 0 }" aria-live="polite" x-text="expertEmptyCount ? t('configure.expert.hint.empty', { n: expertEmptyCount }) : t('configure.expert.hint.complete')"></span>
+                  </div>
+                  <ul class="expert-fields">
+                    <template x-for="field in expertFields" :key="field.id">
+                    <li class="expert-field">
+                      <div class="expert-field-head">
+                        <span class="expert-field-t" x-text="field.title"></span>
+                        <template x-if="field.showKey"><code class="expert-key" x-text="field.key"></code></template>
+                        <template x-if="!field.required"><span class="expert-optional" x-text="t('configure.expert.hint.optional')"></span></template>
+                      </div>
+                      <template x-if="field.description"><p class="expert-desc" x-text="field.description"></p></template>
+                      <template x-for="input in field.inputs" :key="input.id">
+                      <label class="expert-input">
+                        <span class="expert-sub" x-show="field.nested" x-text="input.name"></span>
+                        <input :type="input.secret ? 'password' : 'text'" :value="input.value" :aria-label="field.nested ? field.title + ' ' + input.name : field.title" :placeholder="t('configure.expert.hint.placeholder')" :disabled="!expertTextValid" autocomplete="off" spellcheck="false" @change="setExpertField(input, $event.target.value)">
+                      </label>
+                      </template>
                     </li>
                     </template>
                   </ul>
-                  <p class="expert-warn-line" x-show="expertHasSecret" x-text="t('configure.expert.hint.secret_note')"></p>
-                  <p class="hint" x-show="expertHintTruncated" x-text="t('configure.expert.hint.truncated')"></p>
-                </div>
+                  <p class="expert-foot" x-show="expertHasSecret" x-text="t('configure.expert.hint.secret_note')"></p>
+                  <p class="expert-foot" x-show="expertHintTruncated" x-text="t('configure.expert.hint.truncated')"></p>
+                </section>
                 </template>
-                <p class="expert-warn-line" x-show="expertHintDynamic" x-text="t('configure.expert.hint.dynamic')"></p>
+                <p class="expert-foot" x-show="expertHintDynamic" x-text="t('configure.expert.hint.dynamic')"></p>
+                <div class="expert-prompt">
+                  <p class="expert-foot" x-text="t('configure.expert.prompt.help')"></p>
+                  <button type="button" class="expert-build" @click="copyExpertPrompt()" x-text="expertPromptCopied ? t('configure.expert.prompt.copied') : t('configure.expert.prompt.copy')"></button>
+                  <template x-if="expertPromptText"><textarea class="expert-json expert-prompt-text" readonly :value="expertPromptText" :aria-label="t('configure.expert.prompt.copy')" @focus="$event.target.select()"></textarea></template>
+                </div>
+                <details class="expert-raw" :open="!currentHint || !expertTextValid">
+                  <summary><span x-text="t('configure.expert.devices')"></span>{{template "icon-chevron"}}</summary>
+                  <textarea class="expert-json" spellcheck="false" :aria-label="t('configure.expert.devices')" :value="expertText(expertDomain)" @input="setExpertText($event.target.value)"></textarea>
+                </details>
+                <p class="expert-err" x-show="!expertTextValid" x-text="t('configure.expert.devices.invalid')"></p>
+                <label class="expert-confirm"><input type="checkbox" :checked="expertConfirm" @change="expertConfirm = $event.target.checked"><span x-text="t('configure.expert.confirm')"></span></label>
+                <label class="expert-use" :class="{ off: !expertConfirm }"><span class="settings-toggle"><input type="checkbox" role="switch" :checked="expertOn(expertDomain)" :disabled="!expertConfirm || !expertTextValid" @change="toggleExpertPort(expertDomain)"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span><span x-text="t('configure.expert.use')"></span></label>
               </div>
               </template>
               <template x-if="currentReport && currentReport.status !== 'ok'">
