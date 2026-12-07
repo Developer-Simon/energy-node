@@ -454,6 +454,53 @@ of the report, so your device data stays on your computer.
 - An integration may only depend on the components `http`, `network` and
   `zone`.
 
+### HACS integrations (experimental)
+
+Expert mode can also build custom integrations from
+[HACS](https://hacs.xyz), the community store of Home Assistant, or from any
+GitHub repository with a `custom_components` folder. Nobody has reviewed this
+code, and it does not come from this project. Many custom integrations use parts
+of Home Assistant that the node does not provide yet, so expect some of them to
+fail the trial build.
+
+**Find an integration.** Open **Expert mode** and go to **HACS
+(experimental)**. Search the HACS directory and select a result, or enter the
+GitHub address of a repository. The installer uses the latest release. Without a
+release it uses the current state of the default branch and says so.
+
+**Confirm and use it.** After a successful trial build the installer shows the
+repository, the version or commit, the license and any warnings. Fill in the
+device settings, tick the confirmation and select **Use integration**. The
+confirmation counts for exactly this commit. Nothing from the repository is run
+on your computer during the build.
+
+**What the node allows.** A HACS integration runs on its own, as a temporary
+user without rights, from its own folder:
+
+- It cannot read the device files of other services, the dashboard passwords or
+  the home folders, and it cannot change the system.
+- It **does** get the password of the MQTT broker, so it can read and publish
+  every topic, including commands to switches.
+- It **does** have network access, both to the internet and to your local
+  network.
+
+The same limits apply to the live test on the node.
+
+**Updates.** The installer shows when the directory lists a newer version. An
+update needs a new trial build and a new confirmation. Nothing updates on its
+own.
+
+**Licenses.** The code is built on your computer for your node only and is not
+shared with anyone. Check the license of the repository, some have none.
+
+**GitHub rate limit.** GitHub limits anonymous requests per hour. If a build
+reports the limit, wait until the time it names, or set the environment variable
+`GITHUB_TOKEN` to a personal access token before you start the installer. The
+installer does not store it.
+
+**Error reports** for HACS integrations go to this project, not to the author of
+the integration.
+
 ## Updating and diagnosing
 
 Once a node runs, the installer also updates it and checks it. Both have a
