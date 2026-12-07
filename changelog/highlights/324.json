@@ -1,8 +1,8 @@
 {
   "de": {
-    "*": "Der Node kann Community-Integrationen aus HACS als experimentelle Ports ausführen, abgeschottet vom übrigen System"
+    "*": "HACS-Integrationen als experimentelle, abgeschottete Ports auf dem Node ausführen"
   },
   "en": {
-    "*": "The node can run community integrations from HACS as experimental ports, isolated from the rest of the system"
+    "*": "Run HACS integrations on the node as experimental, isolated ports"
   }
 }
