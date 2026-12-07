@@ -30,6 +30,23 @@ type Report struct {
 	BuilderSHA   string       `json:"builder_sha,omitempty"`
 	LayerSHA     string       `json:"layer_sha,omitempty"`
 	Stale        bool         `json:"stale"`
+	// Source is set for HACS builds, Domains when the repository holds
+	// more than one component (MULTIPLE_DOMAINS).
+	Source  *ReportSource `json:"source"`
+	Domains []string      `json:"domains"`
+}
+
+// ReportSource is where a HACS build came from. Ref and License are null
+// when the repository has none.
+type ReportSource struct {
+	Kind          string  `json:"kind"`
+	Repo          string  `json:"repo"`
+	Listed        bool    `json:"listed"`
+	Ref           *string `json:"ref"`
+	Commit        string  `json:"commit"`
+	Release       bool    `json:"release"`
+	ArchiveSHA256 string  `json:"archive_sha256"`
+	License       *string `json:"license"`
 }
 
 // DevicesHint and HintKey are the web UI types, the builder report carries them as is.
@@ -163,7 +180,8 @@ func StampReport(cacheDir, domain, arch, builderSHA, layerSHA string) error {
 	return os.WriteFile(reportPath, out, 0o644)
 }
 
-// LoadReports reads the builds of arch from the cache, keyed by domain. Only
+// LoadReports reads the expert-mode builds of arch from the cache, keyed by
+// domain. HACS builds are left out, see LoadHACSReports. Only
 // builds that are ok and whose port folder still exists are kept. A file that
 // does not parse is skipped. A missing builds folder gives an empty map.
 func LoadReports(cacheDir, arch string) (map[string]Report, error) {
@@ -174,6 +192,9 @@ func LoadReports(cacheDir, arch string) (map[string]Report, error) {
 		return nil, err
 	}
 	for _, file := range matches {
+		if strings.HasPrefix(filepath.Base(file), hacsPrefix) {
+			continue
+		}
 		rep, err := LoadReport(file)
 		if err != nil || rep.Status != "ok" || rep.PortDir == nil {
 			continue

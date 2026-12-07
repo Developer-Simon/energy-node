@@ -28,6 +28,19 @@ type Selection struct {
 	// ExpertDevices holds the device file each expert-mode port reads, by
 	// domain. Every value is a non-empty JSON array of objects.
 	ExpertDevices map[string]json.RawMessage `json:"ha_ports_expert_devices,omitempty"`
+	// HAPortsExpertSources describes where an expert-mode port comes from,
+	// by domain. A source without an entry in HAPortsExpert is dropped on save.
+	HAPortsExpertSources map[string]ExpertSource `json:"ha_ports_expert_sources,omitempty"`
+}
+
+// ExpertSource is the origin of an expert-mode port built from a HACS
+// repository. ConfirmedCommit is the commit the operator confirmed, a save
+// needs it to equal Commit.
+type ExpertSource struct {
+	Kind            string `json:"kind"`
+	Repo            string `json:"repo"`
+	Commit          string `json:"commit"`
+	ConfirmedCommit string `json:"confirmed_commit"`
 }
 
 // Error is a selection that cannot be saved. Code is the stable error code
@@ -129,6 +142,24 @@ func normalize(s *Selection) (*Selection, error) {
 		if !validDevices(raw) {
 			return nil, &Error{Code: "HA_EXPERT_DEVICES_INVALID", Detail: domain}
 		}
+	}
+
+	expert := make(map[string]bool, len(out.HAPortsExpert))
+	for _, d := range out.HAPortsExpert {
+		expert[d] = true
+	}
+	out.HAPortsExpertSources = nil
+	for domain, src := range s.HAPortsExpertSources {
+		if !expert[domain] {
+			continue
+		}
+		if src.Kind == "hacs" && (src.Commit == "" || src.ConfirmedCommit != src.Commit) {
+			return nil, &Error{Code: "HA_HACS_NOT_CONFIRMED", Detail: domain}
+		}
+		if out.HAPortsExpertSources == nil {
+			out.HAPortsExpertSources = map[string]ExpertSource{}
+		}
+		out.HAPortsExpertSources[domain] = src
 	}
 	return &out, nil
 }

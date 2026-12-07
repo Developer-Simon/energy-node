@@ -305,7 +305,11 @@ func (h *Host) prepareExpertPorts(arch string, sel *selection.Selection) ([]expe
 		if !ok {
 			return nil, &hostapi.Error{Code: "HA_EXPERT_DEVICES_INVALID", Detail: domain, Status: http.StatusBadRequest}
 		}
-		files, err := h.stageExpertPort(domain, arch, devices)
+		var src *selection.ExpertSource
+		if e, ok := sel.HAPortsExpertSources[domain]; ok && e.Kind == "hacs" {
+			src = &e
+		}
+		files, err := h.stageExpertPort(domain, arch, devices, src)
 		if err != nil {
 			return nil, err
 		}
@@ -315,19 +319,32 @@ func (h *Host) prepareExpertPorts(arch string, sel *selection.Selection) ([]expe
 }
 
 // stageExpertPort copies the build of one expert-mode port into a staging
-// folder, adds devices.json and sets devices_sha256 in port.json.
-func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage) ([]bundlesource.LocalPackage, error) {
+// folder, adds devices.json and sets devices_sha256 in port.json. A HACS port
+// (src not nil) stages only the build of the confirmed commit.
+func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage, src *selection.ExpertSource) ([]bundlesource.LocalPackage, error) {
 	base := h.expertCacheDir()
 	if base == "" {
 		return nil, notBuiltError(domain, arch)
 	}
 	outDir, reportPath := expert.BuildPaths(base, domain, arch)
+	if src != nil {
+		outDir, reportPath = expert.HACSBuildPaths(base, domain, arch)
+	}
 	rep, err := expert.LoadReport(reportPath)
 	if err != nil || rep.Status != "ok" || rep.Domain != domain {
 		return nil, notBuiltError(domain, arch)
 	}
 	if _, err := os.Stat(filepath.Join(outDir, "port.json")); err != nil {
 		return nil, notBuiltError(domain, arch)
+	}
+	if src != nil {
+		if src.ConfirmedCommit != src.Commit {
+			return nil, &hostapi.Error{Code: "HA_HACS_NOT_CONFIRMED", Detail: domain, Status: http.StatusConflict}
+		}
+		commit, err := portSourceCommit(filepath.Join(outDir, "port.json"))
+		if err != nil || commit != src.Commit {
+			return nil, notBuiltError(domain, arch)
+		}
 	}
 
 	stageDir := filepath.Join(base, "ha-expert", "stage", domain)
@@ -374,6 +391,24 @@ func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage) ([]
 		files = append(files, bundlesource.LocalPackage{Name: e.Name(), File: e.Name(), SHA256: sum, Path: full})
 	}
 	return files, nil
+}
+
+// portSourceCommit returns the commit in the source of a port.json, "" when
+// the port has none.
+func portSourceCommit(path string) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	var port struct {
+		Source struct {
+			Commit string `json:"commit"`
+		} `json:"source"`
+	}
+	if err := json.Unmarshal(raw, &port); err != nil {
+		return "", fmt.Errorf("parsing %s: %w", path, err)
+	}
+	return port.Source.Commit, nil
 }
 
 // notBuiltError is the stop for a run with an expert-mode port that has no
