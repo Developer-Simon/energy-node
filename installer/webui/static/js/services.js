@@ -284,6 +284,55 @@
     // (Kleinbuchstaben, Ziffern, Unterstrich) und der Geraeteliste (eine
     // JSON-Liste, sonst null) sowie die Vorschlaege aus den Komponenten.
     expertTemplate: '[{"id": "1", "name": "<Titel>", "data": {}, "options": {}}]',
+    // Vorlage aus dem Hinweis der Komponente: jeder Schluessel landet in
+    // data oder options, eine Vorgabe nur wenn sie einfach und nicht geheim ist.
+    expertTemplateFor: function (domain, hint, title) {
+      if (!hint || !hint.keys || !hint.keys.length) {
+        return Services.expertTemplate;
+      }
+      var data = {};
+      var options = {};
+      hint.keys.forEach(function (item) {
+        var value = null;
+        var def = item.default;
+        if (def !== null && def !== undefined && !item.secret &&
+            (typeof def === 'string' || typeof def === 'number' || typeof def === 'boolean')) {
+          value = def;
+        }
+        if (item.where === 'options') {
+          options[item.key] = value;
+        } else {
+          data[item.key] = value;
+        }
+      });
+      return JSON.stringify([{ id: '1', name: title || domain, data: data, options: options }], null, 2);
+    },
+    // Zaehlt die leeren Felder (null oder leerer Text) in data und options
+    // des ersten Eintrags. Ungueltige Eingaben zaehlen als 0.
+    expertEmptyFields: function (text) {
+      var list;
+      try {
+        list = JSON.parse(text);
+      } catch (err) {
+        return 0;
+      }
+      if (!Array.isArray(list) || !list.length || !list[0]) {
+        return 0;
+      }
+      var count = 0;
+      ['data', 'options'].forEach(function (part) {
+        var values = list[0][part];
+        if (!values || typeof values !== 'object') {
+          return;
+        }
+        Object.keys(values).forEach(function (key) {
+          if (values[key] === null || values[key] === '') {
+            count++;
+          }
+        });
+      });
+      return count;
+    },
     expertDomainValid: function (domain) {
       return /^[a-z0-9_]+$/.test(domain);
     },

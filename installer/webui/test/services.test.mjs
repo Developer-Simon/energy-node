@@ -320,3 +320,68 @@ test('every module id has name, short, on and off in both catalogs', () => {
     }
   }
 });
+
+// Die Geraetevorlage im Expertenmodus folgt dem Hinweis der Komponente:
+// jeder Schluessel landet in data oder options, Vorgaben nur wenn sie
+// einfach und nicht geheim sind. Ohne Hinweis bleibt die alte Vorlage.
+test('expertTemplateFor legt Schluessel nach where in data und options', () => {
+  const { S } = load();
+  const hint = {
+    keys: [
+      { key: 'host', where: 'data', required: true, default: null, secret: false, label: 'Host', description: '' },
+      { key: 'interval', where: 'options', required: false, default: 60, secret: false, label: 'Takt', description: '' },
+    ],
+    warnings: [],
+  };
+  const text = S.expertTemplateFor('shelly', hint, 'Shelly Test');
+  assert.deepEqual(JSON.parse(text), [
+    { id: '1', name: 'Shelly Test', data: { host: null }, options: { interval: 60 } },
+  ]);
+});
+
+test('expertTemplateFor nimmt die Domain als Namen, wenn kein Titel da ist', () => {
+  const { S } = load();
+  const hint = { keys: [{ key: 'host', where: 'data', required: true, default: null, secret: false }], warnings: [] };
+  assert.equal(JSON.parse(S.expertTemplateFor('shelly', hint, ''))[0].name, 'shelly');
+});
+
+test('expertTemplateFor setzt nur einfache, nicht geheime Vorgaben ein', () => {
+  const { S } = load();
+  const hint = {
+    keys: [
+      { key: 'secret_key', where: 'data', required: true, default: 'abc', secret: true },
+      { key: 'name', where: 'data', required: false, default: 'x', secret: false },
+      { key: 'flag', where: 'options', required: false, default: false, secret: false },
+      { key: 'zero', where: 'options', required: false, default: 0, secret: false },
+      { key: 'obj', where: 'options', required: false, default: { a: 1 }, secret: false },
+    ],
+    warnings: [],
+  };
+  const entry = JSON.parse(S.expertTemplateFor('tuya', hint, 'Tuya'))[0];
+  assert.deepEqual(entry.data, { secret_key: null, name: 'x' });
+  assert.deepEqual(entry.options, { flag: false, zero: 0, obj: null });
+});
+
+test('expertTemplateFor liefert ohne Hinweis die alte Vorlage', () => {
+  const { S } = load();
+  assert.equal(S.expertTemplateFor('shelly', null, 'Shelly'), S.expertTemplate);
+  assert.equal(S.expertTemplateFor('shelly', undefined, 'Shelly'), S.expertTemplate);
+  assert.equal(S.expertTemplateFor('shelly', { keys: [], warnings: [] }, 'Shelly'), S.expertTemplate);
+});
+
+test('expertEmptyFields zaehlt leere Felder der ersten Geraeteliste', () => {
+  const { S } = load();
+  assert.equal(S.expertEmptyFields(JSON.stringify([
+    { id: '1', name: 'a', data: { host: null, user: '' }, options: { interval: null } },
+  ])), 3);
+  assert.equal(S.expertEmptyFields(JSON.stringify([
+    { id: '1', name: 'a', data: { host: '10.0.0.2' }, options: { interval: 60 } },
+  ])), 0);
+  assert.equal(S.expertEmptyFields('{ kaputt'), 0);
+  assert.equal(S.expertEmptyFields('[]'), 0);
+  assert.equal(S.expertEmptyFields(JSON.stringify([
+    { id: '1', name: 'a', data: { port: 0, on: false, host: '' }, options: {} },
+  ])), 1, '0 und false sind gefuellt, nur der leere String zaehlt');
+  assert.equal(S.expertEmptyFields(JSON.stringify([{ id: '1', name: 'a' }])), 0, 'fehlendes data/options zaehlt nicht');
+  assert.equal(S.expertEmptyFields('"text"'), 0);
+});
