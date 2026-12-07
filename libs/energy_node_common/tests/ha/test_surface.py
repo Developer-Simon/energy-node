@@ -137,3 +137,37 @@ def test_missing_names_import_as_present_attribute_ok(tmp_path):
         encoding="utf-8",
     )
     assert surface.missing_names_in_dir(folder) == []
+
+
+def test_missing_names_import_layer_as_alias(tmp_path):
+    folder = tmp_path / "port"
+    folder.mkdir()
+    (folder / "sensor.py").write_text(
+        "import energy_node_common.ha as ha\n"
+        "ha.NOT_THERE()\n",
+        encoding="utf-8",
+    )
+    assert surface.missing_names_in_dir(folder) == ["NOT_THERE"]
+
+
+def test_missing_names_shadowed_alias_skipped(tmp_path):
+    folder = tmp_path / "port"
+    folder.mkdir()
+    (folder / "sensor.py").write_text(
+        "import energy_node_common.ha.const as c\n"
+        "def run(c):\n"
+        "    return c.NOT_THERE\n",
+        encoding="utf-8",
+    )
+    assert surface.missing_names_in_dir(folder) == []
+
+
+def test_missing_names_store_context_ignored(tmp_path):
+    folder = tmp_path / "port"
+    folder.mkdir()
+    (folder / "sensor.py").write_text(
+        "from energy_node_common.ha import const\n"
+        "const.NOT_THERE = 1\n",
+        encoding="utf-8",
+    )
+    assert surface.missing_names_in_dir(folder) == []
