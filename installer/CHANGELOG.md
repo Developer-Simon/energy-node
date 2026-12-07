@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.2-pre.5 (2026-12-07)
+## v0.4.2-pre.6 (2026-12-07)
 
 ### Features
 
@@ -8,6 +8,10 @@
 - **installer:** offer Home Assistant ports in the selection (#321) (9642317)
 - **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
 - **installer:** Fill in expert-mode devices in one field per setting, prefilled from the integration (#325) (4b58224)
+- **installer:** load and search the HACS integration directory (14dd1ae)
+- **installer:** build, confirm and stage HACS ports (2cedf4a)
+- **installer:** expose HACS search and builds to the web UI (b566561)
+- **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328)
 - **installer:** carry the devices hint of an expert build to the web UI (b6781e7)
 - **installer:** list expert builds from the cache after a restart (e735185)
 - **installer:** find Python on the PC and prepare the expert-mode builder (4de843c)
