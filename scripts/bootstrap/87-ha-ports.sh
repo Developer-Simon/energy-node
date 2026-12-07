@@ -7,6 +7,9 @@
 # Katalog und schreibt Manifeste und Schemas; dieser Schritt setzt das Ergebnis
 # um: pip, Unit, Konfiguration, Dienst. Ports sind Opt-in, ohne Auswahl wird
 # jeder installierte Port entfernt.
+# HACS-Ports (Art ha-hacs) landen nie in den Systempaketen: sie liegen in
+# eigenen Ordnern unter opt/energy-node-ha-hacs und laufen in der Sandbox-Unit
+# energy-node-ha-hacs@.service. Ihr Live-Test laeuft nur ueber systemd-run.
 # Eingaben fuer den Fingerabdruck (scripts/build/lib/manifest.sh): solange
 # sie gleich bleiben, ueberspringt ein Update diesen Schritt nicht - der Schritt
 # laeuft bei jedem Lauf, weil sich die Auswahl ohne neuen Fingerabdruck aendert.
@@ -23,17 +26,24 @@ ports_dir="${EN_STATE_DIR}/ha-ports"
 installed="${EN_STATE_DIR}/ha-ports-installed.json"
 cfg="${EN_ROOT}/etc/energy-node/config.json"
 unit_template="energy-node-ha@.service"
+hacs_unit_template="energy-node-ha-hacs@.service"
+hacs_root="${EN_ROOT}/opt/energy-node-ha-hacs"
+hacs_conf="${EN_BUNDLE_DIR}/ha/ha-hacs-sandbox.conf"
 devices="${EN_ROOT}${EN_TARGET_BASE}/devices"
 
 # EN_PIP existiert der Testbarkeit wegen, wie in 50-python-deps.sh.
 read -r -a PIP <<< "${EN_PIP:-python3 -m pip}"
 # EN_HA_SMOKE ersetzt den Live-Test eines Expertenports (wie EN_PIP).
 read -r -a HA_SMOKE <<< "${EN_HA_SMOKE:-python3 -m energy_node_common.ha.smoke}"
+# EN_SYSTEMD_RUN ersetzt systemd-run fuer den Live-Test eines HACS-Ports.
+read -r -a SYSTEMD_RUN <<< "${EN_SYSTEMD_RUN:-systemd-run}"
 
 step_begin 87
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
+hacs_unit="${work}/${hacs_unit_template}"
+hacs_props="${work}/hacs-props.txt"
 
 # Eine kaputte selection.json darf nicht als "nichts gewaehlt" durchgehen,
 # sonst wuerde jeder installierte Port entfernt (wie 65-dashboard-config.sh).
@@ -102,12 +112,19 @@ installs=()
 removes=()
 smoke_args=()
 failed_count=0
-# Die letzte Spalte (unit) ist noch ohne Verwendung, sie darf nicht in devices_changed landen.
-# shellcheck disable=SC2034
+hacs_count=0
+# Bei remove und oldunit steht die Art der Unit in der dritten Spalte (wheel).
+declare -A old_unit=()
 while IFS=$'\t' read -r action domain wheel changed expert devices_changed unit; do
   case "${action}" in
-    install) installs+=("${domain}"$'\t'"${wheel}"$'\t'"${changed}"$'\t'"${expert}"$'\t'"${devices_changed}") ;;
-    remove) removes+=("${domain}") ;;
+    install)
+      installs+=("${domain}"$'\t'"${wheel}"$'\t'"${changed}"$'\t'"${expert}"$'\t'"${devices_changed}"$'\t'"${unit}")
+      if [[ "${unit}" == ha-hacs ]]; then
+        hacs_count=$((hacs_count + 1))
+      fi
+      ;;
+    remove) removes+=("${domain}"$'\t'"${wheel}") ;;
+    oldunit) old_unit["${domain}"]="${wheel}" ;;
   esac
 done < "${plan}"
 
@@ -147,6 +164,106 @@ uninstall_port() {
   return 1
 }
 
+# unit_service <domain> <art>: Dienstname zur Art ha oder ha-hacs.
+unit_service() {
+  if [[ "$2" == ha-hacs ]]; then
+    echo "energy-node-ha-hacs@$1.service"
+  else
+    echo "energy-node-ha@$1.service"
+  fi
+}
+
+# install_hacs_port <domain>: Wheel und Abhaengigkeiten in einen Ordner neben
+# dem alten, ohne Systeminstallation und ohne Abhaengigkeiten aus dem Index.
+# Schlaegt pip fehl, bleibt der alte Ordner stehen.
+install_hacs_port() {
+  local domain="$1" dir="${ports_dir}/expert/$1"
+  local folder="${hacs_root}/$1" new="${hacs_root}/$1.new"
+  local names name args=() names_arr=() log="${work}/pip-hacs.log"
+  names="$(python3 - "${dir}/port.json" <<'PY'
+import json, sys
+port = json.load(open(sys.argv[1], encoding="utf-8"))
+for name in [port["wheel"]["filename"]] + [dep["filename"] for dep in port["deps"]]:
+    print(name)
+PY
+)" || return 1
+  mapfile -t names_arr <<< "${names}"
+  for name in "${names_arr[@]}"; do
+    args+=("${dir}/${name}")
+  done
+  "${SUDO[@]}" mkdir -p "${hacs_root}" || return 1
+  "${SUDO[@]}" rm -rf "${new}" || return 1
+  if ! "${SUDO[@]}" "${PIP[@]}" install --no-index --no-deps --only-binary=:all: \
+      --target "${new}" "${args[@]}" >"${log}" 2>&1; then
+    sed 's/^/    /' "${log}"
+    "${SUDO[@]}" rm -rf "${new}"
+    return 1
+  fi
+  "${SUDO[@]}" chmod -R u=rwX,go=rX "${new}" || return 1
+  "${SUDO[@]}" rm -rf "${folder}" || return 1
+  "${SUDO[@]}" mv "${new}" "${folder}" || return 1
+}
+
+# render_hacs_unit: Sandbox-Unit und die Zeilen fuer systemd-run aus der
+# Vorlage, der Sandbox-Konfiguration und config.json. Exit 2 heisst: die
+# Konfiguration ist ungueltig. Jeder andere Fehler ist ein Unit-Fehler.
+render_hacs_unit() {
+  python3 - "${cfg}" "${EN_BUNDLE_DIR}/ha/${hacs_unit_template}" "${hacs_conf}" \
+      "${hacs_unit}" "${hacs_props}" <<'PY'
+import json, re, sys
+cfg_path, tpl_path, conf_path, unit_out, props_out = sys.argv[1:6]
+path_re = re.compile(r"/[A-Za-z0-9_./-]+")
+try:
+    cfg = json.load(open(cfg_path, encoding="utf-8"))
+    devices = cfg["paths"]["devices_dir"]
+    password = cfg["mqtt"]["password_file"]
+except (OSError, ValueError, KeyError, TypeError):
+    sys.exit(2)
+if not isinstance(devices, str) or not path_re.fullmatch(devices):
+    sys.exit(2)
+if not isinstance(password, str) or (password and not path_re.fullmatch(password)):
+    sys.exit(2)
+
+# Kommentare und Leerzeilen der Sandbox-Konfiguration gehen nicht in die Unit.
+lines = [line for line in open(conf_path, encoding="utf-8").read().splitlines()
+         if line.strip() and not line.lstrip().startswith("#")]
+if not password:
+    lines = [line for line in lines if not line.startswith("LoadCredential=mqtt-password:")]
+lines = [line.replace("@DEVICES_DIR@", devices).replace("@PASSWORD_FILE@", password)
+         for line in lines]
+
+# Auch die Kommentare der Vorlage gehen nicht in die Unit, sie nennen die Platzhalter.
+out = []
+for line in open(tpl_path, encoding="utf-8").read().splitlines():
+    if line.lstrip().startswith("#"):
+        continue
+    out.extend(lines if line == "@SANDBOX@" else [line])
+text = "\n".join(out) + "\n"
+if not password:
+    text = text.replace(" --mqtt-password-file ${CREDENTIALS_DIRECTORY}/mqtt-password", "")
+if "@SANDBOX@" in text or "@DEVICES_DIR@" in text or "@PASSWORD_FILE@" in text:
+    sys.exit(1)
+open(unit_out, "w", encoding="utf-8").write(text)
+open(props_out, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+PY
+}
+
+# run_hacs_smoke <domain> <ha-version>: Live-Test eines HACS-Ports, nur ueber
+# systemd-run in der Sandbox. Der Smoke-Seam (EN_HA_SMOKE) wird dafuer nie benutzt.
+run_hacs_smoke() {
+  local domain="$1" ha_version="$2" prop
+  local props=()
+  while IFS= read -r prop; do
+    props+=(-p "${prop//%i/${domain}}")
+  done < "${hacs_props}"
+  # systemd setzt ${CREDENTIALS_DIRECTORY} selbst ein, Bash darf es nicht.
+  # shellcheck disable=SC2016
+  "${SUDO[@]}" "${SYSTEMD_RUN[@]}" --wait --pipe --collect --quiet \
+    --unit="energy-node-ha-hacs-smoke-${domain}" -p RuntimeMaxSec=180 "${props[@]}" \
+    /usr/bin/python3 -m energy_node_common.ha.smoke "${domain}" \
+    --devices '${CREDENTIALS_DIRECTORY}/devices' --ha-version "${ha_version}" --timeout 60
+}
+
 if [[ "${#installs[@]}" -gt 0 ]]; then
   # Unit aus der Bundle-Vorlage fuer den Zielbenutzer rendern (lib/render.sh).
   rendered="${work}/unit"
@@ -163,8 +280,26 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
   installed_domains=()
   config_domains=()
   for row in "${installs[@]}"; do
-    IFS=$'\t' read -r domain wheel changed expert devices_changed <<< "${row}"
-    if [[ "${changed}" == 1 ]] || ! "${PIP[@]}" show "energy-node-ha-${domain}" >/dev/null 2>&1; then
+    IFS=$'\t' read -r domain wheel changed expert devices_changed unit <<< "${row}"
+    # Wechselt die Art der Unit, wird die alte Instanz zuerst gestoppt. Bei
+    # ha-hacs geht ihr Ordner weg, ein Systempaket entfernt der HACS-Zweig unten.
+    old="${old_unit[${domain}]:-}"
+    if [[ -n "${old}" && "${old}" != "${unit}" ]]; then
+      "${SUDO[@]}" systemctl disable --now "$(unit_service "${domain}" "${old}")" \
+        || step_log "Port ${domain} konnte nicht gestoppt werden."
+      if [[ "${old}" == ha-hacs ]]; then
+        "${SUDO[@]}" rm -rf "${hacs_root}/${domain}" || step_fail HA_PORT_INSTALL_FAILED
+      fi
+    fi
+    if [[ "${unit}" == ha-hacs ]]; then
+      if [[ "${changed}" == 1 || ! -d "${hacs_root}/${domain}" ]]; then
+        # Ein installiertes Systempaket desselben Ports wuerde doppelt laufen.
+        if "${PIP[@]}" show "energy-node-ha-${domain}" >/dev/null 2>&1; then
+          uninstall_port "energy-node-ha-${domain}" || step_fail HA_PORT_INSTALL_FAILED
+        fi
+        install_hacs_port "${domain}" || step_fail HA_PORT_INSTALL_FAILED
+      fi
+    elif [[ "${changed}" == 1 ]] || ! "${PIP[@]}" show "energy-node-ha-${domain}" >/dev/null 2>&1; then
       # Ein neu gebautes Wheel mit gleicher Version wuerde von pip uebersprungen.
       # Deshalb erst das installierte Paket entfernen; Abhaengigkeiten bleiben.
       if "${PIP[@]}" show "energy-node-ha-${domain}" >/dev/null 2>&1; then
@@ -211,17 +346,36 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
   fi
   "${SUDO[@]}" mv "${cfg}.tmp" "${cfg}" || step_fail CONFIG_WRITE_FAILED
 
+  if [[ "${hacs_count}" -gt 0 ]]; then
+    # Die Sandbox-Unit liest paths.devices_dir und mqtt.password_file aus der
+    # config.json, die der Planer eben geschrieben hat.
+    rc=0
+    render_hacs_unit || rc=$?
+    if [[ "${rc}" == 2 ]]; then
+      step_fail HA_PORTS_CONFIG_INVALID
+    elif [[ "${rc}" != 0 ]]; then
+      step_fail SERVICE_UNIT_FAILED
+    fi
+    "${SUDO[@]}" install -m 0644 "${hacs_unit}" \
+      "${EN_ROOT}/etc/systemd/system/${hacs_unit_template}" || step_fail SERVICE_UNIT_FAILED
+    "${SUDO[@]}" systemctl daemon-reload
+  fi
+
   for row in "${installs[@]}"; do
-    IFS=$'\t' read -r domain wheel changed expert devices_changed <<< "${row}"
-    service="energy-node-ha@${domain}.service"
+    IFS=$'\t' read -r domain wheel changed expert devices_changed unit <<< "${row}"
+    service="$(unit_service "${domain}" "${unit}")"
     if [[ "${expert}" == 1 ]]; then
       # Expertenport: erst der Live-Test, dann die Aktivierung. Exit 3 heisst nur
       # Netzfehler, der Port laeuft trotzdem. Alles andere bleibt abgeschaltet.
       ha_version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["ha_version"])' \
         "${ports_dir}/expert/${domain}/port.json" 2>/dev/null || true)"
       smoke_rc=0
-      "${HA_SMOKE[@]}" "${domain}" --devices "${devices}/ha_${domain}_devices.json" \
-        --ha-version "${ha_version}" --timeout 60 > "${work}/smoke.log" 2>&1 || smoke_rc=$?
+      if [[ "${unit}" == ha-hacs ]]; then
+        run_hacs_smoke "${domain}" "${ha_version}" > "${work}/smoke.log" 2>&1 || smoke_rc=$?
+      else
+        "${HA_SMOKE[@]}" "${domain}" --devices "${devices}/ha_${domain}_devices.json" \
+          --ha-version "${ha_version}" --timeout 60 > "${work}/smoke.log" 2>&1 || smoke_rc=$?
+      fi
       if [[ "${smoke_rc}" == 0 ]]; then
         smoke_result=ok
       elif [[ "${smoke_rc}" == 3 ]]; then
@@ -254,10 +408,19 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
   done
 fi
 
-for domain in "${removes[@]}"; do
-  "${SUDO[@]}" systemctl disable --now "energy-node-ha@${domain}.service" \
-    || step_log "Port ${domain} konnte nicht gestoppt werden."
-  uninstall_port "energy-node-ha-${domain}" || step_log "Port ${domain} konnte nicht entfernt werden."
+for entry in "${removes[@]}"; do
+  IFS=$'\t' read -r domain unit <<< "${entry}"
+  if [[ "${unit}" == ha-hacs ]]; then
+    # HACS-Port: Dienst stoppen und den eigenen Ordner entfernen, kein pip.
+    "${SUDO[@]}" systemctl disable --now "energy-node-ha-hacs@${domain}.service" \
+      || step_log "Port ${domain} konnte nicht gestoppt werden."
+    "${SUDO[@]}" rm -rf "${hacs_root}/${domain}" \
+      || step_log "Port ${domain} konnte nicht entfernt werden."
+  else
+    "${SUDO[@]}" systemctl disable --now "energy-node-ha@${domain}.service" \
+      || step_log "Port ${domain} konnte nicht gestoppt werden."
+    uninstall_port "energy-node-ha-${domain}" || step_log "Port ${domain} konnte nicht entfernt werden."
+  fi
   "${SUDO[@]}" rm -f "${EN_ROOT}/etc/energy-node/manifests/ha_${domain}.json"
   rm -f "${devices}/ha_${domain}_devices.schema.json"
   step_log "Port ${domain} entfernt. Geraetedatei und Konfiguration bleiben."

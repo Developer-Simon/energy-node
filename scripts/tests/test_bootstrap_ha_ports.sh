@@ -17,6 +17,18 @@ printf 'pip %s\n' "$*" >> "$PIP_LOG"
 name="${@: -1}"
 case "$1" in
   install)
+    # Mit --target (HACS-Ports) entsteht nur der Ordner, nie ein Systempaket.
+    target=""; prev=""
+    for a in "$@"; do
+      [ "$prev" = --target ] && target="$a"
+      prev="$a"
+    done
+    if [ -n "$target" ]; then
+      mkdir -p "$target"
+      [ -n "${PIP_FAIL:-}" ] && exit 1
+      printf '%s\n' "${FAKE_MARKER:-x}" > "$target/marker.txt"
+      exit 0
+    fi
     # Das Wheel ist das letzte Argument, sein Dateiname nennt den Paketnamen.
     base="$(basename -- "$name")"
     pkg="${base%%-*}"
@@ -33,6 +45,16 @@ printf 'systemctl %s\n' "$*" >> "$SYSTEMCTL_LOG"
 exit 0
 SH
 chmod +x "$tmp/bin/systemctl"
+cat > "$tmp/bin/fakesystemdrun" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$SYSTEMD_RUN_LOG"
+case "${SMOKE_MODE:-ok}" in
+  ok) echo "ok: 3 messages published"; exit 0 ;;
+  network) echo "network error: timed out" >&2; exit 3 ;;
+  *) echo "error: boom" >&2; exit 1 ;;
+esac
+SH
+chmod +x "$tmp/bin/fakesystemdrun"
 export PATH="$tmp/bin:$PATH"
 export PIP_LOG="$tmp/pip.log" PIP_STATE="$tmp/pip-state" SYSTEMCTL_LOG="$tmp/systemctl.log"
 
@@ -355,5 +377,163 @@ run
 [ "$rc" = 0 ] || fail "kuratiert: Exit $rc" "$out"
 grep -Fxq '##STEP 87 ok' <<<"$out" || fail "kuratiert: kein ok-Marker" "$out"
 [ -s "$SMOKE_LOG" ] && fail "kuratierter Port hat den Smoke-Test aufgerufen" "$(cat "$SMOKE_LOG")"
+
+# --- HACS-Ports: eigener Ordner, Sandbox-Unit, Smoke nur ueber systemd-run ---
+cp "$here/../../libs/energy_node_common/systemd/energy-node-ha-hacs@.service" "$bundle/ha/"
+cp "$here/../../libs/energy_node_common/systemd/ha-hacs-sandbox.conf" "$bundle/ha/"
+export EN_SYSTEMD_RUN="$tmp/bin/fakesystemdrun" SYSTEMD_RUN_LOG="$tmp/systemd-run.log"
+hacs_unit="$root/etc/systemd/system/energy-node-ha-hacs@.service"
+
+# mk_hacs <domain> <wheel-inhalt>: HACS-Port in expert/<domain> mit source in port.json
+mk_hacs() {
+  local dom="$1" d="$ports/expert/$1"
+  mkdir -p "$d"
+  printf '%s\n' "$2" > "$d/energy_node_ha_$dom-1.0.0-py3-none-any.whl"
+  printf 'dep wheel\n' > "$d/dep_lib-1.0-py3-none-any.whl"
+  printf '[]\n' > "$d/devices.json"
+  python3 - "$d" "$dom" <<'EOFPY'
+import hashlib, json, pathlib, sys
+d = pathlib.Path(sys.argv[1])
+dom = sys.argv[2]
+def sha(name):
+    return hashlib.sha256((d / name).read_bytes()).hexdigest()
+whl = f"energy_node_ha_{dom}-1.0.0-py3-none-any.whl"
+dep = "dep_lib-1.0-py3-none-any.whl"
+port = {
+    "format": 1, "expert": True, "domain": dom, "version": "1.0.0",
+    "ha_version": "1.0.0", "requires_python": ">=3.8", "layer_min": "0.0",
+    "wheel": {"filename": whl, "sha256": sha(whl)},
+    "deps": [{"name": "dep-lib", "version": "1.0", "filename": dep, "sha256": sha(dep)}],
+    "manifest": {"domain": dom, "ha_port": {"expert": True}},
+    "devices_sha256": sha("devices.json"),
+    "built": {"python": "3.13.1", "builder": "test", "arch": "arm64"},
+    "source": {"kind": "hacs", "repo": "owner/name", "listed": True, "commit": "a" * 40},
+}
+(d / "port.json").write_text(json.dumps(port), encoding="utf-8")
+EOFPY
+}
+# hacs_config <password_file>: config.json mit Geraete- und Passwortpfad
+hacs_config() {
+  printf '{"paths": {"devices_dir": "%s"}, "mqtt": {"password_file": "%s"}, "services": {}}\n' \
+    "$root/home/pruef/devices" "$1" > "$root/etc/energy-node/config.json"
+}
+select_expert_list() { printf '{"steps": {"87": true}, "ha_ports": [], "ha_ports_expert": %s}\n' "$1" > "$EN_SELECTION"; }
+reset_sysd() { : > "$SYSTEMD_RUN_LOG"; }
+
+# hacs_port_renders_sandbox_unit, hacs_port_smoke_via_systemd_run_only,
+# hacs_port_installs_into_own_folder_not_system: erster Lauf, frischer Ordner
+hacs_config "$tmp/mqtt.pw"
+mk_hacs hk v1
+select_expert_list '["hk"]'
+rm -rf "$root/opt"
+reset_logs; reset_smoke; reset_sysd
+FAKE_MARKER=v1 SMOKE_MODE=ok run
+[ "$rc" = 0 ] || fail "HACS erster Lauf: Exit $rc" "$out"
+grep -Fxq '##STEP 87 ok' <<<"$out" || fail "HACS erster Lauf: kein ok-Marker" "$out"
+
+[ -f "$hacs_unit" ] || fail "HACS: Sandbox-Unit fehlt"
+grep -Fxq 'DynamicUser=yes' "$hacs_unit" || fail "HACS: DynamicUser fehlt" "$(cat "$hacs_unit")"
+grep -Fxq 'Environment=PYTHONPATH=/opt/energy-node-ha-hacs/%i' "$hacs_unit" \
+  || fail "HACS: PYTHONPATH fehlt" "$(cat "$hacs_unit")"
+grep -Fxq "LoadCredential=mqtt-password:$tmp/mqtt.pw" "$hacs_unit" \
+  || fail "HACS: Passwort-Credential fehlt" "$(cat "$hacs_unit")"
+grep -Fxq "LoadCredential=devices:$root/home/pruef/devices/ha_%i_devices.json" "$hacs_unit" \
+  || fail "HACS: Geraete-Credential fehlt" "$(cat "$hacs_unit")"
+grep -Fq '@SANDBOX@' "$hacs_unit" && fail "HACS: @SANDBOX@ blieb in der Unit"
+grep -Fq '@DEVICES_DIR@' "$hacs_unit" && fail "HACS: @DEVICES_DIR@ blieb in der Unit"
+grep -Fq 'Schritt 87 ersetzt' "$hacs_unit" && fail "HACS: Kommentare der Sandbox in der Unit"
+# Der Ausdruck steht woertlich in der Unit, systemd setzt ihn ein.
+# shellcheck disable=SC2016
+grep -Fq -- '--mqtt-password-file ${CREDENTIALS_DIRECTORY}/mqtt-password' "$hacs_unit" \
+  || fail "HACS: ExecStart ohne Passwortdatei" "$(cat "$hacs_unit")"
+grep -Fxq 'systemctl enable energy-node-ha-hacs@hk.service' "$SYSTEMCTL_LOG" \
+  || fail "HACS: Dienst nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
+
+[ -s "$SMOKE_LOG" ] && fail "HACS: Smoke-Seam wurde benutzt" "$(cat "$SMOKE_LOG")"
+grep -Fq -- '-p DynamicUser=yes' "$SYSTEMD_RUN_LOG" || fail "HACS: systemd-run ohne DynamicUser" "$(cat "$SYSTEMD_RUN_LOG")"
+grep -Fq -- '-p ProtectSystem=strict' "$SYSTEMD_RUN_LOG" || fail "HACS: systemd-run ohne ProtectSystem" "$(cat "$SYSTEMD_RUN_LOG")"
+grep -Fq -- '-p Environment=PYTHONPATH=/opt/energy-node-ha-hacs/hk' "$SYSTEMD_RUN_LOG" \
+  || fail "HACS: systemd-run ohne PYTHONPATH" "$(cat "$SYSTEMD_RUN_LOG")"
+grep -Fq 'energy_node_common.ha.smoke hk' "$SYSTEMD_RUN_LOG" || fail "HACS: Smoke-Aufruf fehlt" "$(cat "$SYSTEMD_RUN_LOG")"
+
+grep -q '^pip install' "$PIP_LOG" || fail "HACS: kein pip install" "$(cat "$PIP_LOG")"
+grep '^pip install' "$PIP_LOG" | grep -vq -- '--target' \
+  && fail "HACS: pip install ohne --target" "$(cat "$PIP_LOG")"
+grep -Fq -- '--no-deps' "$PIP_LOG" || fail "HACS: ohne --no-deps" "$(cat "$PIP_LOG")"
+[ -e "$PIP_STATE/energy-node-ha-hk" ] && fail "HACS: Systempaket installiert"
+[ "$(cat "$root/opt/energy-node-ha-hacs/hk/marker.txt")" = v1 ] || fail "HACS: Ordner fehlt"
+[ -e "$root/opt/energy-node-ha-hacs/hk.new" ] && fail "HACS: .new bleibt zurueck"
+[ "$(stat -c %a "$root/opt/energy-node-ha-hacs/hk")" = 755 ] || fail "HACS: Ordnerrechte nicht 755"
+[ "$(stat -c %a "$root/opt/energy-node-ha-hacs/hk/marker.txt")" = 644 ] || fail "HACS: Dateirechte nicht 644"
+
+# hacs_port_no_password_file_drops_credential
+hacs_config ""
+reset_logs; reset_sysd; reset_smoke
+SMOKE_MODE=ok run
+[ "$rc" = 0 ] || fail "HACS ohne Passwortdatei: Exit $rc" "$out"
+grep -Fq 'LoadCredential=mqtt-password' "$hacs_unit" && fail "HACS ohne Passwortdatei: Credential geblieben"
+grep -Fq -- '--mqtt-password-file' "$hacs_unit" && fail "HACS ohne Passwortdatei: Flag geblieben"
+grep -Fq 'LoadCredential=devices:' "$hacs_unit" || fail "HACS ohne Passwortdatei: Geraete-Credential fehlt"
+grep -Fq 'mqtt-password' "$SYSTEMD_RUN_LOG" && fail "HACS ohne Passwortdatei: systemd-run mit Passwort" "$(cat "$SYSTEMD_RUN_LOG")"
+hacs_config "$tmp/mqtt.pw"
+
+# hacs_port_failed_pip_keeps_old_folder
+mk_hacs hk v2
+reset_logs; reset_sysd; reset_smoke
+PIP_FAIL=1 FAKE_MARKER=v2 SMOKE_MODE=ok run
+[ "$rc" = 1 ] || fail "HACS pip-Fehler: Exit $rc statt 1" "$out"
+grep -Fxq '##STEP 87 fail HA_PORT_INSTALL_FAILED' <<<"$out" \
+  || fail "HACS pip-Fehler: falscher Fehlercode" "$out"
+[ "$(cat "$root/opt/energy-node-ha-hacs/hk/marker.txt")" = v1 ] \
+  || fail "HACS pip-Fehler: alter Ordner ersetzt" "$(cat "$root/opt/energy-node-ha-hacs/hk/marker.txt")"
+[ -e "$root/opt/energy-node-ha-hacs/hk.new" ] && fail "HACS pip-Fehler: .new bleibt zurueck"
+mk_hacs hk v1
+
+# hacs_port_remove_deletes_folder
+select_expert_list '[]'
+reset_logs; reset_sysd; reset_smoke
+run
+[ "$rc" = 0 ] || fail "HACS Abwahl: Exit $rc" "$out"
+grep -Fxq '##STEP 87 ok' <<<"$out" || fail "HACS Abwahl: kein ok-Marker" "$out"
+[ -e "$root/opt/energy-node-ha-hacs/hk" ] && fail "HACS Abwahl: Ordner blieb"
+grep -Fxq 'systemctl disable --now energy-node-ha-hacs@hk.service' "$SYSTEMCTL_LOG" \
+  || fail "HACS Abwahl: Dienst nicht gestoppt" "$(cat "$SYSTEMCTL_LOG")"
+grep -q 'uninstall' "$PIP_LOG" && fail "HACS Abwahl: pip uninstall aufgerufen" "$(cat "$PIP_LOG")"
+
+# port_switch_core_to_hacs_disables_old_unit: demo laeuft als Kernport
+select_ports '["demo"]'
+reset_logs; reset_sysd; reset_smoke
+run
+[ "$rc" = 0 ] || fail "Vorbereitung Kernport demo: Exit $rc" "$out"
+mk_hacs demo "demo hacs wheel"
+select_expert_list '["demo"]'
+reset_logs; reset_sysd; reset_smoke
+run
+[ "$rc" = 0 ] || fail "Wechsel Kern zu HACS: Exit $rc" "$out"
+grep -Fxq '##STEP 87 ok' <<<"$out" || fail "Wechsel Kern zu HACS: kein ok-Marker" "$out"
+grep -Fxq 'systemctl disable --now energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
+  || fail "Wechsel Kern zu HACS: alte Unit nicht gestoppt" "$(cat "$SYSTEMCTL_LOG")"
+grep -Fxq 'pip uninstall -y --break-system-packages energy-node-ha-demo' "$PIP_LOG" \
+  || fail "Wechsel Kern zu HACS: Systempaket nicht entfernt" "$(cat "$PIP_LOG")"
+grep -Fxq 'systemctl enable energy-node-ha-hacs@demo.service' "$SYSTEMCTL_LOG" \
+  || fail "Wechsel Kern zu HACS: neue Unit nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
+[ "$(cat "$root/opt/energy-node-ha-hacs/demo/marker.txt")" = x ] \
+  || fail "Wechsel Kern zu HACS: Ordner fehlt"
+
+# port_switch_hacs_to_core_removes_folder: zurueck auf den Kernport
+select_ports '["demo"]'
+reset_logs; reset_sysd; reset_smoke
+run
+[ "$rc" = 0 ] || fail "Wechsel HACS zu Kern: Exit $rc" "$out"
+grep -Fxq '##STEP 87 ok' <<<"$out" || fail "Wechsel HACS zu Kern: kein ok-Marker" "$out"
+grep -Fxq 'systemctl disable --now energy-node-ha-hacs@demo.service' "$SYSTEMCTL_LOG" \
+  || fail "Wechsel HACS zu Kern: HACS-Unit nicht gestoppt" "$(cat "$SYSTEMCTL_LOG")"
+[ -e "$root/opt/energy-node-ha-hacs/demo" ] && fail "Wechsel HACS zu Kern: Ordner blieb"
+grep '^pip install' "$PIP_LOG" | grep -q 'energy_node_ha_demo' \
+  || fail "Wechsel HACS zu Kern: kein Systempaket installiert" "$(cat "$PIP_LOG")"
+grep '^pip install' "$PIP_LOG" | grep -q -- '--target' \
+  && fail "Wechsel HACS zu Kern: Kernport mit --target" "$(cat "$PIP_LOG")"
+grep -Fxq 'systemctl enable energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
+  || fail "Wechsel HACS zu Kern: Kern-Unit nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
 
 echo "OK: $(basename "$0")"
