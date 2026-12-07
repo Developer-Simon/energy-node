@@ -176,7 +176,7 @@
                   <h3 class="expert-hint-h" x-text="t('configure.expert.hint.heading')"></h3>
                   <p class="hint" x-text="t('configure.expert.hint.intro')"></p>
                   <ul class="expert-keys">
-                    <template x-for="item in currentHint.keys.slice(0, 40)" :key="item.key">
+                    <template x-for="item in currentHint.keys.slice(0, 40)" :key="item.where + '.' + item.key">
                     <li>
                       <span class="expert-key" x-text="item.key"></span>
                       <span class="expert-chip" x-text="item.where"></span>
