@@ -159,7 +159,7 @@
               </div>
             </div>
             <div class="expert-head">
-              <p class="hint" x-text="expertSource === 'hacs' ? t('configure.hacs.notice') : t('configure.expert.notice')"></p>
+              <div class="expert-notice"><p class="hint" :class="{ idle: expertSource === 'hacs' }" x-text="t('configure.expert.notice')"></p><p class="hint" :class="{ idle: expertSource !== 'hacs' }" x-text="t('configure.hacs.notice')"></p></div>
             </div>
             <template x-if="expertBanner"><div class="media-notice expert-banner" role="status"><span class="media-notice-ic">{{template "icon-warn"}}</span><span class="media-notice-b"><span class="media-notice-t" x-text="expertBanner.title"></span><span class="media-notice-s" x-text="expertBanner.text"></span></span></div></template>
               <div class="expert-search">

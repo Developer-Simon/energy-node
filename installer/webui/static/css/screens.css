@@ -283,6 +283,12 @@
   .app[data-screen="configure"] .expert-pane[data-source="core"]{opacity:0;transform:translateX(-8px)}
   .app[data-screen="configure"] .expert-pane[data-source="hacs"]{opacity:0;transform:translateX(8px)}
 }
+/* Beide Hinweise liegen in derselben Zelle: der laengere haelt den Platz, das
+   Suchfeld bleibt beim Umschalten stehen. visibility nimmt den ruhenden auch aus
+   dem Screenreader. */
+.app[data-screen="configure"] .expert-notice{display:grid}
+.app[data-screen="configure"] .expert-notice>p{grid-area:1/1}
+.app[data-screen="configure"] .expert-notice>p.idle{visibility:hidden}
 .app[data-screen="configure"] .expert-panel .segmented-option:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){
   .app[data-screen="configure"] .expert-pane{transition:opacity .2s ease;transform:none}
