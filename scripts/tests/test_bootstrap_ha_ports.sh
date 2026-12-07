@@ -139,7 +139,8 @@ if cfg["services"].get("battery_soc") != {"enabled": True} or cfg.get("mqtt") !=
     sys.exit("andere Config-Abschnitte veraendert")
 if stand.get("catalog_tag") != "v1.0.0-ha":
     sys.exit("catalog_tag falsch: %r" % stand)
-if stand.get("ports") != {"demo": {"version": "1.0.0", "wheel_sha256": wheel_sha}}:
+if stand.get("ports") != {"demo": {"version": "1.0.0", "wheel_sha256": wheel_sha,
+                                   "unit": "energy-node-ha@demo.service"}}:
     sys.exit("installierter Stand falsch: %r" % stand)
 PY
 

@@ -102,7 +102,9 @@ installs=()
 removes=()
 smoke_args=()
 failed_count=0
-while IFS=$'\t' read -r action domain wheel changed expert devices_changed; do
+# Die letzte Spalte (unit) ist noch ohne Verwendung, sie darf nicht in devices_changed landen.
+# shellcheck disable=SC2034
+while IFS=$'\t' read -r action domain wheel changed expert devices_changed unit; do
   case "${action}" in
     install) installs+=("${domain}"$'\t'"${wheel}"$'\t'"${changed}"$'\t'"${expert}"$'\t'"${devices_changed}") ;;
     remove) removes+=("${domain}") ;;

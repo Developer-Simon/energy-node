@@ -84,7 +84,7 @@ def test_plan_install_new_port(tmp_path, capsys):
     code, out = run_plan(tmp_path, ports_dir)
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert captured.out.splitlines() == [f"install\tdemo\t{PORT_WHEEL}\t1\t0\t0"]
+    assert captured.out.splitlines() == [f"install\tdemo\t{PORT_WHEEL}\t1\t0\t0\tha"]
     manifest = json.loads((out / "manifests" / "ha_demo.json").read_text(encoding="utf-8"))
     assert manifest == {"domain": "demo", "name": "Demo"}
     schema = json.loads((out / "schemas" / "ha_demo_devices.schema.json").read_text(encoding="utf-8"))
@@ -98,7 +98,7 @@ def test_plan_unchanged_port(tmp_path, capsys):
     code, _ = run_plan(tmp_path, ports_dir, installed=installed)
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert captured.out.splitlines() == [f"install\tdemo\t{PORT_WHEEL}\t0\t0\t0"]
+    assert captured.out.splitlines() == [f"install\tdemo\t{PORT_WHEEL}\t0\t0\t0\tha"]
 
 
 def test_plan_remove_deselected(tmp_path, capsys):
@@ -108,7 +108,7 @@ def test_plan_remove_deselected(tmp_path, capsys):
     code, _ = run_plan(tmp_path, ports_dir, selection=(), installed=installed)
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert captured.out.splitlines() == ["remove\tdemo"]
+    assert captured.out.splitlines() == ["remove\tdemo\tha"]
 
 
 def test_plan_missing_selection_field_means_none(tmp_path, capsys):
@@ -180,7 +180,8 @@ def test_record_writes_contract_shape(tmp_path):
     data = json.loads(installed.read_text(encoding="utf-8"))
     assert data == {
         "catalog_tag": "ha-ports-test",
-        "ports": {"demo": {"version": "1.0", "wheel_sha256": sha(PORT_BYTES)}},
+        "ports": {"demo": {"version": "1.0", "wheel_sha256": sha(PORT_BYTES),
+                           "unit": "energy-node-ha@demo.service"}},
     }
 
 
@@ -264,7 +265,7 @@ def test_plan_compares_sha_case_insensitively(tmp_path, capsys):
     code, _ = run_plan(tmp_path, ports_dir, installed=installed)
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert captured.out.splitlines() == [f"install\tdemo\t{PORT_WHEEL}\t0\t0\t0"]
+    assert captured.out.splitlines() == [f"install\tdemo\t{PORT_WHEEL}\t0\t0\t0\tha"]
 
 
 def test_config_null_services_becomes_object(tmp_path):
@@ -300,7 +301,7 @@ def test_plan_remove_without_catalog(tmp_path, capsys):
     code, out = run_plan(tmp_path, missing, selection=(), installed=installed)
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert captured.out.splitlines() == ["remove\tdemo"]
+    assert captured.out.splitlines() == ["remove\tdemo\tha"]
     assert not out.exists()
 
 
@@ -318,7 +319,7 @@ EXPERT_DEP_BYTES = b"expert dependency bytes"
 EXPERT_DEVICES = b'[{"name": "demo device"}]'
 
 
-def make_expert(tmp_path, domain="xpert"):
+def make_expert(tmp_path, domain="xpert", source=None):
     ports_dir = tmp_path / "ha-ports"
     base = ports_dir / "expert" / domain
     base.mkdir(parents=True, exist_ok=True)
@@ -335,6 +336,8 @@ def make_expert(tmp_path, domain="xpert"):
         "devices_sha256": sha(EXPERT_DEVICES),
         "built": {"python": "3.12.8", "builder": "test", "arch": "arm64"},
     }
+    if source is not None:
+        port["source"] = source
     (base / "port.json").write_text(json.dumps(port), encoding="utf-8")
     return ports_dir, wheel
 
@@ -350,7 +353,7 @@ def test_plan_expert_only_needs_no_catalog(tmp_path, capsys):
     code, out = run_plan(tmp_path, ports_dir, selection=(), expert=("xpert",))
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t1\t1\t1"]
+    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t1\t1\t1\tha"]
     manifest = json.loads((out / "manifests" / "ha_xpert.json").read_text(encoding="utf-8"))
     assert manifest["ha_port"] == {"expert": True}
     assert not (out / "schemas" / "ha_xpert_devices.schema.json").exists()
@@ -377,7 +380,7 @@ def test_plan_expert_devices_changed(tmp_path, capsys):
                        installed=expert_installed("xpert", "0" * 64))
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t0\t1\t1"]
+    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t0\t1\t1\tha"]
 
 
 def test_plan_expert_devices_unchanged_keeps_node_file(tmp_path, capsys):
@@ -387,7 +390,7 @@ def test_plan_expert_devices_unchanged_keeps_node_file(tmp_path, capsys):
                        installed=expert_installed("xpert", sha(EXPERT_DEVICES)))
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t0\t1\t0"]
+    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t0\t1\t0\tha"]
 
 
 def test_plan_expert_devices_missing_on_node(tmp_path, capsys):
@@ -396,7 +399,7 @@ def test_plan_expert_devices_missing_on_node(tmp_path, capsys):
                        installed=expert_installed("xpert", sha(EXPERT_DEVICES)))
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t0\t1\t1"]
+    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t0\t1\t1\tha"]
 
 
 @pytest.mark.parametrize("mutate", [
@@ -426,7 +429,8 @@ def test_record_expert_fields(tmp_path):
     assert data == {
         "catalog_tag": "",
         "ports": {"xpert": {"version": "1.0", "wheel_sha256": sha(EXPERT_BYTES), "expert": True,
-                            "smoke": "network", "devices_sha256": sha(EXPERT_DEVICES)}},
+                            "smoke": "network", "devices_sha256": sha(EXPERT_DEVICES),
+                            "unit": "energy-node-ha@xpert.service", "deps_sha256": [sha(EXPERT_DEP_BYTES)]}},
     }
 
 
@@ -437,3 +441,109 @@ def test_record_expert_rejects_bad_smoke(tmp_path, capsys):
                           "--smoke", "xpert=maybe"]) == 1
     assert "FEHLER HA_PORTS_STATE_FAILED" in capsys.readouterr().err
     assert not installed.exists()
+
+
+HACS_SOURCE = {"kind": "hacs", "repo": "owner/name", "listed": True, "ref": "v1.2.0",
+               "commit": "a" * 40, "release": True, "archive_sha256": "b" * 64, "license": "MIT"}
+
+
+def test_plan_hacs_source_valid(tmp_path, capsys):
+    ports_dir, wheel = make_expert(tmp_path, source=HACS_SOURCE)
+    code, _ = run_plan(tmp_path, ports_dir, selection=(), expert=("xpert",))
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t1\t1\t1\tha-hacs"]
+
+
+@pytest.mark.parametrize("repo", ["owner", "owner/name/extra", "own er/name", "owner/na#me", ""])
+def test_plan_hacs_source_bad_repo(tmp_path, capsys, repo):
+    ports_dir, _ = make_expert(tmp_path, source={**HACS_SOURCE, "repo": repo})
+    assert_plan_error(tmp_path, capsys, "FEHLER HA_PORT_EXPERT_INVALID xpert",
+                      ports_dir=ports_dir, selection=(), expert=("xpert",))
+
+
+@pytest.mark.parametrize("commit", ["a" * 39, "a" * 41, "g" * 40, "", None])
+def test_plan_hacs_source_bad_commit(tmp_path, capsys, commit):
+    ports_dir, _ = make_expert(tmp_path, source={**HACS_SOURCE, "commit": commit})
+    assert_plan_error(tmp_path, capsys, "FEHLER HA_PORT_EXPERT_INVALID xpert",
+                      ports_dir=ports_dir, selection=(), expert=("xpert",))
+
+
+def test_plan_hacs_source_bad_kind(tmp_path, capsys):
+    ports_dir, _ = make_expert(tmp_path, source={**HACS_SOURCE, "kind": "github"})
+    assert_plan_error(tmp_path, capsys, "FEHLER HA_PORT_EXPERT_INVALID xpert",
+                      ports_dir=ports_dir, selection=(), expert=("xpert",))
+
+
+def test_plan_unit_column(tmp_path, capsys):
+    ports_dir = make_catalog(tmp_path)
+    _, xpert_wheel = make_expert(tmp_path, domain="xpert")
+    _, hx_wheel = make_expert(tmp_path, domain="hx", source=HACS_SOURCE)
+    code, _ = run_plan(tmp_path, ports_dir, selection=("demo",), expert=("hx", "xpert"))
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert captured.out.splitlines() == [
+        f"install\tdemo\t{PORT_WHEEL}\t1\t0\t0\tha",
+        f"install\thx\texpert/hx/{hx_wheel}\t1\t1\t1\tha-hacs",
+        f"install\txpert\texpert/xpert/{xpert_wheel}\t1\t1\t1\tha",
+    ]
+
+
+def test_plan_changed_on_dep_hash(tmp_path, capsys):
+    ports_dir, wheel = make_expert(tmp_path, source=HACS_SOURCE)
+    (ports_dir / "expert" / "xpert" / "devices.json").write_bytes(EXPERT_DEVICES)
+    installed = expert_installed("xpert", sha(EXPERT_DEVICES))
+    installed["ports"]["xpert"].update(unit="energy-node-ha-hacs@xpert.service", source=HACS_SOURCE,
+                                       deps_sha256=["0" * 64])
+    code, _ = run_plan(tmp_path, ports_dir, selection=(), expert=("xpert",), installed=installed)
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t1\t1\t0\tha-hacs"]
+
+    installed["ports"]["xpert"]["deps_sha256"] = [sha(EXPERT_DEP_BYTES)]
+    code, _ = run_plan(tmp_path, ports_dir, selection=(), expert=("xpert",), installed=installed)
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert captured.out.splitlines() == [f"install\txpert\texpert/xpert/{wheel}\t0\t1\t0\tha-hacs"]
+
+
+def test_record_unit_and_source(tmp_path):
+    ports_dir, _ = make_expert(tmp_path, source=HACS_SOURCE)
+    installed = tmp_path / "ha-ports-installed.json"
+    assert ha_ports.main(["record", str(installed), str(ports_dir), "xpert",
+                          "--smoke", "xpert=ok"]) == 0
+    entry = json.loads(installed.read_text(encoding="utf-8"))["ports"]["xpert"]
+    assert entry["unit"] == "energy-node-ha-hacs@xpert.service"
+    assert entry["source"] == HACS_SOURCE
+    assert entry["deps_sha256"] == [sha(EXPERT_DEP_BYTES)]
+
+
+def test_plan_reports_old_unit(tmp_path, capsys):
+    ports_dir, wheel = make_expert(tmp_path, source=HACS_SOURCE)
+    (ports_dir / "expert" / "xpert" / "devices.json").write_bytes(EXPERT_DEVICES)
+    hacs_installed = expert_installed("xpert", sha(EXPERT_DEVICES))
+    hacs_installed["ports"]["xpert"]["unit"] = "energy-node-ha-hacs@xpert.service"
+
+    # Abwahl eines HACS-Ports: die alte Unit-Art steht in der remove-Zeile.
+    code, _ = run_plan(tmp_path, ports_dir, selection=(), expert=(), installed=hacs_installed)
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert captured.out.splitlines() == ["remove\txpert\tha-hacs"]
+
+    # Ohne Unit-Feld im Stand gilt ha: Wechsel von Core-Expertenport zu HACS.
+    core_installed = expert_installed("xpert", sha(EXPERT_DEVICES))
+    code, _ = run_plan(tmp_path, ports_dir, selection=(), expert=("xpert",), installed=core_installed)
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert captured.out.splitlines() == [
+        "oldunit\txpert\tha",
+        f"install\txpert\texpert/xpert/{wheel}\t1\t1\t0\tha-hacs",
+    ]
+
+    # Wechsel von HACS zurueck zu Core-Expertenport.
+    (ports_dir / "expert" / "xpert" / "port.json").write_text(
+        json.dumps({**json.loads((ports_dir / "expert" / "xpert" / "port.json").read_text(encoding="utf-8")),
+                    "source": None}), encoding="utf-8")
+    assert_plan_error(tmp_path, capsys, "FEHLER HA_PORT_EXPERT_INVALID xpert",
+                      ports_dir=ports_dir, selection=(), expert=("xpert",), installed=hacs_installed,
+                      out=tmp_path / "out-bad")
