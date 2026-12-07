@@ -79,6 +79,19 @@ test('chip counts several issues, bad ones first', () => {
   assert.equal(panel.rows.some(row => row.key === 'mqtt'), false);
 });
 
+test('two services that are down keep separate list keys', () => {
+  const panel = createPanel();
+  panel.status = {
+    level: 'warn',
+    issues: [
+      { key: 'service_down', level: 'warn', params: { service: 'automation' } },
+      { key: 'service_down', level: 'warn', params: { service: 'battery_soc' } },
+    ],
+  };
+  const ids = panel.issues.map(issue => issue.id);
+  assert.deepEqual(ids, ['service_down:automation', 'service_down:battery_soc']);
+});
+
 test('chip counts only warnings when no issue is bad', () => {
   const panel = createPanel();
   panel.status = {

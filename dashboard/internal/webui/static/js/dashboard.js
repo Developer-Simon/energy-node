@@ -858,6 +858,8 @@
         .map(issue => {
           const params = localizedParams(issue);
           return {
+            // Mehrere Dienste liefern denselben key, x-for braucht eine eigene id.
+            id: issue.params?.service ? `${issue.key}:${issue.params.service}` : issue.key,
             key: issue.key,
             level: issue.level,
             chip: t(`status.issue.${issue.key}.chip`, params),

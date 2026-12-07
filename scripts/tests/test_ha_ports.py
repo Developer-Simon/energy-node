@@ -565,3 +565,28 @@ def test_plan_reports_old_unit(tmp_path, capsys):
     assert_plan_error(tmp_path, capsys, "FEHLER HA_PORT_EXPERT_INVALID xpert",
                       ports_dir=ports_dir, selection=(), expert=("xpert",), installed=hacs_installed,
                       out=tmp_path / "out-bad")
+
+
+# Echte Angaben aus Katalog und Node: Post-Releases beim Port, Vorabversionen bei
+# der Schicht, im Katalog "0.6.1-pre.3", installiert "0.6.1rc3".
+@pytest.mark.parametrize("installed, layer_min, ok", [
+    ("0.6.1rc3", "0.6.1-pre.3", True),
+    ("0.6.1", "0.6.1-pre.3", True),
+    ("0.6.1rc2", "0.6.1-pre.3", False),
+    ("0.6.0", "0.6.1-pre.3", False),
+    ("0.6.1.dev0", "0.6.1-pre.3", False),
+    ("0.6.1.post1", "0.6.1", True),
+])
+def test_plan_real_world_versions(tmp_path, capsys, monkeypatch, installed, layer_min, ok):
+    monkeypatch.setattr(ha_ports, "installed_layer_version", lambda: installed)
+    ports_dir = make_catalog(tmp_path, layer_min=layer_min)
+    catalog = json.loads((ports_dir / "catalog.json").read_text(encoding="utf-8"))
+    catalog["ports"][0]["version"] = "2026.12.0.post1"
+    write_json(ports_dir / "catalog.json", catalog)
+    code, _ = run_plan(tmp_path, ports_dir)
+    err = capsys.readouterr().err
+    if ok:
+        assert code == 0, err
+    else:
+        assert code == 1
+        assert "HA_PORT_LAYER_TOO_OLD" in err

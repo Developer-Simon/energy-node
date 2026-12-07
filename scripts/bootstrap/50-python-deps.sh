@@ -10,7 +10,7 @@
 # Hat das Manifest Festlegungen (manifest.wheels), holt lib/wheels.sh die
 # Wheels, die fehlen, vom Node selbst. Ein altes Bundle ohne das Feld
 # installiert wie bisher nur die Wheels aus dem Bundle.
-# step-inputs: bootstrap/lib/step.sh bootstrap/lib/wheels.sh bootstrap/verify_bundle.sh wheels/ manifest:wheels
+# step-inputs: bootstrap/lib/step.sh bootstrap/lib/wheels.sh bootstrap/lib/prune_dist_info.py bootstrap/verify_bundle.sh wheels/ manifest:wheels
 set -euo pipefail
 # shellcheck source=scripts/bootstrap/lib/step.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/step.sh"
@@ -107,5 +107,9 @@ if ! pip_install --break-system-packages >"${log}" 2>&1; then
     step_fail PIP_INSTALL_FAILED
   fi
 fi
+
+# --ignore-installed laesst die Metadaten frueherer Versionen liegen.
+"${SUDO[@]}" python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/prune_dist_info.py" "${wheels[@]}" \
+  || step_fail PIP_INSTALL_FAILED
 
 step_ok

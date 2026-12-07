@@ -111,7 +111,8 @@ func isPreRelease(suffix string) bool {
 }
 
 func splitVersion(v string) ([]int, string, bool) {
-	m := releaseRe.FindStringSubmatch(v)
+	// The bundle manifest writes "v0.6.1", the catalog "0.6.1".
+	m := releaseRe.FindStringSubmatch(strings.TrimPrefix(v, "v"))
 	if m == nil {
 		return nil, "", false
 	}

@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.1-pre.7 (2026-12-07)
+## v0.12.1-pre.8 (2026-12-07)
 
 ### Features
 
@@ -10,9 +10,9 @@
 - **installer:** offer Home Assistant ports in the selection (#321) (9642317)
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
 - **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
+- **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
 - **diag:** follow the sandboxed unit of HACS ports (75d6323)
 - **dashboard:** show HACS ports as experimental (67c69d9)
-- **ha:** Run HACS integrations on the node as experimental, isolated ports (#324)
 - **dashboard:** mark expert-mode ports as not signed (312a903)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
 - **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
@@ -35,6 +35,7 @@
 
 ### Fixes
 
+- make Home Assistant ports installable and keep the dashboard usable (#326)
 - **dashboard:** implement the expert-mode methods of the web UI backend (04b32e2)
 - **dashboard:** show port sections in the system settings form (1856b7d)
 - **energy:** show role edges with the data layer on the live core (124761f)

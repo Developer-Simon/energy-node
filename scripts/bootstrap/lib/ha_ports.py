@@ -39,7 +39,13 @@ LAYER_PACKAGE = "energy-node-common"
 DOMAIN_RE = re.compile(r"[a-z0-9_]{1,40}")
 
 
-_VERSION_RE = re.compile(r"\d+(\.\d+)*")
+_VERSION_RE = re.compile(
+    r"v?(?P<release>\d+(?:\.\d+)*)"
+    r"(?:[-_.]?(?P<pre>alpha|a|beta|b|preview|pre|rc|c)[-_.]?(?P<pre_n>\d*))?"
+    r"(?:[-_.]?post[-_.]?(?P<post>\d*))?"
+    r"(?:[-_.]?dev[-_.]?(?P<dev>\d*))?"
+)
+_PRE_RANK = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "c": 2, "pre": 2, "preview": 2, "rc": 2}
 _CLAUSE_RE = re.compile(r"(>=|<=|==|!=|>|<)\s*(\d+(?:\.\d+)*)")
 
 
@@ -52,13 +58,25 @@ class InvalidSpecifier(ValueError):
 
 
 def Version(text):
-    """Release tuple of a plain dotted version. The bootstrap has no pip or packaging."""
-    if not isinstance(text, str) or not _VERSION_RE.fullmatch(text.strip()):
+    """Sort key of a version like 0.6.1, 0.6.1-pre.3, 0.6.1rc3 or 2026.12.0.post1.
+
+    Follows the PEP 440 order. The bootstrap has no pip or packaging.
+    """
+    match = _VERSION_RE.fullmatch(text.strip()) if isinstance(text, str) else None
+    if not match:
         raise InvalidVersion(f"ungueltige Version {text!r}")
-    parts = [int(p) for p in text.strip().split(".")]
+    parts = [int(p) for p in match["release"].split(".")]
     while len(parts) > 1 and parts[-1] == 0:
         parts.pop()
-    return tuple(parts)
+    if match["pre"]:
+        pre = (_PRE_RANK[match["pre"]], int(match["pre_n"] or 0))
+    elif match["dev"] is not None and match["post"] is None:
+        pre = (-1, 0)
+    else:
+        pre = (3, 0)
+    post = -1 if match["post"] is None else int(match["post"] or 0)
+    dev = float("inf") if match["dev"] is None else int(match["dev"] or 0)
+    return tuple(parts), pre, post, dev
 
 
 def SpecifierSet(text):

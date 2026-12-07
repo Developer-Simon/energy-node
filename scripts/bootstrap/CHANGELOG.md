@@ -1,15 +1,15 @@
 # Changelog
 
-## v0.4.2-pre.3 (2026-12-07)
+## v0.4.2-pre.4 (2026-12-07)
 
 ### Features
 
 - **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
+- **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
 - **bootstrap:** plan HACS ports with their own unit kind (99fabeb)
 - **bootstrap:** install HACS ports into a sandboxed unit and smoke-test them sandboxed (1b87f1b)
 - **diag:** follow the sandboxed unit of HACS ports (75d6323)
-- **ha:** Run HACS integrations on the node as experimental, isolated ports (#324)
 - **bootstrap:** plan unsigned expert-mode ports next to catalog ports (e7c4270)
 - **bootstrap:** smoke-test expert-mode ports before enabling them (65d081e)
 - **dashboard:** mark expert-mode ports as not signed (312a903)
@@ -19,6 +19,7 @@
 
 ### Fixes
 
+- make Home Assistant ports installable and keep the dashboard usable (#326)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **bootstrap:** compare port versions without pip or packaging (7168aee)
 - **bootstrap:** stamp step 87 when no ports are selected (a6536f4)

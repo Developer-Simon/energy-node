@@ -576,3 +576,65 @@ func TestHandleStateReportsIngest(t *testing.T) {
 		t.Fatalf("ingest observer calls = %d, want 1", calls)
 	}
 }
+
+// doneToken is a fakeToken that also answers Wait.
+type doneToken struct{ fakeToken }
+
+func (doneToken) Wait() bool { return true }
+
+// routePaho keeps one callback per topic, like the Paho router: a second
+// Subscribe on the same topic replaces the first callback.
+type routePaho struct {
+	fakePaho
+	routes map[string]mqtt.MessageHandler
+}
+
+func (r routePaho) Subscribe(topic string, _ byte, cb mqtt.MessageHandler) mqtt.Token {
+	r.routes[topic] = cb
+	return doneToken{}
+}
+
+func (r routePaho) Unsubscribe(topics ...string) mqtt.Token {
+	for _, topic := range topics {
+		delete(r.routes, topic)
+	}
+	return doneToken{}
+}
+
+// A service's status/online is often also the availability_topic of its
+// entities. Both consumers must keep getting it, in either subscribe order.
+func TestWatchTopicSharedWithAnEntityTopicReachesBoth(t *testing.T) {
+	const topic = "outstation/automation/status/online"
+	for _, watchFirst := range []bool{true, false} {
+		client := NewWithContext(context.Background(), Config{}, registry.New(), nil)
+		paho := routePaho{fakePaho: fakePaho{connected: true}, routes: map[string]mqtt.MessageHandler{}}
+		client.paho = paho
+
+		watched, ingested := 0, 0
+		client.SetMessageObserver(func(string, time.Time) { ingested++ })
+		watch := func() { client.WatchTopics([]string{topic}, func(string, []byte) { watched++ }) }
+		if watchFirst {
+			watch()
+			client.subscribeState(topic)
+		} else {
+			client.subscribeState(topic)
+			watch()
+		}
+
+		paho.routes[topic](nil, fakeMessage{topic: topic, payload: []byte("1")})
+		if watched != 1 || ingested != 1 {
+			t.Fatalf("watchFirst=%v: watched=%d ingested=%d, want 1 and 1", watchFirst, watched, ingested)
+		}
+
+		// Removing the entity must not drop the watch.
+		client.unsubscribeState(topic)
+		cb := paho.routes[topic]
+		if cb == nil {
+			t.Fatalf("watchFirst=%v: unsubscribeState removed the watched topic", watchFirst)
+		}
+		cb(nil, fakeMessage{topic: topic, payload: []byte("0")})
+		if watched != 2 || ingested != 1 {
+			t.Fatalf("watchFirst=%v after removal: watched=%d ingested=%d, want 2 and 1", watchFirst, watched, ingested)
+		}
+	}
+}
