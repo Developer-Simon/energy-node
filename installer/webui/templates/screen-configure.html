@@ -137,7 +137,7 @@
         <section class="card expert-card" aria-labelledby="expert-heading">
           <div class="expert-head">
             <h2 class="card-h" id="expert-heading" x-text="t('configure.expert.heading')"></h2>
-            <span class="expert-tag" x-text="t('configure.expert.tag')"></span>
+            <span class="expert-tag" x-text="expertOpen && expertSource === 'hacs' ? t('configure.hacs.tag') : t('configure.expert.tag')"></span>
           </div>
           <p class="card-p" x-text="t('configure.expert.purpose')"></p>
           <div class="expert-state">
@@ -148,8 +148,7 @@
           <div class="expert-panel" id="expert-panel" x-show="expertOpen" x-cloak>
             <div class="expert-body">
             <div class="field">
-              <span class="lbl" id="expert-source-label" x-text="t('configure.expert.source.label')"></span>
-              <div class="segmented" role="radiogroup" aria-labelledby="expert-source-label">
+              <div class="segmented" role="radiogroup" :aria-label="t('configure.expert.source.label')">
                 <span class="segmented-thumb" aria-hidden="true"></span>
                 <div class="segmented-option" :class="{ on: expertSource === 'core' }" role="radio" tabindex="0" :aria-checked="expertSource === 'core'"
                      @click="setExpertSource('core')" @keydown.enter.prevent="setExpertSource('core')" @keydown.space.prevent="setExpertSource('core')"
@@ -161,7 +160,6 @@
             </div>
             <div class="expert-head">
               <p class="hint" x-text="expertSource === 'hacs' ? t('configure.hacs.notice') : t('configure.expert.notice')"></p>
-              <span class="expert-tag" x-show="expertSource === 'hacs'" x-text="t('configure.hacs.tag')"></span>
             </div>
             <template x-if="expertBanner"><div class="media-notice expert-banner" role="status"><span class="media-notice-ic">{{template "icon-warn"}}</span><span class="media-notice-b"><span class="media-notice-t" x-text="expertBanner.title"></span><span class="media-notice-s" x-text="expertBanner.text"></span></span></div></template>
               <div class="expert-search">
@@ -229,7 +227,7 @@
               <div class="expert-report">
                 <p class="expert-reason" x-text="reasonText(currentReport)"></p>
                 <p class="hint" x-show="expertDetail(currentReport, reasonText(currentReport))" x-text="expertDetail(currentReport, reasonText(currentReport))"></p>
-                <template x-if="currentReport.missing_names.length"><div><p class="hint" x-text="t('configure.expert.missing')"></p><template x-if="needsStates(currentReport)"><p class="hint" x-text="t('configure.expert.needs_states')"></p></template><ul class="expert-warn"><template x-for="name in currentReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
+                <template x-if="currentReport.missing_names.length"><div><template x-if="needsStates(currentReport)"><p class="hint" x-text="t('configure.expert.needs_states')"></p></template><p class="hint" x-text="t('configure.expert.missing')"></p><ul class="expert-warn"><template x-for="name in currentReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
               </div>
               </template>
               <template x-if="currentReport && currentReport.issue_url">
@@ -248,7 +246,7 @@
                 </template>
               </ul>
               </template>
-              <template x-if="hacsView && hacsQuery.trim() && !hacsView.results.length"><p class="hint" x-text="t('configure.hacs.search.empty')"></p></template>
+              <template x-if="hacsView && hacsQuery.trim() && !hacsRepoText && !hacsView.results.length"><p class="hint" x-text="t('configure.hacs.search.empty')"></p></template>
               <template x-if="hacsOffline"><p class="hint" x-text="t('configure.hacs.offline')"></p></template>
               <p class="hint" x-show="hacsBuildNote" x-text="hacsBuildNote"></p>
               <p class="hint" x-show="hacsBusy" x-text="t('configure.expert.building')"></p>
@@ -313,7 +311,7 @@
                   </div>
                 </div>
                 </template>
-                <template x-if="hacsReport.missing_names && hacsReport.missing_names.length"><div><p class="hint" x-text="t('configure.expert.missing')"></p><template x-if="needsStates(hacsReport)"><p class="hint" x-text="t('configure.expert.needs_states')"></p></template><ul class="expert-warn"><template x-for="name in hacsReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
+                <template x-if="hacsReport.missing_names && hacsReport.missing_names.length"><div><template x-if="needsStates(hacsReport)"><p class="hint" x-text="t('configure.expert.needs_states')"></p></template><p class="hint" x-text="t('configure.expert.missing')"></p><ul class="expert-warn"><template x-for="name in hacsReport.missing_names" :key="name"><li x-text="name"></li></template></ul></div></template>
                 <template x-if="hacsReport.issue_url">
                 <div class="expert-issue">
                   <button type="button" class="expert-build" @click="openIssue(hacsReport)" x-text="t('configure.expert.issue')"></button>
