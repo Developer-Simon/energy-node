@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -312,9 +313,7 @@ func (c *Client) subscribeWatchTopics(client mqtt.Client) {
 	}
 	for _, topic := range topics {
 		t := topic
-		if token := client.Subscribe(t, 0, func(_ mqtt.Client, m mqtt.Message) {
-			c.dispatchWatch(m)
-		}); token.Wait() && token.Error() != nil {
+		if token := client.Subscribe(t, 0, c.handleWatch); token.Wait() && token.Error() != nil {
 			c.logger.Printf("watch subscribe %s: %v", t, token.Error())
 		}
 	}
@@ -331,6 +330,27 @@ func (c *Client) dispatchWatch(msg mqtt.Message) {
 	if handler != nil {
 		handler(msg.Topic(), msg.Payload())
 	}
+}
+
+// Paho keeps one callback per topic, and a watched topic can also be the
+// state or availability topic of an entity (a service's status/online). So
+// both callbacks, handleWatch and handleState, serve both consumers, and it
+// does not matter which subscribed last.
+func (c *Client) handleWatch(client mqtt.Client, msg mqtt.Message) {
+	c.mu.Lock()
+	entityTopic := c.subscribed[msg.Topic()]
+	c.mu.Unlock()
+	if entityTopic {
+		c.handleState(client, msg)
+		return
+	}
+	c.dispatchWatch(msg)
+}
+
+func (c *Client) isWatched(topic string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Contains(c.watchTopics, topic)
 }
 
 // BridgeStatus returns the last known state of the watched bridge
@@ -1171,7 +1191,13 @@ func (c *Client) unsubscribeState(topic string) {
 		return
 	}
 
-	token := paho.Unsubscribe(topic)
+	// A watched topic stays subscribed, only the entity side goes away.
+	var token mqtt.Token
+	if c.isWatched(topic) {
+		token = paho.Subscribe(topic, 0, c.handleWatch)
+	} else {
+		token = paho.Unsubscribe(topic)
+	}
 	if !token.WaitTimeout(5 * time.Second) {
 		c.logger.Printf("unsubscribe %s timed out", topic)
 		return
@@ -1188,6 +1214,9 @@ func (c *Client) unsubscribeState(topic string) {
 // same topic string could serve as a state topic for one entity and an
 // availability topic for another.
 func (c *Client) handleState(_ mqtt.Client, msg mqtt.Message) {
+	if c.isWatched(msg.Topic()) {
+		c.dispatchWatch(msg)
+	}
 	now := time.Now()
 	c.mu.Lock()
 	messageObserver := c.messageObserver

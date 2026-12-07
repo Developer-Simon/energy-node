@@ -97,7 +97,7 @@
             <span class="status-chip-short" aria-hidden="true" x-text="chipShort"></span>
           </button>
           <div id="runtime-status-pop" class="status-pop" role="group" aria-label="{{t "status.title"}}" x-show="open" x-transition:enter="status-pop-enter" x-transition:enter-start="status-pop-from" x-transition:enter-end="status-pop-to" x-transition:leave="status-pop-leave" x-transition:leave-start="status-pop-to" x-transition:leave-end="status-pop-from">
-            <template x-for="row in issues" :key="'i-' + row.key">
+            <template x-for="row in issues" :key="'i-' + row.id">
               <div class="status-row" x-bind:class="'is-' + row.level"><span x-text="row.label"></span><strong x-text="row.value"></strong></div>
             </template>
             <div class="status-sep" x-show="issues.length && rows.length"></div>
@@ -340,7 +340,7 @@
   <script src="{{.BasePath}}/static/js/history-maintenance.js?v=1" defer></script>
   <script src="{{.BasePath}}/static/js/history-recorder.js?v=13" defer></script>
   <script src="{{.BasePath}}/static/js/notifications.js?v=2" defer></script>
-  <script src="{{.BasePath}}/static/js/dashboard.js?v=58" defer></script>
+  <script src="{{.BasePath}}/static/js/dashboard.js?v=59" defer></script>
   <script src="{{.BasePath}}/static/js/update-bar.js?v=7" defer></script>
   <script src="{{.BasePath}}/static/js/overview.page.js?v=6" defer></script>
   <script src="{{.BasePath}}/static/js/onboarding-motion.js?v=1" defer></script>

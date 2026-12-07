@@ -106,6 +106,9 @@ func TestVersionAtLeast(t *testing.T) {
 		{"2026.12.0", "2026.12.0.post1", true},
 		{"0.6.1-pre.1", "0.6.1.post1", false},
 		{"0.6.1.dev0", "0.6.1-rc1", true},
+		// The bundle manifest writes component versions with a leading "v".
+		{"v0.6.1-pre.3", "0.6.1-pre.3", true},
+		{"v0.6.0", "0.6.1-pre.3", false},
 	}
 	for _, tc := range cases {
 		if got := versionAtLeast(tc.have, tc.min); got != tc.want {
