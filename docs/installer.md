@@ -419,9 +419,21 @@ pre-test is skipped, and the node checks the integration before it turns it on.
    ]
    ```
 
+   After a successful trial build the field is prefilled with the keys the
+   integration reads from its config entry. The keys come from its code, the
+   values you fill in yourself. Below the field the installer lists each key
+   with its label and description, and shows how many fields are still empty.
+   Keys marked **secret** hold passwords or tokens, so never share the device
+   file. If the integration reads keys dynamically, the installer says that the
+   list is not complete.
+
 4. Select **Use integration**, confirm that you know the code is not checked,
    and continue to the run as usual. The integration is installed with the
    other steps, see [Run](#5-run).
+
+**Earlier builds.** Successful builds stay in the list after you restart the
+installer. A build made with an older builder or an older compatibility layer is
+marked **outdated, rebuild recommended**. You can still use it.
 
 **If the test on the node fails.** The installer does not stop. The
 integration package stays installed and its service stays off. The log shows
