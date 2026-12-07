@@ -84,7 +84,7 @@ func expertHost(t *testing.T, arch string) *Host {
 
 func TestSaveSelectionKeepsTheExpertPartWhenNotGiven(t *testing.T) {
 	h := &Host{pending: &selection.Selection{HAPortsExpert: []string{"sample"}, ExpertDevices: map[string]json.RawMessage{"sample": json.RawMessage(`[{"a":1}]`)}}}
-	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	if len(h.pending.HAPortsExpert) != 1 || h.pending.HAPortsExpert[0] != "sample" || h.pending.ExpertDevices["sample"] == nil {
@@ -99,7 +99,7 @@ func TestSaveSelectionTakesTheNodesExpertPartWithoutPending(t *testing.T) {
 		return &selection.Selection{HAPortsExpert: []string{"sample"}}
 	}
 	h := &Host{}
-	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	if len(h.pending.HAPortsExpert) != 1 || h.pending.HAPortsExpert[0] != "sample" {
@@ -110,7 +110,7 @@ func TestSaveSelectionTakesTheNodesExpertPartWithoutPending(t *testing.T) {
 func TestSaveSelectionSetsTheExpertPartSorted(t *testing.T) {
 	h := &Host{}
 	devices := map[string]json.RawMessage{"b": json.RawMessage(`[{"id":1}]`), "a": json.RawMessage(`[{"id":2}]`)}
-	if err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"b", "a", "a"}, devices); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"b", "a", "a"}, devices, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	if got := h.pending.HAPortsExpert; len(got) != 2 || got[0] != "a" || got[1] != "b" {
@@ -123,7 +123,7 @@ func TestSaveSelectionSetsTheExpertPartSorted(t *testing.T) {
 
 func TestSaveSelectionEmptyExpertListClearsIt(t *testing.T) {
 	h := &Host{pending: &selection.Selection{HAPortsExpert: []string{"sample"}}}
-	if err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{}, nil); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{}, nil, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	if len(h.pending.HAPortsExpert) != 0 {
@@ -133,7 +133,7 @@ func TestSaveSelectionEmptyExpertListClearsIt(t *testing.T) {
 
 func TestSaveSelectionRefusesAPortInBothLists(t *testing.T) {
 	h := &Host{}
-	err := h.SaveSelection(context.Background(), map[string]bool{}, []string{"sample"}, []string{"sample"}, nil)
+	err := h.SaveSelection(context.Background(), map[string]bool{}, []string{"sample"}, []string{"sample"}, nil, nil)
 	var apiErr *hostapi.Error
 	if !errors.As(err, &apiErr) || apiErr.Code != "HA_PORT_CONFLICT" {
 		t.Fatalf("err = %v, want HA_PORT_CONFLICT", err)
@@ -145,7 +145,7 @@ func TestSaveSelectionRefusesAPortInBothLists(t *testing.T) {
 
 func TestSaveSelectionRefusesEmptyDevices(t *testing.T) {
 	h := &Host{}
-	err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"sample"}, map[string]json.RawMessage{"sample": json.RawMessage(`[]`)})
+	err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"sample"}, map[string]json.RawMessage{"sample": json.RawMessage(`[]`)}, nil)
 	var apiErr *hostapi.Error
 	if !errors.As(err, &apiErr) || apiErr.Code != "HA_EXPERT_DEVICES_INVALID" {
 		t.Fatalf("err = %v, want HA_EXPERT_DEVICES_INVALID", err)

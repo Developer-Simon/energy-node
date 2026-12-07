@@ -718,19 +718,7 @@ func expertBuildViews(reports map[string]expert.Report) map[string]hostapi.Exper
 	return out
 }
 
-// expertReportView copies a builder report into the view. Its lists are never nil.
+// expertReportView copies a builder report into the view.
 func expertReportView(rep *expert.Report) hostapi.ExpertReport {
-	view := hostapi.ExpertReport{
-		Status: rep.Status, Domain: rep.Domain, Reason: rep.Reason, Detail: rep.Detail,
-		Warnings: rep.Warnings, MissingNames: rep.MissingNames, Pretest: rep.Pretest,
-		IssueURL: rep.IssueURL, PortDir: rep.PortDir, DevicesHint: expert.DevicesHintView(rep.DevicesHint),
-		Stale: rep.Stale,
-	}
-	if view.Warnings == nil {
-		view.Warnings = []string{}
-	}
-	if view.MissingNames == nil {
-		view.MissingNames = []string{}
-	}
-	return view
+	return expert.ReportView(rep)
 }

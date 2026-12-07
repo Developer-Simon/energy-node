@@ -18,7 +18,7 @@ func TestSelectionPrefersThePendingSelectionOverTheNode(t *testing.T) {
 	t.Cleanup(func() { nodeSelection = orig })
 	nodeSelection = func(*Host) *selection.Selection { return nil }
 	h := &Host{client: &transport.Client{}}
-	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true, "35": false}, []string{"nordpool"}, nil, nil); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true, "35": false}, []string{"nordpool"}, nil, nil, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 

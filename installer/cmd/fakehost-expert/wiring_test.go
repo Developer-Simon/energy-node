@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Developer-Simon/energy-node-installer/internal/haports/expert"
+	"github.com/Developer-Simon/energy-node-webui/hostapi"
 )
 
 // fakeRunner answers the commands of the expert path without a network or
@@ -32,6 +33,27 @@ func (f *fakeRunner) run(_ context.Context, name string, args ...string) ([]byte
 		return nil, os.MkdirAll(args[2], 0o755)
 	case len(args) >= 3 && args[1] == "ha_ports_builder" && args[2] == "components":
 		return []byte(`[{"domain":"sample_sensor","curated":false},{"domain":"nordpool","curated":true}]`), nil
+	case len(args) >= 3 && args[1] == "ha_ports_builder" && args[2] == "hacs":
+		// The builder creates the output folder and writes the report, as it does on a real run.
+		var out, report string
+		for i, a := range args {
+			switch a {
+			case "--out":
+				out = args[i+1]
+			case "--report":
+				report = args[i+1]
+			}
+		}
+		if out == "" || report == "" {
+			return nil, errors.New("no --out or --report")
+		}
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			return nil, err
+		}
+		rep := `{"status":"ok","domain":"nina","pretest":"skipped","warnings":["NOT_LISTED"],"missing_names":null,` +
+			`"source":{"kind":"hacs","repo":"o/nina","listed":false,"ref":null,"commit":"` + hacsCommit + `",` +
+			`"release":false,"archive_sha256":"` + strings.Repeat("a", 64) + `","license":null}}`
+		return nil, os.WriteFile(report, []byte(rep), 0o644)
 	case len(args) >= 3 && args[1] == "ha_ports_builder" && args[2] == "expert":
 		// The report goes to the --report path, as the real builder writes it.
 		for i, a := range args {
@@ -155,5 +177,82 @@ func TestReportViewListsNeverNil(t *testing.T) {
 	view := reportView(rep)
 	if view.Warnings == nil || view.MissingNames == nil {
 		t.Fatalf("lists must not be nil: %+v", view)
+	}
+}
+
+const hacsCommit = "1111111111111111111111111111111111111111"
+
+// hacsDirectory is a HACS directory with one integration, nina.
+const hacsDirectory = `{"1":{"full_name":"o/nina","domain":"nina","manifest_name":"Nina","description":"Meter readings",` +
+	`"stargazers_count":41,"last_version":"v1.2.0","last_commit":"` + hacsCommit + `","topics":["energy"]}}`
+
+func TestHACSHooksSearchTheDirectoryAndBuild(t *testing.T) {
+	builder, layer, cache := writeWheels(t)
+	run := &fakeRunner{}
+	w, err := newWiring(builder, layer, cache, run.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.getter = func(context.Context, string, int64) ([]byte, error) { return []byte(hacsDirectory), nil }
+
+	view, err := w.HACS(context.Background(), "nina")
+	if err != nil {
+		t.Fatalf("HACS: %v", err)
+	}
+	if view.Status != "ok" || view.FetchedAt == "" || len(view.Results) != 1 || view.Results[0].Repo != "o/nina" {
+		t.Fatalf("view = %+v, want ok with the nina entry", view)
+	}
+
+	rep, err := w.BuildHACS(context.Background(), hostapi.HACSBuildRequest{Repo: "o/nina"})
+	if err != nil {
+		t.Fatalf("BuildHACS: %v", err)
+	}
+	if rep.Status != "ok" || rep.Source == nil || rep.Source.Repo != "o/nina" || rep.Domains == nil {
+		t.Fatalf("report = %+v", rep)
+	}
+	if !run.has("ha_ports_builder hacs o/nina --arch arm64") || !run.has("--listed") {
+		t.Errorf("build not run through the runner as a listed HACS build: %v", run.calls)
+	}
+
+	view, err = w.HACS(context.Background(), "")
+	if err != nil {
+		t.Fatalf("HACS after the build: %v", err)
+	}
+	if view.Builds["nina"].Source == nil {
+		t.Errorf("builds = %+v, want the session build of nina", view.Builds)
+	}
+}
+
+func TestHACSHooksOfflineWithoutCache(t *testing.T) {
+	builder, layer, cache := writeWheels(t)
+	w, err := newWiring(builder, layer, cache, (&fakeRunner{}).run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.getter = func(context.Context, string, int64) ([]byte, error) { return nil, errors.New("no network") }
+	view, err := w.HACS(context.Background(), "")
+	if err != nil {
+		t.Fatalf("HACS: %v", err)
+	}
+	if view.Status != "offline" || view.Results == nil || view.Builds == nil {
+		t.Errorf("view = %+v, want offline with empty lists", view)
+	}
+}
+
+func TestHACSBuildRejectsBadRepoAndSharesTheBuildSlot(t *testing.T) {
+	builder, layer, cache := writeWheels(t)
+	w, err := newWiring(builder, layer, cache, (&fakeRunner{}).run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.BuildHACS(context.Background(), hostapi.HACSBuildRequest{Repo: "../x"}); err == nil {
+		t.Error("want BAD_REQUEST for a repository outside owner/name")
+	}
+	w.building.Lock()
+	_, err = w.BuildHACS(context.Background(), hostapi.HACSBuildRequest{Repo: "o/nina"})
+	w.building.Unlock()
+	var hErr *hostapi.Error
+	if !errors.As(err, &hErr) || hErr.Code != "BUSY" {
+		t.Errorf("err = %v, want BUSY while an expert build runs", err)
 	}
 }

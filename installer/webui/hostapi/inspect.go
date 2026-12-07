@@ -69,9 +69,7 @@ func (s *Server) handleExpertPorts(w http.ResponseWriter, r *http.Request) {
 	if view.Components == nil {
 		view.Components = []ExpertComponent{}
 	}
-	if view.Builds == nil {
-		view.Builds = map[string]ExpertReport{}
-	}
+	view.Builds = normalizeBuilds(view.Builds)
 	writeJSON(w, http.StatusOK, view)
 }
 
@@ -105,12 +103,7 @@ func (s *Server) handleExpertBuild(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "BACKEND_ERROR", "kein Bericht")
 		return
 	}
-	if report.Warnings == nil {
-		report.Warnings = []string{}
-	}
-	if report.MissingNames == nil {
-		report.MissingNames = []string{}
-	}
+	normalizeReport(report)
 	writeJSON(w, http.StatusOK, report)
 }
 
@@ -143,6 +136,8 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 			// Fehlt ha_ports_expert ganz, bleiben die Expertenports unveraendert.
 			HAPortsExpert []string                   `json:"ha_ports_expert"`
 			ExpertDevices map[string]json.RawMessage `json:"ha_ports_expert_devices"`
+			// Fehlt ha_ports_expert_sources ganz, bleiben die HACS-Quellen unveraendert.
+			HAPortsExpertSources map[string]ExpertSource `json:"ha_ports_expert_sources"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
@@ -160,7 +155,7 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 		if body.HAPortsExpert != nil {
 			expert = body.HAPortsExpert
 		}
-		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps, body.HAPorts, expert, body.ExpertDevices); err != nil {
+		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps, body.HAPorts, expert, body.ExpertDevices, body.HAPortsExpertSources); err != nil {
 			writeBackendError(w, err)
 			return
 		}

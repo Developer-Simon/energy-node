@@ -198,6 +198,17 @@ type SelectionView struct {
 	HAPortsExpert []string `json:"ha_ports_expert"`
 	// ExpertDevices ist die Geraetedatei je Expertenport.
 	ExpertDevices map[string]json.RawMessage `json:"ha_ports_expert_devices,omitempty"`
+	// HAPortsExpertSources beschreibt die HACS-Quelle je Expertenport.
+	HAPortsExpertSources map[string]ExpertSource `json:"ha_ports_expert_sources,omitempty"`
+}
+
+// ExpertSource ist die Quelle eines Expertenports aus einem HACS-Repository.
+// ConfirmedCommit ist der bestaetigte Commit, Speichern verlangt Gleichheit mit Commit.
+type ExpertSource struct {
+	Kind            string `json:"kind"`
+	Repo            string `json:"repo"`
+	Commit          string `json:"commit"`
+	ConfirmedCommit string `json:"confirmed_commit"`
 }
 
 // ComponentDelta ist das "von"/"nach" einer Komponente. From ist ein Zeiger,
@@ -493,6 +504,56 @@ type ExpertReport struct {
 	// Stale sagt, dass ein Build aus dem Cache mit anderen Wheels gebaut wurde
 	// als die aktuellen. Ein veralteter Build ist kein Fehler.
 	Stale bool `json:"stale"`
+	// Source ist gesetzt, wenn der Build aus einem HACS-Repository stammt.
+	Source *ExpertReportSource `json:"source"`
+	// Domains listet die Komponenten, wenn das Repository mehrere enthaelt (MULTIPLE_DOMAINS).
+	Domains []string `json:"domains"`
+}
+
+// ExpertReportSource ist die Herkunft eines HACS-Builds. Ref und License sind
+// null, wenn das Repository keines hat.
+type ExpertReportSource struct {
+	Kind          string  `json:"kind"`
+	Repo          string  `json:"repo"`
+	Listed        bool    `json:"listed"`
+	Ref           *string `json:"ref"`
+	Commit        string  `json:"commit"`
+	Release       bool    `json:"release"`
+	ArchiveSHA256 string  `json:"archive_sha256"`
+	License       *string `json:"license"`
+}
+
+// HACSView ist die Antwort von GET /api/ha-ports/hacs. Status ist "ok",
+// "offline", "no_python" oder "arch_unsupported". FetchedAt ist der Zeitstempel
+// des Verzeichnisses (RFC 3339), leer ohne Verzeichnis. Results, Builds und
+// Updates sind nie nil; Updates nennt je Domain den Text-Schluessel.
+type HACSView struct {
+	Status    string                  `json:"status"`
+	Stale     bool                    `json:"stale"`
+	FetchedAt string                  `json:"fetched_at"`
+	Results   []HACSEntry             `json:"results"`
+	Builds    map[string]ExpertReport `json:"builds"`
+	Updates   map[string]string       `json:"updates"`
+}
+
+// HACSEntry ist ein Eintrag des HACS-Verzeichnisses.
+type HACSEntry struct {
+	Repo        string   `json:"repo"`
+	Domain      string   `json:"domain"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Stars       int      `json:"stars"`
+	LastVersion string   `json:"last_version"`
+	LastCommit  string   `json:"last_commit"`
+	Topics      []string `json:"topics"`
+}
+
+// HACSBuildRequest ist ein Probebau aus einem HACS-Repository. Ref und Domain
+// sind leer, wenn der Nutzer keine angegeben hat.
+type HACSBuildRequest struct {
+	Repo   string
+	Ref    string
+	Domain string
 }
 
 // DevicesHint sind die Angaben, die ein Expertenport beim Geraet braucht,
@@ -579,7 +640,8 @@ type Backend interface {
 	Selection(ctx context.Context) (*SelectionView, error)
 	// SaveSelection speichert die Auswahl. expert nil heisst: die Expertenports
 	// bleiben, wie sie sind. Sonst ersetzen expert und devices sie.
-	SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage) error
+	// sources nil heisst: die HACS-Quellen bleiben, wie sie sind.
+	SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]ExpertSource) error
 	Plan(ctx context.Context) (*PlanView, error)
 	Run(ctx context.Context, req RunRequest, sink Sink) error
 	Diagnose(ctx context.Context) (*DiagnoseView, error)
@@ -592,6 +654,12 @@ type Backend interface {
 	// BuildExpertPort baut einen Expertenport probeweise. Ein zweiter Bau
 	// waehrend des ersten liefert den Fehler BUSY.
 	BuildExpertPort(ctx context.Context, domain string) (*ExpertReport, error)
+	// HACS sucht im HACS-Verzeichnis (q leer: die ersten Eintraege) und liefert
+	// die HACS-Builds des Nodes samt Update-Hinweisen.
+	HACS(ctx context.Context, query string) (*HACSView, error)
+	// BuildHACS baut einen Expertenport aus einem HACS-Repository probeweise.
+	// Dieselbe Sperre wie BuildExpertPort: ein zweiter Bau liefert BUSY.
+	BuildHACS(ctx context.Context, req HACSBuildRequest) (*ExpertReport, error)
 }
 
 // Error ist ein Backend-Fehler mit sprachneutralem Code. Der Server bildet ihn

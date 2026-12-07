@@ -415,6 +415,7 @@ func newScenario(name string, opts options) *stagedBackend {
 	fake.SelectionView = &hostapi.SelectionView{Steps: selected, HAPorts: []string{}, Source: "manifest-default"}
 	fake.HAPortsView = fixtures.HAPorts(name)
 	fake.ExpertPortsView, fake.BuildReport = fixtureExpert(name)
+	fake.HACSView, fake.BuildHACSReport = fixtureHACS(name)
 	if name == "ha-expert-missing-names" {
 		// Zweites Beispiel: tesla_fleet braucht andere Integrationen. Der
 		// abgelehnte Bericht traegt trotzdem einen Issue-Link, wie der Builder ihn liefert.
@@ -745,4 +746,70 @@ func fixtureExpert(name string) (*hostapi.ExpertPortsView, *hostapi.ExpertReport
 		}
 	}
 	return empty("ok"), nil
+}
+
+// fixtureHACS is the HACS directory search and the report of one HACS build.
+// ha-hacs-ok builds a repository with a release and a license, ha-hacs-no-release
+// one without either, ha-hacs-rate-limit hits the GitHub limit, ha-hacs-offline
+// has no directory, and ha-hacs-update has a build of an older version that
+// the directory has overtaken. Other scenarios offer no HACS entries.
+func fixtureHACS(name string) (*hostapi.HACSView, *hostapi.ExpertReport) {
+	const (
+		commitNew = "5c1e8a7d2b9f4e6a0c3d8b1f7e2a9d4c6b0e3f5a"
+		commitOld = "a4f0d2c9b8e7f6a5d4c3b2a1f0e9d8c7b6a5f4e3"
+		archive   = "7d3b9e1f0a2c4d6e8f1b3a5c7d9e0f2a4b6c8d0e1f3a5b7c9d2e4f6a8b0c1d3e"
+	)
+	entry := hostapi.HACSEntry{
+		Repo: "o/nina", Domain: "nina", Name: "Nina", Description: "Power meter readings from the local network",
+		Stars: 41, LastVersion: "v1.2.0", LastCommit: commitNew, Topics: []string{"energy", "meter"},
+	}
+	ok := func(view *hostapi.HACSView) *hostapi.HACSView {
+		view.Status = "ok"
+		view.FetchedAt = "2026-12-07T10:00:00Z"
+		view.Results = []hostapi.HACSEntry{entry}
+		return view
+	}
+	release := &hostapi.ExpertReportSource{
+		Kind: "hacs", Repo: "o/nina", Listed: true, Ref: strptr("v1.2.0"), Commit: commitNew,
+		Release: true, ArchiveSHA256: archive, License: strptr("MIT"),
+	}
+	okReport := func() *hostapi.ExpertReport {
+		return &hostapi.ExpertReport{
+			Status: "ok", Pretest: "skipped", Warnings: []string{}, MissingNames: []string{},
+			Source: release, Domains: []string{},
+		}
+	}
+	empty := func() *hostapi.HACSView {
+		return ok(&hostapi.HACSView{Builds: map[string]hostapi.ExpertReport{}, Updates: map[string]string{}})
+	}
+	switch name {
+	case "ha-hacs-ok":
+		return empty(), okReport()
+	case "ha-hacs-no-release":
+		report := okReport()
+		report.Warnings = []string{"NO_RELEASE", "NO_LICENSE"}
+		report.Source = &hostapi.ExpertReportSource{
+			Kind: "hacs", Repo: "o/nina", Listed: true, Commit: commitNew, ArchiveSHA256: archive,
+		}
+		return empty(), report
+	case "ha-hacs-rate-limit":
+		return empty(), &hostapi.ExpertReport{
+			Status: "failed", Reason: strptr("GITHUB_RATE_LIMIT"), Detail: "GitHub limit reached, resets at 21:30",
+			Warnings: []string{}, MissingNames: []string{}, Pretest: "skipped", Domains: []string{},
+		}
+	case "ha-hacs-offline":
+		return &hostapi.HACSView{Status: "offline", Results: []hostapi.HACSEntry{}, Builds: map[string]hostapi.ExpertReport{}, Updates: map[string]string{}}, nil
+	case "ha-hacs-update":
+		built := okReport()
+		built.Domain = "nina"
+		built.Source = &hostapi.ExpertReportSource{
+			Kind: "hacs", Repo: "o/nina", Listed: true, Ref: strptr("v1.1.0"), Commit: commitOld,
+			Release: true, ArchiveSHA256: archive, License: strptr("MIT"),
+		}
+		return ok(&hostapi.HACSView{
+			Builds:  map[string]hostapi.ExpertReport{"nina": *built},
+			Updates: map[string]string{"nina": "hacs_update_available"},
+		}), okReport()
+	}
+	return &hostapi.HACSView{Status: "ok", Results: []hostapi.HACSEntry{}, Builds: map[string]hostapi.ExpertReport{}, Updates: map[string]string{}}, nil
 }

@@ -79,6 +79,8 @@ type Host struct {
 	// expertSession sind die Berichte der Probebaue dieser Sitzung, Schluessel
 	// ist Domain-Arch. Sie ueberschreiben die Berichte aus dem Cache.
 	expertSession map[string]expert.Report
+	// hacsSession sind die HACS-Probebaue dieser Sitzung, Schluessel ist die Domain.
+	hacsSession map[string]expert.Report
 
 	creds *savedCredentials
 
@@ -455,13 +457,22 @@ func (h *Host) Selection(ctx context.Context) (*hostapi.SelectionView, error) {
 // selectionView turns a selection into the view of the web UI. The lists
 // are never nil.
 func selectionView(sel *selection.Selection, source string) *hostapi.SelectionView {
-	return &hostapi.SelectionView{
+	view := &hostapi.SelectionView{
 		Steps:         sel.Steps,
 		HAPorts:       sel.HAPorts,
 		Source:        source,
 		HAPortsExpert: selection.NormalizeHAPorts(sel.HAPortsExpert),
 		ExpertDevices: sel.ExpertDevices,
 	}
+	if len(sel.HAPortsExpertSources) > 0 {
+		view.HAPortsExpertSources = make(map[string]hostapi.ExpertSource, len(sel.HAPortsExpertSources))
+		for domain, src := range sel.HAPortsExpertSources {
+			view.HAPortsExpertSources[domain] = hostapi.ExpertSource{
+				Kind: src.Kind, Repo: src.Repo, Commit: src.Commit, ConfirmedCommit: src.ConfirmedCommit,
+			}
+		}
+	}
+	return view
 }
 
 // pendingSelection liefert die gespeicherte, noch nicht gelaufene Auswahl
@@ -475,16 +486,32 @@ func (h *Host) pendingSelection() *selection.Selection {
 // SaveSelection keeps the selection for the next run. A nil expert list keeps
 // the expert-mode part of the current selection, the pending one or the
 // node's. Otherwise expert and devices replace it.
-func (h *Host) SaveSelection(ctx context.Context, stepsMap map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage) error {
+func (h *Host) SaveSelection(ctx context.Context, stepsMap map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]hostapi.ExpertSource) error {
 	next := &selection.Selection{Steps: stepsMap, HAPorts: haPorts}
+	var current *selection.Selection
+	if expert == nil || sources == nil {
+		current = h.effectiveSelection()
+	}
 	if expert == nil {
-		if current := h.effectiveSelection(); current != nil {
+		if current != nil {
 			next.HAPortsExpert = current.HAPortsExpert
 			next.ExpertDevices = current.ExpertDevices
 		}
 	} else {
 		next.HAPortsExpert = expert
 		next.ExpertDevices = devices
+	}
+	if sources == nil {
+		if current != nil {
+			next.HAPortsExpertSources = current.HAPortsExpertSources
+		}
+	} else {
+		next.HAPortsExpertSources = make(map[string]selection.ExpertSource, len(sources))
+		for domain, src := range sources {
+			next.HAPortsExpertSources[domain] = selection.ExpertSource{
+				Kind: src.Kind, Repo: src.Repo, Commit: src.Commit, ConfirmedCommit: src.ConfirmedCommit,
+			}
+		}
 	}
 	valid, err := selection.Validate(next)
 	if err != nil {
