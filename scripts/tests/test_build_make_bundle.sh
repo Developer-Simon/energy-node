@@ -88,6 +88,17 @@ grep -q '^User=pruef$' "$out/ha/energy-node-ha@.service" \
   || fail "HA-Port-Unit nicht auf den Benutzer gerendert" "$(cat "$out/ha/energy-node-ha@.service")"
 grep -q '\benergynode\b' "$out/ha/energy-node-ha@.service" \
   && fail "Platzhalter in der HA-Port-Unit" "$(cat "$out/ha/energy-node-ha@.service")"
+# HACS-Unit: ohne User= (DynamicUser), Sandbox-Platzhalter bleibt bis Schritt 87.
+[[ -f "$out/ha/energy-node-ha-hacs@.service" ]] \
+  || fail "ha/energy-node-ha-hacs@.service fehlt im Bundle"
+grep -q '^User=' "$out/ha/energy-node-ha-hacs@.service" \
+  && fail "HACS-Unit enthaelt User=" "$(cat "$out/ha/energy-node-ha-hacs@.service")"
+grep -qx '@SANDBOX@' "$out/ha/energy-node-ha-hacs@.service" \
+  || fail "HACS-Unit ohne @SANDBOX@-Zeile" "$(cat "$out/ha/energy-node-ha-hacs@.service")"
+[[ -f "$out/ha/ha-hacs-sandbox.conf" ]] \
+  || fail "ha/ha-hacs-sandbox.conf fehlt im Bundle"
+grep -qx 'DynamicUser=yes' "$out/ha/ha-hacs-sandbox.conf" \
+  || fail "Sandbox-Vorlage ohne DynamicUser=yes" "$(cat "$out/ha/ha-hacs-sandbox.conf")"
 grep -q 'energynode' "$out/services/shelly/shelly-rpc.service" \
   && fail "Platzhalter in der Dienst-Unit" "$(cat "$out/services/shelly/shelly-rpc.service")"
 grep -q 'energynode' "$out/dashboard/energy-node-dashboard.service" \

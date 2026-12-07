@@ -78,6 +78,10 @@ The runner starts one integration with all its configured records:
 python3 -m energy_node_common.ha <domain> --config /etc/energy-node/config.json --language de
 ```
 
+The runner also takes `--devices FILE` and `--mqtt-password-file FILE`. They
+replace the devices file from the config and the MQTT password file, and without
+them the runner behaves as before.
+
 The systemd template `energy-node-ha@.service` runs it as
 `energy-node-ha@<domain>.service` and restarts it after a failure. If setup
 fails, for example because the API is not reachable, the runner reports the
@@ -85,6 +89,15 @@ service offline with the reason and exits with code 1. Without configured
 devices, with a devices file it cannot read, or when the port package
 `energy_node_ha_<domain>` is not installed, it exits with code 2 before it
 connects to MQTT.
+
+## Sandboxed unit for HACS ports
+
+`energy-node-ha-hacs@.service` runs a port from a Custom Integration without
+`User=`. It leaves the choice of the user to `DynamicUser=yes` and gets the
+hardening from `ha-hacs-sandbox.conf`. Step 87 replaces the line `@SANDBOX@` with
+the conf and fills in its placeholders. The devices file and the MQTT password
+come in as systemd credentials (`LoadCredential=`) and reach the runner through
+`--devices` and `--mqtt-password-file`.
 
 ## Smoke test
 

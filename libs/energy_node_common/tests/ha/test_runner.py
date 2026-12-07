@@ -171,3 +171,34 @@ def test_unit_template():
     text = UNIT.read_text(encoding="utf-8")
     assert "ExecStart=/usr/bin/python3 -m energy_node_common.ha %i --config /etc/energy-node/config.json" in text
     assert "Restart=on-failure" in text
+
+
+def test_runner_devices_arg_overrides_config(tmp_path, capsys):
+    config = write_config(tmp_path)
+    write_devices(tmp_path, _values())
+    override = tmp_path / "override" / "ha_fake_devices.json"
+    override.parent.mkdir()
+    override.write_text("{", encoding="utf-8")
+    args = runner.parse_args(["fake", "--config", str(config), "--devices", str(override)])
+
+    def no_client(**kwargs):
+        raise AssertionError("MQTT client must not be built for an invalid devices file")
+
+    code = asyncio.run(runner.run(args, client_factory=no_client))
+    assert code == 2
+    assert str(override) in capsys.readouterr().err
+
+
+def test_runner_password_file_arg_overrides_config(tmp_path, capsys):
+    config = write_config(tmp_path)
+    write_devices(tmp_path, _values())
+    missing = tmp_path / "no-such-password"
+    args = runner.parse_args(["fake", "--config", str(config),
+                              "--mqtt-password-file", str(missing)])
+
+    def no_client(**kwargs):
+        raise AssertionError("MQTT client must not be built without a readable password")
+
+    code = asyncio.run(runner.run(args, client_factory=no_client))
+    assert code == 2
+    assert str(missing) in capsys.readouterr().err
