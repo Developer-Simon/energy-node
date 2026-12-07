@@ -146,12 +146,19 @@ func monitoringForecast(check *autolearn.ForecastCheck, season *autolearn.Season
 	if d, ok := doc(); ok {
 		readers = autolearn.LearnedReaders(d, "site/surplus_left_wh")
 	}
+	var today *httpapi.MonitoringForecastToday
+	day := now.Format("2006-01-02")
+	if wh, ok := check.PendingForecast(day); ok {
+		today = &httpapi.MonitoringForecastToday{Day: day, ForecastWh: wh}
+	}
 	return httpapi.MonitoringForecast{
 		Forecast: httpapi.MonitoringForecastCheck{
-			Needed:    autolearn.ForecastWindow,
-			UseMedian: check.UseSeasonMedian(),
-			Days:      check.Days(),
-			Readers:   readers,
+			Needed:      autolearn.ForecastWindow,
+			MinCompared: autolearn.ForecastMinCompared,
+			UseMedian:   check.UseSeasonMedian(),
+			Today:       today,
+			Days:        check.Days(),
+			Readers:     readers,
 		},
 		Season: httpapi.SeasonView(year, week, season.Weeks(from, to)),
 	}
