@@ -155,7 +155,7 @@ func buildBody(t *testing.T, cache, domain, arch, status, extra string) string {
 	if err := os.MkdirAll(port, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return `{"status":"` + status + `","domain":"` + domain + `","port_dir":"` + port + `"` + extra + `}`
+	return `{"status":"` + status + `","domain":"` + domain + `","port_dir":"` + filepath.ToSlash(port) + `"` + extra + `}`
 }
 
 func TestLoadReportsKeepsOkOnly(t *testing.T) {
@@ -175,12 +175,12 @@ func TestLoadReportsKeepsOkOnly(t *testing.T) {
 func TestLoadReportsSkipsMissingPortDir(t *testing.T) {
 	cache := t.TempDir()
 	writeBuildReport(t, cache, "nulldir", "arm64", `{"status":"ok","domain":"nulldir","port_dir":null}`)
-	writeBuildReport(t, cache, "gone", "arm64", `{"status":"ok","domain":"gone","port_dir":"`+filepath.Join(cache, "gone")+`"}`)
+	writeBuildReport(t, cache, "gone", "arm64", `{"status":"ok","domain":"gone","port_dir":"`+filepath.ToSlash(filepath.Join(cache, "gone"))+`"}`)
 	plain := filepath.Join(cache, "plain")
 	if err := os.WriteFile(plain, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	writeBuildReport(t, cache, "plain", "arm64", `{"status":"ok","domain":"plain","port_dir":"`+plain+`"}`)
+	writeBuildReport(t, cache, "plain", "arm64", `{"status":"ok","domain":"plain","port_dir":"`+filepath.ToSlash(plain)+`"}`)
 	reports, err := LoadReports(cache, "arm64")
 	if err != nil {
 		t.Fatalf("LoadReports: %v", err)

@@ -201,7 +201,7 @@ func TestExpertPortsListsComponentsAndTheBuildsOfTheNodeArch(t *testing.T) {
 	if err := os.MkdirAll(port, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	report := `{"status":"ok","domain":"sample","reason":null,"detail":"","warnings":[],"missing_names":[],"pretest":"ok","issue_url":null,"port_dir":"` + port + `"}`
+	report := `{"status":"ok","domain":"sample","reason":null,"detail":"","warnings":[],"missing_names":[],"pretest":"ok","issue_url":null,"port_dir":"` + filepath.ToSlash(port) + `"}`
 	if err := os.WriteFile(filepath.Join(buildsDir, "sample-arm64.json"), []byte(report), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func cachedBuildReport(t *testing.T, cache, domain, extra string) {
 	if err := os.MkdirAll(port, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	body := `{"status":"ok","domain":"` + domain + `","port_dir":"` + port + `"` + extra + `}`
+	body := `{"status":"ok","domain":"` + domain + `","port_dir":"` + filepath.ToSlash(port) + `"` + extra + `}`
 	if err := os.WriteFile(filepath.Join(builds, domain+"-arm64.json"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
