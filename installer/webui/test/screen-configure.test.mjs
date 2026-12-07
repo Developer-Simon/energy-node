@@ -467,3 +467,135 @@ test('Expertenbereich: der Knopf Fehlerbericht erscheint bei jedem Bericht mit i
   await settle();
   assert.equal(document.querySelector('.expert-issue'), null, 'ohne Link kein Knopf');
 });
+
+// Der Hinweis der Komponente: die Felder stehen als Liste über der Geräteliste.
+const HINT_REPORT = {
+  status: 'ok', pretest: 'passed', warnings: [], missing_names: [], port_dir: null, issue_url: null,
+  devices_hint: {
+    keys: [
+      { key: 'host', where: 'data', required: true, secret: false, default: null, label: 'Rechner', description: 'Adresse im Netz' },
+      { key: 'token', where: 'options', required: false, secret: true, default: null, label: null, description: null },
+    ],
+    warnings: [],
+  },
+};
+
+test('Expertenbereich: ein Bericht mit Hinweis zeigt die Felder und die Vorlage nimmt die Schluessel auf', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  data().expertReports = { sample_sensor: HINT_REPORT };
+  await settle();
+  const hint = document.querySelector('.expert-hint');
+  assert.ok(hint, 'die Liste steht bei einem Bericht mit Hinweis');
+  assert.ok(hint.textContent.includes(window.I18n.t('configure.expert.hint.heading')), 'Überschrift da');
+  const rows = hint.querySelectorAll('.expert-field');
+  assert.equal(rows.length, 2, 'ein Feld je Schluessel');
+  assert.ok(rows[0].textContent.includes('host'), 'Schluessel host');
+  assert.ok(rows[0].textContent.includes('Rechner'), 'Bezeichnung');
+  assert.ok(!rows[0].textContent.includes(window.I18n.t('configure.expert.hint.optional')), 'host ist Pflicht');
+  assert.ok(rows[1].textContent.includes(window.I18n.t('configure.expert.hint.optional')), 'token ist optional');
+  assert.equal(rows[0].querySelector('input').type, 'text');
+  assert.equal(rows[1].querySelector('input').type, 'password', 'geheime Werte sind verdeckt');
+  const input = rows[0].querySelector('input');
+  input.value = '10.0.0.5';
+  input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await settle();
+  assert.ok(document.querySelector('.expert-json').value.includes('"host": "10.0.0.5"'), 'das Feld schreibt ins JSON');
+  let copied = '';
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (value) => { copied = value; } } });
+  document.querySelector('.expert-prompt button').click();
+  await settle();
+  assert.ok(copied.includes('sample_sensor') && copied.includes('data.host'), 'Domain und Schluessel im Prompt');
+  assert.ok(!copied.includes('10.0.0.5'), 'eingetragene Werte bleiben draussen');
+  const text = document.querySelector('.expert-json').value;
+  assert.ok(text.includes('"host"') && text.includes('"token"'), 'die Vorlage enthaelt beide Schluessel');
+});
+
+test('Expertenbereich: ohne Hinweis gibt es keine Liste und die Vorlage bleibt die alte', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { devices_hint: null }) };
+  await settle();
+  assert.equal(document.querySelector('.expert-hint'), null, 'keine Liste');
+  assert.equal(document.querySelector('.expert-json').value, window.Services.expertTemplate);
+});
+
+test('Expertenbereich: der Zaehler meldet alles ausgefuellt, sobald alle Werte gesetzt sind', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  data().expertReports = { sample_sensor: HINT_REPORT };
+  await settle();
+  const count = document.querySelector('.expert-count');
+  assert.equal(count.textContent, window.I18n.t('configure.expert.hint.empty', { n: 2 }));
+  data().setExpertText(JSON.stringify([{ id: '1', name: 'sample_sensor', data: { host: '10.0.0.5' }, options: { token: 'abc' } }]));
+  await settle();
+  assert.equal(count.textContent, window.I18n.t('configure.expert.hint.complete'));
+});
+
+test('Expertenbereich: ein veralteter Bau zeigt den Hinweis mit Neu-bauen-Knopf und den Chip in der Poolzeile', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  const poolChip = () => [...document.querySelectorAll('.expert-row .expert-tag')]
+    .find((tag) => tag.textContent === window.I18n.t('configure.expert.stale'));
+  data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { stale: true }) };
+  await settle();
+  const stale = document.querySelector('.expert-stale');
+  assert.ok(stale, 'der Hinweis steht bei einem veralteten Bau');
+  assert.equal(stale.querySelector('.expert-tag').textContent, window.I18n.t('configure.expert.stale'));
+  assert.equal(stale.querySelector('.expert-build').textContent, window.I18n.t('configure.expert.rebuild'));
+  assert.ok(poolChip(), 'der Chip steht in der Poolzeile');
+  assert.notEqual(poolChip().style.display, 'none', 'Poolchip sichtbar bei veraltet');
+  data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { stale: false }) };
+  await settle();
+  assert.equal(document.querySelector('.expert-stale'), null, 'aktueller Bau ohne Hinweis');
+  assert.equal(poolChip().style.display, 'none', 'Poolchip weg bei aktuell');
+});
+
+test('Expertenbereich: ein zweiter Ladeauftrag startet keine zweite Anfrage, solange die erste laeuft', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  let gets = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  window.fetch = async (url) => {
+    if (!String(url).endsWith('/api/ha-ports/expert')) {
+      throw new Error(`unexpected ${url}`);
+    }
+    gets++;
+    await gate;
+    return { ok: true, status: 200, json: async () => ({ status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} }) };
+  };
+  data().expertView = null;
+  data().loadExpert();
+  data().toggleExpert();
+  await settle();
+  assert.equal(gets, 1, 'nur eine Anfrage, solange die erste aussteht');
+  release();
+  await settle();
+  assert.equal(data().expertView.status, 'ok', 'die Antwort kommt an');
+});
+
+test('Expertenbereich: ein geladenes Angebot ersetzt einen Bericht aus dem Bau nicht', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  const report = (status) => ({
+    status, pretest: 'passed', warnings: [], missing_names: [], devices_hint: null, issue_url: null, port_dir: null,
+  });
+  window.fetch = async () => ({
+    ok: true, status: 200,
+    json: async () => ({ status: 'ok', python: '3.13.1', pretest: true, components: [], builds: { other_port: report('rejected'), sample_sensor: report('rejected') } }),
+  });
+  data().expertReports = { built_here: report('ok'), sample_sensor: report('ok') };
+  await data().loadExpert();
+  assert.equal(data().expertReports.built_here.status, 'ok', 'der Bericht aus dem Bau bleibt');
+  assert.equal(data().expertReports.other_port.status, 'rejected', 'ein geladener Bericht kommt dazu');
+  assert.equal(data().expertReports.sample_sensor.status, 'ok', 'der Bericht der Seite gewinnt');
+});

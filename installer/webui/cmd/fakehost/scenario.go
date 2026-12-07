@@ -722,6 +722,13 @@ func fixtureExpert(name string) (*hostapi.ExpertPortsView, *hostapi.ExpertReport
 		return view, &hostapi.ExpertReport{
 			Status: "ok", Pretest: "ok", Warnings: []string{},
 			MissingNames: []string{}, PortDir: strptr("ha-expert/builds/sample_sensor-arm64"),
+			DevicesHint: &hostapi.DevicesHint{
+				Keys: []hostapi.HintKey{
+					{Key: "host", Where: "data", Required: true, Label: strptr("Host"), Description: strptr("Address of the device in your network")},
+					{Key: "api_key", Where: "data", Required: true, Secret: true, Label: strptr("API key"), Description: strptr("Access key from the device settings")},
+				},
+				Warnings: []string{},
+			},
 		}
 	case "ha-expert-no-python":
 		return empty("no_python"), nil

@@ -34,9 +34,14 @@
       expertDomain: '',
       expertReports: {},
       expertBusy: false,
+      expertLoading: false,
       expertConfirm: false,
       expertPorts: [],
       expertDeviceText: {},
+      // Der Prompt fuer den Coding-Agenten: kurz "Kopiert", ohne Zwischenablage
+      // der Text zum Markieren.
+      expertPromptCopied: false,
+      expertPromptText: '',
 
       get shell() {
         return window.Installer.shell;
@@ -343,18 +348,27 @@
       // Der Expertenbereich laedt das Angebot beim Oeffnen der Seite, damit der
       // Zustand schon eingeklappt in der Karte steht. Scheitert es, zeigt die
       // Karte "Katalog nicht erreichbar".
+      // Ein zweiter Aufruf waehrend des Ladens startet keine zweite Anfrage.
+      // Berichte, die diese Seite schon hat (etwa aus einem Bau), gewinnen
+      // gegen das geladene Angebot.
       async loadExpert() {
+        if (this.expertLoading) {
+          return;
+        }
+        this.expertLoading = true;
         try {
           this.expertView = await window.Api.get('/api/ha-ports/expert');
         } catch (err) {
           this.expertView = { status: 'offline', python: '', pretest: false, components: [], builds: {} };
+        } finally {
+          this.expertLoading = false;
         }
         var builds = this.expertView.builds || {};
         var reports = {};
         Object.keys(builds).forEach(function (domain) {
           reports[domain] = this.normalizeReport(builds[domain]);
         }, this);
-        this.expertReports = reports;
+        this.expertReports = Object.assign(reports, this.expertReports);
       },
 
       toggleExpert() {
@@ -383,6 +397,8 @@
       // andere Domain verlangt die Bestaetigung neu.
       syncExpertDomain() {
         this.expertDomain = String(this.expertQuery || '').trim();
+        this.expertPromptText = '';
+        this.expertPromptCopied = false;
         this.expertConfirm = false;
       },
 
@@ -395,6 +411,11 @@
       normalizeReport(report) {
         report.warnings = report.warnings || [];
         report.missing_names = report.missing_names || [];
+        report.devices_hint = report.devices_hint || null;
+        if (report.devices_hint) {
+          report.devices_hint.keys = report.devices_hint.keys || [];
+          report.devices_hint.warnings = report.devices_hint.warnings || [];
+        }
         return report;
       },
 
@@ -433,8 +454,72 @@
         }
       },
 
+      // Ohne gespeicherten Text: ein fertiger Bericht bringt seine Felder mit,
+      // sonst die alte Vorlage.
       expertText(domain) {
-        return this.expertDeviceText[domain] !== undefined ? this.expertDeviceText[domain] : window.Services.expertTemplate;
+        if (this.expertDeviceText[domain] !== undefined) {
+          return this.expertDeviceText[domain];
+        }
+        var report = this.expertReports[domain];
+        if (report && report.status === 'ok') {
+          return window.Services.expertTemplateFor(domain, report.devices_hint, domain);
+        }
+        return window.Services.expertTemplate;
+      },
+
+      // Die Felder der Komponente, nur bei einem ok-Bericht mit mindestens einem Schluessel.
+      get currentHint() {
+        var report = this.currentReport;
+        var hint = report && report.status === 'ok' ? report.devices_hint : null;
+        return hint && hint.keys.length ? hint : null;
+      },
+
+      get expertEmptyCount() {
+        return window.Services.expertEmptyFields(this.expertText(this.expertDomain));
+      },
+
+      get expertHasSecret() {
+        return !!this.currentHint && this.currentHint.keys.some(function (item) { return !!item.secret; });
+      },
+
+      // Die Liste ist nicht vollstaendig, wenn die Komponente Schluessel dynamisch liest.
+      get expertHintDynamic() {
+        var hint = this.currentReport && this.currentReport.devices_hint;
+        return !!hint && hint.warnings.indexOf('dynamic_access') !== -1;
+      },
+
+      get expertHintTruncated() {
+        var hint = this.currentReport && this.currentReport.devices_hint;
+        return !!hint && hint.warnings.indexOf('truncated') !== -1;
+      },
+
+      get expertFields() {
+        return window.Services.expertFields(this.currentHint, this.expertText(this.expertDomain));
+      },
+
+      setExpertField(input, raw) {
+        this.setExpertText(window.Services.expertSetField(this.expertText(this.expertDomain), this.expertDomain, input, raw));
+      },
+
+      async copyExpertPrompt() {
+        var domain = this.expertDomain;
+        var report = this.currentReport;
+        var text = window.I18n.t('configure.expert.prompt.text', window.Services.expertPromptParams(domain, report && report.devices_hint));
+        try {
+          if (!window.navigator.clipboard || !window.navigator.clipboard.writeText) {
+            this.expertPromptText = text;
+            return;
+          }
+          await window.navigator.clipboard.writeText(text);
+        } catch (err) {
+          this.expertPromptText = text;
+          return;
+        }
+        var self = this;
+        this.expertPromptText = '';
+        this.expertPromptCopied = true;
+        window.clearTimeout(this.expertPromptTimer);
+        this.expertPromptTimer = window.setTimeout(function () { self.expertPromptCopied = false; }, 2000);
       },
 
       setExpertText(value) {
@@ -451,6 +536,12 @@
         return this.expertPorts.every(function (domain) {
           return window.Services.parseExpertDevices(self.expertText(domain)) !== null;
         });
+      },
+
+      // Ein gebauter Expertenport, dessen Quellen sich seit dem Bau geaendert haben.
+      expertStale(domain) {
+        var report = this.expertReports[domain];
+        return !!report && report.status === 'ok' && report.stale === true;
       },
 
       expertOn(domain) {

@@ -9,7 +9,7 @@
 - **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
 - **installer:** offer Home Assistant ports in the selection (#321) (9642317)
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
-- **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323)
+- **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
 - **dashboard:** mark expert-mode ports as not signed (312a903)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
 - **installer:** offer Home Assistant ports and stage them before the run (8238c6b)

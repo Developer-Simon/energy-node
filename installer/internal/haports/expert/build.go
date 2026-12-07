@@ -6,21 +6,51 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/Developer-Simon/energy-node-webui/hostapi"
 )
 
 // Report is the result of one builder run, read from the file that
 // `expert --report` writes. Nullable fields are pointers so that null stays
-// null when the report goes on to the web UI.
+// null when the report goes on to the web UI. BuilderSHA and LayerSHA are
+// stamped by the installer after an ok build, Stale is set when a build no
+// longer matches the current wheels.
 type Report struct {
-	Status       string   `json:"status"`
-	Domain       string   `json:"domain"`
-	Reason       *string  `json:"reason"`
-	Detail       string   `json:"detail"`
-	Warnings     []string `json:"warnings"`
-	MissingNames []string `json:"missing_names"`
-	Pretest      string   `json:"pretest"`
-	IssueURL     *string  `json:"issue_url"`
-	PortDir      *string  `json:"port_dir"`
+	Status       string       `json:"status"`
+	Domain       string       `json:"domain"`
+	Reason       *string      `json:"reason"`
+	Detail       string       `json:"detail"`
+	Warnings     []string     `json:"warnings"`
+	MissingNames []string     `json:"missing_names"`
+	Pretest      string       `json:"pretest"`
+	IssueURL     *string      `json:"issue_url"`
+	PortDir      *string      `json:"port_dir"`
+	DevicesHint  *DevicesHint `json:"devices_hint"`
+	BuilderSHA   string       `json:"builder_sha,omitempty"`
+	LayerSHA     string       `json:"layer_sha,omitempty"`
+	Stale        bool         `json:"stale"`
+}
+
+// DevicesHint and HintKey are the web UI types, the builder report carries them as is.
+type (
+	DevicesHint = hostapi.DevicesHint
+	HintKey     = hostapi.HintKey
+)
+
+// DevicesHintView copies a hint for the web UI. Its lists are never nil.
+func DevicesHintView(h *DevicesHint) *DevicesHint {
+	if h == nil {
+		return nil
+	}
+	view := *h
+	if view.Keys == nil {
+		view.Keys = []HintKey{}
+	}
+	if view.Warnings == nil {
+		view.Warnings = []string{}
+	}
+	return &view
 }
 
 // Component is one integration the builder knows. Curated ones ship with
@@ -102,4 +132,76 @@ func LoadReport(path string) (*Report, error) {
 		return nil, fmt.Errorf("builder report %s has unknown status %q", path, rep.Status)
 	}
 	return &rep, nil
+}
+
+// StampReport writes the builder and layer hashes a build was made with into
+// its report file. All other fields stay as the builder wrote them.
+func StampReport(cacheDir, domain, arch, builderSHA, layerSHA string) error {
+	_, reportPath := BuildPaths(cacheDir, domain, arch)
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return fmt.Errorf("parsing builder report %s: %w", reportPath, err)
+	}
+	builder, err := json.Marshal(builderSHA)
+	if err != nil {
+		return err
+	}
+	layer, err := json.Marshal(layerSHA)
+	if err != nil {
+		return err
+	}
+	fields["builder_sha"] = builder
+	fields["layer_sha"] = layer
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(reportPath, out, 0o644)
+}
+
+// LoadReports reads the builds of arch from the cache, keyed by domain. Only
+// builds that are ok and whose port folder still exists are kept. A file that
+// does not parse is skipped. A missing builds folder gives an empty map.
+func LoadReports(cacheDir, arch string) (map[string]Report, error) {
+	out := map[string]Report{}
+	suffix := "-" + arch + ".json"
+	matches, err := filepath.Glob(filepath.Join(cacheDir, "ha-expert", "builds", "*"+suffix))
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range matches {
+		rep, err := LoadReport(file)
+		if err != nil || rep.Status != "ok" || rep.PortDir == nil {
+			continue
+		}
+		if info, err := os.Stat(*rep.PortDir); err != nil || !info.IsDir() {
+			continue
+		}
+		out[strings.TrimSuffix(filepath.Base(file), suffix)] = *rep
+	}
+	return out, nil
+}
+
+// ViewBuilds merges the cached builds with the builds of this session, the
+// session wins for the same domain. A cached build is stale when its hashes
+// differ from the current ones or are missing. While the current hashes are
+// unknown, nothing is stale.
+func ViewBuilds(cached, session map[string]Report, builderSHA, layerSHA string) map[string]Report {
+	out := make(map[string]Report, len(cached)+len(session))
+	for domain, rep := range cached {
+		rep.Stale = false
+		if builderSHA != "" && layerSHA != "" {
+			rep.Stale = rep.BuilderSHA != builderSHA || rep.LayerSHA != layerSHA || rep.BuilderSHA == "" || rep.LayerSHA == ""
+		}
+		out[domain] = rep
+	}
+	for domain, rep := range session {
+		rep.Stale = false
+		out[domain] = rep
+	}
+	return out
 }

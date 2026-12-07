@@ -1,18 +1,21 @@
 # Changelog
 
-## v0.4.2-pre.3 (2026-12-06)
+## v0.4.2-pre.4 (2026-12-07)
 
 ### Features
 
 - **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
 - **installer:** offer Home Assistant ports in the selection (#321) (9642317)
+- **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
+- **installer:** carry the devices hint of an expert build to the web UI (b6781e7)
+- **installer:** list expert builds from the cache after a restart (e735185)
+- **installer:** Fill in expert-mode devices in one field per setting, prefilled from the integration (#325)
 - **installer:** find Python on the PC and prepare the expert-mode builder (4de843c)
 - **installer:** call the expert-mode builder and read its report (8bf1242)
 - **installer:** keep expert-mode ports in the selection (d9bc2b4)
 - **installer:** build expert-mode ports on the PC and stage them for the node (fbcb68e)
 - **installer:** expose the expert-mode builder to the web UI (d701a50)
 - **installer:** drive the real expert-mode builder from a dev fakehost (d140b34)
-- **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323)
 - **installer:** verify the ports catalog and compute which ports a node can run (280fd12)
 - **installer:** download the ports catalog and the wheels of selected ports (2a2ca55)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
@@ -22,12 +25,16 @@
 
 ### Fixes
 
+- **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **installer:** install paho-mqtt in the expert-mode builder venv (e5d9a84)
 - **installer:** install the builder and layer wheels without resolving dependencies (8f28324)
 - **installer:** install setuptools and wheel into the expert-mode builder venv (fe33555)
 - **installer:** give the expert fakehost the scenario fixtures (6ba05b6)
-- **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **installer:** use the primary group when claiming the staging directory (737e97f)
+
+### Tests
+
+- **installer:** write port folders into the report JSON with forward slashes (740eafc)
 
 ## v0.4.0 (2026-11-30)
 

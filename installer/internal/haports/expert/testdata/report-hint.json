@@ -1,0 +1,18 @@
+{
+  "status": "ok",
+  "domain": "nina",
+  "reason": null,
+  "detail": "",
+  "warnings": [],
+  "missing_names": [],
+  "pretest": "ok",
+  "issue_url": null,
+  "port_dir": "/cache/ha-expert/builds/nina-arm64",
+  "devices_hint": {
+    "keys": [
+      {"key": "host", "where": "data", "required": true, "default": null, "secret": false, "label": "Host", "description": "Adresse des Geraets"},
+      {"key": "api_key", "where": "data", "required": true, "default": null, "secret": true, "label": "API-Schluessel", "description": null}
+    ],
+    "warnings": ["nina: Geraet ohne Standort"]
+  }
+}

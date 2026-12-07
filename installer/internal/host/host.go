@@ -20,6 +20,7 @@ import (
 	"github.com/Developer-Simon/energy-node-installer/internal/bundlesource"
 	"github.com/Developer-Simon/energy-node-installer/internal/credstore"
 	"github.com/Developer-Simon/energy-node-installer/internal/diag"
+	"github.com/Developer-Simon/energy-node-installer/internal/haports/expert"
 	"github.com/Developer-Simon/energy-node-installer/internal/media"
 	"github.com/Developer-Simon/energy-node-installer/internal/selection"
 	"github.com/Developer-Simon/energy-node-installer/internal/steps"
@@ -75,6 +76,9 @@ type Host struct {
 	// expertBuilding ist wahr, solange ein Probebau laeuft. Ein zweiter
 	// Bau bekommt BUSY.
 	expertBuilding bool
+	// expertSession sind die Berichte der Probebaue dieser Sitzung, Schluessel
+	// ist Domain-Arch. Sie ueberschreiben die Berichte aus dem Cache.
+	expertSession map[string]expert.Report
 
 	creds *savedCredentials
 

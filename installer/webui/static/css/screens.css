@@ -244,8 +244,39 @@
 .app[data-screen="configure"] .expert-banner{margin:.7rem 0 0}
 .app[data-screen="configure"] .expert-search input:disabled{opacity:.5;cursor:not-allowed}
 .app[data-screen="configure"] .expert-row .expert-tag{margin-left:.45rem}
+.app[data-screen="configure"] .expert-stale{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.app[data-screen="configure"] .expert-tag--wrap{white-space:normal}
 .app[data-screen="configure"] .expert-issue{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem}
 .app[data-screen="configure"] .expert-issue .hint{margin:0}
+.app[data-screen="configure"] .expert-hint{display:flex;flex-direction:column;gap:.45rem;min-width:0;margin:.2rem 0 0}
+.app[data-screen="configure"] .expert-hint-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.2rem .6rem;padding:0 .15rem}
+.app[data-screen="configure"] .expert-hint-h{margin:0;font-size:.9rem;font-weight:650;letter-spacing:-.005em;color:var(--text-strong)}
+.app[data-screen="configure"] .expert-count{font-size:.74rem;font-variant-numeric:tabular-nums;color:var(--warn)}
+.app[data-screen="configure"] .expert-count.done{color:var(--ok)}
+.app[data-screen="configure"] .expert-fields{list-style:none;margin:0;padding:0;min-width:0;border-radius:var(--radius-md);border:1px solid var(--border-soft);background:var(--panel);overflow:hidden}
+.app[data-screen="configure"] .expert-field{display:flex;flex-direction:column;gap:.35rem;min-width:0;padding:.7rem .75rem}
+.app[data-screen="configure"] .expert-field + .expert-field{border-top:1px solid var(--border-soft)}
+.app[data-screen="configure"] .expert-field-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.15rem .5rem;min-width:0}
+.app[data-screen="configure"] .expert-field-t{min-width:0;overflow-wrap:anywhere;font-size:.84rem;font-weight:600;color:var(--text)}
+.app[data-screen="configure"] .expert-key,.app[data-screen="configure"] .expert-sub{min-width:0;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.7rem;color:var(--text-muted)}
+.app[data-screen="configure"] .expert-optional{margin-left:auto;font-size:.7rem;color:var(--text-muted)}
+.app[data-screen="configure"] .expert-desc,.app[data-screen="configure"] .expert-foot{margin:0;min-width:0;overflow-wrap:anywhere;font-size:.74rem;line-height:1.45;color:var(--text-muted)}
+.app[data-screen="configure"] .expert-foot{padding:0 .15rem}
+.app[data-screen="configure"] .expert-input{display:flex;flex-direction:column;gap:.2rem;min-width:0}
+.app[data-screen="configure"] .expert-input input{width:100%;box-sizing:border-box;min-height:2.25rem;padding:.4rem .65rem;border-radius:var(--radius-sm);border:1px solid var(--border-soft);background:var(--sunken);color:var(--text);font:inherit;font-size:.82rem}
+.app[data-screen="configure"] .expert-input input::placeholder{color:var(--text-faint)}
+.app[data-screen="configure"] .expert-input input:focus-visible,.app[data-screen="configure"] .expert-raw summary:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.app[data-screen="configure"] .expert-input input:disabled{opacity:.5}
+.app[data-screen="configure"] .expert-prompt{display:flex;flex-direction:column;align-items:flex-start;gap:.4rem;min-width:0}
+.app[data-screen="configure"] .expert-prompt .expert-build{transition:transform .1s ease-out}
+.app[data-screen="configure"] .expert-prompt .expert-build:active{transform:scale(.97)}
+.app[data-screen="configure"] .expert-raw{min-width:0}
+.app[data-screen="configure"] .expert-raw summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:2.25rem;padding:0 .15rem;list-style:none;font-size:.8rem;font-weight:600;color:var(--text-subtle);cursor:pointer}
+.app[data-screen="configure"] .expert-raw summary::-webkit-details-marker{display:none}
+.app[data-screen="configure"] .expert-raw summary svg{width:.9rem;height:.9rem;flex:none}
+.app[data-screen="configure"] .expert-raw[open] summary .man-chev{transform:rotate(90deg)}
+.app[data-screen="configure"] .expert-raw .expert-json{min-height:11rem}
+@media (prefers-reduced-motion: reduce){.app[data-screen="configure"] .expert-prompt .expert-build:active{transform:none}}
 
 /* Ergaenzung preview: die Expertenports in der Zusammenfassung, gleiche Zeile wie im Konfigurationsbildschirm. */
 .app[data-screen="preview"] .expert-selected{list-style:none;margin:.45rem 0 0;padding:0;display:flex;flex-direction:column;gap:.25rem}

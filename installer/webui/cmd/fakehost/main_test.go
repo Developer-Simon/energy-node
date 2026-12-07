@@ -443,6 +443,9 @@ func TestTheExpertScenariosOfferTheExpertPorts(t *testing.T) {
 	if report.Status != "ok" || report.Domain != "sample_sensor" || report.Pretest != "ok" {
 		t.Errorf("ha-expert-ok report = %+v", report)
 	}
+	if report.DevicesHint == nil || len(report.DevicesHint.Keys) != 2 || !report.DevicesHint.Keys[1].Secret {
+		t.Errorf("ha-expert-ok devices hint = %+v, want host and a secret api_key", report.DevicesHint)
+	}
 
 	none, err := newScenario("ha-expert-no-python", options{}).ExpertPorts(ctx)
 	if err != nil {

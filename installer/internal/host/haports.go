@@ -489,7 +489,13 @@ func (h *Host) ExpertPorts(ctx context.Context) (*hostapi.ExpertPortsView, error
 	if err != nil {
 		return nil, err
 	}
-	view.Builds = expertBuildReports(cacheDir, manifest.Arch)
+	cached, err := expert.LoadReports(cacheDir, manifest.Arch)
+	if err != nil {
+		return nil, err
+	}
+	session := h.expertSessionBuilds(manifest.Arch)
+	// The hashes of the wheels are not known yet, so no build is stale.
+	view.Builds = expertBuildViews(expert.ViewBuilds(cached, session, "", ""))
 
 	cat, err := h.haPortsCatalogOnce(ctx)
 	if status, ok := haPortsStatus(err); ok && status == "offline" {
@@ -501,6 +507,9 @@ func (h *Host) ExpertPorts(ctx context.Context) (*hostapi.ExpertPortsView, error
 	}
 	if cat.cat.Builder == nil {
 		return view, nil
+	}
+	if _, layerSHA, err := layerWheel(manifest); err == nil {
+		view.Builds = expertBuildViews(expert.ViewBuilds(cached, session, cat.cat.Builder.SHA256, layerSHA))
 	}
 	vpy, err := h.expertBuilderPython(ctx, py, cat, manifest, bundleDir, cacheDir)
 	if err != nil {
@@ -561,8 +570,44 @@ func (h *Host) BuildExpertPort(ctx context.Context, domain string) (*hostapi.Exp
 	if err != nil {
 		return nil, &hostapi.Error{Code: "EXPERT_BUILD_FAILED", Detail: err.Error(), Status: http.StatusInternalServerError}
 	}
+	h.rememberExpertBuild(domain, rep, cacheDir, cat, manifest)
 	view := expertReportView(rep)
 	return &view, nil
+}
+
+// rememberExpertBuild keeps the report of a build of this session. An ok build
+// is stamped with the hashes it was made from, so it can be told apart from
+// a build of newer wheels after a restart. A failed stamp is ignored, the build
+// then shows as outdated later.
+func (h *Host) rememberExpertBuild(domain string, rep *expert.Report, cacheDir string, cat *haPortsCatalog, manifest *bundle.Manifest) {
+	if rep.Status == "ok" {
+		if _, layerSHA, err := layerWheel(manifest); err == nil {
+			builderSHA := cat.cat.Builder.SHA256
+			if expert.StampReport(cacheDir, domain, manifest.Arch, builderSHA, layerSHA) == nil {
+				rep.BuilderSHA, rep.LayerSHA = builderSHA, layerSHA
+			}
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.expertSession == nil {
+		h.expertSession = map[string]expert.Report{}
+	}
+	h.expertSession[domain+"-"+manifest.Arch] = *rep
+}
+
+// expertSessionBuilds returns the builds of arch made in this session, keyed by domain.
+func (h *Host) expertSessionBuilds(arch string) map[string]expert.Report {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := map[string]expert.Report{}
+	suffix := "-" + arch
+	for key, rep := range h.expertSession {
+		if strings.HasSuffix(key, suffix) {
+			out[strings.TrimSuffix(key, suffix)] = rep
+		}
+	}
+	return out
 }
 
 // beginExpertBuild marks a build as running. The returned func clears the mark.
@@ -629,19 +674,11 @@ func layerWheel(manifest *bundle.Manifest) (string, string, error) {
 	return found, manifest.Files[found], nil
 }
 
-// expertBuildReports reads the reports of the builds for arch from the cache.
-// A file that does not parse is left out.
-func expertBuildReports(cacheDir, arch string) map[string]hostapi.ExpertReport {
-	out := map[string]hostapi.ExpertReport{}
-	suffix := "-" + arch + ".json"
-	matches, _ := filepath.Glob(filepath.Join(cacheDir, "ha-expert", "builds", "*"+suffix))
-	for _, file := range matches {
-		rep, err := expert.LoadReport(file)
-		if err != nil {
-			continue
-		}
-		domain := strings.TrimSuffix(filepath.Base(file), suffix)
-		out[domain] = expertReportView(rep)
+// expertBuildViews copies the builder reports of the builds into the views.
+func expertBuildViews(reports map[string]expert.Report) map[string]hostapi.ExpertReport {
+	out := make(map[string]hostapi.ExpertReport, len(reports))
+	for domain, rep := range reports {
+		out[domain] = expertReportView(&rep)
 	}
 	return out
 }
@@ -651,7 +688,8 @@ func expertReportView(rep *expert.Report) hostapi.ExpertReport {
 	view := hostapi.ExpertReport{
 		Status: rep.Status, Domain: rep.Domain, Reason: rep.Reason, Detail: rep.Detail,
 		Warnings: rep.Warnings, MissingNames: rep.MissingNames, Pretest: rep.Pretest,
-		IssueURL: rep.IssueURL, PortDir: rep.PortDir,
+		IssueURL: rep.IssueURL, PortDir: rep.PortDir, DevicesHint: expert.DevicesHintView(rep.DevicesHint),
+		Stale: rep.Stale,
 	}
 	if view.Warnings == nil {
 		view.Warnings = []string{}
