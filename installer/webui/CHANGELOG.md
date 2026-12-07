@@ -1,11 +1,20 @@
 # Changelog
 
-## v0.4.1-pre.3 (2026-12-06)
+## v0.4.1-pre.4 (2026-12-07)
 
 ### Features
 
 - **dashboard:** A compact header whose status chip names the cause of a problem (#316) (6f5aa61)
 - **installer:** offer Home Assistant ports in the selection (#321) (9642317)
+- **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
+- **installer:** carry the devices hint of an expert build to the web UI (b6781e7)
+- **installer:** build the expert device template from the devices hint (52b2625)
+- **installer:** prefill the expert device file from the integration code (3d10e09)
+- **installer:** list expert builds from the cache after a restart (e735185)
+- **installer:** offer a rebuild for outdated expert builds (46fa6d8)
+- **installer:** fill nested defaults into the expert device template (ccf470c)
+- **installer:** edit expert device settings in one field per key (7242edf)
+- **installer:** Fill in expert-mode devices in one field per setting, prefilled from the integration (#325)
 - **installer:** expose the expert-mode builder to the web UI (d701a50)
 - **installer:** add the expert mode to the Home Assistant port selection (ff07951)
 - **installer:** add reason texts for expert-mode build failures (c1778ac)
@@ -14,7 +23,6 @@
 - **installer:** show expert mode as its own card with status and warnings (e1146f4)
 - **installer:** say that curated ports are already verified and selectable in the services list (5092185)
 - **installer:** add the reason text for expert ports without code (11e373b)
-- **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
 - **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
 - **installer:** serve the Home Assistant ports list and add fakehost scenarios (49a898f)
@@ -22,6 +30,8 @@
 
 ### Fixes
 
+- **installer:** warn style for empty fields and unique hint keys (460fdfa)
+- **installer:** keep expert build reports when the offer loads twice (f7330dd)
 - **installer:** give the expert fakehost the scenario fixtures (6ba05b6)
 - **installer:** disable the expert domain field when the mode is unavailable (18349c2)
 - **installer:** keep the web UI tests and the draft in step with the ports grid (1048a5f)
@@ -30,10 +40,18 @@
 
 - **settings:** drop the status field chooser from settings and installer (1b4cce1)
 
+### Documentation
+
+- **installer:** reword the expert field hints (2b865ae)
+
 ### Tests
 
 - **installer:** expect the expert-mode fields in the selection PUT (35e3087)
 - **installer:** add the expert-mode card to the configure reference (07f9d4c)
+
+### Chores
+
+- **installer:** use English sample hint texts in the fake host (a4697c6)
 
 ## v0.4.0 (2026-12-02)
 
