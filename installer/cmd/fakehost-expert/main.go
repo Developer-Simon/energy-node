@@ -68,6 +68,8 @@ func main() {
 	fake.HAPortsView = fixtures.HAPorts("ha-ports-many")
 	fake.ExpertPortsFunc = w.ExpertPorts
 	fake.BuildExpertPortFunc = w.BuildExpertPort
+	fake.HACSFunc = w.HACS
+	fake.BuildHACSFunc = w.BuildHACS
 
 	server, err := hostapi.New(hostapi.Options{Backend: fake, Catalogs: catalogs, Language: *language})
 	if err != nil {

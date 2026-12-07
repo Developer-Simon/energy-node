@@ -267,6 +267,12 @@
         return ((this.selection && this.selection.ha_ports_expert) || []).slice();
       },
 
+      // HACS-Ports tragen ihre eigene Kennzeichnung, wie im Expertenbereich.
+      expertTagText(domain) {
+        var sources = this.selection && this.selection.ha_ports_expert_sources;
+        return window.I18n.t(window.Services.hacsIsSource(sources, domain) ? 'configure.hacs.tag' : 'configure.expert.tag');
+      },
+
       get note() {
         if (!this.manifest) {
           return '';
@@ -423,6 +429,7 @@
               ha_ports: entry.ha_ports || [],
               ha_ports_expert: entry.ha_ports_expert || [],
               ha_ports_expert_devices: entry.ha_ports_expert_devices || {},
+              ha_ports_expert_sources: entry.ha_ports_expert_sources || {},
             });
           } catch (err) {
             this.shell.fail(err);

@@ -202,7 +202,7 @@ func (h *Host) Selection(context.Context) (*hostapi.SelectionView, error) {
 // dashboard-hosted redeploy still only ever reads the node's own
 // selection.json (spec, Ablauf/Aktualisieren) -- there is deliberately no
 // path from this screen back into changing which optional services run.
-func (h *Host) SaveSelection(context.Context, map[string]bool, []string, []string, map[string]json.RawMessage) error {
+func (h *Host) SaveSelection(context.Context, map[string]bool, []string, []string, map[string]json.RawMessage, map[string]hostapi.ExpertSource) error {
 	return &hostapi.Error{Code: "NOT_SUPPORTED", Status: http.StatusNotImplemented}
 }
 
@@ -360,6 +360,17 @@ func (h *Host) ExpertPorts(context.Context) (*hostapi.ExpertPortsView, error) {
 
 // BuildExpertPort implements hostapi.Backend: no trial builds on the dashboard.
 func (h *Host) BuildExpertPort(context.Context, string) (*hostapi.ExpertReport, error) {
+	return nil, &hostapi.Error{Code: "NOT_SUPPORTED", Status: http.StatusNotImplemented}
+}
+
+// HACS implements hostapi.Backend: HACS ports are built on a PC like every
+// expert-mode port.
+func (h *Host) HACS(context.Context, string) (*hostapi.HACSView, error) {
+	return nil, &hostapi.Error{Code: "NOT_SUPPORTED", Status: http.StatusNotImplemented}
+}
+
+// BuildHACS implements hostapi.Backend: no trial builds on the dashboard.
+func (h *Host) BuildHACS(context.Context, hostapi.HACSBuildRequest) (*hostapi.ExpertReport, error) {
 	return nil, &hostapi.Error{Code: "NOT_SUPPORTED", Status: http.StatusNotImplemented}
 }
 

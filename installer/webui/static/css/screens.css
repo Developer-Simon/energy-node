@@ -276,6 +276,23 @@
 .app[data-screen="configure"] .expert-raw summary svg{width:.9rem;height:.9rem;flex:none}
 .app[data-screen="configure"] .expert-raw[open] summary .man-chev{transform:rotate(90deg)}
 .app[data-screen="configure"] .expert-raw .expert-json{min-height:11rem}
+/* Die zwei Quellen des Expertenbereichs (Home Assistant, HACS): je ein Bereich, der
+   beim Wechsel von der Seite gleitet. Verlassen geschieht sofort (x-show). */
+.app[data-screen="configure"] .expert-pane{display:grid;gap:.6rem;opacity:1;transform:translateX(0);transition:opacity .2s cubic-bezier(.23,1,.32,1),transform .2s cubic-bezier(.23,1,.32,1)}
+@starting-style{
+  .app[data-screen="configure"] .expert-pane[data-source="core"]{opacity:0;transform:translateX(-8px)}
+  .app[data-screen="configure"] .expert-pane[data-source="hacs"]{opacity:0;transform:translateX(8px)}
+}
+/* Beide Hinweise liegen in derselben Zelle: der laengere haelt den Platz, das
+   Suchfeld bleibt beim Umschalten stehen. visibility nimmt den ruhenden auch aus
+   dem Screenreader. */
+.app[data-screen="configure"] .expert-notice{display:grid}
+.app[data-screen="configure"] .expert-notice>p{grid-area:1/1}
+.app[data-screen="configure"] .expert-notice>p.idle{visibility:hidden}
+.app[data-screen="configure"] .expert-panel .segmented-option:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){
+  .app[data-screen="configure"] .expert-pane{transition:opacity .2s ease;transform:none}
+}
 @media (prefers-reduced-motion: reduce){.app[data-screen="configure"] .expert-prompt .expert-build:active{transform:none}}
 
 /* Ergaenzung preview: die Expertenports in der Zusammenfassung, gleiche Zeile wie im Konfigurationsbildschirm. */

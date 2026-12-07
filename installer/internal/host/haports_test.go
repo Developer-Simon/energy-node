@@ -359,3 +359,69 @@ func TestStageHAPortsRejectsConflict(t *testing.T) {
 		t.Fatalf("a conflict still touched the node or the catalog: staged=%v catalog=%d", stub.staged, stub.catalogCalls)
 	}
 }
+
+const hacsTestCommit = "0123456789abcdef0123456789abcdef01234567"
+
+// hacsBuildFixture writes an ok HACS build of nina for arm64 whose port.json
+// names portCommit as its source commit.
+func hacsBuildFixture(t *testing.T, cache, portCommit string) {
+	t.Helper()
+	outDir, reportPath := expert.HACSBuildPaths(cache, "nina", "arm64")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	port := `{"format": 1, "expert": true, "domain": "nina", "source": {"kind": "hacs", "repo": "o/nina", "commit": "` + portCommit + `"}}`
+	if err := os.WriteFile(filepath.Join(outDir, "port.json"), []byte(port), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "energy_node_ha_nina.whl"), []byte("wheel"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A Windows path needs escaping inside JSON, so marshal it.
+	portDir, err := json.Marshal(outDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := `{"status": "ok", "domain": "nina", "reason": null, "detail": "", "warnings": [], "missing_names": [], "pretest": "skipped", "issue_url": null, "port_dir": ` + string(portDir) + `}`
+	if err := os.WriteFile(reportPath, []byte(report), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStageHACSCommitMismatch(t *testing.T) {
+	stub := stubHAPorts(t)
+	got := stagedExpert(t, stub)
+	cache := t.TempDir()
+	hacsBuildFixture(t, cache, strings.Repeat("e", 40))
+	h := &Host{cfg: Config{RemoteStateDir: "/s", Resolver: &bundlesource.Resolver{CacheDir: cache}}, manifest: haTestManifest("arm64", true), bundleDir: t.TempDir()}
+	sel := &selection.Selection{Steps: map[string]bool{"87": true}, HAPortsExpert: []string{"nina"},
+		ExpertDevices:        map[string]json.RawMessage{"nina": json.RawMessage(`[{"name": "Meter"}]`)},
+		HAPortsExpertSources: map[string]selection.ExpertSource{"nina": {Kind: "hacs", Repo: "o/nina", Commit: hacsTestCommit, ConfirmedCommit: hacsTestCommit}}}
+
+	err := h.stageHAPorts(context.Background(), &transport.Client{}, sel, &recordingSink{})
+	var hErr *hostapi.Error
+	if !errors.As(err, &hErr) || hErr.Code != "HA_EXPERT_NOT_BUILT" {
+		t.Fatalf("err = %v, want HA_EXPERT_NOT_BUILT", err)
+	}
+	if len(got) != 0 || len(stub.staged) != 0 {
+		t.Fatalf("a build of another commit was staged: %v", stub.staged)
+	}
+}
+
+func TestStageHACSMatchingCommitStages(t *testing.T) {
+	stub := stubHAPorts(t)
+	got := stagedExpert(t, stub)
+	cache := t.TempDir()
+	hacsBuildFixture(t, cache, hacsTestCommit)
+	h := &Host{cfg: Config{RemoteStateDir: "/s", Resolver: &bundlesource.Resolver{CacheDir: cache}}, manifest: haTestManifest("arm64", true), bundleDir: t.TempDir()}
+	sel := &selection.Selection{Steps: map[string]bool{"87": true}, HAPortsExpert: []string{"nina"},
+		ExpertDevices:        map[string]json.RawMessage{"nina": json.RawMessage(`[{"name": "Meter"}]`)},
+		HAPortsExpertSources: map[string]selection.ExpertSource{"nina": {Kind: "hacs", Repo: "o/nina", Commit: hacsTestCommit, ConfirmedCommit: hacsTestCommit}}}
+
+	if err := h.stageHAPorts(context.Background(), &transport.Client{}, sel, &recordingSink{}); err != nil {
+		t.Fatalf("stageHAPorts: %v", err)
+	}
+	if _, ok := got["/s/ha-ports/expert/nina"]; !ok {
+		t.Fatalf("nothing staged for nina: %v", got)
+	}
+}

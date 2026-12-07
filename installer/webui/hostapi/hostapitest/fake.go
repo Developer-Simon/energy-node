@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,6 +69,20 @@ type FakeBackend struct {
 	ExpertPortsFunc     func(ctx context.Context) (*hostapi.ExpertPortsView, error)
 	BuildExpertPortFunc func(ctx context.Context, domain string) (*hostapi.ExpertReport, error)
 
+	// HACSView und HACSErr steuern GET /api/ha-ports/hacs; LastHACSQuery haelt
+	// die Suche des letzten Aufrufs. BuildHACSReport, BuildHACSErr und
+	// LastHACSBuild steuern POST /api/ha-ports/hacs/build.
+	HACSView      *hostapi.HACSView
+	HACSErr       error
+	LastHACSQuery string
+	HACSFunc      func(ctx context.Context, query string) (*hostapi.HACSView, error)
+	// BuildHACSReport ist der Bericht von BuildHACS (Domain wird die angefragte
+	// oder die des Repositorys); BuildHACSFunc ersetzt ihn, wenn gesetzt.
+	BuildHACSReport *hostapi.ExpertReport
+	BuildHACSErr    error
+	LastHACSBuild   hostapi.HACSBuildRequest
+	BuildHACSFunc   func(ctx context.Context, req hostapi.HACSBuildRequest) (*hostapi.ExpertReport, error)
+
 	// SudoErr laesst EnableSudo scheitern, LastSudoPassword haelt fest, was
 	// zuletzt ankam.
 	SudoErr          error
@@ -121,10 +136,14 @@ type FakeBackend struct {
 	SavedExpert        []string
 	SavedExpertSet     bool
 	SavedExpertDevices map[string]json.RawMessage
-	Runs               int
-	LastPackage        hostapi.PackageSelection
-	UploadedName       string
-	UploadedBytes      int
+	// SavedSources sind die HACS-Quellen des letzten SaveSelection, SavedSourcesSet
+	// sagt, ob der Aufruf sie setzte (nil heisst: unveraendert lassen).
+	SavedSources    map[string]hostapi.ExpertSource
+	SavedSourcesSet bool
+	Runs            int
+	LastPackage     hostapi.PackageSelection
+	UploadedName    string
+	UploadedBytes   int
 
 	// Medien: die Views liefern die Vorgaben, MediaTaken markiert belegte
 	// Rechnernamen, MediaWriteErr laesst den Start scheitern und
@@ -251,7 +270,7 @@ func (f *FakeBackend) Selection(ctx context.Context) (*hostapi.SelectionView, er
 	return f.SelectionView, f.SelectionErr
 }
 
-func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage) error {
+func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]hostapi.ExpertSource) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.SaveErr != nil {
@@ -262,12 +281,17 @@ func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, 
 	f.SavedExpertSet = expert != nil
 	f.SavedExpert = expert
 	f.SavedExpertDevices = devices
+	f.SavedSourcesSet = sources != nil
+	f.SavedSources = sources
 	if f.SelectionView != nil {
 		f.SelectionView.Steps = steps
 		f.SelectionView.HAPorts = haPorts
 		if expert != nil {
 			f.SelectionView.HAPortsExpert = expert
 			f.SelectionView.ExpertDevices = devices
+		}
+		if sources != nil {
+			f.SelectionView.HAPortsExpertSources = sources
 		}
 	}
 	return nil
@@ -507,3 +531,46 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 // ErrNotConnected ist der Fehler, den ein Wirt liefert, wenn eine Verbindung
 // fehlt. Tests setzen ihn in ConnectErr oder PrecheckErr.
 var ErrNotConnected = errors.New("not connected")
+
+// HACS gibt HACSView zurueck; ohne View ein leeres Angebot mit Status "ok".
+func (f *FakeBackend) HACS(ctx context.Context, query string) (*hostapi.HACSView, error) {
+	f.mu.Lock()
+	f.LastHACSQuery = query
+	f.mu.Unlock()
+	if f.HACSFunc != nil {
+		return f.HACSFunc(ctx, query)
+	}
+	if f.HACSErr != nil {
+		return nil, f.HACSErr
+	}
+	if f.HACSView == nil {
+		return &hostapi.HACSView{Status: "ok", Results: []hostapi.HACSEntry{}, Builds: map[string]hostapi.ExpertReport{}, Updates: map[string]string{}}, nil
+	}
+	return f.HACSView, nil
+}
+
+// BuildHACS gibt BuildHACSReport zurueck. Ohne Bericht ein ok-Bau der Domain
+// (angefragt oder aus dem Repository-Namen).
+func (f *FakeBackend) BuildHACS(ctx context.Context, req hostapi.HACSBuildRequest) (*hostapi.ExpertReport, error) {
+	f.mu.Lock()
+	f.LastHACSBuild = req
+	f.mu.Unlock()
+	if f.BuildHACSFunc != nil {
+		return f.BuildHACSFunc(ctx, req)
+	}
+	if f.BuildHACSErr != nil {
+		return nil, f.BuildHACSErr
+	}
+	if f.BuildHACSReport == nil {
+		domain := req.Domain
+		if domain == "" {
+			domain = req.Repo[strings.Index(req.Repo, "/")+1:]
+		}
+		return &hostapi.ExpertReport{Status: "ok", Domain: domain, Pretest: "skipped", Warnings: []string{}, MissingNames: []string{}, Domains: []string{}}, nil
+	}
+	report := *f.BuildHACSReport
+	if req.Domain != "" {
+		report.Domain = req.Domain
+	}
+	return &report, nil
+}

@@ -599,3 +599,186 @@ test('Expertenbereich: ein geladenes Angebot ersetzt einen Bericht aus dem Bau n
   assert.equal(data().expertReports.other_port.status, 'rejected', 'ein geladener Bericht kommt dazu');
   assert.equal(data().expertReports.sample_sensor.status, 'ok', 'der Bericht der Seite gewinnt');
 });
+
+// HACS (Projekt F): ein ok-Bericht aus einem Repository. Die Texte kommen fremd
+// und werden nur als Text gezeigt, der Commit steht im Bericht.
+const HACS_COMMIT = 'c'.repeat(40);
+const HACS_REPORT = {
+  status: 'ok', domain: 'nina', reason: null, detail: null, pretest: 'skipped', port_dir: null, issue_url: null,
+  warnings: ['NO_RELEASE: Keine Version', 'ODD_CODE: <img src=x>'], missing_names: [], domains: [],
+  devices_hint: null, stale: false,
+  source: { kind: 'hacs', repo: 'o/nina', listed: true, ref: null, commit: HACS_COMMIT, release: false, archive_sha256: 'd'.repeat(64), license: null },
+};
+const HACS_VIEW = {
+  status: 'ok', stale: false, fetched_at: '', builds: {}, updates: {},
+  results: [{ repo: 'o/nina', domain: 'nina', name: 'Nina', description: '<b>Text</b>', stars: 3, last_version: '1.2.0', last_commit: '', topics: [] }],
+};
+
+test('HACS-Bereich: ein ok-Bericht braucht die Bestaetigung, Warnungen und Fremdtexte bleiben Text', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().hacsView = structuredClone(HACS_VIEW);
+  window.Api.post = async () => structuredClone(HACS_REPORT);
+  data().hacsQuery = 'o/nina';
+  await data().hacsBuild('o/nina', null);
+  await settle();
+  const section = document.querySelector('.expert-pane[data-source="hacs"]');
+  assert.ok(section, 'der HACS-Bereich steht im Expertenbereich');
+  assert.equal(section.querySelector('.expert-list b'), null, 'die Beschreibung ist nur Text');
+  assert.ok(section.querySelector('.expert-list').textContent.includes('Nina'));
+  const warnings = [...section.querySelectorAll('.expert-warn li')].map((li) => li.textContent);
+  assert.equal(warnings[0], window.I18n.t('configure.hacs.warning.NO_RELEASE'), 'bekannter Code zeigt den Katalogtext');
+  assert.equal(warnings[1], 'ODD_CODE: <img src=x>', 'unbekannter Code zeigt den Text');
+  assert.equal(section.querySelector('.expert-warn img'), null, 'kein HTML aus dem Bericht');
+  assert.equal(section.querySelector('.expert-use input').disabled, true, 'ohne Bestaetigung kein Port');
+  section.querySelector('.expert-confirm input').click();
+  await settle();
+  assert.equal(section.querySelector('.expert-use input').disabled, false);
+  section.querySelector('.expert-use input').click();
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(data().expertPorts)), ['nina']);
+  assert.deepEqual(JSON.parse(JSON.stringify(data().expertSourcesPayload())), {
+    nina: { kind: 'hacs', repo: 'o/nina', commit: HACS_COMMIT, confirmed_commit: HACS_COMMIT },
+  });
+  assert.equal(document.querySelector('.expert-selected .expert-tag').textContent, window.I18n.t('configure.hacs.tag'), 'HACS-Kennzeichnung');
+});
+
+test('HACS-Bereich: ein neuer Commit nimmt den Port zurueck und loescht die Bestaetigung', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().hacsView = structuredClone(HACS_VIEW);
+  data().expertPorts = ['nina'];
+  data().expertSources = { nina: { kind: 'hacs', repo: 'o/nina', commit: 'a'.repeat(40), confirmed_commit: 'a'.repeat(40) } };
+  data().hacsQuery = 'o/nina';
+  const rebuilt = structuredClone(HACS_REPORT);
+  rebuilt.source.commit = 'b'.repeat(40);
+  window.Api.post = async () => rebuilt;
+  await data().hacsBuild('o/nina', null);
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(data().expertPorts)), [], 'nicht mehr gewaehlt');
+  assert.equal(data().expertSources.nina.confirmed_commit, '', 'Bestaetigung geloescht');
+  assert.equal(document.querySelector('.expert-pane[data-source="hacs"] .expert-use input').disabled, true);
+});
+
+test('ein Suchtreffer startet den Probebau auch bei leerem Adressfeld', async () => {
+  const { screen } = await mount();
+  screen.expertView = { status: 'ok' };
+  screen.hacsQuery = '';
+  assert.equal(screen.hacsReady, true);
+  assert.equal(screen.hacsCanBuild, false);
+});
+
+test('ein Suchtreffer startet den Probebau auch bei leerem Suchfeld, der Suchtext bleibt', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().hacsView = structuredClone(HACS_VIEW);
+  data().expertSource = 'hacs';
+  data().hacsQuery = '';
+  let posted = null;
+  window.Api.post = async (url, body) => { posted = body; return structuredClone(HACS_REPORT); };
+  await settle();
+  document.querySelector('.expert-pane[data-source="hacs"] .expert-pick').click();
+  await settle();
+  assert.equal(posted.repo, 'o/nina', 'der Treffer baut sein Repository');
+  assert.equal(data().hacsReport.domain, 'nina');
+  assert.equal(data().hacsQuery, '', 'das leere Suchfeld bleibt leer');
+});
+
+test('HACS-Suche: der Knopf baut nur, wenn das Suchfeld ein Repository ist', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().hacsView = structuredClone(HACS_VIEW);
+  data().expertSource = 'hacs';
+  await settle();
+  const button = () => document.querySelector('.expert-search .expert-build');
+  data().hacsQuery = 'nina';
+  await settle();
+  assert.equal(button().disabled, true, 'ein Suchbegriff ist kein Repository');
+  data().hacsQuery = 'https://github.com/o/nina';
+  await settle();
+  assert.equal(button().disabled, false, 'die GitHub-Adresse ist ein Repository');
+});
+
+test('Quellenschalter: beide Eingaben bleiben stehen, die Auswahl bleibt unberuehrt', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().hacsView = structuredClone(HACS_VIEW);
+  data().expertPorts = ['sample_sensor'];
+  const input = () => document.querySelector('.expert-search input');
+  const options = () => document.querySelectorAll('.expert-panel .segmented-option');
+  const type = (text) => { input().value = text; input().dispatchEvent(new window.Event('input')); };
+  await settle();
+  type('sample');
+  options()[1].click();
+  await settle();
+  assert.equal(data().expertSource, 'hacs');
+  assert.equal(input().value, '', 'HACS hat ein eigenes, leeres Suchfeld');
+  type('o/nina');
+  options()[0].click();
+  await settle();
+  assert.equal(input().value, 'sample', 'zurueck zu Home Assistant steht der Core-Text');
+  options()[1].click();
+  await settle();
+  assert.equal(input().value, 'o/nina', 'HACS hat noch seinen Text');
+  assert.deepEqual(JSON.parse(JSON.stringify(data().expertPorts)), ['sample_sensor'], 'die Auswahl ist unveraendert');
+  assert.equal(options()[1].getAttribute('aria-checked'), 'true');
+});
+
+test('HACS-Suche: ein offline Verzeichnis sperrt das Feld und zeigt den Hinweis', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().hacsView = { status: 'offline', stale: false, fetched_at: '', results: [], builds: {}, updates: {} };
+  data().expertSource = 'hacs';
+  await settle();
+  assert.equal(document.querySelector('.expert-search input').disabled, true);
+  assert.ok([...document.querySelectorAll('.expert-pane[data-source="hacs"] .hint')]
+    .some((hint) => hint.textContent === window.I18n.t('configure.hacs.offline')));
+});
+
+test('Fehlschlag: das Detail steht unter dem Grund, needs_states ueber der Namensliste', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  data().expertReports = { sample_sensor: {
+    status: 'failed', reason: 'DEPENDENCIES', detail: 'pip: Fehler 42', pretest: 'rejected', warnings: [],
+    missing_names: ['helpers.event.async_track_state_change_event'], domains: [], devices_hint: null, issue_url: null, port_dir: null,
+  } };
+  await settle();
+  const core = document.querySelector('.expert-pane[data-source="core"]');
+  const detail = [...core.querySelectorAll('.hint')].find((hint) => hint.textContent === 'pip: Fehler 42');
+  assert.ok(detail, 'das Detail steht als Hinweis');
+  assert.equal(detail.compareDocumentPosition(core.querySelector('.expert-reason')) & window.Node.DOCUMENT_POSITION_PRECEDING, window.Node.DOCUMENT_POSITION_PRECEDING, 'nach dem Grund');
+  const needs = [...core.querySelectorAll('.hint')].find((hint) => hint.textContent === window.I18n.t('configure.expert.needs_states'));
+  assert.ok(needs, 'der Hinweis auf Zustandsaenderungen steht da');
+  const names = core.querySelector('.expert-warn');
+  assert.equal(needs.compareDocumentPosition(names) & window.Node.DOCUMENT_POSITION_FOLLOWING, window.Node.DOCUMENT_POSITION_FOLLOWING, 'ueber der Namensliste');
+});
+
+test('Core-Warnungen laufen durch dieselbe Uebersetzung wie die HACS-Warnungen', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { warnings: ['NO_RELEASE: Keine Version'] }) };
+  await settle();
+  const warning = document.querySelector('.expert-pane[data-source="core"] .expert-warn li');
+  assert.equal(warning.textContent, window.I18n.t('configure.hacs.warning.NO_RELEASE'));
+});
+
+test('Quelle beim Start: ein gespeicherter HACS-Port oeffnet den Schalter auf HACS, sonst auf Home Assistant', async () => {
+  const hacsSelection = Object.assign({}, SELECTION, {
+    ha_ports_expert: ['nina'],
+    ha_ports_expert_sources: { nina: { kind: 'hacs', repo: 'o/nina', commit: 'c'.repeat(40), confirmed_commit: 'c'.repeat(40) } },
+  });
+  const withHacs = await mount({ shell: { shared: { manifest: MANIFEST, selection: hacsSelection } } });
+  assert.equal(withHacs.screen.expertSource, 'hacs');
+  const plain = await mount();
+  assert.equal(plain.screen.expertSource, 'core');
+});

@@ -101,7 +101,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 	}
 
 	steps := map[string]bool{"35": true, "83": true}
-	if err := backend.SaveSelection(context.Background(), steps, nil, nil, nil); err != nil {
+	if err := backend.SaveSelection(context.Background(), steps, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := webhookChecks()
@@ -109,7 +109,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 		t.Fatalf("with the opt-in: rule ok (retry 35) and listener as hint, got %+v", got)
 	}
 
-	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}, nil, nil, nil); err != nil {
+	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := webhookChecks(); len(got) != 0 {
@@ -377,7 +377,7 @@ func TestTheNodePackageScenarioOffersApplySelection(t *testing.T) {
 		steps[id] = on
 	}
 	steps["81"] = false
-	if err := backend.SaveSelection(ctx, steps, nil, nil, nil); err != nil {
+	if err := backend.SaveSelection(ctx, steps, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	changed, err := backend.Plan(ctx)
@@ -462,4 +462,68 @@ func TestTheExpertScenariosOfferTheExpertPorts(t *testing.T) {
 	if missing.Status != "rejected" || missing.IssueURL == nil || len(missing.MissingNames) != 2 {
 		t.Errorf("ha-expert-missing-names report = %+v", missing)
 	}
+}
+
+func TestTheHACSScenariosOfferTheDirectoryAndBuilds(t *testing.T) {
+	ctx := context.Background()
+
+	ok, err := newScenario("ha-hacs-ok", options{}).HACS(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok.Status != "ok" || len(ok.Results) != 1 || ok.Results[0].Repo == "" || ok.FetchedAt == "" {
+		t.Errorf("ha-hacs-ok view = %+v", ok)
+	}
+	report, err := newScenario("ha-hacs-ok", options{}).BuildHACS(ctx, hostapi.HACSBuildRequest{Repo: "o/nina"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != "ok" || report.Source == nil || !report.Source.Release || report.Source.Ref == nil || report.Source.License == nil {
+		t.Errorf("ha-hacs-ok report = %+v, want a release with ref and license", report)
+	}
+
+	noRelease, err := newScenario("ha-hacs-no-release", options{}).BuildHACS(ctx, hostapi.HACSBuildRequest{Repo: "o/nina"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noRelease.Source == nil || noRelease.Source.Release || noRelease.Source.Ref != nil || noRelease.Source.License != nil {
+		t.Errorf("ha-hacs-no-release source = %+v", noRelease.Source)
+	}
+	joined := strings.Join(noRelease.Warnings, "\n")
+	if !strings.Contains(joined, "NO_RELEASE: ") || !strings.Contains(joined, "NO_LICENSE: ") {
+		t.Errorf("ha-hacs-no-release warnings = %v", noRelease.Warnings)
+	}
+
+	limited, err := newScenario("ha-hacs-rate-limit", options{}).BuildHACS(ctx, hostapi.HACSBuildRequest{Repo: "o/nina"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limited.Status != "failed" || limited.Reason == nil || *limited.Reason != "GITHUB_RATE_LIMIT" {
+		t.Errorf("ha-hacs-rate-limit report = %+v", limited)
+	}
+
+	offline, err := newScenario("ha-hacs-offline", options{}).HACS(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if offline.Status != "offline" || len(offline.Results) != 0 {
+		t.Errorf("ha-hacs-offline view = %+v", offline)
+	}
+
+	update, err := newScenario("ha-hacs-update", options{}).HACS(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if update.Updates["nina"] != "hacs_update_available" || update.Builds["nina"].Source == nil {
+		t.Errorf("ha-hacs-update view = %+v, want an update hint for the built nina", update)
+	}
+}
+
+func contains(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
 }

@@ -590,3 +590,10 @@ def test_plan_real_world_versions(tmp_path, capsys, monkeypatch, installed, laye
     else:
         assert code == 1
         assert "HA_PORT_LAYER_TOO_OLD" in err
+
+
+def test_version_accepts_the_local_part_of_hacs_ports():
+    # Ein HACS-Port traegt seinen Commit als lokalen Teil der Version (PEP 440).
+    assert ha_ports.Version("0.0.0+hacs.e91f107ee03b")
+    with pytest.raises(ha_ports.InvalidVersion):
+        ha_ports.Version("0.0.0+hacs;rm")

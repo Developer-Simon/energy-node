@@ -176,3 +176,45 @@ func TestSaveAndLoadExpertPorts(t *testing.T) {
 		t.Fatalf("ExpertDevices lost the file for xyz")
 	}
 }
+
+func hacsSelection(src selection.ExpertSource) *selection.Selection {
+	return &selection.Selection{
+		Steps:                map[string]bool{},
+		HAPortsExpert:        []string{"nina"},
+		ExpertDevices:        map[string]json.RawMessage{"nina": json.RawMessage(`[{"name": "Meter"}]`)},
+		HAPortsExpertSources: map[string]selection.ExpertSource{"nina": src},
+	}
+}
+
+func TestSaveRejectsUnconfirmed(t *testing.T) {
+	s := hacsSelection(selection.ExpertSource{Kind: "hacs", Repo: "o/n", Commit: "aaa"})
+	if code := saveErrCode(t, s); code != "HA_HACS_NOT_CONFIRMED" {
+		t.Fatalf("code = %q, want HA_HACS_NOT_CONFIRMED", code)
+	}
+}
+
+func TestSaveRejectsStaleConfirmation(t *testing.T) {
+	s := hacsSelection(selection.ExpertSource{Kind: "hacs", Repo: "o/n", Commit: "bbb", ConfirmedCommit: "aaa"})
+	if code := saveErrCode(t, s); code != "HA_HACS_NOT_CONFIRMED" {
+		t.Fatalf("code = %q, want HA_HACS_NOT_CONFIRMED", code)
+	}
+}
+
+func TestSaveDropsOrphanSource(t *testing.T) {
+	s := hacsSelection(selection.ExpertSource{Kind: "hacs", Repo: "o/n", Commit: "aaa", ConfirmedCommit: "aaa"})
+	s.HAPortsExpertSources["xyz"] = selection.ExpertSource{Kind: "hacs", Repo: "o/x", Commit: "ccc", ConfirmedCommit: "ccc"}
+	path := filepath.Join(t.TempDir(), "selection.json")
+	if err := selection.Save(path, s); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	loaded, err := selection.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := loaded.HAPortsExpertSources["xyz"]; ok {
+		t.Fatalf("orphan source kept: %v", loaded.HAPortsExpertSources)
+	}
+	if got := loaded.HAPortsExpertSources["nina"]; got.Commit != "aaa" {
+		t.Fatalf("confirmed source lost: %+v", got)
+	}
+}

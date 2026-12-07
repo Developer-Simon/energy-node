@@ -1,0 +1,23 @@
+{
+  "status": "ok",
+  "domain": "nina",
+  "reason": null,
+  "detail": "",
+  "warnings": ["NO_RELEASE: no release, development state"],
+  "missing_names": [],
+  "pretest": "skipped",
+  "issue_url": null,
+  "port_dir": "OUT",
+  "devices_hint": null,
+  "domains": [],
+  "source": {
+    "kind": "hacs",
+    "repo": "owner/name",
+    "listed": true,
+    "ref": null,
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "release": false,
+    "archive_sha256": "00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff",
+    "license": null
+  }
+}

@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.1-pre.4 (2026-12-07)
+## v0.4.1-pre.5 (2026-12-07)
 
 ### Features
 
@@ -8,6 +8,11 @@
 - **installer:** offer Home Assistant ports in the selection (#321) (9642317)
 - **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
 - **installer:** Fill in expert-mode devices in one field per setting, prefilled from the integration (#325) (4b58224)
+- **installer:** expose HACS search and builds to the web UI (b566561)
+- **installer:** add texts for HACS custom integrations (22b3436)
+- **installer:** add HACS custom integrations to the expert mode (cf5aa0d)
+- **installer:** switch between Home Assistant and HACS in one expert form (426edf7)
+- **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328)
 - **installer:** carry the devices hint of an expert build to the web UI (b6781e7)
 - **installer:** build the expert device template from the devices hint (52b2625)
 - **installer:** prefill the expert device file from the integration code (3d10e09)
@@ -30,6 +35,8 @@
 
 ### Fixes
 
+- **installer:** let a HACS search result start the build with an empty address field (fcc34f6)
+- **installer:** translate bare HACS warning codes and match the builder format in the fake (0b8fd72)
 - **installer:** warn style for empty fields and unique hint keys (460fdfa)
 - **installer:** keep expert build reports when the offer loads twice (f7330dd)
 - **installer:** give the expert fakehost the scenario fixtures (6ba05b6)
@@ -48,6 +55,12 @@
 
 - **installer:** expect the expert-mode fields in the selection PUT (35e3087)
 - **installer:** add the expert-mode card to the configure reference (07f9d4c)
+
+### Style
+
+- **installer:** keep the search field in place when switching the expert source (3c72cec)
+- **installer:** reserve the notice height for both expert sources (b18fe3f)
+- **installer:** show the HACS tag at the build result, not in the card head (a17651f)
 
 ### Chores
 
