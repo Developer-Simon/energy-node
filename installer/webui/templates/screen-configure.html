@@ -137,7 +137,7 @@
         <section class="card expert-card" aria-labelledby="expert-heading">
           <div class="expert-head">
             <h2 class="card-h" id="expert-heading" x-text="t('configure.expert.heading')"></h2>
-            <span class="expert-tag" x-text="expertOpen && expertSource === 'hacs' ? t('configure.hacs.tag') : t('configure.expert.tag')"></span>
+            <span class="expert-tag" x-text="t('configure.expert.tag')"></span>
           </div>
           <p class="card-p" x-text="t('configure.expert.purpose')"></p>
           <div class="expert-state">
@@ -259,6 +259,7 @@
               <template x-if="hacsReport && hacsReport.status === 'ok' && hacsReport.source">
               <div class="expert-report">
                 <p class="expert-reason" x-text="hacsReport.source.repo"></p>
+                <span class="expert-tag expert-tag--wrap" x-text="t('configure.hacs.tag')"></span>
                 <p class="hint" x-text="hacsReport.source.ref ? t('configure.hacs.version', { version: hacsReport.source.ref }) : t('configure.hacs.commit', { commit: hacsReport.source.commit.slice(0, 7) })"></p>
                 <template x-if="hacsReport.source.license"><p class="hint" x-text="t('configure.hacs.license', { license: hacsReport.source.license })"></p></template>
                 <template x-if="hacsReport.warnings.length"><ul class="expert-warn"><template x-for="warning in hacsReport.warnings" :key="warning"><li x-text="hacsWarningText(warning)"></li></template></ul></template>
