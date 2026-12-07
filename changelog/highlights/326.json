@@ -1,6 +1,6 @@
 {
   "de": {
-    "*": "Home-Assistant-Ports lassen sich installieren, und das Dashboard bleibt bei mehreren Dienst-Hinweisen bedienbar"
+    "*": "Home-Assistant-Ports sind installierbar, das Dashboard bleibt bei mehreren Hinweisen bedienbar"
   },
   "en": {
     "*": "Make Home Assistant ports installable and keep the dashboard usable"
