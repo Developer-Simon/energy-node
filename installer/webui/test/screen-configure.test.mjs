@@ -526,3 +526,24 @@ test('Expertenbereich: die Zeile mit den leeren Feldern verschwindet, sobald all
   await settle();
   assert.equal(empty.style.display, 'none', 'alles gefuellt, Zeile weg');
 });
+
+test('Expertenbereich: ein veralteter Bau zeigt den Hinweis mit Neu-bauen-Knopf und den Chip in der Poolzeile', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample_sensor';
+  const poolChip = () => [...document.querySelectorAll('.expert-row .expert-tag')]
+    .find((tag) => tag.textContent === window.I18n.t('configure.expert.stale'));
+  data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { stale: true }) };
+  await settle();
+  const stale = document.querySelector('.expert-stale');
+  assert.ok(stale, 'der Hinweis steht bei einem veralteten Bau');
+  assert.equal(stale.querySelector('.expert-tag').textContent, window.I18n.t('configure.expert.stale'));
+  assert.equal(stale.querySelector('.expert-build').textContent, window.I18n.t('configure.expert.rebuild'));
+  assert.ok(poolChip(), 'der Chip steht in der Poolzeile');
+  assert.notEqual(poolChip().style.display, 'none', 'Poolchip sichtbar bei veraltet');
+  data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { stale: false }) };
+  await settle();
+  assert.equal(document.querySelector('.expert-stale'), null, 'aktueller Bau ohne Hinweis');
+  assert.equal(poolChip().style.display, 'none', 'Poolchip weg bei aktuell');
+});

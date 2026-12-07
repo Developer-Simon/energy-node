@@ -493,6 +493,12 @@
         });
       },
 
+      // Ein gebauter Expertenport, dessen Quellen sich seit dem Bau geaendert haben.
+      expertStale(domain) {
+        var report = this.expertReports[domain];
+        return !!report && report.status === 'ok' && report.stale === true;
+      },
+
       expertOn(domain) {
         return this.expertPorts.indexOf(domain) !== -1;
       },

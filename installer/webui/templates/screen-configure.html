@@ -164,6 +164,7 @@
               </ul>
               <template x-if="currentReport && currentReport.status === 'ok'">
               <div class="expert-report">
+                <template x-if="expertStale(expertDomain)"><div class="expert-stale"><span class="expert-tag expert-tag--wrap" x-text="t('configure.expert.stale')"></span><button type="button" class="expert-build" :disabled="!expertCanBuild" @click="expertBuild()" x-text="t('configure.expert.rebuild')"></button></div></template>
                 <template x-if="currentReport.warnings.length"><ul class="expert-warn"><template x-for="warning in currentReport.warnings" :key="warning"><li x-text="warning"></li></template></ul></template>
                 <template x-if="currentReport.pretest === 'skipped'"><p class="hint" x-text="t('configure.expert.pretest_skipped')"></p></template>
                 <label class="expert-confirm"><input type="checkbox" :checked="expertConfirm" @change="expertConfirm = $event.target.checked"><span x-text="t('configure.expert.confirm')"></span></label>
@@ -251,7 +252,7 @@
           <label class="pd-row expert-row" :class="{ on: expertOn(domain) }">
             <span class="pd-ic"><svg viewBox="0 0 24 24" aria-hidden="true" class="mod-svg"><path :d="portFallbackIcon"/></svg></span>
             <span class="pd-txt">
-              <span class="pd-t"><span x-text="domain"></span><span class="expert-tag" x-text="t('configure.expert.tag')"></span></span>
+              <span class="pd-t"><span x-text="domain"></span><span class="expert-tag" x-text="t('configure.expert.tag')"></span><span class="expert-tag" x-show="expertStale(domain)" x-text="t('configure.expert.stale')"></span></span>
               <span class="pd-s" x-show="!expertOn(domain)" x-text="t('configure.expert.pool.confirm')"></span>
             </span>
             <span class="settings-toggle"><input type="checkbox" role="switch" :checked="expertOn(domain)" @change="expertPoolToggle(domain)"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span>
