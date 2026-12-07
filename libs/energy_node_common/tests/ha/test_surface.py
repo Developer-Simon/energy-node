@@ -93,3 +93,47 @@ def test_missing_names_in_dir_ignores_present(tmp_path):
         "from energy_node_common.ha.const import CONF_NAME\n", encoding="utf-8"
     )
     assert surface.missing_names_in_dir(folder) == []
+
+
+def test_missing_names_import_as_attribute(tmp_path):
+    folder = tmp_path / "port"
+    folder.mkdir()
+    (folder / "sensor.py").write_text(
+        "import energy_node_common.ha.util.dt as dt_util\n"
+        "dt_util.NOT_THERE()\n",
+        encoding="utf-8",
+    )
+    assert surface.missing_names_in_dir(folder) == ["util.dt.NOT_THERE"]
+
+
+def test_missing_names_from_package_import_module(tmp_path):
+    folder = tmp_path / "port"
+    folder.mkdir()
+    (folder / "sensor.py").write_text(
+        "from energy_node_common.ha import const\n"
+        "print(const.NOT_THERE)\n",
+        encoding="utf-8",
+    )
+    assert surface.missing_names_in_dir(folder) == ["const.NOT_THERE"]
+
+
+def test_missing_names_import_as_unknown_module(tmp_path):
+    folder = tmp_path / "port"
+    folder.mkdir()
+    (folder / "sensor.py").write_text(
+        "import energy_node_common.ha.nope as nope_mod\n"
+        "nope_mod.x()\n",
+        encoding="utf-8",
+    )
+    assert surface.missing_names_in_dir(folder) == ["nope"]
+
+
+def test_missing_names_import_as_present_attribute_ok(tmp_path):
+    folder = tmp_path / "port"
+    folder.mkdir()
+    (folder / "sensor.py").write_text(
+        "import energy_node_common.ha.const as c\n"
+        "print(c.CONF_NAME)\n",
+        encoding="utf-8",
+    )
+    assert surface.missing_names_in_dir(folder) == []
