@@ -183,7 +183,8 @@
           </template>
         </select>
       </label>
-      <span class="status-chip is-warn service-logs-expert" x-show="isExpert()" x-cloak>{{t "diagnostics.logs.expert_badge"}}</span>
+      <span class="status-chip is-warn service-logs-expert" x-show="isExpert() && !isHacs()" x-cloak>{{t "diagnostics.logs.expert_badge"}}</span>
+      <span class="status-chip is-warn service-logs-expert" x-show="isHacs()" x-cloak>{{t "diagnostics.logs.hacs_badge"}}</span>
       <div class="service-logs-field">
         <span class="service-logs-field-label" id="service-logs-since-label">{{t "diagnostics.logs.since_label"}}</span>
         <div class="segmented log-range" role="radiogroup" aria-labelledby="service-logs-since-label">
