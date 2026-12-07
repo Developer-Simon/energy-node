@@ -12,7 +12,7 @@
 - **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
 - **diag:** follow the sandboxed unit of HACS ports (75d6323)
 - **dashboard:** show HACS ports as experimental (67c69d9)
-- **ha:** The node can run community integrations from HACS as experimental ports, isolated from the rest of the system (#324)
+- **ha:** Run HACS integrations on the node as experimental, isolated ports (#324)
 - **dashboard:** mark expert-mode ports as not signed (312a903)
 - **installer:** keep the selected Home Assistant ports in selection.json (adf5952)
 - **installer:** offer Home Assistant ports and stage them before the run (8238c6b)
