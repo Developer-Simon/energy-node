@@ -86,7 +86,7 @@ def test_plan_install_new_port(tmp_path, capsys):
     assert code == 0, captured.err
     assert captured.out.splitlines() == [f"install\tdemo\t{PORT_WHEEL}\t1\t0\t0\tha"]
     manifest = json.loads((out / "manifests" / "ha_demo.json").read_text(encoding="utf-8"))
-    assert manifest == {"domain": "demo", "name": "Demo"}
+    assert manifest == {"domain": "demo", "name": "Demo", "unit": "energy-node-ha@demo.service"}
     schema = json.loads((out / "schemas" / "ha_demo_devices.schema.json").read_text(encoding="utf-8"))
     assert schema == {"type": "array", "title": "Demo devices"}
 
@@ -516,6 +516,24 @@ def test_record_unit_and_source(tmp_path):
     assert entry["unit"] == "energy-node-ha-hacs@xpert.service"
     assert entry["source"] == HACS_SOURCE
     assert entry["deps_sha256"] == [sha(EXPERT_DEP_BYTES)]
+
+
+def test_plan_manifest_carries_unit(tmp_path, capsys):
+    ports_dir = make_catalog(tmp_path)
+    _, hx_wheel = make_expert(tmp_path, domain="hx", source=HACS_SOURCE)
+    _, core_wheel = make_expert(tmp_path, domain="core")
+    code, out = run_plan(tmp_path, ports_dir, selection=("demo",), expert=("hx", "core"))
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    units = {}
+    for domain in ("demo", "hx", "core"):
+        manifest = json.loads((out / "manifests" / f"ha_{domain}.json").read_text(encoding="utf-8"))
+        units[domain] = manifest["unit"]
+    assert units == {
+        "demo": "energy-node-ha@demo.service",
+        "hx": "energy-node-ha-hacs@hx.service",
+        "core": "energy-node-ha@core.service",
+    }
 
 
 def test_plan_reports_old_unit(tmp_path, capsys):

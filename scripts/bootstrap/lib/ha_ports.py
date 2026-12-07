@@ -221,6 +221,11 @@ def _unit_name(kind, domain):
     return f"{prefix}{domain}.service"
 
 
+def _with_unit(manifest, unit):
+    """Manifest mit dem Feld unit, das diagnose.sh liest (mit .service, wie im Stand)."""
+    return {**manifest, "unit": unit}
+
+
 def _installed_kind(entry):
     """Art der Unit aus dem installierten Stand. Fehlt das Feld, gilt ha."""
     unit = entry.get("unit")
@@ -402,13 +407,14 @@ def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir, d
     (out_dir / "schemas").mkdir(parents=True, exist_ok=True)
     for domain, port in resolved:
         (out_dir / "manifests" / f"ha_{domain}.json").write_text(
-            _dump_json(port["manifest"]), encoding="utf-8")
+            _dump_json(_with_unit(port["manifest"], _unit_name("ha", domain))), encoding="utf-8")
         (out_dir / "schemas" / f"ha_{domain}_devices.schema.json").write_text(
             _dump_json(port["schema"]), encoding="utf-8")
     for domain, port in expert_resolved:
         # Expertenports haben kein Schema: das Dashboard faellt auf den JSON-Editor zurueck.
+        unit = _unit_name(_unit_kind(port), domain)
         (out_dir / "manifests" / f"ha_{domain}.json").write_text(
-            _dump_json(port["manifest"]), encoding="utf-8")
+            _dump_json(_with_unit(port["manifest"], unit)), encoding="utf-8")
     return lines
 
 

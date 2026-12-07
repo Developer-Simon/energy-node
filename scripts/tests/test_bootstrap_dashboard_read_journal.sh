@@ -33,6 +33,14 @@ printf '{}\n' > "$tmp/manifests/ha_nord"$'\n'"x.json"
 sed -i "s|^HA_MANIFEST_DIR=\"/etc/energy-node/manifests\"|HA_MANIFEST_DIR=\"$tmp/manifests\"|" "$tmp/helper"
 grep -q "^HA_MANIFEST_DIR=\"$tmp/manifests\"" "$tmp/helper" || fail "test setup: HA_MANIFEST_DIR was not replaced"
 
+# HACS ports: a root-owned folder under HA_HACS_DIR marks the domain as a HACS port.
+# hx has a folder, nordpool only a regular file of the same name, so it is not a HACS port.
+printf '{}\n' > "$tmp/manifests/ha_hx.json"
+mkdir -p "$tmp/hacs/hx"
+printf 'x\n' > "$tmp/hacs/nordpool"
+sed -i "s|^HA_HACS_DIR=\"/opt/energy-node-ha-hacs\"|HA_HACS_DIR=\"$tmp/hacs\"|" "$tmp/helper"
+grep -q "^HA_HACS_DIR=\"$tmp/hacs\"" "$tmp/helper" || fail "test setup: HA_HACS_DIR was not replaced"
+
 helper="$tmp/helper"
 
 # run_case LABEL WANT_EXIT STUB_CALLED(yes|no) ARGS...
@@ -104,6 +112,19 @@ cat > "$tmp/want" <<'EOF'
 --lines=200
 EOF
 cmp -s "$tmp/args" "$tmp/want" || fail "ha-nordpool 60 200: wrong journalctl arguments" "$(cat "$tmp/args")"
+
+# A HACS port reads the sandboxed template unit
+run_case "ha-hx 60 200 hacs" 0 yes read-journal ha-hx 60 200
+grep -qx -- "--unit=energy-node-ha-hacs@hx.service" "$tmp/args" \
+  || fail "ha-hx: expected the HACS unit" "$(cat "$tmp/args")"
+run_case "ha-hx 15 100 hacs cursor" 0 yes read-journal ha-hx 15 100 's=ab12'
+grep -qx -- "--unit=energy-node-ha-hacs@hx.service" "$tmp/args" \
+  || fail "ha-hx with cursor: expected the HACS unit" "$(cat "$tmp/args")"
+
+# A HACS folder is needed: a domain without one keeps the core unit
+run_case "ha-nordpool with a file, not a folder" 0 yes read-journal ha-nordpool 60 200
+grep -qx -- "--unit=energy-node-ha@nordpool.service" "$tmp/args" \
+  || fail "ha-nordpool: a file must not make it a HACS port" "$(cat "$tmp/args")"
 
 # The domain may be 40 characters long at most
 run_case "ha domain of 40 characters" 0 yes read-journal "ha-$(printf 'a%.0s' $(seq 1 40))" 60 200
