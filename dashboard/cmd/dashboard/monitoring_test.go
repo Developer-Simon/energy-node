@@ -8,6 +8,7 @@ import (
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/autolearn"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/httpapi"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/monitoring"
 )
 
@@ -94,5 +95,23 @@ func TestMonitoringForecastCollects(t *testing.T) {
 	got = monitoringForecast(check, season, none, now)
 	if got.Forecast.Readers == nil || len(got.Forecast.Readers) != 0 {
 		t.Errorf("without document Readers = %#v, want empty", got.Forecast.Readers)
+	}
+}
+
+func TestMonitoringForecastToday(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	season := autolearn.LoadSeasonStore(filepath.Join(t.TempDir(), "season.json"), t.Logf)
+	check := autolearn.LoadForecastCheck("", t.Logf)
+	none := func() (autolearn.Doc, bool) { return autolearn.Doc{}, false }
+
+	got := monitoringForecast(check, season, none, now)
+	if got.Forecast.Today != nil || got.Forecast.MinCompared != 11 {
+		t.Errorf("Today = %+v, MinCompared = %d, want nil and 11", got.Forecast.Today, got.Forecast.MinCompared)
+	}
+	check.Record("2026-12-09", 300)
+	got = monitoringForecast(check, season, none, now)
+	want := &httpapi.MonitoringForecastToday{Day: "2026-12-09", ForecastWh: 300}
+	if !reflect.DeepEqual(got.Forecast.Today, want) {
+		t.Errorf("Today = %+v, want %+v", got.Forecast.Today, want)
 	}
 }

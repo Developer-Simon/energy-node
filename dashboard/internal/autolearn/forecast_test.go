@@ -252,8 +252,9 @@ func TestSurplusSelfCheckRecordsAndClosesDays(t *testing.T) {
 	nextDay := surplusDay(t, "2026-11-22", m, 0.9, shadeSite, loc)
 	in2 := forecastInput(t, append(all, nextDay), m, time.Date(2026, 11, 22, 12, 0, 0, 0, loc))
 	forecastRun(t, check, in2)
-	if len(check.days) != 1 || check.days[0].Day != "2026-11-21" {
-		t.Fatalf("closed days = %+v, want 2026-11-21", check.days)
+	last := check.days[len(check.days)-1]
+	if last.Day != "2026-11-21" || last.Warmup {
+		t.Fatalf("closed days = %+v, want 2026-11-21 last", check.days)
 	}
 	wantActual := 0.0
 	dayMidnight := time.Date(2026, 11, 21, 0, 0, 0, 0, loc)
@@ -261,8 +262,29 @@ func TestSurplusSelfCheckRecordsAndClosesDays(t *testing.T) {
 		az, el := sun.Position(shadeQuarterTime(dayMidnight, q), shadeSite.Lat, shadeSite.Lon)
 		wantActual += math.Max(0, m.Best(az, el, nil)*0.9-surplusLoadW) * shadeQuarterMin / 60
 	}
-	if math.Abs(check.days[0].Actual-wantActual) > 0.01*wantActual {
-		t.Errorf("actual = %.0f, want %.0f from 10:00", check.days[0].Actual, wantActual)
+	if math.Abs(last.Actual-wantActual) > 0.01*wantActual {
+		t.Errorf("actual = %.0f, want %.0f from 10:00", last.Actual, wantActual)
+	}
+}
+
+func TestSurplusSelfCheckBackfillsWarmupDays(t *testing.T) {
+	loc := berlinLoc(t)
+	m := surplusModel()
+	blind := surplusDay(t, "2026-11-18", m, 0.9, shadeSite, loc)
+	blind.Site.K = DayFile{}.Site.K // no weather factor at all
+	d19 := surplusDay(t, "2026-11-19", m, 0.9, shadeSite, loc)
+	d20 := surplusDay(t, "2026-11-20", m, 0.9, shadeSite, loc)
+	today := surplusDay(t, "2026-11-21", m, 0.9, shadeSite, loc)
+	in := forecastInput(t, []DayFile{blind, d19, d20, today}, m, time.Date(2026, 11, 21, 12, 0, 0, 0, loc))
+
+	check := LoadForecastCheck("", nil)
+	forecastRun(t, check, in)
+	got := check.Days()
+	if len(got) != 2 || got[0].Day != "2026-11-19" || got[1].Day != "2026-11-20" || !got[0].Warmup || !got[1].Warmup {
+		t.Fatalf("Days = %+v, want the warmup days 19 and 20", got)
+	}
+	if got[0].ActualWh <= 0 {
+		t.Errorf("actual = %v, want the measured rest from 10:00", got[0].ActualWh)
 	}
 }
 
@@ -273,7 +295,7 @@ func TestForecastDaysCopiesOldestFirst(t *testing.T) {
 	c.Record("2026-11-21", 1000)
 	c.Close("2026-11-21", 1200, 2700)
 	got := c.Days()
-	want := []ForecastDay{{"2026-11-20", 3000, 2500, 2800}, {"2026-11-21", 1000, 1200, 2700}}
+	want := []ForecastDay{{"2026-11-20", 3000, 2500, 2800, false}, {"2026-11-21", 1000, 1200, 2700, false}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Days = %+v", got)
 	}
@@ -287,5 +309,59 @@ func TestForecastDaysEmptyIsNotNil(t *testing.T) {
 	c := LoadForecastCheck("", nil)
 	if d := c.Days(); d == nil || len(d) != 0 {
 		t.Fatalf("Days = %#v", d)
+	}
+}
+
+func TestForecastCheckWarmupOnlyBeforeFirstForecast(t *testing.T) {
+	c := LoadForecastCheck("", nil)
+	c.AddWarmup("2026-12-06", 100)
+	c.Record("2026-12-09", 300)
+	c.AddWarmup("2026-12-07", 120)
+	c.AddWarmup("2026-12-06", 999) // known
+	c.AddWarmup("2026-12-10", 50)  // after the first forecast
+	want := []ForecastDay{{Day: "2026-12-06", ActualWh: 100, Warmup: true}, {Day: "2026-12-07", ActualWh: 120, Warmup: true}}
+	if got := c.Days(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Days = %+v", got)
+	}
+	if v, ok := c.PendingForecast("2026-12-09"); !ok || v != 300 {
+		t.Errorf("PendingForecast = %v %v, want 300 true", v, ok)
+	}
+	if _, ok := c.PendingForecast("2026-12-08"); ok {
+		t.Error("PendingForecast for a day without forecast")
+	}
+}
+
+func TestForecastCheckVerdictNeedsElevenComparisons(t *testing.T) {
+	first := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		warmup int
+		want   bool
+	}{{3, true}, {4, false}, {14, false}} {
+		c := LoadForecastCheck("", nil)
+		for i := 0; i < tc.warmup; i++ {
+			c.AddWarmup(first.AddDate(0, 0, i).Format(dayLayout), 5000)
+		}
+		closeForecastDays(c, first.AddDate(0, 0, tc.warmup), 14-tc.warmup, 1500, 1000, 900)
+		if got := c.UseSeasonMedian(); got != tc.want {
+			t.Errorf("warmup %d: UseSeasonMedian = %v, want %v", tc.warmup, got, tc.want)
+		}
+	}
+}
+
+func TestForecastCheckRolledOutWarmupDayStaysOut(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "forecast.json")
+	c := LoadForecastCheck(path, nil)
+	first := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	c.AddWarmup("2026-11-01", 100)
+	closeForecastDays(c, first.AddDate(0, 0, 1), 14, 1000, 1000, 900)
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if c.WantsWarmup("2026-11-01") {
+		t.Error("WantsWarmup = true for a rolled out day")
+	}
+	c.AddWarmup("2026-11-01", 100)
+	if c.dirty {
+		t.Error("a rolled out day dirtied the check")
 	}
 }

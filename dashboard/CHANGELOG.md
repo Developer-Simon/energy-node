@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.1-pre.8 (2026-12-07)
+## v0.12.2-pre.8 (2026-12-07)
 
 ### Features
 
@@ -35,7 +35,8 @@
 
 ### Fixes
 
-- make Home Assistant ports installable and keep the dashboard usable (#326)
+- make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** implement the expert-mode methods of the web UI backend (04b32e2)
 - **dashboard:** show port sections in the system settings form (1856b7d)
 - **energy:** show role edges with the data layer on the live core (124761f)

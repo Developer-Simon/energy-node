@@ -25,7 +25,7 @@
 
 ### Fixes
 
-- make Home Assistant ports installable and keep the dashboard usable (#326)
+- make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **installer:** install paho-mqtt in the expert-mode builder venv (e5d9a84)
 - **installer:** install the builder and layer wheels without resolving dependencies (8f28324)

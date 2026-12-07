@@ -1,4 +1,6 @@
 version,date,asset,v,note
+v0.12.2-pre.8,2026-12-07,js/monitoring-insight-model.js,2,
+v0.12.2-pre.8,2026-12-07,js/monitoring-insight.js,2,
 v0.12.1-pre.8,2026-12-07,js/dashboard.js,59,
 v0.12.1-pre.7,2026-12-07,js/servicelogs.panel.js,4,
 v0.12.1-pre.5,2026-12-06,js/servicelogs.panel.js,3,

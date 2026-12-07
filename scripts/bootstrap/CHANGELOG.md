@@ -19,7 +19,7 @@
 
 ### Fixes
 
-- make Home Assistant ports installable and keep the dashboard usable (#326)
+- make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **bootstrap:** compare port versions without pip or packaging (7168aee)
 - **bootstrap:** stamp step 87 when no ports are selected (a6536f4)
