@@ -64,7 +64,7 @@
               <span>{{t "automations.discard_all.button"}}</span>
             </button>
           </div>
-          <button class="icon-button labeled primary auto-btn" type="button" x-on:click="save()"
+          <button class="icon-button labeled primary auto-btn" data-tour="automations-save" type="button" x-on:click="save()"
                   x-show="canEditAutomations || canOperateAutomations"
                   x-bind:disabled="saving"
                   x-bind:title="saving ? $t('automations.save_all_button.tooltip_saving') : $t('automations.save_all_button.tooltip_ready')"
