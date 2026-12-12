@@ -11,7 +11,7 @@
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
 - **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
 - **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
-- **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328)
+- **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
 - **diag:** follow the sandboxed unit of HACS ports (75d6323)
 - **dashboard:** show HACS ports as experimental (67c69d9)
 - **dashboard:** mark expert-mode ports as not signed (312a903)
@@ -37,8 +37,8 @@
 ### Fixes
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
-- **dashboard:** implement the HACS backend methods as not supported (cf50142)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** implement the HACS backend methods as not supported (cf50142)
 - **dashboard:** implement the expert-mode methods of the web UI backend (04b32e2)
 - **dashboard:** show port sections in the system settings form (1856b7d)
 - **energy:** show role edges with the data layer on the live core (124761f)

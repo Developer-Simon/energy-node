@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.6.1-pre.4 (2026-12-07)
+## v0.6.1-pre.5 (2026-12-12)
 
 ### Features
 
@@ -18,6 +18,8 @@
 
 ### Fixes
 
+- **common:** do not let a deselected Home Assistant port stop the services (a20d318)
+- **common:** keep the services starting after a Home Assistant port is deselected (#329)
 - **ha:** avoid false missing names for shadowed or written aliases (1465a93)
 - **common:** use English in the devices loader docstring (ee1f54c)
 
