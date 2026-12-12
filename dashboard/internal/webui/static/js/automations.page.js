@@ -489,6 +489,27 @@
       this.document.settings.publish_allowed_prefixes = value.split('\n').map((line) => line.trim()).filter(Boolean);
     },
 
+    // Das Dokument, wie es im Formular steht: eine tiefe Kopie, damit weder
+    // der gespeicherte Stand noch die Eingabe des Nutzers verändert werden.
+    toDisplayDocument(doc) {
+      const display = JSON.parse(JSON.stringify(doc));
+      display.scenarios ||= [];
+      // Ein auf der Platte gespeichertes Dokument kann aelter sein als ein
+      // seither neu hinzugekommenes settings-Feld (z.B. history_limit/
+      // history_persist) - ohne diesen Merge wuerde ein fehlendes Feld im
+      // Formular als "aus"/leer erscheinen, obwohl der Python-Dienst dafuer
+      // seinen eigenen, oft anderen Default anwendet (Dataclass-Default ist
+      // die echte Semantik von "nicht gesetzt", siehe AGENTS.md).
+      display.settings = { ...emptyDocument().settings, ...display.settings };
+      if (display.settings.publish_allowed_prefixes_auto) {
+        // Der zuletzt gespeicherte Stand enthaelt die vom Dashboard
+        // errechneten Topics - angezeigt wird trotzdem ein leeres Feld,
+        // sonst wirkt der Default wie eine manuelle Eingabe.
+        display.settings.publish_allowed_prefixes = [];
+      }
+      return display;
+    },
+
     async load() {
       this.loading = true;
       try {
@@ -510,8 +531,7 @@
         this.categories = (roles && roles.categories) || {};
         this.assignments = (roles && roles.assignments) || {};
         this.storedDocument = JSON.parse(JSON.stringify(doc && doc.rules ? doc : emptyDocument()));
-        this.document = doc && doc.rules ? doc : emptyDocument();
-        this.document.scenarios ||= [];
+        this.document = this.toDisplayDocument(doc && doc.rules ? doc : emptyDocument());
         this.view = this.document.scenarios.length ? 'scenarios' : 'rules';
         // Regler-Szenarien starten aufgeklappt; ein Klick des Nutzers bleibt erhalten.
         this.document.scenarios.forEach((scenario) => {
@@ -519,19 +539,6 @@
         });
         this.newIds = {};
         this.undo = null;
-        // Ein auf der Platte gespeichertes Dokument kann aelter sein als ein
-        // seither neu hinzugekommenes settings-Feld (z.B. history_limit/
-        // history_persist) - ohne diesen Merge wuerde ein fehlendes Feld im
-        // Formular als "aus"/leer erscheinen, obwohl der Python-Dienst dafuer
-        // seinen eigenen, oft anderen Default anwendet (Dataclass-Default ist
-        // die echte Semantik von "nicht gesetzt", siehe AGENTS.md).
-        this.document.settings = { ...emptyDocument().settings, ...this.document.settings };
-        if (this.document.settings.publish_allowed_prefixes_auto) {
-          // Der zuletzt gespeicherte Stand enthaelt die vom Dashboard
-          // errechneten Topics - angezeigt wird trotzdem ein leeres Feld,
-          // sonst wirkt der Default wie eine manuelle Eingabe.
-          this.document.settings.publish_allowed_prefixes = [];
-        }
         this.savedDocument = JSON.parse(JSON.stringify(this.document));
         // Erst nach dem ersten Laden: Aenderungen am Entwurf loesen eine Vorschau aus.
         if (!this._draftWatcher) {
@@ -3693,7 +3700,7 @@
           body: JSON.stringify(payload),
         });
         this.$store.toasts.push(t('automations.saved'));
-        this.savedDocument = JSON.parse(JSON.stringify(payload));
+        this.savedDocument = this.toDisplayDocument(payload);
         this.storedDocument = JSON.parse(JSON.stringify(payload));
         this.loadFindings();
         await this.pollRuntimeStatus(saved.checksum);

@@ -4665,3 +4665,34 @@ test('the location request opens the location settings on load and on the event'
   assert.equal(window.__automationLocationRequest__, null);
   window.close();
 });
+
+// --- Alle Aenderungen verwerfen ---
+
+test('toDisplayDocument fills settings defaults, empties auto prefixes and copies deeply', () => {
+  const { component } = createAutomationsPanel();
+  const stored = { version: 1, rules: [{ id: 'r1' }],
+    settings: { publish_allowed_prefixes: ['a/set'], publish_allowed_prefixes_auto: true } };
+  const shown = component.toDisplayDocument(stored);
+  assert.deepEqual(JSON.parse(JSON.stringify(shown.settings.publish_allowed_prefixes)), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(shown.scenarios)), []);
+  assert.ok('history_limit' in shown.settings);
+  shown.rules[0].id = 'changed';
+  assert.equal(stored.rules[0].id, 'r1');
+  assert.deepEqual(stored.settings.publish_allowed_prefixes, ['a/set']);
+});
+
+test('saveOperate leaves no unsaved change behind when prefixes are auto-filled', async () => {
+  const { component, window } = createAutomationsPanel();
+  const stored = { version: 1, scenarios: [], rules: [{ id: 'r1', enabled: true }],
+    settings: { publish_allowed_prefixes: ['a/set'], publish_allowed_prefixes_auto: true } };
+  component.storedDocument = JSON.parse(JSON.stringify(stored));
+  component.document = component.toDisplayDocument(stored);
+  component.savedDocument = component.toDisplayDocument(stored);
+  component.document.rules[0].enabled = false;
+  component.pollRuntimeStatus = async () => {};
+  component.loadFindings = async () => {};
+  window.fetch = async () => ({ ok: true, json: async () => ({}) });
+  await component.saveOperate();
+  assert.equal(component.unsavedCount(), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(component.savedDocument.settings.publish_allowed_prefixes)), []);
+});
