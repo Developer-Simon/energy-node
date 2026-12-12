@@ -7,7 +7,7 @@
 - **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
 - **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
-- **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328)
+- **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
 - **bootstrap:** plan HACS ports with their own unit kind (99fabeb)
 - **bootstrap:** install HACS ports into a sandboxed unit and smoke-test them sandboxed (1b87f1b)
 - **diag:** follow the sandboxed unit of HACS ports (75d6323)
@@ -21,8 +21,8 @@
 ### Fixes
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
-- **bootstrap:** accept the local version of HACS ports (79b4ab3)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
+- **bootstrap:** accept the local version of HACS ports (79b4ab3)
 - **bootstrap:** compare port versions without pip or packaging (7168aee)
 - **bootstrap:** stamp step 87 when no ports are selected (a6536f4)
 - **bootstrap:** validate inputs of the port planner (55fa04e)
