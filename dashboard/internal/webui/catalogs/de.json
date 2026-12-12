@@ -403,6 +403,8 @@
   "automations.devices.show_all": "Alle anzeigen ({n})",
   "automations.devices.unknown": "Unbekanntes Gerät",
   "automations.devices.value_now": "jetzt {value}",
+  "automations.discard_all.button": "Verwerfen",
+  "automations.discard_all.tooltip": "Alle ungespeicherten Änderungen verwerfen",
   "automations.entity_value": "Entitätswert",
   "automations.field_help.balance_max_age_s": "Maximales Bilanzalter: Ist die letzte Energiebilanz älter als das, gilt sie als veraltet und Regeln mit Energiewert-Bedingung lösen nicht aus.",
   "automations.field_help.base": "Basis: Der Ausgangswert, auf den der Regler seine Korrektur aufsetzt. Das kann der Messwert eines Geräts sein, ein Wert aus der Energiebilanz oder der zuletzt gesendete Stellwert.",
