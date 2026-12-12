@@ -1655,6 +1655,7 @@
   "automations.time_window": "Time window",
   "automations.topic_value": "Topic value",
   "automations.undo.button": "Undo",
+  "automations.undo.discarded": "Changes discarded",
   "automations.undo.rule_added": "Rule added",
   "automations.undo.scenario_added": "Scenario added",
   "automations.unknown": "Unknown",

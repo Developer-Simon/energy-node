@@ -4696,3 +4696,83 @@ test('saveOperate leaves no unsaved change behind when prefixes are auto-filled'
   assert.equal(component.unsavedCount(), 0);
   assert.deepEqual(JSON.parse(JSON.stringify(component.savedDocument.settings.publish_allowed_prefixes)), []);
 });
+
+function discardHarness() {
+  const harness = createAutomationsPanel();
+  const { component } = harness;
+  component.sessionRoles = ['automations'];
+  component.document = component.toDisplayDocument({ version: 1, settings: {}, scenarios: [{ id: 's1', name: 'S' }],
+    rules: [{ id: 'r1', name: 'A', enabled: true }, { id: 'r2', name: 'B', enabled: true }] });
+  component.savedDocument = JSON.parse(JSON.stringify(component.document));
+  harness.findingsLoads = 0;
+  component.loadFindings = async () => { harness.findingsLoads += 1; };
+  harness.focused = 0;
+  component.$refs = { undoButton: { focus: () => { harness.focused += 1; } } };
+  return harness;
+}
+
+test('discardAll brings back added, removed, reordered and toggled entries and settings', () => {
+  const { component } = discardHarness();
+  component.document.rules.reverse();
+  component.document.rules[0].enabled = false;
+  component.document.rules.push({ id: 'r3', name: 'C' });
+  component.document.scenarios = [];
+  component.document.settings.tick_interval_s = 99;
+  component.discardAll();
+  assert.equal(component.unsavedCount(), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(component.document.rules.map((rule) => rule.id))), ['r1', 'r2']);
+  component.document.rules[0].name = 'later';
+  assert.equal(component.savedDocument.rules[0].name, 'A');
+});
+
+test('discardAll resets editors and draft state but keeps expansion of entries that still exist', () => {
+  const harness = discardHarness();
+  const { component } = harness;
+  component.document.rules.push({ id: 'r3', name: 'C' });
+  component.expanded = { r1: true, r3: true };
+  component.editing = { r1: true, r3: true };
+  component.editSnapshot = { r1: {} };
+  component.scenarioEditing = { s1: true };
+  component.newIds = { r3: true };
+  component.appliedFindingIds = ['f1'];
+  component.draftFindings = [];
+  component.discardAll();
+  assert.deepEqual({ ...component.expanded }, { r1: true });
+  assert.deepEqual({ ...component.editing }, {});
+  assert.deepEqual({ ...component.editSnapshot }, {});
+  assert.deepEqual({ ...component.scenarioEditing }, {});
+  assert.deepEqual({ ...component.newIds }, {});
+  assert.deepEqual([...component.appliedFindingIds], []);
+  assert.equal(component.draftFindings, null);
+  assert.equal(harness.findingsLoads, 1);
+  assert.equal(harness.focused, 1);
+  assert.equal(component.undo.label, 'Änderungen verworfen');
+});
+
+test('discardAll does nothing while saving, without changes or without a role', () => {
+  const { component } = discardHarness();
+  component.document.rules.pop();
+  component.saving = true;
+  component.discardAll();
+  assert.equal(component.document.rules.length, 1);
+  component.saving = false;
+  component.sessionRoles = ['view_automations'];
+  component.discardAll();
+  assert.equal(component.document.rules.length, 1);
+  assert.equal(component.undo, null);
+});
+
+test('undo after discardAll restores the draft and hides adopted findings again', () => {
+  const { component } = discardHarness();
+  component.document.rules.push({ id: 'r3', name: 'C' });
+  component.newIds = { r3: true };
+  component.appliedFindingIds = ['f1'];
+  component.discardAll();
+  component.findings = [{ id: 'f1' }, { id: 'f2' }];
+  component.undoInsert();
+  assert.deepEqual(JSON.parse(JSON.stringify(component.document.rules.map((rule) => rule.id))), ['r1', 'r2', 'r3']);
+  assert.deepEqual({ ...component.newIds }, { r3: true });
+  assert.deepEqual([...component.appliedFindingIds], ['f1']);
+  assert.deepEqual(JSON.parse(JSON.stringify(component.findings.map((finding) => finding.id))), ['f2']);
+  assert.equal(component.undo, null);
+});

@@ -2254,6 +2254,7 @@
     undoInsert() {
       const undo = this.undo;
       if (!undo) return;
+      if (undo.discarded) return this.undoDiscard(undo);
       if (undo.findingId) return this.undoIgnoredFinding(undo);
       const ids = undo.ids || [undo.id];
       if (undo.kind === 'scenario') {
@@ -2273,6 +2274,48 @@
       }
       clearTimeout(this._undoTimer);
       this.undo = null;
+    },
+
+    // Verwirft alle ungespeicherten Aenderungen: der Entwurf kehrt zum
+    // gespeicherten Stand zurueck. Die Rueckgaengig-Leiste stellt die Sicherung wieder her.
+    discardAll() {
+      if (!(this.canEditAutomations || this.canOperateAutomations)) return;
+      if (this.saving || this.unsavedCount() === 0) return;
+      const backup = {
+        document: JSON.parse(JSON.stringify(this.document)),
+        newIds: JSON.parse(JSON.stringify(this.newIds)),
+        appliedFindingIds: [...this.appliedFindingIds],
+      };
+      this.document = JSON.parse(JSON.stringify(this.savedDocument));
+      this.editing = {};
+      this.editSnapshot = {};
+      this.editLive = {};
+      this.scenarioEditing = {};
+      this.newIds = {};
+      this.appliedFindingIds = [];
+      this.draftFindings = null;
+      // Aufklappzustand bleibt nur fuer Eintraege, die es nach dem Verwerfen noch gibt.
+      const keepExpanded = (map, entries) => {
+        const ids = new Set(entries.map((entry) => entry.id));
+        for (const id of Object.keys(map)) if (!ids.has(id)) delete map[id];
+      };
+      keepExpanded(this.expanded, this.document.rules || []);
+      keepExpanded(this.scenarioExpanded, this.document.scenarios || []);
+      this.loadFindings();
+      this.armUndo({ label: t('automations.undo.discarded'), discarded: backup });
+      // Der Verwerfen-Knopf verschwindet mit der Anzeige, der Fokus wandert zum Rueckgaengig-Knopf.
+      this.$nextTick(() => this.$refs.undoButton && this.$refs.undoButton.focus());
+    },
+
+    // Stellt den Entwurf aus der Sicherung von discardAll wieder her.
+    undoDiscard(undo) {
+      clearTimeout(this._undoTimer);
+      this.undo = null;
+      const draft = JSON.parse(JSON.stringify(undo.discarded.document));
+      this.document = draft;
+      this.newIds = JSON.parse(JSON.stringify(undo.discarded.newIds));
+      this.appliedFindingIds = [...undo.discarded.appliedFindingIds];
+      this.findings = this.findings.filter((entry) => !this.appliedFindingIds.includes(entry.id));
     },
 
     // Befunde: die Liste kommt vom Dienst. Ein Fehler laesst die bisherige Liste stehen.

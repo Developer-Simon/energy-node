@@ -1655,6 +1655,7 @@
   "automations.time_window": "Zeitfenster",
   "automations.topic_value": "Topic-Wert",
   "automations.undo.button": "Rückgängig",
+  "automations.undo.discarded": "Änderungen verworfen",
   "automations.undo.rule_added": "Regel angelegt",
   "automations.undo.scenario_added": "Szenario angelegt",
   "automations.unknown": "Unbekannt",
