@@ -273,3 +273,52 @@ def test_history_file_legacy_without_runtime_dir(tmp_path):
     assert config.paths.runtime_dir is None
     assert config.paths.runtime_path("/home/energynode/devices", "x.json") == Path("/home/energynode/devices/x.json")
     assert config.history_file() == Path("/home/energynode/devices/automation_history.json")
+
+
+def write_port_manifest(tmp_path: Path, name: str) -> None:
+    (tmp_path / "manifests" / f"{name}.json").write_text(
+        json.dumps({"service_id": name, "required": []}), encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize("entry", [{"service_id": "ha_kleenex_pollenradar"}, "kaputt"])
+def test_orphan_port_section_is_ignored(tmp_path, entry):
+    document = valid_document()
+    document["services"]["ha_kleenex_pollenradar"] = entry
+    config = appconfig.load(write_config(tmp_path, document))
+    assert "ha_kleenex_pollenradar" not in config.services
+    assert "battery_soc" in config.services
+
+
+def test_port_manifest_without_section_is_skipped(tmp_path):
+    path = write_config(tmp_path)
+    write_port_manifest(tmp_path, "ha_nordpool")
+    config = appconfig.load(path)
+    assert "ha_nordpool" not in config.services
+
+
+def test_port_with_manifest_and_section_is_loaded(tmp_path):
+    document = valid_document()
+    document["services"]["ha_nordpool"] = {"service_id": "ha_nordpool"}
+    path = write_config(tmp_path, document)
+    write_port_manifest(tmp_path, "ha_nordpool")
+    assert appconfig.load(path).service("ha_nordpool").service_id == "ha_nordpool"
+
+
+def test_port_section_without_service_id_is_rejected(tmp_path):
+    document = valid_document()
+    document["services"]["ha_nordpool"] = {}
+    path = write_config(tmp_path, document)
+    write_port_manifest(tmp_path, "ha_nordpool")
+    with pytest.raises(appconfig.ConfigError) as excinfo:
+        appconfig.load(path)
+    assert "services.ha_nordpool" in str(excinfo.value)
+
+
+@pytest.mark.parametrize("name", ["ha", "ha_", "hausakku"])
+def test_lookalike_port_names_are_rejected(tmp_path, name):
+    document = valid_document()
+    document["services"][name] = {"service_id": name}
+    with pytest.raises(appconfig.ConfigError) as excinfo:
+        appconfig.load(write_config(tmp_path, document))
+    assert f"services.{name}" in str(excinfo.value)
