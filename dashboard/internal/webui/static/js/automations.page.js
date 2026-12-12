@@ -3745,6 +3745,7 @@
         this.$store.toasts.push(t('automations.saved'));
         this.savedDocument = this.toDisplayDocument(payload);
         this.storedDocument = JSON.parse(JSON.stringify(payload));
+        if (this.undo && this.undo.discarded) this.undo = null;
         this.loadFindings();
         await this.pollRuntimeStatus(saved.checksum);
       } catch (error) {

@@ -4776,3 +4776,16 @@ test('undo after discardAll restores the draft and hides adopted findings again'
   assert.deepEqual(JSON.parse(JSON.stringify(component.findings.map((finding) => finding.id))), ['f2']);
   assert.equal(component.undo, null);
 });
+
+test('saveOperate drops the undo of a discard', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.storedDocument = { version: 1, scenarios: [], rules: [{ id: 'r1', enabled: true }], settings: {} };
+  component.document = component.toDisplayDocument(component.storedDocument);
+  component.savedDocument = component.toDisplayDocument(component.storedDocument);
+  component.pollRuntimeStatus = async () => {};
+  component.loadFindings = async () => {};
+  window.fetch = async () => ({ ok: true, json: async () => ({}) });
+  component.undo = { label: 'x', discarded: {} };
+  await component.saveOperate();
+  assert.equal(component.undo, null);
+});
