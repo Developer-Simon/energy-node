@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Nach dem Abwählen eines Home-Assistant-Ports starten die Dienste wieder"
+  },
+  "en": {
+    "*": "Keep the services starting after a Home Assistant port is deselected"
+  }
+}
