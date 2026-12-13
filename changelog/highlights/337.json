@@ -1,0 +1,35 @@
+{
+  "de": {
+    "*": "Auswahl, Text und Knöpfe aus Home-Assistant-Discovery lassen sich im Gerät bedienen"
+  },
+  "en": {
+    "*": "Select, text and button entities from Home Assistant discovery can be operated in the device view"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "operate_devices",
+          "open": [
+            "@device-modal"
+          ],
+          "panel": "devices-panel",
+          "target": "device-control",
+          "text": {
+            "de": "Auswahl, Text, Zahl und Knöpfe aus der Home-Assistant-Discovery bedienst du jetzt direkt hier. Die Statuszeile zeigt, ob das Gerät den Wert übernommen hat.",
+            "en": "You now operate select, text, number and button entities from Home Assistant discovery right here. The status line shows whether the device applied the value."
+          },
+          "title": {
+            "de": "Geräte bedienen",
+            "en": "Operate devices"
+          },
+          "unavailable": {
+            "de": "Öffne ein Gerät mit Steuerung, dann siehst du die Bedienelemente.",
+            "en": "Open a device with controls to see them."
+          }
+        }
+      ]
+    }
+  }
+}
