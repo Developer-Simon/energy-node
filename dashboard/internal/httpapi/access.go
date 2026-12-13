@@ -54,6 +54,7 @@ var routeTable = map[string]routeAccess{
 	"/api/v1/system/restart-dashboard": {group: groupOpen},
 	"/api/v1/system/reboot":            {group: groupOpen},
 	"/api/v1/system/poweroff":          {group: groupOpen},
+	"/api/v1/system/services/restart":  {group: groupOpen},
 	"/api/v1/system/logs":              {group: groupOpen},
 	"/api/v1/system/logs/units":        {group: groupOpen},
 	"/api/v1/system/config":            {group: groupOpen},

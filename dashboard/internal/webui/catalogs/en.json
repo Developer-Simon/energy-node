@@ -3397,6 +3397,8 @@
   "error.secure_login_required": "Admin sign-in is only available over HTTPS",
   "error.secure_login_required.account": "Sign-in for this account is only possible over HTTPS.",
   "error.self_protection": "Your own account cannot be deleted or disabled",
+  "error.service_not_enabled": "This service is not enabled",
+  "error.service_unknown": "There is no such service",
   "error.settings_invalid": "The settings are invalid",
   "error.settings_rejected": "The settings were rejected",
   "error.settings_restore_rejected": "The settings revision could not be restored",
