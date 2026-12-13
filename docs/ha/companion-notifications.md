@@ -13,7 +13,7 @@ Assistant. Phone push is up to your own Home Assistant automations.
 - The Companion is paired with the node, see [Setup & options](companion-setup.md).
 - **Forward to Home Assistant** is on in the
   [automation settings](../dashboard/automations.md#settings) of the dashboard.
-  It is on by default. **Minimum severity** starts at warning.
+  It is on by default. **Minimum severity** starts at info.
 - The action has **Send to Home Assistant** switched on, which is the default.
 
 ## What appears
