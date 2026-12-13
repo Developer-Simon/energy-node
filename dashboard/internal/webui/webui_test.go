@@ -128,6 +128,8 @@ func TestDeviceModalRendersControlFragments(t *testing.T) {
 		`class="dc-stepper"`,
 		`class="dc-press"`,
 		`deviceDetail?.serial_number`,
+		`x-on:keydown.escape="controlEscape(entity, $event)"`,
+		`x-show="commandStatusText(entity) && !['select', 'text', 'box', 'button'].includes(controlKind(entity))"`,
 	} {
 		if !strings.Contains(body, marker) {
 			t.Fatalf("device modal does not contain %q", marker)

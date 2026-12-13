@@ -712,6 +712,14 @@
       if (el) el.value = this.controlValue(entity);
     },
 
+    // Escape im Feld verwirft nur einen offenen Entwurf; ohne Entwurf schliesst es das Modal.
+    controlEscape(entity, event) {
+      if (this.controlFor(entity).text === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.controlReset(entity, event.target);
+    },
+
     controlError(entity) {
       const text = this.controlFor(entity).text;
       if (text === null) return '';
@@ -942,7 +950,10 @@
     get measurementsTeaser() {
       const first = this.measurementEntities[0];
       if (!first || !first.has_value) return '';
-      return `${first.value}${first.unit_of_measurement ? ` ${first.unit_of_measurement}` : ''}`;
+      const value = window.I18n?.formatValue
+        ? window.I18n.formatValue(first.value, first.unit_of_measurement, first.suggested_display_precision)
+        : first.value;
+      return `${value}${first.unit_of_measurement ? ` ${first.unit_of_measurement}` : ''}`;
     },
 
     get controlsTeaser() {

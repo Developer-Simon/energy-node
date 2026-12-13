@@ -105,7 +105,40 @@ test('setDeviceTab waehlt exklusiv genau einen Tab', () => {
 test('measurementsTeaser zeigt den ersten Messwert', () => {
   const panel = createDevicesPanel();
   panel.deviceDetail = { name: 'x', entities: [entity({ unique_id: 'm1', component: 'sensor', has_value: true, value: '21.5', unit_of_measurement: '°C' })] };
+  assert.equal(panel.measurementsTeaser, '21,5 °C');
+});
+
+test('measurementsTeaser formatiert den Wert mit I18n und haengt die Einheit an', () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.I18n = { formatValue: (raw, unit, precision) => `F(${raw},${unit},${precision})` };
+  panel.deviceDetail = { name: 'x', entities: [entity({ unique_id: 'm2', component: 'sensor', has_value: true, value: '230.45678', unit_of_measurement: 'V', suggested_display_precision: 1 })] };
+  assert.equal(panel.measurementsTeaser, 'F(230.45678,V,1) V');
+});
+
+test('measurementsTeaser nimmt ohne I18n den Rohwert', () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.I18n = undefined;
+  panel.deviceDetail = { name: 'x', entities: [entity({ unique_id: 'm3', component: 'sensor', has_value: true, value: '21.5', unit_of_measurement: '°C' })] };
   assert.equal(panel.measurementsTeaser, '21.5 °C');
+});
+
+test('controlEscape setzt einen offenen Entwurf zurueck und faengt Escape ab, sonst nichts', () => {
+  const panel = createDevicesPanel();
+  const e = entity({ unique_id: 't1', component: 'text', value: 'alt', commandable: true });
+  panel.controlFor(e).text = 'neu';
+  const el = { value: 'neu' };
+  let prevented = false;
+  let stopped = false;
+  const event = { target: el, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } };
+  panel.controlEscape(e, event);
+  assert.equal(panel.controlFor(e).text, null);
+  assert.equal(el.value, 'alt');
+  assert.ok(prevented && stopped);
+  prevented = false;
+  stopped = false;
+  panel.controlEscape(e, event);
+  assert.equal(prevented, false);
+  assert.equal(stopped, false);
 });
 
 test('measurementsTeaser ist leer ohne Messwerte', () => {

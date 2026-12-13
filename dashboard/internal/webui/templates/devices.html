@@ -463,7 +463,7 @@
   <template x-if="controlKind(entity) === 'text'">
     <form class="dc-text" novalidate x-on:submit.prevent="submitText(entity)" x-bind:class="{ 'is-bad': controlError(entity) }">
       <div class="dc-field">
-        <input type="text" class="dc-input" x-bind:type="isPassword(entity) ? 'password' : 'text'" x-bind:value="controlValue(entity)" x-on:input="controlInput(entity, $el.value)" x-on:keydown.escape.stop="controlReset(entity, $el)" x-bind:maxlength="entity.max_value ?? 255" x-bind:aria-label="entityDisplayName(entity)" x-bind:aria-invalid="controlError(entity) ? 'true' : 'false'" autocomplete="off" spellcheck="false">
+        <input type="text" class="dc-input" x-bind:type="isPassword(entity) ? 'password' : 'text'" x-bind:value="controlValue(entity)" x-on:input="controlInput(entity, $el.value)" x-on:keydown.escape="controlEscape(entity, $event)" x-bind:maxlength="entity.max_value ?? 255" x-bind:aria-label="entityDisplayName(entity)" x-bind:aria-invalid="controlError(entity) ? 'true' : 'false'" autocomplete="off" spellcheck="false">
         <button type="submit" class="dc-send" x-bind:disabled="!controlReady(entity) || entity.pending">{{t "devices.controls.send"}}</button>
       </div>
       <div class="dc-meta">
@@ -477,7 +477,7 @@
       <div class="dc-field">
         <div class="dc-stepper">
           <button type="button" class="dc-step" x-bind:aria-label="$t('devices.controls.less')" x-bind:disabled="atMin(entity)" x-on:pointerdown="holdStep(entity, -1, $event)">−</button>
-          <label class="dc-box-value"><input type="text" class="dc-input" inputmode="decimal" x-bind:value="controlValue(entity)" x-on:input="controlInput(entity, $el.value)" x-on:keydown.escape.stop="controlReset(entity, $el)" x-on:keydown.up.prevent="nudge(entity, 1)" x-on:keydown.down.prevent="nudge(entity, -1)" x-bind:aria-label="entityDisplayName(entity)" x-bind:aria-invalid="controlError(entity) ? 'true' : 'false'"><span class="dc-unit" x-show="entity.unit_of_measurement" x-text="entity.unit_of_measurement"></span></label>
+          <label class="dc-box-value"><input type="text" class="dc-input" inputmode="decimal" x-bind:value="controlValue(entity)" x-on:input="controlInput(entity, $el.value)" x-on:keydown.escape="controlEscape(entity, $event)" x-on:keydown.up.prevent="nudge(entity, 1)" x-on:keydown.down.prevent="nudge(entity, -1)" x-bind:aria-label="entityDisplayName(entity)" x-bind:aria-invalid="controlError(entity) ? 'true' : 'false'"><span class="dc-unit" x-show="entity.unit_of_measurement" x-text="entity.unit_of_measurement"></span></label>
           <button type="button" class="dc-step" x-bind:aria-label="$t('devices.controls.more')" x-bind:disabled="atMax(entity)" x-on:pointerdown="holdStep(entity, 1, $event)">+</button>
         </div>
         <button type="submit" class="dc-send" x-bind:disabled="!controlReady(entity) || entity.pending">{{t "devices.controls.set"}}</button>
@@ -500,7 +500,7 @@
   </template>
   <small class="dc-status" role="status" x-bind:class="controlStatusClass(entity)"><svg aria-hidden="true"><use x-bind:href="controlStatusIcon(entity)"></use></svg><span x-text="controlStatus(entity)?.text || ''"></span></small>
 </div>
-    <small class="entity-command-status" x-cloak x-show="commandStatusText(entity)" x-text="commandStatusText(entity)"></small>
+    <small class="entity-command-status" x-cloak x-show="commandStatusText(entity) && !['select', 'text', 'box', 'button'].includes(controlKind(entity))" x-text="commandStatusText(entity)"></small>
   </article>
 </template>
 {{end}}
