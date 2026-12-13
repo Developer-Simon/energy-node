@@ -230,6 +230,16 @@ func TestConfigChanges(t *testing.T) {
 			live:    true,
 		},
 		{
+			name: "services.shelly.webhook_port und poll_interval_s",
+			mutate: func(d map[string]any) {
+				setConfigImpactPath(d, 9100, "services", "shelly", "webhook_port")
+				setConfigImpactPath(d, 15, "services", "shelly", "poll_interval_s")
+			},
+			restart: []string{"shelly"},
+			reload:  []string{"shelly"},
+			live:    true,
+		},
+		{
 			name: "mqtt.host mit services.ha_nina in beiden Dokumenten",
 			previousMutate: func(d map[string]any) {
 				setConfigImpactPath(d, map[string]any{"service_id": "ha_nina"}, "services", "ha_nina")

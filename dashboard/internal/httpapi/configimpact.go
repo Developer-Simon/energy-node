@@ -93,14 +93,12 @@ func (c *configImpactCollector) restartAll() {
 }
 
 // finish entfernt deaktivierte Dienste (installed_services auf false) und
-// Reload-Ziele, die ohnehin neu gestartet werden, und sortiert die Listen.
+// sortiert die Listen. Ein Dienst mit Neustart bekommt zusätzlich config/reload,
+// wenn er auch nachgeladen werden muss.
 func (c *configImpactCollector) finish(document map[string]any) configImpact {
 	disabled := disabledConfigServices(document)
 	restart := configImpactNames(c.restart, disabled)
 	reload := configImpactNames(c.reload, disabled)
-	reload = slices.DeleteFunc(reload, func(name string) bool {
-		return slices.Contains(restart, name)
-	})
 	return configImpact{Restart: restart, Reload: reload, Live: c.live}
 }
 
