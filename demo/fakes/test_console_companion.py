@@ -1,3 +1,4 @@
+import http.server
 import json
 import threading
 import time
@@ -242,3 +243,90 @@ def test_page_and_fragment_are_served():
     finally:
         server.shutdown()
         server.server_close()
+
+
+NOTIFY_TOPIC = "outstation/automation/notification"
+
+
+@pytest.fixture
+def broker_control():
+    """Stand-in for the control server of the fake broker: records every POST body."""
+    posts = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            posts.append((self.path, json.loads(self.rfile.read(length).decode("utf-8"))))
+            body = b"{}"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}", posts
+    server.shutdown()
+
+
+def test_notify_test_publishes_event_like_the_automation_service(stub_dashboard, stub_exchange, broker_control):
+    url, posts = broker_control
+    tab = CompanionTab(Log(), stub_dashboard.url, stub_exchange.url, url)
+
+    tab.act("notify_test", {"severity": "warning", "title": "Heizung", "message": "Testtext"})
+
+    assert len(posts) == 1
+    path, body = posts[0]
+    assert path == "/publish"
+    assert body["topic"] == NOTIFY_TOPIC
+    assert body["retain"] is False
+    event = json.loads(body["payload"])
+    assert set(event) == {"id", "rule_id", "rule_name", "kind", "severity", "title", "message", "at", "ha"}
+    assert len(event["id"]) == 16
+    assert event["rule_id"] == "konsole_test"
+    assert event["rule_name"] == "Konsole Test"
+    assert event["kind"] == "rule"
+    assert event["severity"] == "warning"
+    assert event["title"] == "Heizung"
+    assert event["message"] == "Testtext"
+    assert isinstance(event["at"], float)
+    assert event["ha"] is True
+
+
+def test_notify_test_without_broker_is_value_error(stub_dashboard, stub_exchange):
+    tab = CompanionTab(Log(), stub_dashboard.url, stub_exchange.url, "")
+
+    with pytest.raises(ValueError, match="MQTT-Broker nicht verfügbar"):
+        tab.act("notify_test", {"severity": "info", "title": "Hallo", "message": ""})
+
+
+def test_notify_test_unreachable_broker_is_value_error(stub_dashboard, stub_exchange):
+    tab = CompanionTab(Log(), stub_dashboard.url, stub_exchange.url, "http://127.0.0.1:9")
+
+    with pytest.raises(ValueError, match="MQTT-Broker nicht erreichbar"):
+        tab.act("notify_test", {"severity": "info", "title": "Hallo", "message": ""})
+
+
+def test_notify_test_rejects_empty_title_and_unknown_severity(stub_dashboard, stub_exchange, broker_control):
+    url, posts = broker_control
+    tab = CompanionTab(Log(), stub_dashboard.url, stub_exchange.url, url)
+
+    with pytest.raises(ValueError, match="Titel fehlt"):
+        tab.act("notify_test", {"severity": "info", "title": "  ", "message": "x"})
+    with pytest.raises(ValueError):
+        tab.act("notify_test", {"severity": "notfall", "title": "Hallo", "message": ""})
+    assert posts == []
+
+
+def test_notification_panel_has_german_labels_and_note():
+    html = CompanionTab.html
+    for label in [
+        "Benachrichtigungen", "Noch keine Meldung empfangen.", "Testmeldung senden",
+        "Die Testmeldung geht wie vom Automations-Dienst über MQTT ans Dashboard. "
+        "Sie umgeht die Einstellungen der Automationen. Ankommen kann sie erst nach dem Koppeln.",
+    ]:
+        assert label in html, label

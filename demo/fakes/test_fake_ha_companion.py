@@ -300,3 +300,64 @@ def test_user_table_changes_during_verifies_keep_stream(stub_dashboard, companio
     state = companion.state()
     assert state["paired"] is True
     assert state["connected"] is True
+
+
+def _note(note_id, at, title="Heizung"):
+    return {"id": note_id, "rule_id": "r1", "rule_name": "Regel 1", "kind": "rule",
+            "severity": "warning", "title": title, "message": "Test", "at": at, "ha": True}
+
+
+def test_notification_event_is_stored_and_logged(stub_dashboard, companions):
+    companion, lines = companions()
+    companion.pair(stub_dashboard.code)
+    wait_until(lambda: companion.state()["connected"])
+
+    stub_dashboard.push_notification(_note("n1", 100.0))
+
+    wait_until(lambda: companion.state()["notifications"])
+    stored = companion.state()["notifications"]
+    assert stored == [_note("n1", 100.0)]
+    assert any("Heizung" in line for line in lines)
+
+
+def test_duplicate_notification_id_is_dropped(stub_dashboard, companions):
+    companion, _ = companions()
+    companion.pair(stub_dashboard.code)
+    wait_until(lambda: companion.state()["connected"])
+
+    stub_dashboard.push_notification(_note("n1", 100.0))
+    stub_dashboard.push_notification(_note("n1", 100.0))
+    stub_dashboard.push_notification(_note("n2", 200.0, title="Netz"))
+
+    wait_until(lambda: len(companion.state()["notifications"]) == 2)
+    assert [note["id"] for note in companion.state()["notifications"]] == ["n2", "n1"]
+
+
+def test_reconnect_asks_for_events_since_newest_at(stub_dashboard, companions):
+    companion, _ = companions()
+    companion.pair(stub_dashboard.code)
+    wait_until(lambda: companion.state()["connected"])
+    stub_dashboard.push_notification(_note("n1", 100.0))
+    stub_dashboard.push_notification(_note("n2", 250.0))
+    wait_until(lambda: len(companion.state()["notifications"]) == 2)
+
+    companion.drop_stream()
+    companion.open_stream()
+
+    wait_until(lambda: companion.state()["connected"])
+    assert stub_dashboard.stream_paths[-1] == "/api/v1/companion/stream?since=250.0"
+
+
+def test_unpair_clears_notifications_and_since(stub_dashboard, companions):
+    companion, _ = companions()
+    companion.pair(stub_dashboard.code)
+    wait_until(lambda: companion.state()["connected"])
+    stub_dashboard.push_notification(_note("n1", 100.0))
+    wait_until(lambda: companion.state()["notifications"])
+
+    companion.unpair()
+    companion.pair(stub_dashboard.code)
+
+    wait_until(lambda: companion.state()["connected"])
+    assert companion.state()["notifications"] == []
+    assert stub_dashboard.stream_paths[-1] == "/api/v1/companion/stream"

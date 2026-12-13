@@ -31,6 +31,8 @@ PROOF_PREFIX = "energy-node-pair-v1"
 PAIR_TIMEOUT = 15
 STREAM_TIMEOUT = 120  # das Dashboard sendet alle 25 s ein ping
 STOP_JOIN = 5  # Sekunden, die drop_stream und unpair auf den Strom-Thread warten
+STREAM_PATH = "/api/v1/companion/stream"
+NOTIFICATION_KEEP = 50  # neueste Meldungen, die der Companion behaelt
 
 
 class PairError(Exception):
@@ -130,6 +132,8 @@ class HACompanion:
         self._error = ""
         self._stream: _Stream | None = None  # aktueller (oder zuletzt gestarteter) Strom
         self._pending: dict[str, dict] = {}  # offene Prüfungen im manuellen Modus
+        self._notifications: list[dict] = []  # empfangene Meldungen, neueste zuerst
+        self._last_at: float | None = None  # Zeitpunkt der neuesten Meldung, für ?since= beim Neuverbinden
 
     # Verbindung
 
@@ -204,6 +208,8 @@ class HACompanion:
             self._paired = False
             self._error = ""
             self._pending.clear()
+            self._notifications.clear()
+            self._last_at = None
 
     def drop_stream(self) -> None:
         """Schliesst den Strom, die Kopplung bleibt."""
@@ -240,6 +246,7 @@ class HACompanion:
                 "manual": self.manual,
                 "users": [asdict(user) for user in self.users.values()],
                 "pending": [{"id": request["id"], "username": request.get("username", "")} for request in self._pending.values()],
+                "notifications": [dict(note) for note in self._notifications],
             }
 
     def _start_stream(self) -> None:
@@ -286,7 +293,10 @@ class HACompanion:
                 stream.sock = conn.sock
                 if stream.stop.is_set():
                     return
-            conn.request("GET", "/api/v1/companion/stream", headers=headers(stream.token))
+            with self._lock:
+                since = self._last_at
+            path = STREAM_PATH if since is None else f"{STREAM_PATH}?since={since}"
+            conn.request("GET", path, headers=headers(stream.token))
             response = conn.getresponse()
             if response.status != 200:
                 stream.failure = f"Pruefstrom abgelehnt (HTTP {response.status})"
@@ -331,7 +341,21 @@ class HACompanion:
                 data = line[len("data:"):].strip()
                 if event == "verify":
                     self._verify(json.loads(data), token)
+                elif event == "notification":
+                    self._notification(json.loads(data))
                 event = None
+
+    def _notification(self, event) -> None:
+        """Nimmt eine Meldung auf, doppelte IDs fallen weg. Behalten werden die neuesten NOTIFICATION_KEEP."""
+        note = dict(event)
+        at = float(note.get("at", 0))
+        with self._lock:
+            if any(item.get("id") == note.get("id") for item in self._notifications):
+                return
+            self._notifications.insert(0, note)
+            del self._notifications[NOTIFICATION_KEEP:]
+            self._last_at = at if self._last_at is None else max(self._last_at, at)
+        self._log(f"Benachrichtigung empfangen: {note.get('title', '')}")
 
     # Prüfungen
 

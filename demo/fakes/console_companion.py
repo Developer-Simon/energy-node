@@ -8,16 +8,24 @@ Jede Aktion ist eine Zeile in ACTIONS. Fehler werden als ValueError mit dem
 Text der Meldung geworfen, Kopplungsfehler zusaetzlich ins Protokoll
 geschrieben.
 """
+import json
+import secrets
+import time
+
+from console_companion_ui import COMPANION_HTML
+from console_remote import RemoteFake
 from fake_companion import ROLES, FakeCompanion, session_for
 from fake_console import Log, Tab
 from fake_ha_companion import HACompanion, HAUser, PairError
-from console_companion_ui import COMPANION_HTML
 
 ACTIONS = (
     "pair", "pair_wrong", "unpair", "drop_stream", "open_stream",
-    "user_save", "user_remove", "manual", "resolve",
+    "user_save", "user_remove", "manual", "resolve", "notify_test",
     "history_start", "history_stop", "history_scale", "history_offer", "history_faults",
 )
+NOTIFY_TOPIC = "outstation/automation/notification"  # wie der Automations-Dienst
+NOTIFY_SEVERITIES = ("info", "warning", "critical")
+UNREACHABLE_BROKER = "MQTT-Broker nicht erreichbar"
 MIN_DAYS = 1
 MAX_DAYS = 800
 MAX_FACTOR = 100.0
@@ -48,10 +56,11 @@ class CompanionTab(Tab):
     html = COMPANION_HTML
     sources = ("ha", "verlauf")
 
-    def __init__(self, log: Log, companion_url: str, dashboard_url: str) -> None:
+    def __init__(self, log: Log, companion_url: str, dashboard_url: str, broker_control: str = "") -> None:
         self._log = log
         self._ha = HACompanion(companion_url, log=lambda text: log.add("ha", text))
         self._history = FakeCompanion(session_for(dashboard_url), DEFAULT_DAYS, log=lambda text: log.add("verlauf", text))
+        self._broker = RemoteFake(broker_control, "mqtt", log) if broker_control else None
 
     def state(self) -> dict:
         return {"ha": self._ha.state(), "history": self._history.state()}
@@ -130,6 +139,31 @@ class CompanionTab(Tab):
 
     def _manual(self, body):
         self._ha.set_manual(bool(body.get("on", False)))
+
+    def _notify_test(self, body):
+        if self._broker is None:
+            raise ValueError("MQTT-Broker nicht verfügbar")
+        severity = str(body.get("severity") or "")
+        if severity not in NOTIFY_SEVERITIES:
+            raise ValueError(f"unbekannte Schwere {severity}")
+        title = str(body.get("title") or "").strip()
+        if not title:
+            raise ValueError("Titel fehlt")
+        event = {
+            "id": secrets.token_hex(8),
+            "rule_id": "konsole_test",
+            "rule_name": "Konsole Test",
+            "kind": "rule",
+            "severity": severity,
+            "title": title,
+            "message": str(body.get("message") or ""),
+            "at": time.time(),
+            "ha": True,
+        }
+        try:
+            self._broker.post("publish", {"topic": NOTIFY_TOPIC, "payload": json.dumps(event), "retain": False})
+        except OSError:
+            raise ValueError(UNREACHABLE_BROKER) from None
 
     def _resolve(self, body):
         request_id = str(body.get("id") or "")

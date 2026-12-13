@@ -60,6 +60,7 @@ class StubDashboard:
         self.answers = []  # (request_id, status, body)
         self.user_changes = []  # Koerper der user-changed-Meldungen
         self.open_streams = 0
+        self.stream_paths = []  # Pfade (mit Abfrage) aller Strom-Anfragen
         self._streams = []  # Warteschlangen der offenen Ströme
         self._lock = threading.Lock()
         self.hold = None  # Event, das verify-Antworten zurueckhaelt, solange es nicht gesetzt ist
@@ -123,7 +124,7 @@ class StubDashboard:
                 self._send(404, {"error": "unbekannt"})
 
             def do_GET(self):
-                if self.path != "/api/v1/companion/stream":
+                if self.path.split("?", 1)[0] != "/api/v1/companion/stream":
                     self._send(404, {"error": "unbekannt"})
                     return
                 if not self._authorized():
@@ -131,6 +132,7 @@ class StubDashboard:
                     return
                 items = queue.Queue()
                 with stub._lock:
+                    stub.stream_paths.append(self.path)
                     stub._streams.append(items)
                     stub.open_streams += 1
                 try:
@@ -188,6 +190,10 @@ class StubDashboard:
     def push_verify(self, request_id, username, password):
         """Sendet ein verify-Ereignis an alle offenen Ströme."""
         self._broadcast(("verify", {"id": request_id, "username": username, "password": password}))
+
+    def push_notification(self, event):
+        """Sendet ein notification-Ereignis (Dict wie vom Dashboard) an alle offenen Ströme."""
+        self._broadcast(("notification", event))
 
     def end_stream(self):
         """Beendet alle offenen Ströme, wie das Dashboard beim Entkoppeln."""

@@ -44,6 +44,23 @@ COMPANION_HTML = """<div id="tab-companion">
   <p class="grp-err"></p>
 </div>
 
+<div class="grp" data-group="notify">
+  <h3>Benachrichtigungen</h3>
+  <div class="list" data-notifications></div>
+  <div class="row">
+    <select data-n-severity aria-label="Schwere">
+      <option value="info">Info</option>
+      <option value="warning">Warnung</option>
+      <option value="critical">Kritisch</option>
+    </select>
+    <input type="text" data-n-title placeholder="Titel" autocomplete="off" aria-label="Titel der Testmeldung">
+    <input type="text" data-n-message placeholder="Meldung" autocomplete="off" aria-label="Meldung der Testmeldung">
+    <span class="end"><button type="button" class="btn" data-act="notify_test">Testmeldung senden</button></span>
+  </div>
+  <p class="note">Die Testmeldung geht wie vom Automations-Dienst über MQTT ans Dashboard. Sie umgeht die Einstellungen der Automationen. Ankommen kann sie erst nach dem Koppeln.</p>
+  <p class="grp-err"></p>
+</div>
+
 <div class="grp" data-group="users">
   <h3>HA-Benutzer</h3>
   <div class="list">
@@ -103,6 +120,8 @@ COMPANION_HTML = """<div id="tab-companion">
 
   let usersKey = null;
   let pendingKey = null;
+  let notificationsKey = null;
+  const SEVERITY_LABELS = { info: "Info", warning: "Warnung", critical: "Kritisch" };
 
   // Eine Tabelle mit Fokus in einem Eingabefeld wird nicht neu aufgebaut
   const editing = (container) => {
@@ -162,6 +181,24 @@ COMPANION_HTML = """<div id="tab-companion">
     }
   }
 
+  function renderNotifications(list) {
+    const box = $("[data-notifications]");
+    const key = JSON.stringify(list);
+    if (key === notificationsKey) return;
+    notificationsKey = key;
+    if (!list.length) {
+      box.innerHTML = '<div class="row">Noch keine Meldung empfangen.</div>';
+      return;
+    }
+    box.innerHTML = list.map((n) => {
+      const time = new Date(n.at * 1000).toLocaleTimeString("de-DE");
+      const severity = SEVERITY_LABELS[n.severity] || n.severity;
+      return '<div class="row">' + esc(time) + ' ' + esc(severity) + ': <strong>' + esc(n.title) + '</strong>' +
+        (n.message ? ' ' + esc(n.message) : '') +
+        ' <span class="v">' + esc(n.rule_name) + '</span></div>';
+    }).join("");
+  }
+
   function renderHistory(h) {
     $("[data-hstate-error]").textContent = h.error || "";
     setUnlessFocused($("[data-history]"), h.running);
@@ -184,6 +221,7 @@ COMPANION_HTML = """<div id="tab-companion">
 
   function render(state) {
     renderPair(state.ha);
+    renderNotifications(state.ha.notifications);
     renderUsers(state.ha);
     renderHistory(state.history);
   }
@@ -202,6 +240,13 @@ COMPANION_HTML = """<div id="tab-companion">
     if (act === "history_start") return { days: Number($("[data-days]").value) };
     if (act === "history_faults") return faultsBody();
     if (act === "resolve") return { id: btn.dataset.id, decision: btn.dataset.decision };
+    if (act === "notify_test") {
+      return {
+        severity: $("[data-n-severity]").value,
+        title: $("[data-n-title]").value,
+        message: $("[data-n-message]").value,
+      };
+    }
     if (act === "user_save" || act === "user_remove") {
       const row = btn.closest("tr");
       const field = (key) => row.querySelector('[data-u="' + key + '"]');
