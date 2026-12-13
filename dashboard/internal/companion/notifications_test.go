@@ -130,6 +130,19 @@ func TestNotificationIsSentOnOpenStream(t *testing.T) {
 	}
 }
 
+// waitDelivered wartet, bis der Hub jede gepufferte Benachrichtigung als
+// zugestellt gemerkt hat.
+func waitDelivered(t *testing.T, hub *Hub) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for len(hub.pendingNotifications(0)) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("notifications not marked as delivered")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func TestNotificationsQueuedWithoutStreamAreReplayedOnConnect(t *testing.T) {
 	hub := NewHub()
 	at := nowSeconds()
@@ -144,6 +157,10 @@ func TestNotificationsQueuedWithoutStreamAreReplayedOnConnect(t *testing.T) {
 			t.Fatalf("event %d id = %q, want %q", i, got.ID, want)
 		}
 	}
+
+	// Der Hub merkt die Zustellung erst nach dem Senden. Vorher bekäme der
+	// zweite Strom den letzten Eintrag noch einmal.
+	waitDelivered(t, hub)
 
 	// Ein zweiter Strom ohne since bekommt die bereits gesendeten Einträge
 	// nicht noch einmal. Das erste Ereignis ist die neue Benachrichtigung.
