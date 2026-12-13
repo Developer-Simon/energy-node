@@ -251,9 +251,15 @@
               <p class="hint" x-show="hacsBuildNote" x-text="hacsBuildNote"></p>
               <p class="hint" x-show="hacsBusy" x-text="t('configure.expert.building')"></p>
               <template x-for="domain in hacsPorts" :key="'hacs-' + domain">
-              <div class="expert-stale" x-show="hacsUpdateAvailable(domain)">
-                <span class="expert-tag expert-tag--wrap" x-text="t('configure.hacs.update')"></span>
-                <button type="button" class="expert-build" :disabled="!hacsReady" @click="hacsRebuild(domain)" x-text="t('configure.expert.rebuild')"></button>
+              <div>
+                <div class="expert-stale" x-show="hacsUpdateAvailable(domain)">
+                  <span class="expert-tag expert-tag--wrap" x-text="t('configure.hacs.update')"></span>
+                  <button type="button" class="expert-build" :disabled="!hacsReady" @click="hacsRebuild(domain)" x-text="t('configure.expert.rebuild')"></button>
+                </div>
+                <div class="expert-stale expert-hacs-stale" x-show="expertStale(domain)">
+                  <span class="expert-tag expert-tag--wrap" x-text="domain + ': ' + t('configure.expert.stale')"></span>
+                  <button type="button" class="expert-build" :disabled="!hacsReady" @click="hacsRebuild(domain)" x-text="t('configure.expert.rebuild')"></button>
+                </div>
               </div>
               </template>
               <template x-if="hacsReport && hacsReport.status === 'ok' && hacsReport.source">

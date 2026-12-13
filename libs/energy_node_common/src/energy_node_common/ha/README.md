@@ -138,8 +138,12 @@ For a record with ID `<id>`, the base topic is `ha_<domain>/<id>`.
   sorted `identifiers` entry of the entity's device info, otherwise the record ID
 - `object_id` is the slugified `unique_id`
 - State: `<base>/<object_id>`, attributes as JSON on `<base>/<object_id>/attributes`
-- Availability: `<base>/status/online` plus one availability discovery per device
+- Availability: each entity needs both `<base>/status/online` (the source can be read,
+  off only when every coordinator failed) and `<base>/<object_id>/availability`
+  (the entity has a value). One availability discovery per device
 - Service status: `outstation/ha_<domain>/status/online` and `.../settings/status`
+- Removing a port: step 87 runs `python3 -m energy_node_common.ha.cleanup <domain>`,
+  which deletes the retained topics, so no ghost entities stay behind
 
 Enum values are published as their value, dicts and lists as JSON, everything
 else as text.

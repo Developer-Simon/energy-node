@@ -1,0 +1,10 @@
+{
+  "de": {
+    "*": "Home-Assistant-Integrationen bleiben erreichbar und hinterlassen beim Entfernen keine Geistergeräte",
+    "installer": "Veraltete Builds von Home-Assistant-Integrationen werden nicht mehr installiert"
+  },
+  "en": {
+    "*": "Home Assistant ports stay reachable and leave no ghost devices behind when removed",
+    "installer": "Outdated builds of Home Assistant integrations are no longer installed"
+  }
+}

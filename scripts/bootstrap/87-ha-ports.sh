@@ -35,6 +35,8 @@ devices="${EN_ROOT}${EN_TARGET_BASE}/devices"
 read -r -a PIP <<< "${EN_PIP:-python3 -m pip}"
 # EN_HA_SMOKE ersetzt den Live-Test eines Expertenports (wie EN_PIP).
 read -r -a HA_SMOKE <<< "${EN_HA_SMOKE:-python3 -m energy_node_common.ha.smoke}"
+# EN_HA_CLEANUP ersetzt das Loeschen der MQTT-Themen eines entfernten Ports.
+read -r -a HA_CLEANUP <<< "${EN_HA_CLEANUP:-python3 -m energy_node_common.ha.cleanup}"
 # EN_SYSTEMD_RUN ersetzt systemd-run fuer den Live-Test eines HACS-Ports.
 read -r -a SYSTEMD_RUN <<< "${EN_SYSTEMD_RUN:-systemd-run}"
 
@@ -452,6 +454,10 @@ for entry in "${removes[@]}"; do
       || step_log "Port ${domain} konnte nicht gestoppt werden."
     uninstall_port "energy-node-ha-${domain}" || step_log "Port ${domain} konnte nicht entfernt werden."
   fi
+  # Erst jetzt, der Dienst ist aus: sonst bleiben die Entitaeten als Geister
+  # im Broker. SUDO, weil das MQTT-Passwort nur fuer root lesbar ist.
+  "${SUDO[@]}" "${HA_CLEANUP[@]}" "${domain}" --config "${cfg}" \
+    || step_log "Die MQTT-Themen von Port ${domain} konnten nicht geloescht werden."
   "${SUDO[@]}" rm -f "${EN_ROOT}/etc/energy-node/manifests/ha_${domain}.json"
   rm -f "${devices}/ha_${domain}_devices.schema.json"
   step_log "Port ${domain} entfernt. Geraetedatei und Konfiguration bleiben."

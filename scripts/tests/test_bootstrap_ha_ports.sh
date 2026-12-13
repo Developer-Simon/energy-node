@@ -55,6 +55,13 @@ case "${SMOKE_MODE:-ok}" in
 esac
 SH
 chmod +x "$tmp/bin/fakesystemdrun"
+cat > "$tmp/bin/fakecleanup" <<'SH'
+#!/usr/bin/env bash
+printf 'cleanup %s\n' "$*" >> "$SYSTEMCTL_LOG"
+[ -z "${CLEANUP_FAIL:-}" ] || { echo "cleanup failed: no MQTT connection" >&2; exit 1; }
+SH
+chmod +x "$tmp/bin/fakecleanup"
+export EN_HA_CLEANUP="$tmp/bin/fakecleanup"
 export PATH="$tmp/bin:$PATH"
 export PIP_LOG="$tmp/pip.log" PIP_STATE="$tmp/pip-state" SYSTEMCTL_LOG="$tmp/systemctl.log"
 
@@ -222,12 +229,19 @@ cp "$tmp/wheel.good" "$ports/energy_node_ha_demo-1.0.0-py3-none-any.whl"
 select_ports '[]'
 mv "$ports" "$tmp/ports-away"
 reset_logs
+export CLEANUP_FAIL=1
 run
+unset CLEANUP_FAIL
 mv "$tmp/ports-away" "$ports"
 [ "$rc" = 0 ] || fail "Abwahl: Exit $rc" "$out"
 grep -Fxq '##STEP 87 ok' <<<"$out" || fail "Abwahl nicht ok" "$out"
 grep -Fxq 'systemctl disable --now energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
   || fail "Dienst nicht gestoppt" "$(cat "$SYSTEMCTL_LOG")"
+# Retained Themen erst nach dem Stoppen loeschen, ein Fehler bricht nichts ab.
+grep -A1 -Fx 'systemctl disable --now energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
+  | grep -Fxq "cleanup demo --config $root/etc/energy-node/config.json" \
+  || fail "Abwahl: MQTT-Themen nicht geloescht" "$(cat "$SYSTEMCTL_LOG")"
+grep -q 'MQTT-Themen von Port demo' <<<"$out" || fail "Abwahl: Cleanup-Fehler nicht gemeldet" "$out"
 grep -Fxq 'pip uninstall -y --break-system-packages energy-node-ha-demo' "$PIP_LOG" \
   || fail "Paket nicht entfernt" "$(cat "$PIP_LOG")"
 [ -e "$root/etc/energy-node/manifests/ha_demo.json" ] && fail "Manifest blieb nach Abwahl"

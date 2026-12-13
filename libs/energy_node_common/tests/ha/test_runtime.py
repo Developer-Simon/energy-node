@@ -149,7 +149,42 @@ def test_unavailable_publishes_offline_only():
 
     asyncio.run(main())
     assert (f"{BASE}/status/online", "0", True) in client.published
-    assert not [t for t in _state(client) if "/status/" not in t]
+    assert (f"{BASE}/a_energy/availability", "0", True) in client.published
+    assert not [t for t in _state(client)
+                if "/status/" not in t and not t.endswith("/availability")]
+
+
+def test_discovery_needs_device_and_entity_availability():
+    client = FakeClient()
+
+    async def main():
+        async with running(_record(), client):
+            pass
+
+    asyncio.run(main())
+    config = _discovery(client)["homeassistant/sensor/fake_a/a_energy/config"]
+    assert config["availability_mode"] == "all"
+    assert config["availability"] == [
+        {"topic": f"{BASE}/{suffix}", "payload_available": "1", "payload_not_available": "0"}
+        for suffix in ("status/online", "a_energy/availability")
+    ]
+    assert "availability_topic" not in config
+    assert (f"{BASE}/a_energy/availability", "1", True) in client.published
+
+
+def test_one_unavailable_entity_keeps_the_device_online():
+    client = FakeClient()
+
+    async def main():
+        async with running(_record(unavailable=["a_power"]), client):
+            pass
+
+    asyncio.run(main())
+    device = [p for t, p, _ in client.published if t == f"{BASE}/status/online"]
+    assert set(device) == {"1"}
+    assert (f"{BASE}/a_power/availability", "0", True) in client.published
+    assert f"{BASE}/a_power" not in _state(client)
+    assert _state(client)[f"{BASE}/a_energy"] == ("12.5", True)
 
 
 def test_unsupported_platform():

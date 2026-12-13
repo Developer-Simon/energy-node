@@ -83,7 +83,7 @@ class DataUpdateCoordinator(Generic[T]):
         await self._async_setup()
         await self.async_refresh()
         if not self.last_update_success:
-            raise ConfigEntryNotReady(str(self.last_exception))
+            raise ConfigEntryNotReady(str(self.last_exception)) from self.last_exception
         self._start_timer()
 
     def _start_timer(self) -> None:
