@@ -1,5 +1,8 @@
 {
   "de": {
     "*": "Benachrichtigungen der Automationen in Home Assistant anzeigen"
+  },
+  "en": {
+    "*": "Show automation notifications in Home Assistant"
   }
 }
