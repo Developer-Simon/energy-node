@@ -120,6 +120,7 @@
 ### Tests
 
 - **companion:** wait for the delivery mark before opening a second stream (db88016)
+- **smoke:** show the answer when the backup preview fails (e7ec624)
 - **demo:** add a device with select, text, box and button controls (8203279)
 - **dashboard:** check that the title row never truncates (28ca2c5)
 
