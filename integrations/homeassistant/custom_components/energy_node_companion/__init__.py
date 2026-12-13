@@ -17,11 +17,13 @@ from homeassistant.helpers.typing import ConfigType
 
 from .client import DashboardClient
 from .const import (
-    CONF_FINGERPRINT, CONF_HISTORY, CONF_PANEL, CONF_PANEL_ICON, CONF_PANEL_TITLE, CONF_STATS, CONF_TOKEN, CONF_URL,
+    CONF_FINGERPRINT, CONF_HISTORY, CONF_NOTIFY_PERSISTENT, CONF_PANEL, CONF_PANEL_ICON, CONF_PANEL_TITLE, CONF_STATS,
+    CONF_TOKEN, CONF_URL,
     CONF_VERIFY_SSL, DOMAIN, PANEL_ADMINS, PANEL_ALL, PANEL_OFF, PANEL_ELEMENT, PANEL_ICON, PANEL_JS_VERSION,
     PANEL_TITLE, STATIC_URL, panel_url_path,
 )
 from .link import CompanionLink
+from .notifications import NotificationRelay
 from .panel_access import PanelSessions
 from .pairing import companion_base
 from .peer import HistoryPeer
@@ -61,6 +63,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     link = None
     if entry.data.get(CONF_TOKEN):
         link_session = async_create_clientsession(hass, verify_ssl=False, cookie_jar=aiohttp.DummyCookieJar())
+        relay = NotificationRelay(hass, entry.entry_id, persistent=entry.options.get(CONF_NOTIFY_PERSISTENT, True))
+        entry.async_on_unload(relay.async_start())
         link = CompanionLink(
             hass,
             link_session,
@@ -68,6 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.data[CONF_TOKEN],
             entry.data[CONF_FINGERPRINT],
             on_unpaired=_on_unpaired(hass, entry),
+            relay=relay,
         )
     entry.runtime_data = EnergyNodeData(
         client=client,
