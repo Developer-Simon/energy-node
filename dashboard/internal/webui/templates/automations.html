@@ -319,17 +319,15 @@
                   <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
                 </span>
               </label>
-              <div class="auto-field" x-cloak x-show="document.settings.ha_forward_enabled">
-                <span class="auto-field-label">{{t "automations.settings.ha_forward_min_severity_label"}}</span>
-                <span class="auto-segment" role="radiogroup" x-bind:aria-label="$t('automations.settings.ha_forward_min_severity_label')">
+              <span x-cloak x-show="document.settings.ha_forward_enabled">{{t "automations.settings.ha_forward_min_severity_label"}}</span>
+              <span class="auto-segment" x-cloak x-show="document.settings.ha_forward_enabled" role="radiogroup" x-bind:aria-label="$t('automations.settings.ha_forward_min_severity_label')">
                   <button class="auto-segment-tab" type="button" role="radio" x-on:click="document.settings.ha_forward_min_severity = 'info'"
                           x-bind:aria-checked="document.settings.ha_forward_min_severity === 'info' ? 'true' : 'false'">{{t "automations.action.notify.info"}}</button>
                   <button class="auto-segment-tab" type="button" role="radio" x-on:click="document.settings.ha_forward_min_severity = 'warning'"
                           x-bind:aria-checked="document.settings.ha_forward_min_severity === 'warning' ? 'true' : 'false'">{{t "automations.action.notify.warning"}}</button>
                   <button class="auto-segment-tab" type="button" role="radio" x-on:click="document.settings.ha_forward_min_severity = 'critical'"
                           x-bind:aria-checked="document.settings.ha_forward_min_severity === 'critical' ? 'true' : 'false'">{{t "automations.action.notify.critical"}}</button>
-                </span>
-              </div>
+              </span>
 
               <label for="automations-publish-prefixes">
                 {{t "automations.settings.publish_prefixes_label"}}
