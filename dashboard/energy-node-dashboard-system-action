@@ -214,7 +214,18 @@ apply_mqtt_password() {
   [ "$size" -ge 1 ] || exit 65
   [ "$size" -le 1024 ] || exit 65
 
-  /usr/bin/install -o root -g "$MQTT_PW_GROUP" -m 0640 "$MQTT_PW_STAGED" "$MQTT_PW_TARGET"
+  # The dashboard can swap the staged path for a symbolic link after the checks
+  # above. So the content is copied once into a root-owned temp file, with
+  # O_NOFOLLOW, and the size is checked again on that copy. Install reads only
+  # the copy, never the staged path.
+  tmp_pw="$(/usr/bin/mktemp)" || exit 65
+  trap 'rm -f "$tmp_pw"' EXIT
+  /usr/bin/dd if="$MQTT_PW_STAGED" of="$tmp_pw" iflag=nofollow,nonblock bs=1025 count=1 status=none 2>/dev/null || exit 65
+  size="$(/usr/bin/stat -c %s "$tmp_pw" 2>/dev/null || echo 999999999)"
+  [ "$size" -ge 1 ] || exit 65
+  [ "$size" -le 1024 ] || exit 65
+
+  /usr/bin/install -o root -g "$MQTT_PW_GROUP" -m 0640 "$tmp_pw" "$MQTT_PW_TARGET"
   rm -f "$MQTT_PW_STAGED"
   exit 0
 }

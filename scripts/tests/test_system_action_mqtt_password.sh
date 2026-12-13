@@ -137,6 +137,8 @@ run_helper "$tmp/ok" apply-mqtt-password
 [ ! -e "$tmp/ok/data/mqtt-password.staged" ] || fail "success: staging file was not removed"
 grep -q -- "-o root -g $mygroup -m 0640 " "$INSTALL_LOG" || fail "success: install arguments are wrong" "$(cat "$INSTALL_LOG")"
 grep -q -- "$tmp/ok/etc/mqtt.pw\$" "$INSTALL_LOG" || fail "success: install target is wrong" "$(cat "$INSTALL_LOG")"
+grep -q -- " $tmp/ok/etc/mqtt.pw\$" "$INSTALL_LOG" || fail "success: install target is wrong" "$(cat "$INSTALL_LOG")"
+grep -q -- "$tmp/ok/data/mqtt-password.staged" "$INSTALL_LOG" && fail "success: install read the staged path" "$(cat "$INSTALL_LOG")"
 
 # A file of exactly 1024 bytes is still accepted.
 make_helper "$tmp/edge" "$me"
