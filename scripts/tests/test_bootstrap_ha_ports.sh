@@ -166,6 +166,11 @@ if stand.get("ports") != {"demo": {"version": "1.0.0", "wheel_sha256": wheel_sha
     sys.exit("installierter Stand falsch: %r" % stand)
 PY
 
+# Das Dashboard liest die Manifeste nur beim Start, Schritt 65 startet es vor 87.
+dashboard_restart='systemctl try-restart energy-node-dashboard.service'
+grep -Fxq "$dashboard_restart" "$SYSTEMCTL_LOG" \
+  || fail "Dashboard nach neuem Port nicht neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+
 # --- zweiter Lauf: nichts aendert sich, kein pip, kein Neustart -------------
 reset_logs
 run
@@ -173,8 +178,25 @@ run
 grep -Fxq '##STEP 87 ok' <<<"$out" || fail "zweiter Lauf nicht ok" "$out"
 grep -q '^pip install' "$PIP_LOG" && fail "zweiter Lauf hat pip install aufgerufen" "$(cat "$PIP_LOG")"
 grep -q '^systemctl restart' "$SYSTEMCTL_LOG" && fail "zweiter Lauf hat neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+grep -Fxq "$dashboard_restart" "$SYSTEMCTL_LOG" \
+  && fail "zweiter Lauf hat das Dashboard neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
 grep -Fxq 'systemctl enable energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
   || fail "zweiter Lauf: Dienst nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
+
+# --- neue Kompatibilitaetsschicht: unveraenderter Port startet neu -----------
+cp "$bundle/manifest.json" "$tmp/manifest.saved"
+printf '{"arch": "arm64", "steps": [], "components": {"energy_node_common": "0.6.0"}}\n' \
+  > "$state/installed-manifest.json"
+printf '{"arch": "arm64", "steps": [], "components": {"energy_node_common": "0.6.1"}}\n' \
+  > "$bundle/manifest.json"
+reset_logs
+run
+[ "$rc" = 0 ] || fail "neue Schicht: Exit $rc" "$out"
+grep -q '^pip install' "$PIP_LOG" && fail "neue Schicht hat den Port neu installiert" "$(cat "$PIP_LOG")"
+grep -Fxq 'systemctl restart energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
+  || fail "neue Schicht: Port nicht neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+cp "$tmp/manifest.saved" "$bundle/manifest.json"
+rm "$state/installed-manifest.json"
 
 # --- neu gebautes Wheel mit gleicher Version: erst deinstallieren, dann installieren
 printf 'demo wheel v2\n' > "$ports/energy_node_ha_demo-1.0.0-py3-none-any.whl"
@@ -209,6 +231,8 @@ grep -Fxq 'systemctl disable --now energy-node-ha@demo.service' "$SYSTEMCTL_LOG"
 grep -Fxq 'pip uninstall -y --break-system-packages energy-node-ha-demo' "$PIP_LOG" \
   || fail "Paket nicht entfernt" "$(cat "$PIP_LOG")"
 [ -e "$root/etc/energy-node/manifests/ha_demo.json" ] && fail "Manifest blieb nach Abwahl"
+grep -Fxq "$dashboard_restart" "$SYSTEMCTL_LOG" \
+  || fail "Abwahl: Dashboard nicht neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
 [ -e "$root/home/pruef/devices/ha_demo_devices.schema.json" ] && fail "Schema blieb nach Abwahl"
 [ -f "$root/home/pruef/devices/ha_demo_devices.json" ] || fail "Geraetedatei nach Abwahl weg"
 python3 - "$root/etc/energy-node/config.json" "$state/ha-ports-installed.json" <<'PY' \
@@ -455,6 +479,8 @@ grep -Fq -- '-p ProtectSystem=strict' "$SYSTEMD_RUN_LOG" || fail "HACS: systemd-
 grep -Fq -- '-p Environment=PYTHONPATH=/opt/energy-node-ha-hacs/hk' "$SYSTEMD_RUN_LOG" \
   || fail "HACS: systemd-run ohne PYTHONPATH" "$(cat "$SYSTEMD_RUN_LOG")"
 grep -Fq 'energy_node_common.ha.smoke hk' "$SYSTEMD_RUN_LOG" || fail "HACS: Smoke-Aufruf fehlt" "$(cat "$SYSTEMD_RUN_LOG")"
+grep -Fq -- '--hacs-repo owner/name' "$SYSTEMD_RUN_LOG" \
+  || fail "HACS: Smoke ohne Repo fuer den Fehlerbericht" "$(cat "$SYSTEMD_RUN_LOG")"
 
 grep -q '^pip install' "$PIP_LOG" || fail "HACS: kein pip install" "$(cat "$PIP_LOG")"
 grep '^pip install' "$PIP_LOG" | grep -vq -- '--target' \

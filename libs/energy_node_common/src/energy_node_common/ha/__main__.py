@@ -17,16 +17,25 @@ import json
 import logging
 import signal
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Sequence
 
 from .. import appconfig
 from .. import mqtt as common_mqtt
-from ..mqtt import publish_online_status
+from ..mqtt import publish_json, publish_online_status
+from ..settings import SlaveStatus, settings_status_topic
 from .runtime import run_integration
 
 log = logging.getLogger("energy_node_common.ha")
+
+# How often a runner without any device rereads the devices file.
+IDLE_RECHECK_S = 30.0
+
+# How often a running runner renews last_update on settings/status. The
+# dashboard counts a service as running while that stamp is at most two minutes old.
+HEARTBEAT_S = 30.0
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -77,6 +86,45 @@ def _load_devices(path: Path) -> list:
     return devices
 
 
+async def _wait_for_devices(path: Path, stop: asyncio.Event) -> list:
+    """Reread the devices file until it has a record. Empty list once stopped.
+
+    A file that cannot be read right now (half written, wrong content) does not
+    end the wait, the next save corrects it.
+    """
+    problem = None
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), IDLE_RECHECK_S)
+            break
+        except TimeoutError:
+            pass
+        try:
+            devices = _load_devices(path)
+        except (OSError, ValueError) as exc:
+            if str(exc) != problem:
+                problem = str(exc)
+                log.warning("%s: %s", path, problem)
+            continue
+        if devices:
+            return devices
+    return []
+
+
+async def _heartbeat(client, service: str, ready: Sequence[asyncio.Event]) -> None:
+    """Publish settings/status once every record is set up, then keep it fresh.
+
+    Nothing is published before that, so a restart loop does not look like a
+    running service.
+    """
+    for event in ready:
+        await event.wait()
+    while True:
+        status = SlaveStatus(last_update=int(time.time()))
+        publish_json(client, settings_status_topic(service), status.to_dict())
+        await asyncio.sleep(HEARTBEAT_S)
+
+
 async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client) -> int:
     try:
         config = appconfig.load(args.config)
@@ -99,7 +147,9 @@ async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client)
     except ValueError as exc:
         print(f"{devices_path}: {exc}", file=sys.stderr)
         return 2
-    if not devices:
+    # --devices is a systemd credential (HACS ports), a copy made at start. It
+    # never changes, so only the restart by systemd can pick up a new device.
+    if not devices and args.devices is not None:
         print(f"{devices_path}: keine Geräte konfiguriert", file=sys.stderr)
         return 2
     if importlib.util.find_spec(package_for(args.domain)) is None:
@@ -128,11 +178,21 @@ async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client)
 
     tasks: list[asyncio.Task] = []
     exit_code = 0
+    heartbeat: asyncio.Task | None = None
     try:
-        for rec in devices:
+        if not devices:
+            log.info("%s: no device in %s yet, waiting", service, devices_path)
+            heartbeat = asyncio.ensure_future(_heartbeat(client, service, []))
+            devices = await _wait_for_devices(devices_path, stop)
+            heartbeat.cancel()
+        ready = [asyncio.Event() for _ in devices]
+        for rec, event in zip(devices, ready):
             tasks.append(asyncio.ensure_future(run_integration(
                 package_for(args.domain), args.domain, rec, client,
-                base_topic=f"{service}/{rec['id']}", language=args.language)))
+                base_topic=f"{service}/{rec['id']}", language=args.language,
+                ready=event)))
+        if devices:
+            heartbeat = asyncio.ensure_future(_heartbeat(client, service, ready))
         stop_wait = asyncio.ensure_future(stop.wait())
         await asyncio.wait([stop_wait, *tasks], return_when=asyncio.FIRST_COMPLETED)
         stop_wait.cancel()
@@ -150,9 +210,10 @@ async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client)
     finally:
         for sig in signals:
             loop.remove_signal_handler(sig)
-        for task in tasks:
+        running = tasks + ([heartbeat] if heartbeat is not None else [])
+        for task in running:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*running, return_exceptions=True)
         client.loop_stop()
     return exit_code
 

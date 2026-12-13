@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import sys
 import textwrap
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -237,3 +238,19 @@ def test_no_issue_line_without_ha_version(pkg, capsys):
     )
     assert main(["smokefake", "--timeout", "2", "--package", PACKAGE]) == 1
     assert "issue:" not in capsys.readouterr().err
+
+
+def test_issue_line_of_a_hacs_port_names_repo_and_label(pkg, capsys):
+    pkg(
+        """
+        async def async_setup_entry(hass, entry):
+            return {}["missing"]
+        """
+    )
+    code = main(["smokefake", "--timeout", "2", "--package", PACKAGE,
+                 "--ha-version", "2026.12.0", "--hacs-repo", "owner/name"])
+    assert code == 1
+    line = next(x for x in capsys.readouterr().err.splitlines() if x.startswith("issue: "))
+    query = parse_qs(urlsplit(line.removeprefix("issue: ")).query)
+    assert query["labels"] == ["hacs"]
+    assert query["title"] == ["HACS: owner/name (smokefake) fails on layer for HA 2026.12.0"]

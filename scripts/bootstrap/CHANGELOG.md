@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.2-pre.5 (2026-12-07)
+## v0.4.2-pre.6 (2026-12-13)
 
 ### Features
 
@@ -21,6 +21,7 @@
 ### Fixes
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
+- **ha:** show stopped Home Assistant ports in the status badge (#331)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **bootstrap:** accept the local version of HACS ports (79b4ab3)
 - **bootstrap:** compare port versions without pip or packaging (7168aee)

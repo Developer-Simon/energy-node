@@ -171,3 +171,36 @@ def test_missing_names_store_context_ignored(tmp_path):
         encoding="utf-8",
     )
     assert surface.missing_names_in_dir(folder) == []
+
+
+def test_missing_names_reports_absent_enum_member(pkg):
+    pkg({"sensor.py": """
+        from energy_node_common.ha.components.sensor import SensorDeviceClass
+
+        def pick():
+            return SensorDeviceClass.NOT_THERE, SensorDeviceClass.POWER
+        """})
+    assert surface.missing_names(PACKAGE) == ["components.sensor.SensorDeviceClass.NOT_THERE"]
+
+
+def test_missing_names_reports_enum_member_behind_alias(pkg):
+    pkg({"sensor.py": """
+        from energy_node_common.ha import const
+        from energy_node_common.ha.const import UnitOfPower as Power
+
+        def pick():
+            return const.UnitOfPower.NOPE, Power.GONE, Power.WATT, Power.__members__
+        """})
+    assert surface.missing_names(PACKAGE) == [
+        "const.UnitOfPower.GONE", "const.UnitOfPower.NOPE"]
+
+
+def test_missing_names_ignores_attributes_of_other_classes(pkg):
+    # Instance attributes of normal classes are not visible on the class.
+    pkg({"sensor.py": """
+        from energy_node_common.ha.config_entries import ConfigEntry
+
+        def pick():
+            return ConfigEntry.runtime_data_of_an_instance
+        """})
+    assert surface.missing_names(PACKAGE) == []

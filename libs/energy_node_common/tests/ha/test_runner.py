@@ -108,11 +108,78 @@ def test_names():
     assert runner.service_name("nordpool") == "ha_nordpool"
 
 
-def test_missing_devices_file_exit_2(tmp_path, capsys):
+def _run_idle_then_add(tmp_path, monkeypatch, first_content):
+    """Start the runner without a device, then save one while it waits."""
+    monkeypatch.setattr(runner, "IDLE_RECHECK_S", 0.01)
+    config = write_config(tmp_path)
+    if first_content is not None:
+        (tmp_path / "ha_fake_devices.json").write_text(first_content, encoding="utf-8")
+    args = runner.parse_args(["fake", "--config", str(config)])
+    client = FakeClient()
+
+    def states():
+        return [t for t, _, _ in client.published if t.startswith("ha_fake/")]
+
+    async def main():
+        task = asyncio.create_task(runner.run(args, client_factory=lambda **kw: client))
+        await asyncio.sleep(0.1)
+        assert not task.done(), "runner must wait for the first device"
+        assert _online_history(client)[-1][1] == "1"
+        assert not states()
+        # A half written file must not end the wait.
+        (tmp_path / "ha_fake_devices.json").write_text("[{", encoding="utf-8")
+        await asyncio.sleep(0.05)
+        assert not task.done(), "runner must survive a half written devices file"
+        write_devices(tmp_path, _values())
+        for _ in range(100):
+            if states():
+                break
+            await asyncio.sleep(0.02)
+        else:
+            raise AssertionError("the new device was not started")
+        os.kill(os.getpid(), signal.SIGTERM)
+        return await asyncio.wait_for(task, timeout=5)
+
+    assert asyncio.run(main()) == 0
+
+
+def test_missing_devices_file_waits_for_first_device(tmp_path, monkeypatch):
+    _run_idle_then_add(tmp_path, monkeypatch, None)
+
+
+def test_empty_devices_list_waits_for_first_device(tmp_path, monkeypatch):
+    _run_idle_then_add(tmp_path, monkeypatch, "[]\n")
+
+
+def test_stop_while_waiting_for_a_device(tmp_path):
     config = write_config(tmp_path)
     args = runner.parse_args(["fake", "--config", str(config)])
     client = FakeClient()
-    code = asyncio.run(runner.run(args, client_factory=lambda **kw: client))
+
+    async def main():
+        task = asyncio.create_task(runner.run(args, client_factory=lambda **kw: client))
+        await asyncio.sleep(0.1)
+        # Without the runner's handler SIGTERM would kill pytest itself.
+        assert not task.done(), "runner must still be waiting"
+        os.kill(os.getpid(), signal.SIGTERM)
+        return await asyncio.wait_for(task, timeout=5)
+
+    assert asyncio.run(main()) == 0
+    assert _online_history(client)[-1][1] == "0"
+
+
+def test_empty_devices_override_exit_2(tmp_path, capsys):
+    # --devices is a systemd credential: a copy made at start, which never
+    # changes. Only a restart can pick up a new device.
+    config = write_config(tmp_path)
+    override = tmp_path / "credential"
+    override.write_text("[]", encoding="utf-8")
+    args = runner.parse_args(["fake", "--config", str(config), "--devices", str(override)])
+
+    def no_client(**kwargs):
+        raise AssertionError("MQTT client must not be built without a device")
+
+    code = asyncio.run(runner.run(args, client_factory=no_client))
     assert code == 2
     assert "keine Geräte konfiguriert" in capsys.readouterr().err
 
@@ -202,3 +269,49 @@ def test_runner_password_file_arg_overrides_config(tmp_path, capsys):
     code = asyncio.run(runner.run(args, client_factory=no_client))
     assert code == 2
     assert str(missing) in capsys.readouterr().err
+
+
+def _heartbeats(client) -> list[dict]:
+    return [json.loads(p) for t, p, _ in client.published if t == "outstation/ha_fake/settings/status"]
+
+
+def _run_until_heartbeat(tmp_path, client):
+    config = write_config(tmp_path)
+    args = runner.parse_args(["fake", "--config", str(config)])
+
+    async def main():
+        task = asyncio.create_task(runner.run(args, client_factory=lambda **kw: client))
+        for _ in range(100):
+            if len(_heartbeats(client)) >= 2:
+                break
+            await asyncio.sleep(0.02)
+        assert not task.done(), "runner must still be running"
+        os.kill(os.getpid(), signal.SIGTERM)
+        return await asyncio.wait_for(task, timeout=5)
+
+    assert asyncio.run(main()) == 0
+
+
+@pytest.mark.parametrize("devices", [True, False], ids=["running", "waiting"])
+def test_heartbeat_tells_the_dashboard_the_service_runs(tmp_path, monkeypatch, devices):
+    # The dashboard counts a service as running only with a fresh last_update
+    # on settings/status.
+    monkeypatch.setattr(runner, "HEARTBEAT_S", 0.01)
+    if devices:
+        write_devices(tmp_path, _values())
+    client = FakeClient()
+    _run_until_heartbeat(tmp_path, client)
+    beats = _heartbeats(client)
+    assert len(beats) >= 2, "heartbeat must repeat"
+    assert beats[0]["runtime_status"] == "ok"
+    assert beats[0]["last_update"] > 0
+
+
+def test_no_heartbeat_when_setup_fails(tmp_path):
+    # A restart loop must not look like a running service.
+    config = write_config(tmp_path)
+    write_devices(tmp_path, _values(fail=True))
+    args = runner.parse_args(["fake", "--config", str(config)])
+    client = FakeClient()
+    assert asyncio.run(runner.run(args, client_factory=lambda **kw: client)) == 1
+    assert _heartbeats(client) == []

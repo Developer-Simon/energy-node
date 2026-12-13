@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Nicht laufende Home-Assistant-Integrationen erscheinen in der Statusanzeige"
+  },
+  "en": {
+    "*": "Show stopped Home Assistant ports in the status badge"
+  }
+}
