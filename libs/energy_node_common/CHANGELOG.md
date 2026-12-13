@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.6.1-pre.6 (2026-12-13)
+## v0.6.1-pre.7 (2026-12-13)
 
 ### Features
 
@@ -19,7 +19,11 @@
 ### Fixes
 
 - **common:** keep the services starting after a Home Assistant port is deselected (#329) (c5e3399)
-- **ha:** show stopped Home Assistant ports in the status badge (#331)
+- **ha:** show stopped Home Assistant ports in the status badge (#331) (9a6c071)
+- **ha:** keep the error chain of a failed first refresh (85dea82)
+- **ha:** keep the device online while single entities have no value (c714c1e)
+- **ha:** delete the retained topics of a removed port (5c85d61)
+- **ha:** keep ports reachable and clean up when a port is removed (#332)
 - **common:** do not let a deselected Home Assistant port stop the services (a20d318)
 - **common:** add the date sensor device class to the compat layer (e9796d5)
 - **ha:** avoid false missing names for shadowed or written aliases (1465a93)

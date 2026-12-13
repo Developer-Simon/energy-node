@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Home-Assistant-Integrationen bleiben erreichbar und hinterlassen beim Entfernen keine Geistergeräte"
+  },
+  "en": {
+    "*": "Keep ports reachable and clean up when a port is removed"
+  }
+}
