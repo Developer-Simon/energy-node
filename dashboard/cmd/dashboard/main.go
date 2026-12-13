@@ -964,7 +964,7 @@ func main() {
 	mqttLogger := log.New(os.Stdout, "mqttclient: ", log.LstdFlags)
 
 	client := mqttclient.NewWithContextAndFilter(ctx, mqttCfg, reg, mqttLogger, deviceFilterStore)
-	client.SetVerboseLogging(strings.EqualFold(cfg.Dashboard.LogLevel, "debug"))
+	client.SetVerboseLogging(strings.EqualFold(cfg.Logging.Level, "debug"))
 	client.SetStateObserver(func(changes []registry.StateChange) {
 		runtimeStore.ObserveChanges(changes)
 		origin.observeStates(time.Now(), changes)
@@ -1028,6 +1028,13 @@ func main() {
 		log.Printf("energy-node-dashboard: manifests unreadable: %v", err)
 	}
 	nodeAgent.SetServiceCatalog(serviceIDs, cfg.Services)
+	// applyLive übernimmt die Werte, die ohne Neustart greifen. Sie läuft nach dem
+	// Speichern der Systemkonfiguration, im Router und bei der Performance-Übernahme.
+	applyLive := func(next appconfig.Config) {
+		nodeAgent.SetRates(next.Dashboard.NodePollIntervalS, next.Dashboard.NodeDiagnosticPollMultiplier)
+		client.SetVerboseLogging(strings.EqualFold(next.Logging.Level, "debug"))
+		nodeAgent.SetServicePolls(next.Services)
+	}
 	// Der Hub fuer den Companion entsteht vor WatchTopics, damit der Callback
 	// nie eine erst spaeter gesetzte Variable liest. Ohne Companion-Port bleibt er
 	// ungenutzt, Notify auf ihm ist dann folgenlos.
@@ -1511,6 +1518,8 @@ func main() {
 		MQTTReconfigure:      client,
 		MQTTCredentials:      mqttCredentialStore,
 		Reloader:             client,
+		ConfigReloader:       client,
+		ApplyLiveConfig:      applyLive,
 		Auth:                 authManager,
 		AdminAuthWarningKey:  adminAuthWarningKey,
 		SystemActions:        systemExecutor,
@@ -1611,7 +1620,8 @@ func main() {
 			SystemPath: *configPath,
 			DataDir:    dataDir,
 			Executor:   systemExecutor,
-			NodeRates:  nodeAgent,
+			Reloader:   client,
+			ApplyLive:  applyLive,
 		},
 	})))
 

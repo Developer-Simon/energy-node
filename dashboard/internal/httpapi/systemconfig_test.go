@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,6 +34,13 @@ func newSystemConfigTestRouter(t *testing.T) (http.Handler, string, string) {
 
 func newSystemConfigTestRouterWith(t *testing.T, executor SystemActionExecutor) (http.Handler, string, string) {
 	t.Helper()
+	return newSystemConfigTestRouterDeps(t, RouterDependencies{SystemActions: executor})
+}
+
+// newSystemConfigTestRouterDeps baut den Router wie newSystemConfigTestRouterWith,
+// übernimmt aber die übrigen Abhängigkeiten aus extra.
+func newSystemConfigTestRouterDeps(t *testing.T, extra RouterDependencies) (http.Handler, string, string) {
+	t.Helper()
 	dataDir := t.TempDir()
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	template, err := os.ReadFile(filepath.Join("..", "appconfig", "energy-node.config.json"))
@@ -46,10 +54,23 @@ func newSystemConfigTestRouterWith(t *testing.T, executor SystemActionExecutor) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	router := NewAuthenticatedRouter(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(dataDir), nil, nil, nil, nil, nil, RouterDependencies{
-		Auth: manager, DataDir: dataDir, AppConfigPath: configPath, SystemActions: executor,
-	})
+	extra.Auth = manager
+	extra.DataDir = dataDir
+	extra.AppConfigPath = configPath
+	router := NewAuthenticatedRouter(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(dataDir), nil, nil, nil, nil, nil, extra)
 	return router, configPath, dataDir
+}
+
+// newSystemConfigLiveRouter liefert den Router mit Nachlader und einem Recorder
+// für die Live-Übernahme. Die Liste enthält jede übernommene Konfiguration.
+func newSystemConfigLiveRouter(t *testing.T, reloader ConfigReloader) (http.Handler, string, *[]appconfig.Config) {
+	t.Helper()
+	var applied []appconfig.Config
+	router, configPath, _ := newSystemConfigTestRouterDeps(t, RouterDependencies{
+		ConfigReloader:  reloader,
+		ApplyLiveConfig: func(cfg appconfig.Config) { applied = append(applied, cfg) },
+	})
+	return router, configPath, &applied
 }
 
 func putSystemConfig(t *testing.T, router http.Handler, body string) *httptest.ResponseRecorder {
@@ -289,8 +310,108 @@ func TestSystemConfigPutReportsRestartRequiredFields(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if len(payload.RestartRequired) == 0 {
-		t.Fatal("restart_required ist leer, erwartet den Eintrag mqtt")
+	if !slices.Contains(payload.RestartRequired, "dashboard") {
+		t.Fatalf("restart_required = %v, erwartet dashboard (mqtt startet alle Dienste neu)", payload.RestartRequired)
+	}
+}
+
+func TestSystemConfigPutReloadsOnlyTheChangedService(t *testing.T) {
+	reloader := &recordingReloader{}
+	router, configPath, _ := newSystemConfigLiveRouter(t, reloader)
+	body := documentWith(t, configPath, func(document map[string]any) {
+		document["services"].(map[string]any)["shelly"].(map[string]any)["poll_interval_s"] = 30
+	})
+
+	recorder := putSystemConfig(t, router, body)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if !reflect.DeepEqual(reloader.calls, []string{"shelly"}) {
+		t.Fatalf("Reloader-Aufrufe %v, erwartet [shelly]", reloader.calls)
+	}
+	if !strings.Contains(recorder.Body.String(), `"restart_required":[]`) {
+		t.Fatalf("restart_required nicht leer: %s", recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), `"reloaded":{"shelly":"ok"}`) {
+		t.Fatalf("reloaded nicht wie erwartet: %s", recorder.Body.String())
+	}
+}
+
+func TestSystemConfigPutReloadsAlthoughARestartIsNeeded(t *testing.T) {
+	reloader := &recordingReloader{}
+	router, configPath, _ := newSystemConfigLiveRouter(t, reloader)
+	body := documentWith(t, configPath, func(document map[string]any) {
+		document["services"].(map[string]any)["shelly"].(map[string]any)["poll_interval_s"] = 30
+		document["dashboard"].(map[string]any)["port"] = 8090
+	})
+
+	recorder := putSystemConfig(t, router, body)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if !reflect.DeepEqual(reloader.calls, []string{"shelly"}) {
+		t.Fatalf("Reloader-Aufrufe %v, erwartet [shelly]", reloader.calls)
+	}
+	if !strings.Contains(recorder.Body.String(), `"restart_required":["dashboard"]`) {
+		t.Fatalf("restart_required = %s, erwartet [dashboard]", recorder.Body.String())
+	}
+}
+
+func TestSystemConfigPutReportsAFailedReloadAndKeepsTheFile(t *testing.T) {
+	reloader := &recordingReloader{err: errors.New("broker down")}
+	router, configPath, _ := newSystemConfigLiveRouter(t, reloader)
+	body := documentWith(t, configPath, func(document map[string]any) {
+		document["services"].(map[string]any)["shelly"].(map[string]any)["poll_interval_s"] = 30
+	})
+
+	recorder := putSystemConfig(t, router, body)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), `"reloaded":{"shelly":"broker down"}`) {
+		t.Fatalf("reloaded enthält den Fehler nicht: %s", recorder.Body.String())
+	}
+	written := readJSONFile(t, configPath)
+	if got := written["services"].(map[string]any)["shelly"].(map[string]any)["poll_interval_s"]; got != float64(30) {
+		t.Fatalf("poll_interval_s %v, erwartet 30 in der Datei", got)
+	}
+}
+
+func TestSystemConfigPutAppliesLiveValues(t *testing.T) {
+	router, configPath, applied := newSystemConfigLiveRouter(t, nil)
+	body := documentWith(t, configPath, func(document map[string]any) {
+		document["dashboard"].(map[string]any)["node_poll_interval_s"] = 30
+		document["logging"].(map[string]any)["level"] = "DEBUG"
+	})
+
+	recorder := putSystemConfig(t, router, body)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if len(*applied) != 1 {
+		t.Fatalf("ApplyLiveConfig %d-mal aufgerufen, erwartet 1", len(*applied))
+	}
+	cfg := (*applied)[0]
+	if cfg.Dashboard.NodePollIntervalS != 30 || cfg.Logging.Level != "DEBUG" {
+		t.Fatalf("übernommen Takt %v Level %q, erwartet 30 und DEBUG", cfg.Dashboard.NodePollIntervalS, cfg.Logging.Level)
+	}
+}
+
+func TestSystemConfigPutDoesNotApplyWhenWritingFails(t *testing.T) {
+	reloader := &recordingReloader{}
+	router, configPath, applied := newSystemConfigLiveRouter(t, reloader)
+	readOnlyConfigDir(t, configPath)
+	body := documentWith(t, configPath, func(document map[string]any) {
+		document["services"].(map[string]any)["shelly"].(map[string]any)["poll_interval_s"] = 30
+		document["dashboard"].(map[string]any)["node_poll_interval_s"] = 30
+	})
+
+	recorder := putSystemConfig(t, router, body)
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("status %d, erwartet 500: %s", recorder.Code, recorder.Body.String())
+	}
+	if len(*applied) != 0 || len(reloader.calls) != 0 {
+		t.Fatalf("übernommen %d, nachgeladen %v, erwartet nichts", len(*applied), reloader.calls)
 	}
 }
 
@@ -441,8 +562,8 @@ func TestSystemConfigPutDoesNotCallHelperForNonPermissionErrors(t *testing.T) {
 func TestRuntimeDirChangeRequiresRestart(t *testing.T) {
 	previous := []byte(`{"paths":{"devices_dir":"/d","data_dir":"/e"}}`)
 	next := []byte(`{"paths":{"devices_dir":"/d","data_dir":"/e","runtime_dir":"/mnt/ssd/runtime"}}`)
-	changed := changedRestartFields(previous, next)
-	if !reflect.DeepEqual(changed, []string{"paths"}) {
-		t.Fatalf("changedRestartFields = %v, erwartet [paths]", changed)
+	impact := configChanges(previous, next)
+	if !reflect.DeepEqual(impact.Restart, []string{"dashboard"}) {
+		t.Fatalf("Restart = %v, erwartet [dashboard]", impact.Restart)
 	}
 }

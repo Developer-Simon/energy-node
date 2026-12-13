@@ -8,7 +8,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"sort"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
@@ -42,6 +41,9 @@ type systemConfigDeps struct {
 	DataDir  string
 	Reloader ConfigReloader
 	Executor SystemActionExecutor
+	// ApplyLive übernimmt die Werte, die ohne Neustart greifen, sobald die
+	// Datei geschrieben ist.
+	ApplyLive func(appconfig.Config)
 }
 
 // saveSystemConfig validates and writes a new config.json. The error is a *saveError.
@@ -59,18 +61,27 @@ func saveSystemConfig(ctx context.Context, deps systemConfigDeps, body []byte) (
 	if err := writeSystemConfig(ctx, deps.Path, deps.DataDir, body, deps.Executor); err != nil {
 		return systemConfigResult{}, &saveError{Status: http.StatusInternalServerError, Code: "config_not_writable", Err: err}
 	}
-	restart := changedRestartFields(previous, body)
+	impact := configChanges(previous, body)
+	// Nur ein lesbares Dokument wird übernommen, Parse ist dasselbe wie beim Laden.
+	if impact.Live && deps.ApplyLive != nil {
+		if cfg, err := appconfig.Parse(body); err == nil {
+			deps.ApplyLive(cfg)
+		}
+	}
 	reloaded := map[string]string{}
-	if deps.Reloader != nil && len(restart) == 0 {
-		for _, deviceID := range serviceDeviceIDs(body) {
-			if err := deps.Reloader.ReloadService(deviceID); err != nil {
-				reloaded[deviceID] = err.Error()
+	if deps.Reloader != nil {
+		for _, name := range impact.Reload {
+			if err := deps.Reloader.ReloadService(name); err != nil {
+				reloaded[name] = err.Error()
 			} else {
-				reloaded[deviceID] = "ok"
+				reloaded[name] = "ok"
 			}
 		}
 	}
-	sort.Strings(restart)
+	restart := impact.Restart
+	if restart == nil {
+		restart = []string{}
+	}
 	return systemConfigResult{Restart: restart, Reloaded: reloaded}, nil
 }
 
@@ -116,7 +127,8 @@ type rateWriter struct {
 	DataDir    string
 	Reloader   ConfigReloader
 	Executor   SystemActionExecutor
-	NodeRates  interface{ SetRates(float64, float64) }
+	// ApplyLive übernimmt Takt und Dienstperioden ohne Neustart, wie beim Speichern.
+	ApplyLive func(appconfig.Config)
 }
 
 // Apply prüft alle Zeilen, bevor etwas geschrieben wird, und schreibt dann in
@@ -272,22 +284,15 @@ func (w *rateWriter) Apply(ctx context.Context, req ApplyRequest, rows []perform
 			}
 			service["poll_interval_s"] = value
 		}
-		multiplier := 10.0
-		if value, ok := dashboard["node_diagnostic_poll_multiplier"].(float64); ok {
-			multiplier = value
-		}
 		data, err := json.MarshalIndent(doc, "", "  ")
 		if err != nil {
 			return rollback(err)
 		}
-		deps := systemConfigDeps{Path: w.SystemPath, DataDir: w.DataDir, Reloader: w.Reloader, Executor: w.Executor}
+		deps := systemConfigDeps{Path: w.SystemPath, DataDir: w.DataDir, Reloader: w.Reloader, Executor: w.Executor, ApplyLive: w.ApplyLive}
 		if _, err := saveSystemConfig(ctx, deps, append(data, '\n')); err != nil {
 			return rollback(err)
 		}
 		undo = append(undo, func() { _, _ = saveSystemConfig(ctx, deps, oldRaw) })
-		if nodeChanged && w.NodeRates != nil {
-			w.NodeRates.SetRates(nodeNew, multiplier)
-		}
 	}
 
 	return ApplyResponse{}, nil

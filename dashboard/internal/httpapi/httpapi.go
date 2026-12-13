@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/basepath"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/companion"
@@ -149,6 +150,8 @@ type RouterDependencies struct {
 	MQTTReconfigure    MQTTReconfigurer
 	MQTTCredentials    *mqttclient.CredentialStore
 	Reloader           DeviceReloader
+	ConfigReloader     ConfigReloader
+	ApplyLiveConfig    func(appconfig.Config)
 	Auth               *auth.Manager
 	SystemActions      SystemActionExecutor
 	DeviceFilter       *devicefilter.Store
@@ -519,7 +522,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/backup/import/result", backupDeps.handleImportResult(dependencies.Auth))
 	}
 	if dependencies.AppConfigPath != "" {
-		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, nil, dependencies.SystemActions))
+		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, dependencies.ConfigReloader, dependencies.SystemActions, dependencies.ApplyLiveConfig))
 		g.HandleFunc("/api/v1/system/config/schema", handleSystemConfigSchema())
 	}
 	if configs != nil {
