@@ -1521,7 +1521,6 @@ func main() {
 		}),
 		NodeDeviceID:         cfg.Dashboard.NodeDeviceID,
 		MQTT:                 client,
-		MQTTReconfigure:      client,
 		MQTTCredentials:      mqttCredentialStore,
 		Reloader:             client,
 		ConfigReloader:       client,

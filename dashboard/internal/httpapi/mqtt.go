@@ -109,13 +109,11 @@ type mqttConfigResponse struct {
 	PasswordConfigured  bool                             `json:"password_configured"`
 }
 
-// handleMQTTConfig serves the dashboard's own MQTT broker connection
-// (mqtt.json). GET requires only a logged-in session (roles matter for
-// writing, not reading a masked view); PUT requires mqtt_config, HTTPS and
-// CSRF, matching the role table in
-// docs/developing/api.md. PUT never touches the running
-// connection - see POST /api/v1/mqtt/reconnect for that.
-func handleMQTTConfig(store *settings.Store, credentials *mqttclient.CredentialStore, authManager *auth.Manager, base mqttclient.Config, energySensorOptions func() []energydiscovery.OptionalSensor) http.HandlerFunc {
+// handleMQTTConfig liefert die eigene MQTT-Broker-Verbindung (mqtt.json)
+// nur lesend. GET verlangt nur eine angemeldete Sitzung, die maskierte
+// Ansicht enthält nie das Passwort. Schreibende Routen für diese Verbindung
+// gibt es nicht mehr.
+func handleMQTTConfig(store *settings.Store, credentials *mqttclient.CredentialStore, base mqttclient.Config, energySensorOptions func() []energydiscovery.OptionalSensor) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -155,28 +153,8 @@ func handleMQTTConfig(store *settings.Store, credentials *mqttclient.CredentialS
 				Source:              source,
 				PasswordConfigured:  mqttPasswordConfigured(credentials),
 			})
-		case http.MethodPut:
-			if !requireRole(w, r, authManager, auth.RoleMQTTConfig, "mqtt_config_forbidden", "error.mqtt_config_forbidden.settings", "Für MQTT-Einstellungen fehlt die Berechtigung") {
-				return
-			}
-			if !requireHTTPS(w, r) {
-				return
-			}
-			if !requireCSRF(w, r, authManager) {
-				return
-			}
-			var value settings.MQTTConfig
-			if err := decodeBody(r, &value); err != nil {
-				writeErrorDetail(w, http.StatusBadRequest, "mqtt_rejected", err)
-				return
-			}
-			if err := store.SaveMQTT(value); err != nil {
-				writeErrorDetail(w, http.StatusBadRequest, "mqtt_rejected", err)
-				return
-			}
-			writeJSON(w, value)
 		default:
-			methodNotAllowed(w, http.MethodGet, http.MethodPut)
+			methodNotAllowed(w, http.MethodGet)
 		}
 	}
 }
@@ -302,54 +280,6 @@ func mqttPasswordConfigured(credentials *mqttclient.CredentialStore) bool {
 	return err == nil && creds.Password != ""
 }
 
-// handleMQTTCredentials sets or clears the broker password kept in
-// mqtt_credentials.json, outside mqtt.json so it never lands in a settings
-// revision copy. The password itself is never echoed back.
-func handleMQTTCredentials(credentials *mqttclient.CredentialStore, authManager *auth.Manager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if credentials == nil {
-			writeErrorKey(w, http.StatusNotImplemented, "mqtt_unavailable", "error.mqtt_unavailable.credentials", nil, "MQTT-Zugangsdaten sind nicht verfügbar")
-			return
-		}
-		if !requireRole(w, r, authManager, auth.RoleMQTTConfig, "mqtt_config_forbidden", "error.mqtt_config_forbidden.credentials", "Für MQTT-Zugangsdaten fehlt die Berechtigung") {
-			return
-		}
-		if !requireHTTPS(w, r) {
-			return
-		}
-		if !requireCSRF(w, r, authManager) {
-			return
-		}
-		switch r.Method {
-		case http.MethodPost:
-			var body struct {
-				Password string `json:"password"`
-			}
-			if err := decodeBody(r, &body); err != nil {
-				writeErrorDetail(w, http.StatusBadRequest, "mqtt_rejected", err)
-				return
-			}
-			if strings.TrimSpace(body.Password) == "" {
-				writeErrorKey(w, http.StatusBadRequest, "mqtt_rejected", "error.mqtt_rejected.password_empty", nil, "Passwort darf nicht leer sein")
-				return
-			}
-			if err := credentials.Save(mqttclient.Credentials{Password: body.Password}); err != nil {
-				writeErrorDetail(w, http.StatusBadRequest, "mqtt_rejected", err)
-				return
-			}
-			writeJSON(w, map[string]bool{"password_configured": true})
-		case http.MethodDelete:
-			if err := credentials.Delete(); err != nil {
-				writeErrorDetail(w, http.StatusInternalServerError, "mqtt_credentials_failed", err)
-				return
-			}
-			writeJSON(w, map[string]bool{"password_configured": false})
-		default:
-			methodNotAllowed(w, http.MethodPost, http.MethodDelete)
-		}
-	}
-}
-
 type mqttTestRequest struct {
 	Host              string `json:"host"`
 	Port              int    `json:"port"`
@@ -414,49 +344,6 @@ func handleMQTTTest(credentials *mqttclient.CredentialStore, authManager *auth.M
 			DiscoveryPrefix: body.DiscoveryPrefix,
 		}, timeout)
 		writeJSON(w, result)
-	}
-}
-
-// handleMQTTReconnect applies the effective saved configuration to the live
-// connection via mqttclient.Client.Reconfigure, which falls back to the
-// previous configuration on failure - see that method's doc comment. The
-// response always includes the resulting status, even on failure, so the UI
-// can show what actually happened.
-func handleMQTTReconnect(store *settings.Store, credentials *mqttclient.CredentialStore, authManager *auth.Manager, reconfigurer MQTTReconfigurer, statusProvider mqttclient.StatusProvider, base mqttclient.Config) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			methodNotAllowed(w, http.MethodPost)
-			return
-		}
-		if reconfigurer == nil {
-			writeErrorKey(w, http.StatusNotImplemented, "mqtt_unavailable", "error.mqtt_unavailable.reconnect", nil, "MQTT-Reconnect ist nicht verfügbar")
-			return
-		}
-		if !requireRole(w, r, authManager, auth.RoleMQTTConfig, "mqtt_config_forbidden", "error.mqtt_config_forbidden.reconnect", "Für den Reconnect fehlt die Berechtigung") {
-			return
-		}
-		if !requireHTTPS(w, r) {
-			return
-		}
-		if !requireCSRF(w, r, authManager) {
-			return
-		}
-		cfg, _, err := ResolveMQTTConfig(store, credentials, base)
-		if err != nil {
-			writeErrorDetail(w, http.StatusInternalServerError, "mqtt_invalid", err)
-			return
-		}
-		reconfigureErr := reconfigurer.Reconfigure(cfg)
-		response := map[string]any{"ok": reconfigureErr == nil}
-		if statusProvider != nil {
-			response["status"] = statusProvider.Status()
-		}
-		if reconfigureErr != nil {
-			response["error"] = reconfigureErr.Error()
-			writeJSONStatus(w, http.StatusBadGateway, response)
-			return
-		}
-		writeJSON(w, response)
 	}
 }
 
