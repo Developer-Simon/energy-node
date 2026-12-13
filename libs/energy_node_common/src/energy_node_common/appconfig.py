@@ -14,6 +14,7 @@ muessen zusammen geaendert werden.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +25,7 @@ SCHEMA_VERSION = 2
 
 _NUMERIC_SERVICE_FIELDS = ("poll_interval_s", "diagnostic_poll_multiplier", "http_timeout_s", "webhook_port", "state_save_interval_s")
 _BOOL_SERVICE_FIELDS = ("webhook_enabled",)
+_HA_PORT_NAME_RE = re.compile(r"ha_[a-z0-9_]+")
 
 
 class ConfigError(Exception):
@@ -231,6 +233,9 @@ def _load_services(
     services: Dict[str, ServiceConfig] = {}
     for name, required in required_by_service.items():
         if name not in section:
+            # Bricht Schritt 87 mittendrin ab, liegt ein Port-Manifest ohne Abschnitt da.
+            if _HA_PORT_NAME_RE.fullmatch(name):
+                continue
             raise ConfigError(f"{path}: services.{name}: Abschnitt fehlt (Manifest vorhanden)")
         entry = section[name]
         prefix = f"services.{name}"
@@ -253,7 +258,9 @@ def _load_services(
             **values,
         )
     for name in section:
-        if name not in required_by_service:
+        # Ein verwaister Port-Abschnitt (Schritt 87 laesst ihn bei Abwahl stehen) darf
+        # die Kerndienste nicht am Start hindern.
+        if name not in required_by_service and not _HA_PORT_NAME_RE.fullmatch(name):
             raise ConfigError(
                 f"{path}: services.{name}: kein Manifest unter manifests/ (unbekannter Dienst)"
             )

@@ -131,3 +131,9 @@ def test_sensor_device_class_has_enum():
     from energy_node_common.ha.components.sensor import SensorDeviceClass
 
     assert SensorDeviceClass.ENUM.value == "enum"
+
+
+def test_sensor_device_class_has_date():
+    from energy_node_common.ha.components.sensor import SensorDeviceClass
+
+    assert SensorDeviceClass.DATE.value == "date"
