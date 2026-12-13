@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Leistungsseite zeigt Nachrichten pro Minute mit höchstens einer Nachkommastelle"
+  },
+  "en": {
+    "*": "Show at most one decimal for the message rate"
+  }
+}
