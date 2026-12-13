@@ -62,10 +62,10 @@ ACTION_RESULTS = ("ok", "fail")
 SYSTEM_ACTIONS = ("restart-dashboard", "stop-services", "start-services", "reboot", "poweroff",
                   "apply-bridge-config", "apply-app-config", "apply-mqtt-password",
                   "restart-mosquitto", "tailscale-up", "tailscale-logout", "tailscale-restart",
-                  "restart-services", "restart-service")
+                  "restart-services", "restart-service", "set-timezone")
 # Harmless no-ops that succeed even without a state file.
 NOOP_ACTIONS = ("stop-services", "start-services", "restart-dashboard", "restart-services",
-                "apply-mqtt-password", "restart-service")
+                "apply-mqtt-password", "restart-service", "set-timezone")
 HANG_SECONDS = 15
 # Laufwerke der Demo stehen in fake_storage (demo/fixtures/storage-catalog.json).
 # STORAGE_DRIVE_UUID ist die Uuid des Demo-Sticks sdb, der beim Start steckt.
