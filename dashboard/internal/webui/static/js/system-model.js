@@ -182,5 +182,99 @@
     ];
   };
 
-  window.SystemModel = { duration, toForm, applyChanges, withHttps, installation, places, programs };
+  const STEPS = [1, 2, 3, 5, 10, 12, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600];
+  const FACTORS = [1, 2, 3, 5, 10, 15, 20, 30, 60];
+  const TIMEOUT_STEPS = [1, 2, 3, 5, 10, 15, 20, 30];
+  const SAVE_STEPS = [60, 120, 300, 600, 900, 1800, 3600];
+  const OWN_ORDER = ['shelly', 'apsystems', 'trucki', 'tuya', 'battery_soc', 'automation'];
+  const COMPANION_PORT = 8081;
+  const isHa = (id) => id.startsWith('ha_');
+
+  // The services that the page lists, without deselected ones. Own services
+  // come in OWN_ORDER, then the HA ports by id, node last. Poll floors come
+  // from floors, node starts at 10 s.
+  const services = (config, floors = {}) => {
+    const active = (id) => (config.installed_services || {})[id] !== false;
+    const floor = (id) => (floors[id] !== undefined ? floors[id] : (id === 'node' ? 10 : 1));
+    const rank = (id) => { const i = OWN_ORDER.indexOf(id); return i >= 0 ? i : OWN_ORDER.length; };
+    const ids = Object.keys(config.services || {}).filter(active);
+    const own = ids.filter((id) => !isHa(id)).sort((a, b) => (rank(a) - rank(b)) || (a < b ? -1 : a > b ? 1 : 0));
+    const ha = ids.filter(isHa).sort();
+    const list = [...own, ...ha].map((id) => {
+      const s = config.services[id];
+      const fields = [];
+      const takt = s.poll_interval_s !== undefined ? { key: `${id}.poll`, kind: 'step', steps: STEPS.filter((n) => n >= floor(id)) } : null;
+      if (s.diagnostic_poll_multiplier !== undefined) fields.push({ key: `${id}.diag`, kind: 'step', steps: FACTORS });
+      if (s.http_timeout_s !== undefined) fields.push({ key: `${id}.timeout`, kind: 'step', steps: TIMEOUT_STEPS });
+      if (id === 'battery_soc') fields.push({ key: 'battery_soc.save', kind: 'step', steps: SAVE_STEPS });
+      if (id === 'shelly') {
+        fields.push({ key: 'shelly.webhook', kind: 'switch' });
+        fields.push({ key: 'shelly.webhook_port', kind: 'port', needs: 'shelly.webhook' });
+      }
+      return { id, fields, takt, restart: true };
+    });
+    list.push({
+      id: 'node',
+      fields: [{ key: 'node.diag', kind: 'step', steps: FACTORS }],
+      takt: { key: 'node.poll', kind: 'step', steps: STEPS.filter((n) => n >= floor('node')) },
+      restart: false,
+    });
+    return list;
+  };
+
+  // The next step in the direction. A value between two steps finds the
+  // neighbour on that side, the ends give undefined.
+  const nextStep = (steps, value, direction) => {
+    const now = Number(value);
+    return direction > 0 ? steps.find((s) => s > now) : [...steps].reverse().find((s) => s < now);
+  };
+
+  const isPort = (v) => {
+    const s = String(v);
+    return /^\d+$/.test(s) && Number(s) >= 1 && Number(s) <= 65535;
+  };
+
+  // Error keys by field. The values are catalog keys of the settings texts.
+  const errors = (form) => {
+    const e = {};
+    const port = form['dashboard.port'];
+    const err = (name) => `settings.system.error.${name}`;
+    if (!isPort(port)) e['dashboard.port'] = err('port_range');
+    else if (form['dashboard.companion_enabled'] && Number(port) === COMPANION_PORT) e['dashboard.port'] = err('port_companion');
+    if (form['dashboard.https'] && (!form['dashboard.tls.cert_file'] || !form['dashboard.tls.key_file'])) e['dashboard.tls'] = err('tls');
+    if (!String(form['dashboard.node_device_name'] ?? '').trim()) e['dashboard.node_device_name'] = err('name_empty');
+    if (form['shelly.webhook']) {
+      const hook = form['shelly.webhook_port'];
+      if (!isPort(hook)) e['shelly.webhook_port'] = err('port_range');
+      else if (Number(hook) === Number(port)) e['shelly.webhook_port'] = err('port_same');
+      else if (Number(hook) === COMPANION_PORT) e['shelly.webhook_port'] = err('port_companion');
+    }
+    return e;
+  };
+
+  const sortUnique = (list) => [...new Set(list)].sort();
+
+  // The changed keys with the services they belong to and the restart
+  // targets, as the server computes them in configimpact.go. Live changes
+  // give []. serviceIds are the active services of the config.
+  const changes = (saved, form, serviceIds) => {
+    const known = (id) => !serviceIds || serviceIds.includes(id);
+    const restartOf = (key) => {
+      if (key === 'system.timezone') return ['dashboard', ...(serviceIds || [])];
+      if (key.startsWith('dashboard.')) return ['dashboard'];
+      if (key === 'logging.level') return (serviceIds || []).filter(isHa);
+      if (key.startsWith('shelly.webhook')) return known('shelly') ? ['shelly'] : [];
+      return [];
+    };
+    const serviceOf = (key) => (/^(system|dashboard|logging)\./.test(key) ? '' : key.slice(0, key.indexOf('.')));
+    const list = [];
+    for (const key of Object.keys(form)) {
+      if (key === 'dashboard.https') continue;
+      if (String(form[key]) === String(saved[key])) continue;
+      list.push({ key, service: serviceOf(key), restart: sortUnique(restartOf(key)), from: saved[key], to: form[key] });
+    }
+    return list;
+  };
+
+  window.SystemModel = { duration, toForm, applyChanges, withHttps, installation, places, programs, services, nextStep, errors, changes };
 })();

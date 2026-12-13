@@ -21,7 +21,8 @@ function loadModel() {
 // Results come from the vm realm, so they are copied into this realm before
 // deepStrictEqual compares them.
 const RAW = loadModel();
-const M = Object.fromEntries(Object.entries(RAW).map(([name, fn]) => [name, (...args) => JSON.parse(JSON.stringify(fn(...args)))]));
+const copyOf = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+const M = Object.fromEntries(Object.entries(RAW).map(([name, fn]) => [name, (...args) => copyOf(fn(...args))]));
 const TZ = 'Europe/Berlin';
 
 // The demo config plus the cases the conversion must keep: an HA service,
@@ -207,4 +208,130 @@ test('programs carry durations as raw seconds and copy only for paths and ids', 
   assert.equal(groups[0].rows[1].copy, true);
   assert.equal(groups[2].rows[0].value, 'energy-node-dashboard');
   assert.equal(groups[2].rows[0].copy, true);
+});
+
+const STEPS = [1, 2, 3, 5, 10, 12, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600];
+const FACTORS = [1, 2, 3, 5, 10, 15, 20, 30, 60];
+const TIMEOUTS = [1, 2, 3, 5, 10, 15, 20, 30];
+const SAVES = [60, 120, 300, 600, 900, 1800, 3600];
+const activeIds = (config) => Object.keys(config.services).filter((id) => config.installed_services[id] !== false);
+
+test('services lists the own services in order, then HA ports by id, node last, without deselected ones', () => {
+  const config = fixture();
+  config.services.ha_alpha = { service_id: 'ha_alpha', poll_interval_s: 40 };
+  const list = M.services(config, {});
+  assert.deepEqual(list.map((s) => s.id), ['shelly', 'apsystems', 'tuya', 'battery_soc', 'automation', 'ha_alpha', 'ha_nina', 'node']);
+  assert.equal(list.some((s) => s.id === 'trucki'), false, 'trucki is not installed');
+});
+
+test('services gives takt and fields by kind with the steps of the draft', () => {
+  const list = M.services(fixture(), {});
+  const shelly = list.find((s) => s.id === 'shelly');
+  assert.deepEqual(shelly.takt, { key: 'shelly.poll', kind: 'step', steps: STEPS });
+  assert.deepEqual(shelly.fields, [
+    { key: 'shelly.diag', kind: 'step', steps: FACTORS },
+    { key: 'shelly.timeout', kind: 'step', steps: TIMEOUTS },
+    { key: 'shelly.webhook', kind: 'switch' },
+    { key: 'shelly.webhook_port', kind: 'port', needs: 'shelly.webhook' },
+  ]);
+  assert.equal(shelly.restart, true);
+  const battery = list.find((s) => s.id === 'battery_soc');
+  assert.deepEqual(battery.fields, [
+    { key: 'battery_soc.diag', kind: 'step', steps: FACTORS },
+    { key: 'battery_soc.save', kind: 'step', steps: SAVES },
+  ]);
+});
+
+test('services takes the poll floor from floors and node starts at 10 s', () => {
+  const list = M.services(fixture(), { shelly: 2 });
+  assert.equal(list.find((s) => s.id === 'shelly').takt.steps[0], 2);
+  assert.equal(list.find((s) => s.id === 'battery_soc').takt.steps[0], 1);
+  const node = list.find((s) => s.id === 'node');
+  assert.deepEqual(node.takt, { key: 'node.poll', kind: 'step', steps: STEPS.filter((s) => s >= 10) });
+  assert.deepEqual(node.fields, [{ key: 'node.diag', kind: 'step', steps: FACTORS }]);
+  assert.equal(node.restart, false);
+});
+
+test('nextStep finds the next step in the direction, also from a value between two steps', () => {
+  assert.equal(M.nextStep([1, 2, 3, 5], 4, 1), 5);
+  assert.equal(M.nextStep([1, 2, 3, 5], 4, -1), 3);
+  assert.equal(M.nextStep([5, 10, 15], '10', 1), 15);
+  assert.equal(M.nextStep([1, 2, 3, 5], 5, 1), undefined);
+  assert.equal(M.nextStep([1, 2, 3, 5], 1, -1), undefined);
+});
+
+test('errors reports ports outside 1..65535 and the companion port', () => {
+  const saved = M.toForm(fixture(), TZ);
+  const port = (value) => M.errors({ ...saved, 'dashboard.port': value });
+  for (const bad of ['80a', '0', '65536', '']) {
+    assert.deepEqual(port(bad), { 'dashboard.port': 'settings.system.error.port_range' }, `port ${bad}`);
+  }
+  assert.deepEqual(port('8080'), {});
+  assert.deepEqual(port('8081'), { 'dashboard.port': 'settings.system.error.port_companion' });
+  assert.deepEqual(M.errors({ ...saved, 'dashboard.port': '8081', 'dashboard.companion_enabled': false }), {});
+});
+
+test('errors needs certificate and key for HTTPS and a device name', () => {
+  const saved = M.toForm(fixture(), TZ);
+  assert.deepEqual(M.errors({ ...saved, 'dashboard.https': true }), { 'dashboard.tls': 'settings.system.error.tls' });
+  assert.deepEqual(M.errors({ ...saved, 'dashboard.https': true, 'dashboard.tls.cert_file': '/c', 'dashboard.tls.key_file': '/k' }), {});
+  assert.deepEqual(M.errors({ ...saved, 'dashboard.node_device_name': '  ' }), { 'dashboard.node_device_name': 'settings.system.error.name_empty' });
+});
+
+test('errors checks the webhook port against the dashboard port and 8081 only while the webhook is on', () => {
+  const saved = M.toForm(fixture(), TZ);
+  const hook = (over) => M.errors({ ...saved, 'shelly.webhook': true, ...over });
+  assert.deepEqual(hook({ 'shelly.webhook_port': '80a' }), { 'shelly.webhook_port': 'settings.system.error.port_range' });
+  assert.deepEqual(hook({ 'shelly.webhook_port': '8080' }), { 'shelly.webhook_port': 'settings.system.error.port_same' });
+  assert.deepEqual(hook({ 'shelly.webhook_port': '8081', 'dashboard.companion_enabled': false }), { 'shelly.webhook_port': 'settings.system.error.port_companion' });
+  assert.deepEqual(hook({ 'shelly.webhook_port': '9000' }), {});
+  assert.deepEqual(M.errors({ ...saved, 'shelly.webhook_port': '8080' }), {}, 'off webhook is not checked');
+});
+
+test('changes lists the changed keys with raw values and the restart targets', () => {
+  const config = fixture();
+  const saved = M.toForm(config, TZ);
+  const ids = activeIds(config);
+  assert.deepEqual(M.changes(saved, { ...saved, 'dashboard.port': '8080' }, ids), [], 'the same number as text is no change');
+  const port = M.changes(saved, { ...saved, 'dashboard.port': '8090' }, ids);
+  assert.deepEqual(port, [{ key: 'dashboard.port', service: '', restart: ['dashboard'], from: '8080', to: '8090' }]);
+  const poll = M.changes(saved, { ...saved, 'node.poll': 120 }, ids);
+  assert.deepEqual(poll, [{ key: 'node.poll', service: 'node', restart: [], from: 60, to: 120 }]);
+  const webhook = M.changes(saved, { ...saved, 'shelly.webhook': true }, ids);
+  assert.deepEqual(webhook.map((c) => [c.key, c.restart]), [['shelly.webhook', ['shelly']]]);
+  assert.deepEqual(M.changes(saved, { ...saved, 'shelly.webhook': true }, ['tuya']).map((c) => c.restart), [[]], 'a deselected service is not restarted');
+});
+
+test('changes sends the timezone to dashboard and all services, logging to HA ports only', () => {
+  const config = fixture();
+  const saved = M.toForm(config, TZ);
+  const ids = activeIds(config);
+  const zone = M.changes(saved, { ...saved, 'system.timezone': 'Asia/Tokyo' }, ids);
+  assert.deepEqual(zone, [{ key: 'system.timezone', service: '', restart: ['apsystems', 'automation', 'battery_soc', 'dashboard', 'ha_nina', 'shelly', 'tuya'], from: TZ, to: 'Asia/Tokyo' }]);
+  const level = M.changes(saved, { ...saved, 'logging.level': 'DEBUG' }, ids);
+  assert.deepEqual(level.map((c) => [c.key, c.restart]), [['logging.level', ['ha_nina']]]);
+});
+
+test('changes keeps the HTTPS switch out of the list, its paths carry the change', () => {
+  const config = fixture();
+  const saved = M.toForm(config, TZ);
+  const off = M.changes(saved, { ...saved, 'dashboard.https': true, 'dashboard.tls.cert_file': '/c', 'dashboard.tls.key_file': '/k' }, activeIds(config));
+  assert.deepEqual(off.map((c) => c.key), ['dashboard.tls.cert_file', 'dashboard.tls.key_file']);
+});
+
+test('the change fixture gives the same restart targets as the server', () => {
+  const fixtures = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'config-impact.json'), 'utf8'));
+  const config = fixture();
+  const saved = M.toForm(config, TZ);
+  const ids = activeIds(config);
+  const covered = new Set(fixtures.map((row) => row.field));
+  for (const key of Object.keys(saved)) {
+    if (key === 'system.timezone' || key === 'dashboard.https') continue;
+    assert.ok(covered.has(key), `${key} is missing in config-impact.json`);
+  }
+  for (const row of fixtures) {
+    const entry = M.changes(saved, { ...saved, [row.field]: row.value }, ids).find((c) => c.key === row.field);
+    assert.ok(entry, `${row.field} is listed as a change`);
+    assert.deepEqual(entry.restart, row.targets, row.field);
+  }
 });
