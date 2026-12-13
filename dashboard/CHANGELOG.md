@@ -1,15 +1,16 @@
 # Changelog
 
-## v0.12.1 (2026-12-07)
+## v0.12.2 (2026-12-13)
 
 ### Fixes
 
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** show at most one decimal for the message rate (#339)
 - **automations:** keep warmup days in the forecast check (09a5fae)
 - **automations:** count the days before the first forecast (e0e034f)
 - **dashboard:** report the open forecast of today (06aecb0)
 - **dashboard:** draw warmup days and today's forecast (f4ffbd3)
 - **dashboard:** show the progress of the forecast check from the first day (c013f6b)
-- **dashboard:** show forecast progress from the first day (#327)
 
 ## v0.12.0 (2026-12-02)
 
