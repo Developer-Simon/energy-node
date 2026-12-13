@@ -3434,6 +3434,26 @@ func TestHeaderOffersTheHistorySwitch(t *testing.T) {
 	}
 }
 
+// Zaehler und Verwerfen stehen mit Speichern in einer Gruppe, in dieser Reihenfolge.
+func TestUnsavedChangesSitNextToSave(t *testing.T) {
+	tpl, err := os.ReadFile("templates/automations.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(tpl)
+	group := strings.Index(source, `class="auto-commit"`)
+	if group < 0 {
+		t.Fatal("Gruppe .auto-commit nicht gefunden")
+	}
+	rest := source[group:]
+	dirty := strings.Index(rest, `class="auto-dirty"`)
+	save := strings.Index(rest, `x-on:click="save()"`)
+	label := strings.Index(source, `<label class="auto-bar-switch"`)
+	if dirty < 0 || save < dirty || label > group {
+		t.Fatal("Reihenfolge ist nicht Schalter, Zaehler mit Verwerfen, Speichern")
+	}
+}
+
 // Zugeklappte Regler-Zeilen zeigen bei eingeschaltetem Verlauf die Sparkline,
 // sonst weiter Netz und Stellwert.
 func TestCollapsedRowSwitchesToSparkline(t *testing.T) {

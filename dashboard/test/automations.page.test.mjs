@@ -4665,3 +4665,127 @@ test('the location request opens the location settings on load and on the event'
   assert.equal(window.__automationLocationRequest__, null);
   window.close();
 });
+
+// --- Alle Aenderungen verwerfen ---
+
+test('toDisplayDocument fills settings defaults, empties auto prefixes and copies deeply', () => {
+  const { component } = createAutomationsPanel();
+  const stored = { version: 1, rules: [{ id: 'r1' }],
+    settings: { publish_allowed_prefixes: ['a/set'], publish_allowed_prefixes_auto: true } };
+  const shown = component.toDisplayDocument(stored);
+  assert.deepEqual(JSON.parse(JSON.stringify(shown.settings.publish_allowed_prefixes)), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(shown.scenarios)), []);
+  assert.ok('history_limit' in shown.settings);
+  shown.rules[0].id = 'changed';
+  assert.equal(stored.rules[0].id, 'r1');
+  assert.deepEqual(stored.settings.publish_allowed_prefixes, ['a/set']);
+});
+
+test('saveOperate leaves no unsaved change behind when prefixes are auto-filled', async () => {
+  const { component, window } = createAutomationsPanel();
+  const stored = { version: 1, scenarios: [], rules: [{ id: 'r1', enabled: true }],
+    settings: { publish_allowed_prefixes: ['a/set'], publish_allowed_prefixes_auto: true } };
+  component.storedDocument = JSON.parse(JSON.stringify(stored));
+  component.document = component.toDisplayDocument(stored);
+  component.savedDocument = component.toDisplayDocument(stored);
+  component.document.rules[0].enabled = false;
+  component.pollRuntimeStatus = async () => {};
+  component.loadFindings = async () => {};
+  window.fetch = async () => ({ ok: true, json: async () => ({}) });
+  await component.saveOperate();
+  assert.equal(component.unsavedCount(), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(component.savedDocument.settings.publish_allowed_prefixes)), []);
+});
+
+function discardHarness() {
+  const harness = createAutomationsPanel();
+  const { component } = harness;
+  component.sessionRoles = ['automations'];
+  component.document = component.toDisplayDocument({ version: 1, settings: {}, scenarios: [{ id: 's1', name: 'S' }],
+    rules: [{ id: 'r1', name: 'A', enabled: true }, { id: 'r2', name: 'B', enabled: true }] });
+  component.savedDocument = JSON.parse(JSON.stringify(component.document));
+  harness.findingsLoads = 0;
+  component.loadFindings = async () => { harness.findingsLoads += 1; };
+  harness.focused = 0;
+  component.$refs = { undoButton: { focus: () => { harness.focused += 1; } } };
+  return harness;
+}
+
+test('discardAll brings back added, removed, reordered and toggled entries and settings', () => {
+  const { component } = discardHarness();
+  component.document.rules.reverse();
+  component.document.rules[0].enabled = false;
+  component.document.rules.push({ id: 'r3', name: 'C' });
+  component.document.scenarios = [];
+  component.document.settings.tick_interval_s = 99;
+  component.discardAll();
+  assert.equal(component.unsavedCount(), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(component.document.rules.map((rule) => rule.id))), ['r1', 'r2']);
+  component.document.rules[0].name = 'later';
+  assert.equal(component.savedDocument.rules[0].name, 'A');
+});
+
+test('discardAll resets editors and draft state but keeps expansion of entries that still exist', () => {
+  const harness = discardHarness();
+  const { component } = harness;
+  component.document.rules.push({ id: 'r3', name: 'C' });
+  component.expanded = { r1: true, r3: true };
+  component.editing = { r1: true, r3: true };
+  component.editSnapshot = { r1: {} };
+  component.scenarioEditing = { s1: true };
+  component.newIds = { r3: true };
+  component.appliedFindingIds = ['f1'];
+  component.draftFindings = [];
+  component.discardAll();
+  assert.deepEqual({ ...component.expanded }, { r1: true });
+  assert.deepEqual({ ...component.editing }, {});
+  assert.deepEqual({ ...component.editSnapshot }, {});
+  assert.deepEqual({ ...component.scenarioEditing }, {});
+  assert.deepEqual({ ...component.newIds }, {});
+  assert.deepEqual([...component.appliedFindingIds], []);
+  assert.equal(component.draftFindings, null);
+  assert.equal(harness.findingsLoads, 1);
+  assert.equal(harness.focused, 1);
+  assert.equal(component.undo.label, 'Änderungen verworfen');
+});
+
+test('discardAll does nothing while saving, without changes or without a role', () => {
+  const { component } = discardHarness();
+  component.document.rules.pop();
+  component.saving = true;
+  component.discardAll();
+  assert.equal(component.document.rules.length, 1);
+  component.saving = false;
+  component.sessionRoles = ['view_automations'];
+  component.discardAll();
+  assert.equal(component.document.rules.length, 1);
+  assert.equal(component.undo, null);
+});
+
+test('undo after discardAll restores the draft and hides adopted findings again', () => {
+  const { component } = discardHarness();
+  component.document.rules.push({ id: 'r3', name: 'C' });
+  component.newIds = { r3: true };
+  component.appliedFindingIds = ['f1'];
+  component.discardAll();
+  component.findings = [{ id: 'f1' }, { id: 'f2' }];
+  component.undoInsert();
+  assert.deepEqual(JSON.parse(JSON.stringify(component.document.rules.map((rule) => rule.id))), ['r1', 'r2', 'r3']);
+  assert.deepEqual({ ...component.newIds }, { r3: true });
+  assert.deepEqual([...component.appliedFindingIds], ['f1']);
+  assert.deepEqual(JSON.parse(JSON.stringify(component.findings.map((finding) => finding.id))), ['f2']);
+  assert.equal(component.undo, null);
+});
+
+test('saveOperate drops the undo of a discard', async () => {
+  const { component, window } = createAutomationsPanel();
+  component.storedDocument = { version: 1, scenarios: [], rules: [{ id: 'r1', enabled: true }], settings: {} };
+  component.document = component.toDisplayDocument(component.storedDocument);
+  component.savedDocument = component.toDisplayDocument(component.storedDocument);
+  component.pollRuntimeStatus = async () => {};
+  component.loadFindings = async () => {};
+  window.fetch = async () => ({ ok: true, json: async () => ({}) });
+  component.undo = { label: 'x', discarded: {} };
+  await component.saveOperate();
+  assert.equal(component.undo, null);
+});

@@ -489,6 +489,27 @@
       this.document.settings.publish_allowed_prefixes = value.split('\n').map((line) => line.trim()).filter(Boolean);
     },
 
+    // Das Dokument, wie es im Formular steht: eine tiefe Kopie, damit weder
+    // der gespeicherte Stand noch die Eingabe des Nutzers verändert werden.
+    toDisplayDocument(doc) {
+      const display = JSON.parse(JSON.stringify(doc));
+      display.scenarios ||= [];
+      // Ein auf der Platte gespeichertes Dokument kann aelter sein als ein
+      // seither neu hinzugekommenes settings-Feld (z.B. history_limit/
+      // history_persist) - ohne diesen Merge wuerde ein fehlendes Feld im
+      // Formular als "aus"/leer erscheinen, obwohl der Python-Dienst dafuer
+      // seinen eigenen, oft anderen Default anwendet (Dataclass-Default ist
+      // die echte Semantik von "nicht gesetzt", siehe AGENTS.md).
+      display.settings = { ...emptyDocument().settings, ...display.settings };
+      if (display.settings.publish_allowed_prefixes_auto) {
+        // Der zuletzt gespeicherte Stand enthaelt die vom Dashboard
+        // errechneten Topics - angezeigt wird trotzdem ein leeres Feld,
+        // sonst wirkt der Default wie eine manuelle Eingabe.
+        display.settings.publish_allowed_prefixes = [];
+      }
+      return display;
+    },
+
     async load() {
       this.loading = true;
       try {
@@ -510,8 +531,7 @@
         this.categories = (roles && roles.categories) || {};
         this.assignments = (roles && roles.assignments) || {};
         this.storedDocument = JSON.parse(JSON.stringify(doc && doc.rules ? doc : emptyDocument()));
-        this.document = doc && doc.rules ? doc : emptyDocument();
-        this.document.scenarios ||= [];
+        this.document = this.toDisplayDocument(doc && doc.rules ? doc : emptyDocument());
         this.view = this.document.scenarios.length ? 'scenarios' : 'rules';
         // Regler-Szenarien starten aufgeklappt; ein Klick des Nutzers bleibt erhalten.
         this.document.scenarios.forEach((scenario) => {
@@ -519,19 +539,6 @@
         });
         this.newIds = {};
         this.undo = null;
-        // Ein auf der Platte gespeichertes Dokument kann aelter sein als ein
-        // seither neu hinzugekommenes settings-Feld (z.B. history_limit/
-        // history_persist) - ohne diesen Merge wuerde ein fehlendes Feld im
-        // Formular als "aus"/leer erscheinen, obwohl der Python-Dienst dafuer
-        // seinen eigenen, oft anderen Default anwendet (Dataclass-Default ist
-        // die echte Semantik von "nicht gesetzt", siehe AGENTS.md).
-        this.document.settings = { ...emptyDocument().settings, ...this.document.settings };
-        if (this.document.settings.publish_allowed_prefixes_auto) {
-          // Der zuletzt gespeicherte Stand enthaelt die vom Dashboard
-          // errechneten Topics - angezeigt wird trotzdem ein leeres Feld,
-          // sonst wirkt der Default wie eine manuelle Eingabe.
-          this.document.settings.publish_allowed_prefixes = [];
-        }
         this.savedDocument = JSON.parse(JSON.stringify(this.document));
         // Erst nach dem ersten Laden: Aenderungen am Entwurf loesen eine Vorschau aus.
         if (!this._draftWatcher) {
@@ -2247,6 +2254,7 @@
     undoInsert() {
       const undo = this.undo;
       if (!undo) return;
+      if (undo.discarded) return this.undoDiscard(undo);
       if (undo.findingId) return this.undoIgnoredFinding(undo);
       const ids = undo.ids || [undo.id];
       if (undo.kind === 'scenario') {
@@ -2266,6 +2274,48 @@
       }
       clearTimeout(this._undoTimer);
       this.undo = null;
+    },
+
+    // Verwirft alle ungespeicherten Aenderungen: der Entwurf kehrt zum
+    // gespeicherten Stand zurueck. Die Rueckgaengig-Leiste stellt die Sicherung wieder her.
+    discardAll() {
+      if (!(this.canEditAutomations || this.canOperateAutomations)) return;
+      if (this.saving || this.unsavedCount() === 0) return;
+      const backup = {
+        document: JSON.parse(JSON.stringify(this.document)),
+        newIds: JSON.parse(JSON.stringify(this.newIds)),
+        appliedFindingIds: [...this.appliedFindingIds],
+      };
+      this.document = JSON.parse(JSON.stringify(this.savedDocument));
+      this.editing = {};
+      this.editSnapshot = {};
+      this.editLive = {};
+      this.scenarioEditing = {};
+      this.newIds = {};
+      this.appliedFindingIds = [];
+      this.draftFindings = null;
+      // Aufklappzustand bleibt nur fuer Eintraege, die es nach dem Verwerfen noch gibt.
+      const keepExpanded = (map, entries) => {
+        const ids = new Set(entries.map((entry) => entry.id));
+        for (const id of Object.keys(map)) if (!ids.has(id)) delete map[id];
+      };
+      keepExpanded(this.expanded, this.document.rules || []);
+      keepExpanded(this.scenarioExpanded, this.document.scenarios || []);
+      this.loadFindings();
+      this.armUndo({ label: t('automations.undo.discarded'), discarded: backup });
+      // Der Verwerfen-Knopf verschwindet mit der Anzeige, der Fokus wandert zum Rueckgaengig-Knopf.
+      this.$nextTick(() => this.$refs.undoButton && this.$refs.undoButton.focus());
+    },
+
+    // Stellt den Entwurf aus der Sicherung von discardAll wieder her.
+    undoDiscard(undo) {
+      clearTimeout(this._undoTimer);
+      this.undo = null;
+      const draft = JSON.parse(JSON.stringify(undo.discarded.document));
+      this.document = draft;
+      this.newIds = JSON.parse(JSON.stringify(undo.discarded.newIds));
+      this.appliedFindingIds = [...undo.discarded.appliedFindingIds];
+      this.findings = this.findings.filter((entry) => !this.appliedFindingIds.includes(entry.id));
     },
 
     // Befunde: die Liste kommt vom Dienst. Ein Fehler laesst die bisherige Liste stehen.
@@ -3693,8 +3743,9 @@
           body: JSON.stringify(payload),
         });
         this.$store.toasts.push(t('automations.saved'));
-        this.savedDocument = JSON.parse(JSON.stringify(payload));
+        this.savedDocument = this.toDisplayDocument(payload);
         this.storedDocument = JSON.parse(JSON.stringify(payload));
+        if (this.undo && this.undo.discarded) this.undo = null;
         this.loadFindings();
         await this.pollRuntimeStatus(saved.checksum);
       } catch (error) {

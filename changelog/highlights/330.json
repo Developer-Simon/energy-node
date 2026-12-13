@@ -1,0 +1,27 @@
+{
+  "de": {
+    "*": "Ungespeicherte Änderungen an Automationen lassen sich neben Speichern verwerfen"
+  },
+  "en": {
+    "*": "Discard all unsaved automation changes next to Save"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "need": "operate_automations",
+          "panel": "automations-panel",
+          "target": "automations-save",
+          "text": {
+            "de": "Solange Änderungen offen sind, stehen neben Speichern ihre Anzahl und ein Knopf zum Verwerfen. Ein Klick stellt den gespeicherten Stand wieder her, und Rückgängig holt den Entwurf zehn Sekunden lang zurück.",
+            "en": "While changes are unsaved, their count and a Discard button appear next to Save. One click returns to the saved state, and Undo brings your draft back for ten seconds."
+          },
+          "title": {
+            "de": "Änderungen verwerfen",
+            "en": "Discard changes"
+          }
+        }
+      ]
+    }
+  }
+}

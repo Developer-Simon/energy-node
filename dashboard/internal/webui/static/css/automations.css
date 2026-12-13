@@ -268,10 +268,39 @@
 
 
 /* --- Seitenschale: Zaehler, Reiter, Anlegen, Rueckgaengig --- */
-.auto-bar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .8rem; }
-.auto-bar .auto-dirty { font-size: .84rem; color: var(--warn); }
+.auto-bar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .8rem; container-type: inline-size; }
+/* Was offen ist und was man damit tun kann, steht beieinander: Zaehler, Verwerfen,
+   Speichern. Die Gruppe haengt rechts und waechst nach links, Speichern bleibt stehen. */
+.auto-commit { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
+.auto-dirty { display: inline-flex; align-items: center; gap: .5rem; font-size: .84rem; color: var(--warn); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.auto-discard { min-height: 2.4rem; padding: .35rem .75rem; }
+.auto-dirty-badge { display: none; min-width: 1.5rem; padding: .1rem .4rem; border-radius: 999px; background: color-mix(in srgb, var(--warn) 16%, transparent); font-weight: 650; text-align: center; }
+/* Passt der Satz nicht mehr in die Zeile, spraenge Speichern um. Dann steht nur die Zahl da,
+   der Satz bleibt fuer Screenreader. Mobil hat die Gruppe eine eigene Zeile. */
+@media (min-width: 900px) {
+  @container (max-width: 1040px) {
+    .auto-dirty-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .auto-dirty-badge { display: inline-block; }
+  }
+  /* Ganz schmal bleibt von Verwerfen nur das Symbol, der Name steht in title und aria-label. */
+  @container (max-width: 860px) {
+    .auto-discard span { display: none; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auto-dirty-enter { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+  .auto-dirty-leave { transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out); }
+  /* Aus dem Speichern-Knopf heraus und auf demselben Weg zurueck. */
+  .auto-dirty-from, .auto-dirty-out { opacity: 0; transform: translateX(8px); }
+  .auto-dirty-to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auto-dirty-enter { transition: opacity 180ms ease; }
+  .auto-dirty-leave { transition: opacity 120ms ease; }
+  .auto-dirty-from, .auto-dirty-out { opacity: 0; }
+  .auto-dirty-to { opacity: 1; }
+}
 .auto-bar-switch { display: inline-flex; align-items: center; gap: .55rem; flex: none; white-space: nowrap; font-size: .88rem; color: var(--text-muted); cursor: pointer; }
-.auto-bar > .auto-bar-switch { margin-left: auto; }
 /* Buttons nach Rolle statt des blauen .icon-button aus base.css (Entwurf C):
    neutral gefuellt fuer eigenstaendige Aktionen, ohne Rahmen fuer Icons im
    Kartenkopf, gestrichelt fuers Hinzufuegen, Akzent-Link fuer Aktionen in
@@ -766,9 +795,12 @@ label.settings-toggle.auto-assist-check .settings-toggle-track { flex: none; wid
 
 @media (max-width: 899.98px) {
   .auto-bar { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
-  .auto-bar > .auto-dirty { grid-column: 1 / -1; }
+  /* Mobil steht die Zeile direkt unter Speichern, so schiebt sie nur den Inhalt darunter. */
+  .auto-commit { display: contents; }
+  .auto-dirty { grid-column: 1 / -1; order: 1; display: flex; justify-content: space-between; }
+  .auto-discard { min-height: 40px; }
   .auto-bar > .auto-segment { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
-  .auto-bar > .auto-assist-open, .auto-bar > .auto-btn { width: 100%; justify-content: center; }
+  .auto-bar > .auto-assist-open, .auto-commit > .auto-btn { width: 100%; justify-content: center; }
   .auto-bar > .auto-bar-switch { display: none; }
   .auto-history-toggle { display: inline-flex; }
   .automation-rule { padding: 0; }
@@ -782,6 +814,9 @@ label.settings-toggle.auto-assist-check .settings-toggle-track { flex: none; wid
   .automation-rule-head.is-collapsed .auto-rule-short { display: inline-flex; align-items: center; gap: 6px; flex: none; min-width: 0; font-size: .78rem; color: var(--text-muted); white-space: nowrap; }
   .automation-rule-head.is-collapsed .auto-pill, .automation-rule-head.is-collapsed .auto-rule-chevron { display: none; }
   .auto-rule-spark { display: block; padding: 0 12px 10px; animation: auto-spark-in 200ms var(--ease-out) backwards; }
+}
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .auto-dirty-from, .auto-dirty-out { transform: translateY(-4px); }
 }
 @media (min-width: 900px) {
   .auto-rule-spark { display: none; }
