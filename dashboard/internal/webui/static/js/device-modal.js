@@ -597,7 +597,7 @@
       const ctl = this.controlFor(entity);
       if (ctl.sel === null) return;
       if (entity.pending) ctl.seenPending = true;
-      if (entity.value === ctl.sel) {
+      if (this.sameValue(entity, entity.value, ctl.sel)) {
         ctl.sel = null;
         this.setControlStatus(entity, 'ok', t('devices.controls.accepted'), STATUS_MS);
       } else if (!entity.pending && entity.last_command_result === 'timeout' && (!ctl.staleTimeout || ctl.seenPending)) {
@@ -609,27 +609,19 @@
       }
     },
 
+    // Vergleich der Geraetewerte: Zahlen numerisch, alles andere strikt.
+    sameValue(entity, a, b) {
+      if (entity.component === 'number') {
+        const na = parseNumber(a);
+        return !Number.isNaN(na) && na === parseNumber(b);
+      }
+      return a === b;
+    },
+
     async chooseOption(entity, option) {
       if (!entity.commandable) return;
       if (option === this.selectedOption(entity)) return;
-      const ctl = this.controlFor(entity);
-      const seq = ++ctl.seq;
-      ctl.sel = option;
-      ctl.seenPending = false;
-      ctl.staleTimeout = entity.last_command_result === 'timeout';
-      this.setControlStatus(entity, 'busy', t('devices.controls.sending'));
-      try {
-        await requestJSON(`/api/v1/entities/${encodeURIComponent(entity.unique_id)}/command`, {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({payload: option}),
-        });
-        if (seq === ctl.seq && ctl.status?.tone === 'busy') ctl.status = null;
-      } catch (error) {
-        if (seq !== ctl.seq) return;
-        ctl.sel = null;
-        this.setControlStatus(entity, 'error', error.message, ERROR_MS);
-      }
+      await this.sendValue(entity, {payload: option}, option);
     },
 
     // Knopf. restart und update fragen einmal nach; die Rueckfrage liegt im selben Feld.
@@ -687,12 +679,14 @@
 
     // Was das Feld zeigt: der Entwurf, sonst der Geraetewert. Passwoerter starten leer.
     controlValue(entity) {
-      const text = this.controlFor(entity).text;
-      if (text !== null) return text;
+      this.syncSelect(entity);
+      const ctl = this.controlFor(entity);
+      if (ctl.text !== null) return ctl.text;
       if (this.isPassword(entity)) return '';
-      if (entity.component === 'text') return entity.value || '';
-      const n = parseNumber(entity.value);
-      return Number.isNaN(n) ? String(entity.value ?? '') : formatNum(n);
+      const shown = ctl.sel ?? entity.value;
+      if (entity.component === 'text') return shown || '';
+      const n = parseNumber(shown);
+      return Number.isNaN(n) ? String(shown ?? '') : formatNum(n);
     },
 
     controlInput(entity, value) {
@@ -744,8 +738,9 @@
       const text = this.controlFor(entity).text;
       if (text === null || this.controlError(entity)) return false;
       if (this.isPassword(entity)) return text !== '';
-      if (entity.component === 'text') return text !== (entity.value || '');
-      return parseNumber(text) !== parseNumber(entity.value);
+      const base = this.controlFor(entity).sel ?? entity.value;
+      if (entity.component === 'text') return text !== (base || '');
+      return parseNumber(text) !== parseNumber(base);
     },
 
     textHint(entity) {
@@ -771,10 +766,15 @@
       return parts.join(', ');
     },
 
-    // Sendet einen Befehl mit Status, ohne Auswahl-Zustand. Gibt zurueck, ob er angenommen wurde.
-    async postCommand(entity, body) {
+    // Gemeinsamer Sendeweg fuer Auswahl, Text und Zahl. sent ist der Wert, der
+    // bis zur Bestaetigung als optimistische Auswahl (sel) gilt. Gibt zurueck,
+    // ob die Anfrage angenommen wurde.
+    async sendValue(entity, body, sent) {
       const ctl = this.controlFor(entity);
       const seq = ++ctl.seq;
+      ctl.sel = sent;
+      ctl.seenPending = false;
+      ctl.staleTimeout = entity.last_command_result === 'timeout';
       this.setControlStatus(entity, 'busy', t('devices.controls.sending'));
       try {
         await requestJSON(`/api/v1/entities/${encodeURIComponent(entity.unique_id)}/command`, {
@@ -785,27 +785,38 @@
         if (seq === ctl.seq && ctl.status?.tone === 'busy') ctl.status = null;
         return true;
       } catch (error) {
-        if (seq === ctl.seq) this.setControlStatus(entity, 'error', error.message, ERROR_MS);
+        if (seq === ctl.seq) {
+          ctl.sel = null;
+          this.setControlStatus(entity, 'error', error.message, ERROR_MS);
+        }
         return false;
       }
     },
 
+    // Der Entwurf wird beim Senden geleert; schlaegt das Senden fehl, kommt er
+    // zurueck, sofern der Nutzer nicht inzwischen neu getippt hat.
     async submitText(entity) {
       if (!entity.commandable || !this.controlReady(entity)) return;
       const ctl = this.controlFor(entity);
       const text = ctl.text;
-      if (await this.postCommand(entity, {payload: text}) && ctl.text === text) ctl.text = null;
+      ctl.text = null;
+      const ok = await this.sendValue(entity, {payload: text}, text);
+      if (!ok && ctl.text === null) ctl.text = text;
     },
 
     async submitBox(entity) {
       if (!entity.commandable || !this.controlReady(entity)) return;
       const ctl = this.controlFor(entity);
       const text = ctl.text;
-      if (await this.postCommand(entity, {value: parseNumber(text)}) && ctl.text === text) ctl.text = null;
+      const value = parseNumber(text);
+      ctl.text = null;
+      const ok = await this.sendValue(entity, {value}, String(value));
+      if (!ok && ctl.text === null) ctl.text = text;
     },
 
     boxValue(entity) {
-      return parseNumber(this.controlFor(entity).text ?? entity.value);
+      const ctl = this.controlFor(entity);
+      return parseNumber(ctl.text ?? ctl.sel ?? entity.value);
     },
 
     atMin(entity) {

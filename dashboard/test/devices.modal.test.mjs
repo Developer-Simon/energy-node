@@ -1293,3 +1293,46 @@ test('Gaeste ohne Schreibrecht senden keine Text- oder Zahlwerte', async () => {
   await panel.submitBox(box);
   assert.equal(calls.length, 0);
 });
+
+test('Text-Senden zeigt den gesendeten Wert und bestaetigt ihn, sobald das Geraet ihn meldet', async () => {
+  const panel = createDevicesPanel();
+  recordFetch(panel);
+  const e = entity({ unique_id: 't4', component: 'text', commandable: true, min_value: 0, max_value: 20, value: 'alt' });
+  panel.controlInput(e, 'neu');
+  await panel.submitText(e);
+  assert.equal(panel.controlValue(e), 'neu', 'das Feld zeigt den gesendeten Wert');
+  e.value = 'neu';
+  assert.equal(panel.controlStatus(e).tone, 'ok');
+  assert.equal(panel.controlValue(e), 'neu');
+});
+
+test('Zahl-Senden mit Zeitueberschreitung setzt das Feld auf den Geraetewert zurueck', async () => {
+  const panel = createDevicesPanel();
+  recordFetch(panel);
+  const e = entity({ unique_id: 'n4', component: 'number', mode: 'box', commandable: true, min_value: 0, max_value: 800, step: 10, value: '790' });
+  panel.controlInput(e, '610');
+  await panel.submitBox(e);
+  e.pending = false;
+  e.last_command_result = 'timeout';
+  assert.equal(panel.controlStatus(e).tone, 'error');
+  assert.equal(panel.controlValue(e), '790');
+});
+
+test('der gesendete Wert steht im Feld, solange die Anfrage laeuft', () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.fetch = () => new Promise(() => {});
+  const e = entity({ unique_id: 't5', component: 'text', commandable: true, min_value: 0, max_value: 20, value: 'alt' });
+  panel.controlInput(e, 'ab');
+  panel.submitText(e);
+  assert.equal(panel.controlValue(e), 'ab');
+});
+
+test('ein Fehler beim Senden stellt den eingetippten Entwurf wieder her', async () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.fetch = async () => ({ ok: false, status: 500, json: async () => ({ message: 'boom' }) });
+  const e = entity({ unique_id: 't6', component: 'text', commandable: true, min_value: 0, max_value: 20, value: 'alt' });
+  panel.controlInput(e, 'zz');
+  await panel.submitText(e);
+  assert.equal(panel.controlStatus(e).tone, 'error');
+  assert.equal(panel.controlValue(e), 'zz');
+});
