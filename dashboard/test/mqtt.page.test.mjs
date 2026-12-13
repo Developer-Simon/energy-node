@@ -1,6 +1,7 @@
 // Regression tests for mqtt.page.js: role/HTTPS-gated controls, the
-// password field never round-tripping a value back from the server, and the
-// save/test/reconnect request shapes the MQTT settings endpoints expect.
+// password field never round-tripping a value back from the server, the
+// single central broker (test first, save, legacy adopt or discard) and the
+// switch requests that work without a broker.
 // Run with `npm test` from dashboard/ (Node's built-in test runner plus
 // jsdom - no browser or build step required), same approach as
 // devicemap.page.test.mjs and config.page.test.mjs.
@@ -42,292 +43,37 @@ function createMqttPanel({ fetchImpl, url, basePath } = {}) {
 }
 
 const configResponse = {
-  enabled: true, host: 'broker.local', port: 1883, client_id: 'dashboard', username: 'user',
-  tls: false, tls_insecure: false, keepalive_seconds: 30, clean_session: true,
-  discovery_prefix: 'homeassistant', connect_timeout_seconds: 10,
-  source: 'settings', password_configured: true,
+  broker: { host: 'broker.local', port: 1883, username: 'user', password_configured: true },
+  source: 'config',
+  legacy: null,
+  publish_energy_device: true,
+  publish_chain_sensors: false,
+  simulation_active: false,
+  metrics: {},
+  energy_sensors: {},
+  energy_sensor_options: [],
 };
 
 const jsonResponse = (body, ok = true) => ({ ok, status: ok ? 200 : 400, json: async () => body });
 
-test('load() populates the form and never surfaces a password value', async () => {
-  const { component } = createMqttPanel({
-    fetchImpl: async (url) => {
-      if (url === '/api/v1/mqtt') return jsonResponse(configResponse);
-      if (url === '/api/v1/auth/session') return jsonResponse({ csrf_token: 'tok', trusted: true, mqtt_config: true });
-      if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: true });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  await component.load();
-  assert.equal(component.form.host, 'broker.local');
-  assert.equal(component.form.port, 1883);
-  assert.equal(component.source, 'settings');
-  assert.equal(component.passwordConfigured, true);
-  assert.equal(component.password, '');
-  assert.equal(component.csrfToken, 'tok');
-  assert.equal(component.canConfigure, true);
+const sessionResponse = (overrides = {}) => jsonResponse({
+  csrf_token: 'tok', trusted: true, mqtt_config: true, system_actions: true, ...overrides,
 });
 
-test('canConfigure is false without the mqtt_config role even over HTTPS', async () => {
-  const { component } = createMqttPanel({
-    fetchImpl: async (url) => {
-      if (url === '/api/v1/mqtt') return jsonResponse(configResponse);
-      if (url === '/api/v1/auth/session') return jsonResponse({ csrf_token: 'tok', trusted: true, mqtt_config: false });
-      if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: true });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  await component.load();
-  assert.equal(component.canConfigure, false);
-});
+const legacyResponse = { host: 'old.local', port: 1884, username: 'alt', tls: false };
 
-test('canConfigure is false over plain HTTP even with the mqtt_config role', async () => {
-  const { component } = createMqttPanel({
-    url: 'http://dashboard.local/',
-    fetchImpl: async (url) => {
-      if (url === '/api/v1/mqtt') return jsonResponse(configResponse);
-      if (url === '/api/v1/auth/session') return jsonResponse({ csrf_token: 'tok', trusted: false, mqtt_config: true });
-      if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: true });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  await component.load();
-  assert.equal(component.canConfigure, false);
-});
-
-test('save() and test() are no-ops without canConfigure, even if called directly', async () => {
-  let calls = 0;
-  const { component } = createMqttPanel({
-    fetchImpl: async () => { calls += 1; throw new Error('should not be called'); },
-  });
-  component.canConfigure = false;
-  component.form = { ...component.form, host: 'broker.local', client_id: 'dashboard' };
-  await component.save(false);
-  await component.test();
-  assert.equal(calls, 0);
-});
-
-test('valid requires host, client_id, discovery_prefix and in-range numbers', () => {
-  const { component } = createMqttPanel();
-  component.form.host = '';
-  assert.equal(component.valid, false);
-  component.form.host = 'broker.local';
-  component.form.client_id = '';
-  assert.equal(component.valid, false);
-  component.form.client_id = 'dashboard';
-  component.form.port = 0;
-  assert.equal(component.valid, false);
-  component.form.port = 1883;
-  assert.equal(component.valid, true);
-});
-
-test('save(false) PUTs the form with a CSRF header and does not reconnect', async () => {
-  const calls = [];
-  const { component, stores } = createMqttPanel({
-    fetchImpl: async (url, options) => {
-      calls.push(url);
-      if (url === '/api/v1/mqtt') {
-        assert.equal(options.method, 'PUT');
-        assert.equal(options.headers['X-CSRF-Token'], 'tok');
-        return jsonResponse(JSON.parse(options.body));
-      }
-      if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: true });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  component.form = { ...component.form, host: 'broker.local', client_id: 'dashboard' };
-
-  await component.save(false);
-
-  assert.deepEqual(calls, ['/api/v1/mqtt', '/api/v1/mqtt/status']);
-  assert.equal(stores.toasts.last(), 'Gespeichert.');
-  assert.deepEqual(stores.toasts.criticals, []);
-});
-
-test('save(true) also calls reconnect and reports its outcome', async () => {
-  const calls = [];
-  const { component, stores } = createMqttPanel({
-    fetchImpl: async (url, options) => {
-      calls.push(url);
-      if (url === '/api/v1/mqtt') return jsonResponse(JSON.parse(options.body));
-      if (url === '/api/v1/mqtt/reconnect') {
-        assert.equal(options.method, 'POST');
-        assert.equal(options.headers['X-CSRF-Token'], 'tok');
-        return jsonResponse({ ok: true, status: { connected: true, broker_address: 'broker.local:1883' } });
-      }
-      // save(true) always re-fetches status after reconnecting (to reflect
-      // the canonical post-reconnect state), so this - not reconnect's own
-      // echoed status - is what ends up in component.status.
-      if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: true, broker_address: 'broker.local:1883' });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  component.form = { ...component.form, host: 'broker.local', client_id: 'dashboard' };
-
-  await component.save(true);
-
-  assert.deepEqual(calls, ['/api/v1/mqtt', '/api/v1/mqtt/reconnect', '/api/v1/mqtt/status']);
-  assert.equal(stores.toasts.last(), 'Gespeichert und neu verbunden.');
-  assert.equal(component.status.broker_address, 'broker.local:1883');
-});
-
-test('save(true) shows the broker error of a failed reconnect (HTTP 502) instead of a generic failure', async () => {
-  const { component, stores } = createMqttPanel({
-    fetchImpl: async (url) => {
-      if (url === '/api/v1/mqtt') return jsonResponse({});
-      if (url === '/api/v1/mqtt/reconnect') {
-        return jsonResponse({ ok: false, error: 'mqttclient: reconfigure failed: not Authorized', status: { connected: false, last_error: 'not Authorized' } }, false);
-      }
-      if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: false, last_error: 'not Authorized' });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  component.form = { ...component.form, host: 'broker.local', client_id: 'dashboard' };
-
-  await component.save(true);
-
-  assert.equal(stores.toasts.criticals.length, 1);
-  assert.match(stores.toasts.criticals[0], /not Authorized/);
-  assert.equal(component.status.last_error, 'not Authorized');
-});
-
-test('save(true) names the switch in the failure toast while the dashboard settings are off', async () => {
-  const { component, stores } = createMqttPanel({
-    fetchImpl: async (url) => {
-      if (url === '/api/v1/mqtt') return jsonResponse({});
-      if (url === '/api/v1/mqtt/reconnect') return jsonResponse({ ok: false, error: 'not Authorized' }, false);
-      if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: false });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  component.form = { ...component.form, enabled: false, host: 'broker.local', client_id: 'dashboard' };
-
-  await component.save(true);
-
-  assert.match(stores.toasts.criticals[0], /not Authorized/);
-  assert.match(stores.toasts.criticals[0], /Schalter/);
-
-  component.form.enabled = true;
-  await component.save(true);
-  assert.equal(stores.toasts.criticals.length, 2);
-  assert.doesNotMatch(stores.toasts.criticals.at(-1), /Schalter/);
-});
-
-test('saveEnergyDevice() PUTs only the flag to its own endpoint, no full-config validity needed', async () => {
-  const calls = [];
-  const { component, stores } = createMqttPanel({
-    fetchImpl: async (url, options) => {
-      calls.push(url);
-      if (url === '/api/v1/mqtt/energy-device') {
-        assert.equal(options.method, 'PUT');
-        assert.equal(options.headers['X-CSRF-Token'], 'tok');
-        assert.deepEqual(JSON.parse(options.body), { publish_energy_device: false, energy_sensors: {} });
-        return jsonResponse({ publish_energy_device: false });
-      }
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  // No host / client_id set: the standalone switch must not depend on `valid`.
-  component.form = { ...component.form, host: '', client_id: '', publish_energy_device: false };
-
-  await component.saveEnergyDevice();
-
-  assert.deepEqual(calls, ['/api/v1/mqtt/energy-device']);
-  assert.equal(stores.toasts.criticals.length, 0);
-});
-
-test('saveEnergyDevice() reverts the toggle when the request fails', async () => {
-  const { component, stores } = createMqttPanel({
-    fetchImpl: async () => { throw new Error('boom'); },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  component.form = { ...component.form, publish_energy_device: true };
-
-  await component.saveEnergyDevice();
-
-  assert.equal(component.form.publish_energy_device, false);
-  assert.equal(stores.toasts.criticals.at(-1), 'boom');
-});
-
-test('a non-empty password field is saved via /api/v1/mqtt/credentials before the PUT, then cleared', async () => {
-  const calls = [];
-  const { component } = createMqttPanel({
-    fetchImpl: async (url, options) => {
-      calls.push(url);
-      if (url === '/api/v1/mqtt/credentials') {
-        assert.equal(JSON.parse(options.body).password, 's3cret');
-        return jsonResponse({ password_configured: true });
-      }
-      if (url === '/api/v1/mqtt') return jsonResponse(JSON.parse(options.body));
-      if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: true });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  component.password = 's3cret';
-  component.form = { ...component.form, host: 'broker.local', client_id: 'dashboard' };
-
-  await component.save(false);
-
-  assert.deepEqual(calls, ['/api/v1/mqtt/credentials', '/api/v1/mqtt', '/api/v1/mqtt/status']);
-  assert.equal(component.password, '');
-  assert.equal(component.passwordConfigured, true);
-});
-
-test('test() posts the candidate config plus the in-memory password and shows a failed result as a critical toast', async () => {
-  const { component, stores } = createMqttPanel({
-    fetchImpl: async (url, options) => {
-      if (url === '/api/v1/mqtt/test') {
-        const body = JSON.parse(options.body);
-        assert.equal(body.host, 'broker.local');
-        assert.equal(body.password, 's3cret');
-        return jsonResponse({ ok: false, error_code: 'connection_refused', message: 'refused' });
-      }
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  component.password = 's3cret';
-  component.form = { ...component.form, host: 'broker.local', client_id: 'dashboard' };
-
-  await component.test();
-
-  assert.equal(stores.toasts.criticals.length, 1);
-  assert.equal(stores.toasts.criticals[0], catalog('de')['mqtt.test.error.connection_refused']);
-  // test() must not persist anything or touch the saved password.
-  assert.equal(component.password, 's3cret');
-});
-
-test('test() shows a successful result as a normal toast', async () => {
-  const { component, stores } = createMqttPanel({
-    fetchImpl: async (url) => {
-      if (url === '/api/v1/mqtt/test') return jsonResponse({ ok: true, duration_ms: 42, discovery_messages_seen: 3 });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  component.form = { ...component.form, host: 'broker.local', client_id: 'dashboard' };
-
-  await component.test();
-
-  assert.equal(stores.toasts.last(), 'Verbindung erfolgreich (42 ms, 3 Discovery-Nachrichten gesehen)');
-  assert.deepEqual(stores.toasts.criticals, []);
-});
+// Antwortet auf die Ladeaufrufe; extra ueberschreibt einzelne Adressen. calls
+// sammelt alle aufgerufenen Adressen in Reihenfolge.
+function brokerFetch(extra = {}, calls = []) {
+  return async (url, options) => {
+    calls.push(url);
+    if (url in extra) return extra[url](options);
+    if (url === '/api/v1/mqtt') return jsonResponse(configResponse);
+    if (url === '/api/v1/auth/session') return sessionResponse();
+    if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: true });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+}
 
 test('sourceLabel translates the effective-config sources', () => {
   const { component } = createMqttPanel();
@@ -336,33 +82,297 @@ test('sourceLabel translates the effective-config sources', () => {
   assert.equal(component.sourceLabel(''), '-');
 });
 
-// Die Stepper im Verbindungs-Formular schreiben form.port/keepalive_seconds/
-// connect_timeout_seconds ueber stepField() mit fester Schrittweite und
-// hartem Clamp an den Grenzen, die auch valid() prueft.
+test('load() shows the central broker and never a password value', async () => {
+  const { component } = createMqttPanel({ fetchImpl: brokerFetch() });
+  await component.load();
+  assert.equal(component.broker.host, 'broker.local');
+  assert.equal(component.broker.port, 1883);
+  assert.equal(component.broker.username, 'user');
+  assert.equal(component.broker.password_configured, true);
+  assert.equal(component.broker.password, undefined);
+  assert.equal(component.brokerForm.password, '');
+  assert.equal(component.source, 'config');
+  assert.equal(component.csrfToken, 'tok');
+  assert.equal(component.canConfigure, true);
+});
+
+test('load() keeps the legacy connection that the server reports', async () => {
+  const { component } = createMqttPanel({
+    fetchImpl: brokerFetch({ '/api/v1/mqtt': () => jsonResponse({ ...configResponse, legacy: legacyResponse }) }),
+  });
+  await component.load();
+  assert.deepEqual(component.legacy, legacyResponse);
+});
+
+test('canEditBroker needs mqtt_config and system_actions over HTTPS', async () => {
+  const cases = [
+    [{}, 'https://dashboard.local/', true],
+    [{ system_actions: false }, 'https://dashboard.local/', false],
+    [{ mqtt_config: false }, 'https://dashboard.local/', false],
+    [{ trusted: false }, 'http://dashboard.local/', false],
+  ];
+  for (const [overrides, url, expected] of cases) {
+    const { component } = createMqttPanel({
+      url,
+      fetchImpl: brokerFetch({ '/api/v1/auth/session': () => sessionResponse(overrides) }),
+    });
+    await component.load();
+    assert.equal(component.canEditBroker, expected, JSON.stringify(overrides));
+  }
+});
+
+test('startEdit() fills the form without a password, cancelEdit() closes it and keeps the broker', async () => {
+  const { component } = createMqttPanel({ fetchImpl: brokerFetch() });
+  await component.load();
+  component.startEdit();
+  assert.equal(component.editing, true);
+  assert.deepEqual({ ...component.brokerForm }, { host: 'broker.local', port: 1883, username: 'user', password: '' });
+  component.brokerForm.host = 'other.local';
+  component.brokerForm.password = 'x';
+  component.cancelEdit();
+  assert.equal(component.editing, false);
+  assert.equal(component.brokerForm.password, '');
+  assert.equal(component.broker.host, 'broker.local');
+});
+
+test('testBroker() posts the form with CSRF and keeps the successful result', async () => {
+  let body;
+  const { component } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt/test': (options) => {
+        assert.equal(options.method, 'POST');
+        assert.equal(options.headers['X-CSRF-Token'], 'tok');
+        body = JSON.parse(options.body);
+        return jsonResponse({ ok: true, duration_ms: 42, discovery_messages_seen: 3 });
+      },
+    }),
+  });
+  await component.load();
+  component.startEdit();
+  component.brokerForm.host = 'new.local';
+  await component.testBroker();
+  assert.equal(body.host, 'new.local');
+  assert.equal(body.port, 1883);
+  assert.deepEqual(component.testResult, { ok: true, duration_ms: 42, discovery_messages_seen: 3 });
+  assert.equal(component.busy, false);
+});
+
+test('testBroker() keeps a failed result for the page instead of a toast', async () => {
+  const { component, stores } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt/test': () => jsonResponse({ ok: false, error_code: 'connection_refused', message: 'refused' }),
+    }),
+  });
+  await component.load();
+  component.startEdit();
+  await component.testBroker();
+  assert.equal(component.testResult.ok, false);
+  assert.equal(component.testErrorText(component.testResult), catalog('de')['mqtt.test.error.connection_refused']);
+  assert.deepEqual(stores.toasts.criticals, []);
+});
+
+test('saveBroker() and testBroker() and resolveLegacy() do nothing without canEditBroker', async () => {
+  let calls = 0;
+  const { component } = createMqttPanel({
+    fetchImpl: async () => { calls += 1; throw new Error('should not be called'); },
+  });
+  component.canConfigure = true;
+  component.systemActions = false;
+  component.broker = { host: 'broker.local', port: 1883, username: '', password_configured: false };
+  component.legacy = legacyResponse;
+  component.editing = true;
+  component.brokerForm = { host: 'new.local', port: 1883, username: '', password: '' };
+  await component.saveBroker();
+  await component.testBroker();
+  await component.resolveLegacy('discard');
+  assert.equal(calls, 0);
+});
+
+test('saveBroker() does nothing with an empty host', async () => {
+  const calls = [];
+  const { component } = createMqttPanel({ fetchImpl: brokerFetch({}, calls) });
+  await component.load();
+  calls.length = 0;
+  component.startEdit();
+  component.brokerForm.host = '';
+  await component.saveBroker();
+  assert.deepEqual(calls, []);
+  assert.equal(component.editing, true);
+});
+
+test('saveBroker() tests first, then PUTs with CSRF and no password when the field is empty', async () => {
+  const calls = [];
+  let put;
+  const { component, stores } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt/test': () => jsonResponse({ ok: true, duration_ms: 1, discovery_messages_seen: 0 }),
+      '/api/v1/mqtt/broker': (options) => { put = options; return jsonResponse({ restart_pending: [] }); },
+    }, calls),
+  });
+  await component.load();
+  calls.length = 0;
+  component.startEdit();
+  component.brokerForm.host = 'new.local';
+  await component.saveBroker();
+  assert.deepEqual(calls.slice(0, 2), ['/api/v1/mqtt/test', '/api/v1/mqtt/broker']);
+  assert.equal(put.method, 'PUT');
+  assert.equal(put.headers['X-CSRF-Token'], 'tok');
+  assert.deepEqual(JSON.parse(put.body), { host: 'new.local', port: 1883, username: 'user' });
+  assert.deepEqual(stores.modal.calls, []);
+});
+
+test('saveBroker() sends a typed password', async () => {
+  const bodies = [];
+  const { component } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt/test': (options) => { bodies.push(JSON.parse(options.body)); return jsonResponse({ ok: true }); },
+      '/api/v1/mqtt/broker': (options) => { bodies.push(JSON.parse(options.body)); return jsonResponse({ restart_pending: [] }); },
+    }),
+  });
+  await component.load();
+  component.startEdit();
+  component.brokerForm.password = 's3cret';
+  await component.saveBroker();
+  assert.equal(bodies[0].password, 's3cret');
+  assert.equal(bodies[1].password, 's3cret');
+});
+
+test('saveBroker() asks after a failed test and sends nothing when the user says no', async () => {
+  const calls = [];
+  const { component, stores } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt/test': () => jsonResponse({ ok: false, error_code: 'timeout', message: 'timeout' }),
+    }, calls),
+  });
+  await component.load();
+  calls.length = 0;
+  stores.modal.answer = false;
+  component.startEdit();
+  await component.saveBroker();
+  assert.deepEqual(calls, ['/api/v1/mqtt/test']);
+  assert.equal(stores.modal.calls.length, 1);
+  assert.equal(stores.modal.calls[0].body, catalog('de')['mqtt.broker.save_anyway']);
+  assert.equal(component.editing, true);
+  assert.equal(component.busy, false);
+});
+
+test('saveBroker() saves after a failed test when the user confirms', async () => {
+  const calls = [];
+  const { component, stores } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt/test': () => jsonResponse({ ok: false, error_code: 'timeout', message: 'timeout' }),
+      '/api/v1/mqtt/broker': () => jsonResponse({ restart_pending: [] }),
+    }, calls),
+  });
+  await component.load();
+  calls.length = 0;
+  stores.modal.answer = true;
+  component.startEdit();
+  await component.saveBroker();
+  assert.deepEqual(calls.slice(0, 2), ['/api/v1/mqtt/test', '/api/v1/mqtt/broker']);
+  assert.equal(component.editing, false);
+});
+
+test('saveBroker() warns with the restart targets, closes the form and clears the password', async () => {
+  const calls = [];
+  const { component, stores } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt/test': () => jsonResponse({ ok: true, duration_ms: 1, discovery_messages_seen: 0 }),
+      '/api/v1/mqtt/broker': () => jsonResponse({ restart_pending: ['dashboard', 'mosquitto'] }),
+    }, calls),
+  });
+  await component.load();
+  component.startEdit();
+  component.brokerForm.password = 's3cret';
+  await component.saveBroker();
+  assert.equal(component.editing, false);
+  assert.equal(component.brokerForm.password, '');
+  const warning = stores.toasts.items.find((item) => item.severity === 'warning');
+  assert.equal(warning.message, 'Neustart erforderlich für: Dashboard, Mosquitto');
+  assert.deepEqual(stores.toasts.criticals, []);
+  assert.ok(calls.includes('/api/v1/mqtt'), 'the page reloads the broker after saving');
+});
+
+test('the legacy text names the dashboard and the central address', async () => {
+  const { component } = createMqttPanel({
+    fetchImpl: brokerFetch({ '/api/v1/mqtt': () => jsonResponse({ ...configResponse, legacy: legacyResponse }) }),
+  });
+  await component.load();
+  assert.equal(component.legacyText, 'Dashboard: old.local:1884. Dienste: broker.local:1883. Künftig gibt es nur noch einen Broker für alle.');
+});
+
+test('resolveLegacy(adopt) confirms, then posts the action with CSRF', async () => {
+  const calls = [];
+  let put;
+  const { component, stores } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt': () => jsonResponse({ ...configResponse, legacy: legacyResponse }),
+      '/api/v1/mqtt/legacy': (options) => { put = options; return jsonResponse({ restart_pending: ['dashboard'] }); },
+    }, calls),
+  });
+  await component.load();
+  calls.length = 0;
+  assert.equal(component.adoptBlocked, false);
+  await component.resolveLegacy('adopt');
+  assert.equal(stores.modal.calls.length, 1);
+  assert.equal(stores.modal.calls[0].confirmLabel, catalog('de')['mqtt.legacy.adopt']);
+  assert.equal(stores.modal.calls[0].body, component.legacyText);
+  assert.equal(put.method, 'POST');
+  assert.equal(put.headers['X-CSRF-Token'], 'tok');
+  assert.deepEqual(JSON.parse(put.body), { action: 'adopt' });
+  assert.ok(calls.includes('/api/v1/mqtt/legacy'));
+});
+
+test('resolveLegacy(discard) sends nothing when declined and the action when confirmed', async () => {
+  const bodies = [];
+  const { component, stores } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt': () => jsonResponse({ ...configResponse, legacy: legacyResponse }),
+      '/api/v1/mqtt/legacy': (options) => { bodies.push(JSON.parse(options.body)); return jsonResponse({ restart_pending: [] }); },
+    }),
+  });
+  await component.load();
+  stores.modal.answer = false;
+  await component.resolveLegacy('discard');
+  assert.deepEqual(bodies, []);
+  stores.modal.answer = true;
+  await component.resolveLegacy('discard');
+  assert.deepEqual(bodies, [{ action: 'discard' }]);
+  assert.equal(stores.modal.calls[1].confirmLabel, catalog('de')['mqtt.legacy.discard']);
+});
+
+test('adopt is blocked for a TLS legacy broker and says why', async () => {
+  const calls = [];
+  const { component, stores } = createMqttPanel({
+    fetchImpl: brokerFetch({
+      '/api/v1/mqtt': () => jsonResponse({ ...configResponse, legacy: { ...legacyResponse, tls: true } }),
+    }, calls),
+  });
+  await component.load();
+  assert.equal(component.adoptBlocked, true);
+  assert.equal(component.adoptBlockedReason, catalog('de')['error.mqtt_legacy_tls']);
+  calls.length = 0;
+  await component.resolveLegacy('adopt');
+  assert.deepEqual(calls, []);
+  assert.deepEqual(stores.modal.calls, []);
+});
+
+// Die Stepper im Verbindungs-Formular schreiben brokerForm.port ueber
+// stepField() mit fester Schrittweite und hartem Clamp an 1 und 65535.
 test('stepField erhoeht den Port um 1 und clampt bei 65535', () => {
   const { component } = createMqttPanel();
-  component.form.port = 1883;
+  component.brokerForm.port = 1883;
   component.stepField('port', 1);
-  assert.equal(component.form.port, 1884);
-  component.form.port = 65535;
+  assert.equal(component.brokerForm.port, 1884);
+  component.brokerForm.port = 65535;
   component.stepField('port', 1);
-  assert.equal(component.form.port, 65535);
+  assert.equal(component.brokerForm.port, 65535);
 });
 
-test('stepField clampt Keepalive und Verbindungs-Timeout nach unten an ihre Feldgrenze', () => {
-  const { component } = createMqttPanel();
-  component.form.keepalive_seconds = 5;
-  component.stepField('keepalive_seconds', -1);
-  assert.equal(component.form.keepalive_seconds, 5);
-  component.form.connect_timeout_seconds = 1;
-  component.stepField('connect_timeout_seconds', -1);
-  assert.equal(component.form.connect_timeout_seconds, 1);
-});
-
-test('stepField ignoriert ein unbekanntes Feld, statt NaN in form zu schreiben', () => {
+test('stepField ignoriert ein unbekanntes Feld, statt NaN in brokerForm zu schreiben', () => {
   const { component } = createMqttPanel();
   component.stepField('nichtVorhanden', 1);
-  assert.equal(component.form.nichtVorhanden, undefined);
+  assert.equal(component.brokerForm.nichtVorhanden, undefined);
 });
 
 test('every request goes through the reverse-proxy base path when one is set', async () => {
@@ -382,7 +392,7 @@ test('every request goes through the reverse-proxy base path when one is set', a
     [...seen].sort(),
     ['/node/api/v1/auth/session', '/node/api/v1/mqtt', '/node/api/v1/mqtt/status'],
   );
-  assert.equal(component.form.host, 'broker.local');
+  assert.equal(component.broker.host, 'broker.local');
 });
 
 test('testErrorText() formats error with detail using error.with_detail', () => {
@@ -703,28 +713,6 @@ test('chain sensor switch keeps publish_energy_device as stored, even when it is
   await component.saveChainSensors();
 
   assert.deepEqual(bodies[0], { publish_energy_device: false, publish_chain_sensors: true });
-});
-
-test('save() always sends publish_chain_sensors, so other switches do not turn it off', async () => {
-  const bodies = [];
-  const { component } = createMqttPanel({
-    fetchImpl: async (url, options) => {
-      if (url === '/api/v1/mqtt' && options.method === 'PUT') {
-        bodies.push(JSON.parse(options.body));
-        return jsonResponse(configResponse);
-      }
-      if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: true });
-      throw new Error(`unexpected fetch ${url}`);
-    },
-  });
-  component.canConfigure = true;
-  component.csrfToken = 'tok';
-  component.applyConfig({ ...configResponse, publish_chain_sensors: true });
-
-  await component.save(false);
-
-  assert.equal(bodies.length, 1);
-  assert.equal(bodies[0].publish_chain_sensors, true);
 });
 
 test('saveChainSensors() reverts the switch when the PUT fails', async () => {
