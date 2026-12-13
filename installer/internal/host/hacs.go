@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/Developer-Simon/energy-node-installer/internal/bundle"
 	"github.com/Developer-Simon/energy-node-installer/internal/haports/expert"
 	"github.com/Developer-Simon/energy-node-installer/internal/haports/hacs"
 	"github.com/Developer-Simon/energy-node-webui/hostapi"
@@ -46,7 +47,7 @@ func (h *Host) HACS(ctx context.Context, query string) (*hostapi.HACSView, error
 	if err != nil {
 		return nil, err
 	}
-	builds, err := h.hacsBuilds(cacheDir, manifest.Arch)
+	builds, err := h.hacsBuilds(ctx, cacheDir, manifest)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +111,7 @@ func (h *Host) BuildHACS(ctx context.Context, req hostapi.HACSBuildRequest) (*ho
 	if err != nil {
 		return nil, &hostapi.Error{Code: "EXPERT_BUILD_FAILED", Detail: err.Error(), Status: http.StatusInternalServerError}
 	}
-	h.rememberHACSBuild(rep)
+	h.rememberHACSBuild(rep, cacheDir, cat, manifest)
 	view := expertReportView(rep)
 	return &view, nil
 }
@@ -126,25 +127,34 @@ func hacsListed(ctx context.Context, cacheDir, repo string) bool {
 	return ok
 }
 
-// hacsBuilds merges the HACS builds of arch in the cache with those of this
-// session. The session wins for the same domain.
-func (h *Host) hacsBuilds(cacheDir, arch string) (map[string]expert.Report, error) {
-	cached, err := expert.LoadHACSReports(cacheDir, arch)
+// hacsBuilds merges the HACS builds of the node arch in the cache with those of
+// this session. The session wins for the same domain. A cached build of another
+// builder or layer is stale.
+func (h *Host) hacsBuilds(ctx context.Context, cacheDir string, manifest *bundle.Manifest) (map[string]expert.Report, error) {
+	cached, err := expert.LoadHACSReports(cacheDir, manifest.Arch)
 	if err != nil {
 		return nil, err
 	}
+	var builderSHA, layerSHA string
+	if len(cached) > 0 {
+		builderSHA, layerSHA = h.buildHashes(ctx, manifest)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for domain, rep := range h.hacsSession {
-		cached[domain] = rep
-	}
-	return cached, nil
+	return expert.ViewBuilds(cached, h.hacsSession, builderSHA, layerSHA), nil
 }
 
-// rememberHACSBuild keeps an ok HACS build of this session for the offer.
-func (h *Host) rememberHACSBuild(rep *expert.Report) {
+// rememberHACSBuild keeps an ok HACS build of this session for the offer and
+// stamps it with the hashes it was made from, like rememberExpertBuild.
+func (h *Host) rememberHACSBuild(rep *expert.Report, cacheDir string, cat *haPortsCatalog, manifest *bundle.Manifest) {
 	if rep.Status != "ok" || rep.Domain == "" {
 		return
+	}
+	if _, layerSHA, err := layerWheel(manifest); err == nil {
+		builderSHA := cat.cat.Builder.SHA256
+		if expert.StampHACSReport(cacheDir, rep.Domain, manifest.Arch, builderSHA, layerSHA) == nil {
+			rep.BuilderSHA, rep.LayerSHA = builderSHA, layerSHA
+		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()

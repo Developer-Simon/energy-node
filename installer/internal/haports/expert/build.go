@@ -155,6 +155,23 @@ func LoadReport(path string) (*Report, error) {
 // its report file. All other fields stay as the builder wrote them.
 func StampReport(cacheDir, domain, arch, builderSHA, layerSHA string) error {
 	_, reportPath := BuildPaths(cacheDir, domain, arch)
+	return stampFile(reportPath, builderSHA, layerSHA)
+}
+
+// StampHACSReport is StampReport for the build of a HACS repository.
+func StampHACSReport(cacheDir, domain, arch, builderSHA, layerSHA string) error {
+	_, reportPath := HACSBuildPaths(cacheDir, domain, arch)
+	return stampFile(reportPath, builderSHA, layerSHA)
+}
+
+// Outdated reports whether a build was made with another builder or layer than
+// the given ones. An empty hash is unknown and not compared. A build without
+// stamps is outdated as soon as one hash is known.
+func Outdated(rep *Report, builderSHA, layerSHA string) bool {
+	return builderSHA != "" && rep.BuilderSHA != builderSHA || layerSHA != "" && rep.LayerSHA != layerSHA
+}
+
+func stampFile(reportPath, builderSHA, layerSHA string) error {
 	raw, err := os.ReadFile(reportPath)
 	if err != nil {
 		return err
