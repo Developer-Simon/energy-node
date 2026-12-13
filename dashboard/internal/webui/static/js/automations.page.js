@@ -150,6 +150,7 @@
     version: 1,
     settings: { tick_interval_s: 10, settling_seconds: 60, balance_max_age_s: 30,
                 history_limit: 10, history_persist: true,
+                ha_forward_enabled: false, ha_forward_min_severity: 'warning',
                 publish_allowed_prefixes: [], publish_allowed_prefixes_auto: false,
                 publish_min_interval_s: 30, regulator_interval_s: 10 },
     rules: [],
@@ -487,6 +488,20 @@
     },
     set publishAllowedPrefixesText(value) {
       this.document.settings.publish_allowed_prefixes = value.split('\n').map((line) => line.trim()).filter(Boolean);
+    },
+
+    // Benachrichtigungen werden standardmaessig an Home Assistant weitergeleitet.
+    // Nur die Ausnahme (false) wird im Dokument gespeichert, damit es klein bleibt.
+    forwardsToHA(action) {
+      return action.forward_ha !== false;
+    },
+
+    setForwardToHA(action, on) {
+      if (on) {
+        delete action.forward_ha;
+      } else {
+        action.forward_ha = false;
+      }
     },
 
     // Das Dokument, wie es im Formular steht: eine tiefe Kopie, damit weder

@@ -1259,7 +1259,7 @@ test('fieldHelp liefert fuer jeden Fachbegriff einen Text und sonst einen leeren
   const { component } = createAutomationsPanel();
   for (const key of ['hysteresis', 'hold_seconds', 'cooldown_seconds', 'tick_interval_s',
                      'settling_seconds', 'balance_max_age_s', 'publish_allowed_prefixes',
-                     'history_limit', 'history_persist', 'history_enabled',
+                     'history_limit', 'history_persist', 'history_enabled', 'ha_forward_enabled',
                      'retain', 'scale', 'offset', 'json_key', 'topic', 'payload']) {
     assert.ok(component.fieldHelp(key).length > 10, `kein Hilfetext fuer ${key}`);
   }
@@ -4788,4 +4788,28 @@ test('saveOperate drops the undo of a discard', async () => {
   component.undo = { label: 'x', discarded: {} };
   await component.saveOperate();
   assert.equal(component.undo, null);
+});
+
+// --- Weiterleitung an Home Assistant ----------------------------------------
+
+test('forwardsToHA is on unless the action sets forward_ha to false', () => {
+  const { component } = createAutomationsPanel();
+  assert.equal(component.forwardsToHA({}), true);
+  assert.equal(component.forwardsToHA({ forward_ha: false }), false);
+});
+
+test('setForwardToHA removes the flag when on and stores false when off', () => {
+  const { component } = createAutomationsPanel();
+  const action = { type: 'notify' };
+  component.setForwardToHA(action, false);
+  assert.equal(action.forward_ha, false);
+  component.setForwardToHA(action, true);
+  assert.equal('forward_ha' in action, false);
+});
+
+test('a loaded document without the HA settings gets the defaults', () => {
+  const { component } = createAutomationsPanel();
+  const shown = component.toDisplayDocument({ version: 1, rules: [], settings: {} });
+  assert.equal(shown.settings.ha_forward_enabled, false);
+  assert.equal(shown.settings.ha_forward_min_severity, 'warning');
 });
