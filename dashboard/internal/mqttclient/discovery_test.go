@@ -3,6 +3,8 @@ package mqttclient
 import (
 	"strings"
 	"testing"
+
+	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 )
 
 func TestParseDiscoveryMessagePreservesIcon(t *testing.T) {
@@ -290,5 +292,101 @@ func TestParseDiscoveryMessageReadsDeviceDetailsAndOrigin(t *testing.T) {
 	}
 	if o := disc.Device.Origin; o.SWVersion != "0.13.0" || o.SupportURL != "https://support.example.org" {
 		t.Fatalf("origin long form must win, got %#v", o)
+	}
+}
+
+func TestParseDiscoveryMessageToleratesWrongJSONTypesInNewFields(t *testing.T) {
+	const topic = "homeassistant/select/dev/mode/config"
+	tests := []struct {
+		name    string
+		payload string
+		check   func(t *testing.T, disc registry.Discovery)
+	}{
+		{
+			name:    "numeric serial and hw version are taken as text",
+			payload: `{"name":"M","unique_id":"dev_mode","device":{"identifiers":["dev"],"serial_number":12345,"hw_version":2},"origin":{"name":"Bridge"}}`,
+			check: func(t *testing.T, disc registry.Discovery) {
+				if disc.Device.SerialNumber != "12345" || disc.Device.HWVersion != "2" {
+					t.Fatalf("serial/hw = %q/%q, want 12345/2", disc.Device.SerialNumber, disc.Device.HWVersion)
+				}
+				if disc.Device.Origin.Name != "Bridge" {
+					t.Fatalf("origin name = %q, want Bridge", disc.Device.Origin.Name)
+				}
+			},
+		},
+		{
+			name:    "whole number with a decimal point sets precision",
+			payload: `{"name":"M","unique_id":"dev_mode","suggested_display_precision":1.0}`,
+			check: func(t *testing.T, disc registry.Discovery) {
+				if disc.Entity.SuggestedDisplayPrecision == nil || *disc.Entity.SuggestedDisplayPrecision != 1 {
+					t.Fatalf("precision = %v, want 1", disc.Entity.SuggestedDisplayPrecision)
+				}
+			},
+		},
+		{
+			name:    "non-whole, negative or string precision is ignored",
+			payload: `{"name":"M","unique_id":"dev_mode","suggested_display_precision":1.5}`,
+			check: func(t *testing.T, disc registry.Discovery) {
+				if disc.Entity.SuggestedDisplayPrecision != nil {
+					t.Fatalf("precision = %d, want nil", *disc.Entity.SuggestedDisplayPrecision)
+				}
+			},
+		},
+		{
+			name:    "string options are treated as absent",
+			payload: `{"name":"M","unique_id":"dev_mode","options":"a"}`,
+			check: func(t *testing.T, disc registry.Discovery) {
+				if disc.Entity.Options != nil {
+					t.Fatalf("options = %v, want nil", disc.Entity.Options)
+				}
+			},
+		},
+		{
+			name:    "options with a non-string element are treated as absent",
+			payload: `{"name":"M","unique_id":"dev_mode","options":["a",1]}`,
+			check: func(t *testing.T, disc registry.Discovery) {
+				if disc.Entity.Options != nil {
+					t.Fatalf("options = %v, want nil", disc.Entity.Options)
+				}
+			},
+		},
+		{
+			name:    "string origin is treated as absent",
+			payload: `{"name":"M","unique_id":"dev_mode","origin":"x"}`,
+			check: func(t *testing.T, disc registry.Discovery) {
+				if disc.Device.Origin.Name != "" || disc.Device.Origin.SWVersion != "" {
+					t.Fatalf("origin = %+v, want empty", disc.Device.Origin)
+				}
+			},
+		},
+		{
+			name:    "wrong-typed text fields are treated as absent",
+			payload: `{"name":"M","unique_id":"dev_mode","payload_press":5,"mode":1,"command_template":[],"pattern":true,"device":{"identifiers":["dev"],"configuration_url":7}}`,
+			check: func(t *testing.T, disc registry.Discovery) {
+				e := disc.Entity
+				if e.PayloadPress != "" || e.Mode != "" || e.CommandTemplate != "" || e.Pattern != "" {
+					t.Fatalf("text fields = %q/%q/%q/%q, want all empty", e.PayloadPress, e.Mode, e.CommandTemplate, e.Pattern)
+				}
+				if disc.Device.ConfigurationURL != "" {
+					t.Fatalf("configuration_url = %q, want empty", disc.Device.ConfigurationURL)
+				}
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			disc, removed, err := parseDiscoveryMessage("homeassistant", topic, []byte(tc.payload))
+			if err != nil {
+				t.Fatalf("entity dropped: %v", err)
+			}
+			if removed {
+				t.Fatal("discovery message was treated as a removal")
+			}
+			if disc.Entity.UniqueID != "dev_mode" {
+				t.Fatalf("unique id = %q, want dev_mode (entity not parsed)", disc.Entity.UniqueID)
+			}
+			tc.check(t, disc)
+		})
 	}
 }
