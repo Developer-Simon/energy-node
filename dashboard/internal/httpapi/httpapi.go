@@ -251,6 +251,9 @@ type RouterDependencies struct {
 	// zuletzt gelesene Systemtelemetrie. Der Health-Endpunkt (Task 6/7)
 	// liest daraus; hier nur durchgereicht.
 	NodeAgent *nodeagent.Agent
+	// PollFloors nennt je Dienst die kleinste erlaubte Abfrageperiode aus
+	// den Manifesten. GET /api/v1/system/config liefert sie als poll_floors.
+	PollFloors map[string]float64
 	// NodeSimulation publiziert den retained simulation_active-Sollzustand,
 	// wenn der MQTT-Tab ihn umschaltet.
 	NodeSimulation NodeSettingsPublisher
@@ -518,9 +521,11 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/backup/import/result", backupDeps.handleImportResult(dependencies.Auth))
 	}
 	if dependencies.AppConfigPath != "" {
-		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, dependencies.ConfigReloader, dependencies.SystemActions, dependencies.ApplyLiveConfig, dependencies.RestartLedger))
+		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, dependencies.ConfigReloader, dependencies.SystemActions, dependencies.ApplyLiveConfig, dependencies.RestartLedger, dependencies.PollFloors))
 		g.HandleFunc("/api/v1/system/config/schema", handleSystemConfigSchema())
+		g.HandleFunc("/api/v1/system/config/revisions/", handleSystemConfigRevision(dependencies.DataDir, dependencies.Auth))
 	}
+	g.HandleFunc("/api/v1/system/services/status", handleServicesStatus(dependencies.NodeAgent))
 	if configs != nil {
 		g.HandleFunc("/api/v1/configurations", handleConfigurations(configs))
 		g.HandleFunc("/api/v1/configurations/", handleConfiguration(configs, dependencies.Auth, dependencies.NodeAgent))

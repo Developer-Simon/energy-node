@@ -14,11 +14,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/localize"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/systemactions"
@@ -650,5 +652,142 @@ func TestSystemConfigGetPendingIsEmptyListWithoutLedger(t *testing.T) {
 	}
 	if got := string(payload["restart_pending"]); got != "[]" {
 		t.Fatalf("restart_pending ohne Ledger = %s, erwartet []", got)
+	}
+}
+
+func getJSON(t *testing.T, router http.Handler, cookie *http.Cookie, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, target, nil)
+	if cookie != nil {
+		request.AddCookie(cookie)
+	}
+	request.Header.Set("X-Forwarded-Proto", "https")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func TestSystemConfigGetReturnsPollFloors(t *testing.T) {
+	router, _, _ := newSystemConfigTestRouterDeps(t, RouterDependencies{PollFloors: map[string]float64{"shelly": 2, "apsystems": 60}})
+	cookie, _ := loginAsAdmin(t, router)
+	recorder := getJSON(t, router, cookie, "/api/v1/system/config")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("GET Status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var payload struct {
+		PollFloors map[string]float64 `json:"poll_floors"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(payload.PollFloors, map[string]float64{"shelly": 2, "apsystems": 60}) {
+		t.Fatalf("poll_floors = %v", payload.PollFloors)
+	}
+}
+
+func TestSystemConfigRevisionIsReadable(t *testing.T) {
+	router, _, dataDir := newSystemConfigTestRouter(t)
+	cookie, _ := loginAsAdmin(t, router)
+	stored := []byte(`{"logging":{"level":"INFO"}}`)
+	if err := writeSystemConfigRevision(dataDir, stored); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dataDir, "revisions", "system-config"))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("Revisionen: %v, %d", err, len(entries))
+	}
+	name := entries[0].Name()
+
+	recorder := getJSON(t, router, cookie, "/api/v1/system/config/revisions/"+name)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("Status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var payload struct {
+		Config json.RawMessage `json:"config"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if string(payload.Config) != string(stored) {
+		t.Fatalf("config = %s, erwartet %s", payload.Config, stored)
+	}
+}
+
+func TestSystemConfigRevisionRejectsBadAndUnknownNames(t *testing.T) {
+	router, _, dataDir := newSystemConfigTestRouter(t)
+	cookie, _ := loginAsAdmin(t, router)
+	if err := writeSystemConfigRevision(dataDir, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"..%2Fconfig.json", "%2E%2E%2Fconfig.json", "config.json", "2026-12-13T10:00:00.000Z.txt", "nope.json"} {
+		recorder := getJSON(t, router, cookie, "/api/v1/system/config/revisions/"+name)
+		if recorder.Code == http.StatusOK {
+			t.Fatalf("%s: Status 200, erwartet Ablehnung", name)
+		}
+		if strings.Contains(recorder.Body.String(), `"config"`) {
+			t.Fatalf("%s: Inhalt ausgeliefert", name)
+		}
+	}
+	// Gültiges Format, aber keine Datei.
+	if recorder := getJSON(t, router, cookie, "/api/v1/system/config/revisions/2026-01-01T00:00:00.000Z.json"); recorder.Code != http.StatusNotFound {
+		t.Fatalf("unbekannte Revision Status %d, erwartet 404", recorder.Code)
+	}
+	// Ein Pfad mit Traversal darf die config.json neben dem Revisionsordner nicht lesen.
+	if recorder := getJSON(t, router, cookie, "/api/v1/system/config/revisions/../../config.json"); recorder.Code == http.StatusOK {
+		t.Fatalf("Traversal Status %d", recorder.Code)
+	}
+}
+
+func TestSystemConfigRevisionRequiresSystemRight(t *testing.T) {
+	router, _, dataDir := newSystemConfigTestRouter(t)
+	if err := writeSystemConfigRevision(dataDir, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(filepath.Join(dataDir, "revisions", "system-config"))
+	guest := loginAsGuest(t, router)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/system/config/revisions/"+entries[0].Name(), nil)
+	request.AddCookie(guest)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("Gast Status %d, erwartet 403", recorder.Code)
+	}
+	anonymous := httptest.NewRecorder()
+	router.ServeHTTP(anonymous, httptest.NewRequest(http.MethodGet, "/api/v1/system/config/revisions/"+entries[0].Name(), nil))
+	if anonymous.Code == http.StatusOK {
+		t.Fatalf("ohne Anmeldung Status 200")
+	}
+}
+
+func TestServicesStatusListsKnownServices(t *testing.T) {
+	agent := nodeagent.New(nodeagent.Options{NodeID: "energy_node"})
+	agent.SetServiceCatalog([]string{"shelly", "apsystems"}, nil)
+	agent.ObserveLiveness("outstation/shelly/status/online", []byte("1"))
+	agent.ObserveLiveness("outstation/shelly/settings/status", []byte(`{"last_update":1,"runtime_status":"ok","error_code":""}`))
+	router, _, _ := newSystemConfigTestRouterDeps(t, RouterDependencies{NodeAgent: agent})
+	cookie, _ := loginAsAdmin(t, router)
+
+	recorder := getJSON(t, router, cookie, "/api/v1/system/services/status")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("Status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var payload map[string]struct {
+		Online        bool   `json:"online"`
+		RuntimeStatus string `json:"runtime_status"`
+		ErrorCode     string `json:"error_code"`
+		ReceivedAt    string `json:"received_at"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload) != 1 {
+		t.Fatalf("Einträge = %v, erwartet nur shelly", payload)
+	}
+	shelly := payload["shelly"]
+	if !shelly.Online || shelly.RuntimeStatus != "ok" || shelly.ErrorCode != "" {
+		t.Fatalf("shelly = %+v", shelly)
+	}
+	if _, err := time.Parse(time.RFC3339Nano, shelly.ReceivedAt); err != nil {
+		t.Fatalf("received_at %q: %v", shelly.ReceivedAt, err)
 	}
 }

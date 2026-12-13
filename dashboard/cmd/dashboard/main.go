@@ -1547,6 +1547,7 @@ func main() {
 		ConfigReloader:       client,
 		ApplyLiveConfig:      applyLive,
 		RestartLedger:        restartLedger,
+		PollFloors:           perfFloors,
 		Auth:                 authManager,
 		AdminAuthWarningKey:  adminAuthWarningKey,
 		SystemActions:        systemExecutor,
