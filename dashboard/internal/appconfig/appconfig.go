@@ -180,6 +180,7 @@ func Parse(data []byte) (Config, error) {
 	return cfg, nil
 }
 
+// DevicesConfig loest die Konvention devices_dir/<name>_devices.json auf.
 func (c Config) DevicesConfig(name string) string {
 	return filepath.Join(c.Paths.DevicesDir, name+"_devices.json")
 }
