@@ -129,8 +129,14 @@
     return sign + whole + (fraction === null ? '' : style.decimal + fraction);
   }
 
-  function formatValueWith(style, raw, unit) {
-    if (typeof raw !== 'string' || !String(unit || '').trim() || !PLAIN_DECIMAL.test(raw)) {
+  function formatValueWith(style, raw, unit, precision) {
+    if (typeof raw !== 'string' || !PLAIN_DECIMAL.test(raw)) {
+      return raw;
+    }
+    if (precision !== undefined && precision !== null && precision !== '' && Number(precision) >= 0) {
+      return formatNumberWith(style, Number(raw), Number(precision));
+    }
+    if (!String(unit || '').trim()) {
       return raw;
     }
     return digits(style, raw);
@@ -179,8 +185,8 @@
   I18n.formatNumber = function (value, decimals) {
     return formatNumberWith(I18n.numberStyle(), value, decimals);
   };
-  I18n.formatValue = function (raw, unit) {
-    return formatValueWith(I18n.numberStyle(), raw, unit);
+  I18n.formatValue = function (raw, unit, precision) {
+    return formatValueWith(I18n.numberStyle(), raw, unit, precision);
   };
   I18n.formatDateTime = function (value, options) {
     var date = toDate(value);

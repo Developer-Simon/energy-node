@@ -20,7 +20,9 @@ test('shared number cases match the Go formatter', () => {
     const style = I18n.number.resolve(c.format, c.grouping, c.catalog[0], c.catalog[1]);
     const got = c.kind === 'value'
       ? I18n.number.value(style, c.raw, c.unit)
-      : I18n.number.fixed(style, c.number, c.decimals);
+      : c.kind === 'precision'
+        ? I18n.number.value(style, c.raw, c.unit, c.precision)
+        : I18n.number.fixed(style, c.number, c.decimals);
     assert.equal(got, c.want, c.name);
   }
 });

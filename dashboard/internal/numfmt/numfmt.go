@@ -72,6 +72,24 @@ func (s Style) Value(raw, unit string) string {
 	return s.digits(raw)
 }
 
+// ValuePrecision formats a raw device value rounded to precision decimals.
+// A negative precision (no suggestion from the device) keeps the raw value
+// exactly as Value does. Unlike Value, a unitless plain decimal is rounded
+// too; text states and exponents stay raw.
+func (s Style) ValuePrecision(raw, unit string, precision int) string {
+	if precision < 0 {
+		return s.Value(raw, unit)
+	}
+	if !plainDecimal.MatchString(raw) {
+		return raw
+	}
+	number, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return raw
+	}
+	return s.Number(number, precision)
+}
+
 // Number formats value with a fixed number of decimals. NaN and infinities
 // yield "", callers show their own placeholder.
 func (s Style) Number(value float64, decimals int) string {
