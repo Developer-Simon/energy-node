@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import sys
 import tempfile
 import time
@@ -1114,10 +1115,28 @@ def resolve_publish_value(action: dict, *, balance: Optional[dict], topic_values
     return payload, None
 
 
+SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
+
+
+def notification_topic(base_topic: str) -> str:
+    return f"{base_topic}/notification"
+
+
+def build_notification_event(action: dict, source: dict, settings: "Settings", *, at: float, event_id: str) -> dict:
+    severity = action["severity"]
+    forward = bool(settings.ha_forward_enabled
+                   and action.get("forward_ha", True)
+                   and SEVERITY_RANK[severity] >= SEVERITY_RANK[settings.ha_forward_min_severity])
+    return {"id": event_id, "rule_id": source["id"], "rule_name": source.get("name") or source["id"],
+            "kind": source["kind"], "severity": severity, "title": action["title"], "message": action["message"],
+            "at": at, "ha": forward}
+
+
 class ActionExecutor:
-    def __init__(self, publish_fn, publish_allowed_prefixes: list):
+    def __init__(self, publish_fn, publish_allowed_prefixes: list, notification_fn=None):
         self.publish_fn = publish_fn
         self.publish_allowed_prefixes = publish_allowed_prefixes
+        self.notification_fn = notification_fn
 
     def preview(self, action: dict, *, balance: Optional[dict], topic_values: dict) -> dict:
         """Resolves the action's effect without executing it. Called every
@@ -1139,10 +1158,13 @@ class ActionExecutor:
 
         return {"topic": topic, "payload": payload, "blocked": False, "reason": None}
 
-    def execute(self, action: dict, *, balance: Optional[dict], topic_values: dict, event_sink) -> dict:
+    def execute(self, action: dict, *, balance: Optional[dict], topic_values: dict, event_sink,
+                source: Optional[dict] = None) -> dict:
         outcome = self.preview(action, balance=balance, topic_values=topic_values)
         if action["type"] == "notification":
             event_sink(f"{outcome['severity']}: {outcome['title']} - {outcome['message']}")
+            if source is not None and self.notification_fn is not None:
+                self.notification_fn(action, source)
             return outcome
         if outcome["blocked"]:
             event_sink(f"blockiert: Publish auf {outcome.get('topic')} ({outcome.get('reason')})")
@@ -1389,7 +1411,8 @@ class Engine:
         any_error = False
         for action in rule["actions"]:
             try:
-                outcome = self.executor.execute(action, balance=balance, topic_values=topic_values, event_sink=self.event_sink)
+                outcome = self.executor.execute(action, balance=balance, topic_values=topic_values, event_sink=self.event_sink,
+                                                source={"id": rule_id, "name": rule.get("name") or rule_id, "kind": "rule"})
             except Exception as exc:  # noqa: BLE001 - a broker/publish failure must not crash the tick
                 outcome = {"blocked": True, "reason": str(exc)}
                 any_error = True
@@ -1598,12 +1621,14 @@ class ScenarioEngine:
         rt.consumed.update(matched)
         rt.last_hold_at = None
         rt.definition = copy.deepcopy(scenario)
-        outcomes = self._run_actions(scenario["on_start"]["actions"], balance=balance, topic_values=topic_values)
+        outcomes = self._run_actions(scenario["on_start"]["actions"], balance=balance, topic_values=topic_values,
+                                     source=self._source(sid, scenario))
         self._record(sid, "started", outcomes)
 
     def _end(self, sid: str, rt: ScenarioRuntime, *, now_ts: float, balance, topic_values) -> None:
         on_end = (rt.definition or {}).get("on_end", {"actions": []})
-        outcomes = self._run_actions(on_end["actions"], balance=balance, topic_values=topic_values)
+        outcomes = self._run_actions(on_end["actions"], balance=balance, topic_values=topic_values,
+                                     source=self._source(sid, rt.definition or {}))
         self._record(sid, "ended", outcomes)
         rt.phase = "idle"
         rt.since = None
@@ -1622,7 +1647,8 @@ class ScenarioEngine:
         if while_block["mode"] == "hold":
             if rt.last_hold_at is None or now_ts - rt.last_hold_at >= while_block["repeat_seconds"]:
                 rt.last_hold_at = now_ts
-                self._run_actions(while_block["actions"], balance=balance, topic_values=topic_values)
+                self._run_actions(while_block["actions"], balance=balance, topic_values=topic_values,
+                                  source=self._source(scenario["id"], scenario))
         elif while_block["mode"] == "regulate":
             self._regulate(scenario["id"], scenario, rt, now_ts=now_ts, settings=settings,
                            balance=balance, topic_values=topic_values)
@@ -1707,12 +1733,16 @@ class ScenarioEngine:
                              "net": _one_decimal(net), "from": _one_decimal(previous),
                              "to": _one_decimal(to_value), "why": why})
 
-    def _run_actions(self, actions: list, *, balance, topic_values) -> list[dict]:
+    @staticmethod
+    def _source(sid: str, scenario: dict) -> dict:
+        return {"id": sid, "name": scenario.get("name") or sid, "kind": "scenario"}
+
+    def _run_actions(self, actions: list, *, balance, topic_values, source: Optional[dict] = None) -> list[dict]:
         outcomes = []
         for action in actions:
             try:
                 outcome = self.executor.execute(action, balance=balance, topic_values=topic_values,
-                                                event_sink=self.event_sink)
+                                                event_sink=self.event_sink, source=source)
             except Exception as exc:  # noqa: BLE001 - a broker/publish failure must not crash the tick
                 outcome = {"blocked": True, "reason": str(exc)}
             outcomes.append({**outcome, "type": action["type"]})
@@ -1966,7 +1996,8 @@ class AutomationService:
         self.test_command_topic = f"{self.base_topic}/test/set"
         self.test_result_topic = f"{self.base_topic}/test/result"
         self.executor = ActionExecutor(publish_fn=self._publish_action,
-                                        publish_allowed_prefixes=self.doc.settings.publish_allowed_prefixes)
+                                        publish_allowed_prefixes=self.doc.settings.publish_allowed_prefixes,
+                                        notification_fn=self._on_notification)
         self._history_path = history_path
         self.history = RuleHistory(history_path if self.doc.settings.history_persist else None)
         if started_at is None:
@@ -2062,6 +2093,15 @@ class AutomationService:
 
     def _publish_action(self, topic: str, payload: str, retain: bool) -> None:
         self.client.publish(topic, payload, qos=0, retain=retain)
+
+    def _on_notification(self, action: dict, source: dict) -> None:
+        event = build_notification_event(action, source, self.doc.settings, at=time.time(),
+                                         event_id=secrets.token_hex(8))
+        try:
+            self.client.publish(notification_topic(self.base_topic), json.dumps(event, separators=(",", ":")),
+                                qos=0, retain=False)
+        except Exception:  # noqa: BLE001 - ein Publish-Fehler darf den Tick nicht abbrechen
+            LOG.exception("Benachrichtigung konnte nicht veroeffentlicht werden")
 
     def _publish_raw_json(self, topic: str, payload: str) -> None:
         self.client.publish(topic, payload, qos=0, retain=True)
