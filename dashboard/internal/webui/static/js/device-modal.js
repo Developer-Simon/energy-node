@@ -24,6 +24,18 @@
   const ACTIVITY_LOG_LIMIT = 200;
   // Hoechstzahl der Favoriten je Geraet (maxFavoriteRefs in settings.go).
   const FAVORITE_LIMIT = 3;
+  // Typen, die Energy Node nicht bedient (Spec 4.2): sie zeigen einen Hinweis statt einer Steuerung.
+  const UNSUPPORTED_COMPONENTS = ['cover', 'light', 'climate', 'fan', 'lock', 'valve', 'vacuum', 'siren', 'humidifier', 'water_heater', 'alarm_control_panel', 'lawn_mower'];
+  const STATUS_MS = 3200;
+  const CONFIRM_MS = 5000;
+  const ARM_MS = 400;
+  const FLASH_MS = 1400;
+  // Timer der Bedienelemente, je Entitaet und Zweck (Schluessel "<unique_id>:<zweck>").
+  const controlTimers = {};
+  const scheduleControl = (key, ms, fn) => {
+    window.clearTimeout(controlTimers[key]);
+    controlTimers[key] = window.setTimeout(fn, ms);
+  };
 
   window.deviceModalMixin = () => ({
     deviceDetail: null,
@@ -478,6 +490,180 @@
         text = `${entry.label}: ${value}`;
       }
       return {key: entry.key, at: entry.at, kind: entry.kind, text};
+    },
+
+    // Zustand der Bedienelemente je Entitaet (unique_id): optimistische Auswahl (sel),
+    // Rueckmeldung (status) und Knopf-Rueckfrage (confirm, arming, flash).
+    controlState: {},
+
+    controlFor(entity) {
+      const id = entity.unique_id;
+      if (!this.controlState[id]) {
+        this.controlState[id] = {sel: null, text: null, status: null, confirm: false, confirmAt: 0, arming: false, flash: false, seq: 0, seenPending: false, staleTimeout: false};
+      }
+      return this.controlState[id];
+    },
+
+    // Welche Steuerung eine Entitaet bekommt. Nicht bedienbare Typen zeigen einen
+    // Hinweis; die anderen nur, wenn der Server die Entitaet als schaltbar meldet.
+    controlKind(entity) {
+      if (!entity) return '';
+      const component = String(entity.component || '').toLowerCase();
+      if (UNSUPPORTED_COMPONENTS.includes(component)) return 'unsupported';
+      if (!entity.commandable) return '';
+      if (component === 'select' && (entity.options || []).length) return 'select';
+      if (component === 'text') return 'text';
+      if (component === 'button') return 'button';
+      if (component === 'number' && entity.mode === 'box') return 'box';
+      return '';
+    },
+
+    controlStatus(entity) {
+      this.syncSelect(entity);
+      const ctl = this.controlFor(entity);
+      if (ctl.status) return ctl.status;
+      if (entity.pending) return {tone: 'busy', text: t('devices.controls.sending')};
+      return null;
+    },
+
+    controlStatusClass(entity) {
+      const status = this.controlStatus(entity);
+      return status ? `is-shown is-${status.tone}` : '';
+    },
+
+    controlStatusIcon(entity) {
+      const tone = this.controlStatus(entity)?.tone;
+      return {ok: '#ico-check', error: '#ico-warning', warn: '#ico-warning', busy: '#ico-refresh'}[tone] || '#ico-info';
+    },
+
+    setControlStatus(entity, tone, text, ms = 0) {
+      const ctl = this.controlFor(entity);
+      const key = `${entity.unique_id}:status`;
+      ctl.status = {tone, text};
+      if (ms) scheduleControl(key, ms, () => { if (ctl.status?.text === text) ctl.status = null; });
+      else window.clearTimeout(controlTimers[key]);
+    },
+
+    unsupportedHint(entity) {
+      return t(`devices.unsupported.hint.${entity.component}`);
+    },
+
+    // Auswahl: die optimistische Option (sel) gilt, bis das Geraet sie bestaetigt,
+    // ablehnt oder nicht antwortet.
+    selectSegmented(entity) {
+      return (entity.options || []).length <= 4;
+    },
+
+    segmentCols(entity) {
+      const options = entity.options || [];
+      const longest = Math.max(0, ...options.map(option => [...String(option)].length));
+      if (options.length <= 2) return options.length;
+      if (options.length === 3 && longest <= 8) return 3;
+      if (options.length === 4 && longest <= 4) return 4;
+      return 2;
+    },
+
+    segmentGridStyle(entity) {
+      const cols = Math.max(1, this.segmentCols(entity));
+      const rows = Math.ceil((entity.options || []).length / cols);
+      return `--cols:${cols};--rows:${rows}`;
+    },
+
+    segmentThumbStyle(entity) {
+      const cols = Math.max(1, this.segmentCols(entity));
+      const index = Math.max(0, (entity.options || []).indexOf(this.selectedOption(entity)));
+      return `transform: translate(${(index % cols) * 100}%, ${Math.floor(index / cols) * 100}%)`;
+    },
+
+    selectedOption(entity) {
+      this.syncSelect(entity);
+      return this.controlFor(entity).sel ?? entity.value;
+    },
+
+    // Loest eine optimistische Auswahl auf: bestaetigt (Wert gleich), abgelehnt
+    // (Befehl fehlgeschlagen) oder ohne Antwort (timeout). Ein alter timeout aus
+    // einem frueheren Befehl zaehlt nur, wenn dieser Befehl pending gemeldet wurde.
+    syncSelect(entity) {
+      const ctl = this.controlFor(entity);
+      if (ctl.sel === null) return;
+      if (entity.pending) ctl.seenPending = true;
+      if (entity.value === ctl.sel) {
+        ctl.sel = null;
+        this.setControlStatus(entity, 'ok', t('devices.controls.accepted'), STATUS_MS);
+      } else if (!entity.pending && entity.last_command_result === 'timeout' && (!ctl.staleTimeout || ctl.seenPending)) {
+        ctl.sel = null;
+        this.setControlStatus(entity, 'error', t('devices.controls.no_answer'), STATUS_MS);
+      }
+    },
+
+    async chooseOption(entity, option) {
+      if (!entity.commandable) return;
+      if (option === this.selectedOption(entity)) return;
+      const ctl = this.controlFor(entity);
+      const seq = ++ctl.seq;
+      ctl.sel = option;
+      ctl.seenPending = false;
+      ctl.staleTimeout = entity.last_command_result === 'timeout';
+      this.setControlStatus(entity, 'busy', t('devices.controls.sending'));
+      try {
+        await requestJSON(`/api/v1/entities/${encodeURIComponent(entity.unique_id)}/command`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({payload: option}),
+        });
+        if (seq === ctl.seq && ctl.status?.tone === 'busy') ctl.status = null;
+      } catch (error) {
+        if (seq !== ctl.seq) return;
+        ctl.sel = null;
+        this.setControlStatus(entity, 'error', error.message, STATUS_MS);
+      }
+    },
+
+    // Knopf. restart und update fragen einmal nach; die Rueckfrage liegt im selben Feld.
+    isDangerous(entity) {
+      return ['restart', 'update'].includes(entity.device_class);
+    },
+
+    pressLabelKey(entity) {
+      if (entity.device_class === 'restart') return 'devices.controls.restart';
+      if (entity.device_class === 'update') return 'devices.controls.update';
+      return 'devices.controls.press';
+    },
+
+    cancelPress(entity) {
+      const ctl = this.controlFor(entity);
+      ctl.confirm = false;
+      window.clearTimeout(controlTimers[`${entity.unique_id}:confirm`]);
+      if (ctl.status?.tone === 'warn') ctl.status = null;
+    },
+
+    async pressButton(entity, confirmed = false) {
+      if (!entity.commandable) return;
+      const ctl = this.controlFor(entity);
+      const id = entity.unique_id;
+      if (confirmed && Date.now() - ctl.confirmAt < ARM_MS) return;
+      if (this.isDangerous(entity) && !confirmed) {
+        ctl.confirm = true;
+        ctl.confirmAt = Date.now();
+        ctl.arming = true;
+        scheduleControl(`${id}:arm`, ARM_MS, () => { ctl.arming = false; });
+        this.setControlStatus(entity, 'warn', t('devices.controls.restart_warning'), CONFIRM_MS);
+        scheduleControl(`${id}:confirm`, CONFIRM_MS, () => { ctl.confirm = false; });
+        return;
+      }
+      if (ctl.status?.tone === 'busy') return;
+      this.cancelPress(entity);
+      this.setControlStatus(entity, 'busy', t('devices.controls.sending'));
+      try {
+        // Ein Knopf hat keinen Zustand: kein pending, kein Warten auf ein Echo.
+        await requestJSON(`/api/v1/entities/${encodeURIComponent(id)}/command`, {method: 'POST'});
+        const time = window.I18n.formatTime(Date.now(), {hour: '2-digit', minute: '2-digit'});
+        this.setControlStatus(entity, 'ok', t('devices.controls.triggered_at', {time}));
+        ctl.flash = true;
+        scheduleControl(`${id}:flash`, FLASH_MS, () => { ctl.flash = false; });
+      } catch (error) {
+        this.setControlStatus(entity, 'error', error.message, STATUS_MS);
+      }
     },
 
     entityCategory(entity) {

@@ -1060,3 +1060,99 @@ test('canViewAnalysis und canEditAppearance folgen der Session und sind ohne Ses
   assert.equal(noSession.canViewAnalysis, true);
   assert.equal(noSession.canEditAppearance, true);
 });
+
+function recordFetch(panel, status = 200) {
+  const calls = [];
+  panel.testWindow.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return { ok: status < 400, status, json: async () => ({}) };
+  };
+  return calls;
+}
+
+test('controlKind liefert die Steuerung je Entitaetstyp', () => {
+  const panel = createDevicesPanel();
+  assert.equal(panel.controlKind(entity({ component: 'select', commandable: true, options: ['A', 'B'] })), 'select');
+  assert.equal(panel.controlKind(entity({ component: 'number', commandable: true, mode: 'box' })), 'box');
+  assert.equal(panel.controlKind(entity({ component: 'number', commandable: true })), '');
+  assert.equal(panel.controlKind(entity({ component: 'cover', commandable: false })), 'unsupported');
+  assert.equal(panel.controlKind(entity({ component: 'select', commandable: false, options: ['A', 'B'] })), '');
+});
+
+test('segmentCols und selectSegmented teilen Auswahlen in Spalten ein', () => {
+  const panel = createDevicesPanel();
+  const select = options => entity({ component: 'select', commandable: true, options });
+  assert.equal(panel.segmentCols(select(['A', 'B'])), 2);
+  assert.equal(panel.segmentCols(select(['Automatik', 'Laden', 'Entladen', 'Aus'])), 2);
+  assert.equal(panel.segmentCols(select(['An', 'Aus', 'Eco', 'Max'])), 4);
+  assert.equal(panel.selectSegmented(select(['A', 'B', 'C', 'D', 'E'])), false);
+});
+
+test('segmentThumbStyle verschiebt den Daumen zur gewaehlten Option', () => {
+  const panel = createDevicesPanel();
+  const e = entity({ component: 'select', commandable: true, options: ['Automatik', 'Laden', 'Entladen', 'Aus'], value: 'Entladen' });
+  assert.equal(panel.segmentThumbStyle(e), 'transform: translate(0%, 100%)');
+});
+
+test('chooseOption sendet die Auswahl und haelt sie bis zur Bestaetigung', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden', 'Entladen', 'Aus'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/v1/entities/e1/command');
+  assert.equal(calls[0].options.body, '{"payload":"Laden"}');
+  assert.equal(panel.selectedOption(e), 'Laden');
+  e.value = 'Laden';
+  e.pending = false;
+  assert.equal(panel.selectedOption(e), 'Laden');
+  assert.equal(panel.controlStatus(e).tone, 'ok');
+});
+
+test('chooseOption meldet ausbleibende Antwort und setzt die Auswahl zurueck', async () => {
+  const panel = createDevicesPanel();
+  recordFetch(panel);
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  e.pending = false;
+  e.last_command_result = 'timeout';
+  assert.equal(panel.selectedOption(e), 'Automatik');
+  assert.equal(panel.controlStatus(e).tone, 'error');
+});
+
+test('chooseOption setzt die Auswahl bei einem Fehler der Anfrage zurueck', async () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.fetch = async () => ({ ok: false, status: 500, json: async () => ({ message: 'boom' }) });
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  assert.equal(panel.selectedOption(e), 'Automatik');
+  assert.equal(panel.controlStatus(e).tone, 'error');
+});
+
+test('ein Neustart-Knopf fragt erst nach und sendet nach der Bestaetigung ohne Body', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 'b1', component: 'button', commandable: true, device_class: 'restart' });
+  await panel.pressButton(e);
+  assert.equal(panel.controlState.b1.confirm, true);
+  assert.equal(calls.length, 0);
+  await panel.pressButton(e, true);
+  assert.equal(calls.length, 0, 'Bestaetigung innerhalb von 400 ms wird ignoriert');
+  await new Promise(resolve => setTimeout(resolve, 420));
+  await panel.pressButton(e, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/v1/entities/b1/command');
+  assert.equal(calls[0].options.body, undefined);
+  assert.equal(panel.controlStatus(e).tone, 'ok');
+  panel.cancelPress(e);
+});
+
+test('Gaeste ohne Schreibrecht loesen keine Befehle aus', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const select = entity({ unique_id: 'e2', component: 'select', commandable: false, options: ['A', 'B'], value: 'A' });
+  const button = entity({ unique_id: 'b2', component: 'button', commandable: false, device_class: 'restart' });
+  await panel.chooseOption(select, 'B');
+  await panel.pressButton(button);
+  assert.equal(calls.length, 0);
+});
