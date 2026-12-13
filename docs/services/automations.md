@@ -76,6 +76,25 @@ field, a value copied from another topic or a toggle, with scale, offset,
 min/max, step and decimals. `notification` raises an info, warning or critical
 notification.
 
+The service publishes every fired notification on
+`outstation/<service_id>/notification` with QoS 0, not retained. Test runs of a
+rule publish nothing there. The payload is JSON:
+
+| Field | Meaning |
+|---|---|
+| `id` | Random identifier of this notification |
+| `rule_id`, `rule_name` | The rule or scenario that fired |
+| `kind` | `rule` or `scenario` |
+| `severity` | `info`, `warning` or `critical` |
+| `title`, `message` | The texts of the action |
+| `at` | Unix time in seconds |
+| `ha` | Whether the dashboard passes it on to Home Assistant |
+
+`ha` is true when `ha_forward_enabled` is set, the severity reaches
+`ha_forward_min_severity` and the action does not set `forward_ha` to `false`.
+The dashboard keeps up to 20 forwarded notifications for one hour in memory and
+delivers them once the Companion reconnects.
+
 ## Measurement chain conditions
 
 The dashboard publishes the state of every measurement chain on
