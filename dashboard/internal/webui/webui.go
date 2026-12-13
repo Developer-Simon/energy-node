@@ -161,6 +161,12 @@ func buildOverviewTemplate(lang string) *template.Template {
 		"dict":               templateDict,
 	}
 	funcs["formatValue"] = func(raw, unit string) string { return numberStyle(lang).Value(raw, unit) }
+	funcs["formatEntityValue"] = func(raw, unit string, precision *int) string {
+		if precision == nil {
+			return numberStyle(lang).Value(raw, unit)
+		}
+		return numberStyle(lang).ValuePrecision(raw, unit, *precision)
+	}
 	funcs["formatNumber"] = func(value float64, decimals int) string { return numberStyle(lang).Number(value, decimals) }
 	for name, fn := range translator.FuncMap(lang) {
 		funcs[name] = fn

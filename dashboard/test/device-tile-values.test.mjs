@@ -217,3 +217,11 @@ test('Messwerte ohne Einheit bleiben roh', () => {
   apply(window, { e1: { value: '10342.5', has_value: true, has_availability: true, available: true } });
   assert.equal(window.document.querySelector('.device-tile-entity-value').textContent, '10342.5');
 });
+
+// Die Zelle traegt die Nachkommastellen aus Discovery (data-precision). Der
+// Nachzieher rundet darauf, damit er wie das Template aussieht.
+test('rundet auf data-precision wie das Template', () => {
+  const window = load(sensorRow('e1', { unit: 'V', deviceClass: 'voltage' }).replace('data-unit="V"', 'data-unit="V" data-precision="1"'));
+  apply(window, { e1: { value: '230.45678', has_value: true, has_availability: true, available: true } });
+  assert.equal(window.document.querySelector('.device-tile-entity-value').textContent, '230,5 V');
+});

@@ -96,3 +96,9 @@ test('Messwerte mit Einheit folgen dem Zahlenformat', () => {
   apply(window, { e1: { value: '12345.6', has_value: true } });
   assert.equal(window.document.querySelector('.compact-card-row-value').textContent, '12.345,6 kWh');
 });
+
+test('rundet die Zeile auf data-precision', () => {
+  const window = load(cardRow('e1', { unit: 'V' }).replace('data-unit="V"', 'data-unit="V" data-precision="1"'));
+  apply(window, { e1: { value: '230.45678', has_value: true } });
+  assert.equal(window.document.querySelector('.compact-card-row-value').textContent, '230,5 V');
+});

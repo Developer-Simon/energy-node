@@ -25,14 +25,14 @@
   const t = (key, params) => (window.I18n ? window.I18n.t(key, params) : key);
   const {merge, statusMessage, setDotClass, availabilityState, timestampNode} = window.entityValues;
 
-  function valueMarkup(document, value, deviceClass, unit) {
+  function valueMarkup(document, value, deviceClass, unit, precision) {
     const strong = document.createElement('strong');
     if (!value.has_value) {
       strong.textContent = '-';
     } else if (deviceClass === 'timestamp') {
       strong.appendChild(timestampNode(document, value.value));
     } else {
-      strong.textContent = window.I18n.formatValue(value.value, unit);
+      strong.textContent = window.I18n.formatValue(value.value, unit, precision);
     }
     return [strong];
   }
@@ -42,7 +42,7 @@
     const numeric = card.querySelector('.entity-value-num');
     if (numeric) {
       const unit = card.dataset.unit || '';
-      numeric.replaceChildren(...valueMarkup(document, value, card.dataset.deviceClass || '', unit));
+      numeric.replaceChildren(...valueMarkup(document, value, card.dataset.deviceClass || '', unit, card.dataset.precision));
       if (value.has_value && unit) {
         const span = document.createElement('span');
         span.className = 'entity-value-unit';
@@ -63,7 +63,7 @@
       } else if ((chip.dataset.deviceClass || '') === 'timestamp') {
         numeric.replaceChildren(timestampNode(document, value.value));
       } else {
-        numeric.textContent = window.I18n.formatValue(value.value, unit);
+        numeric.textContent = window.I18n.formatValue(value.value, unit, chip.dataset.precision);
       }
       if (value.has_value && unit) {
         const span = document.createElement('span');
