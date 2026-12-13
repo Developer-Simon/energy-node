@@ -547,11 +547,14 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/device/icons", handleDeviceIcons())
 		g.HandleFunc("/api/v1/device/prefs", handleDevicePrefs(store))
 		g.HandleFunc("/api/v1/device/prefs/", handleDevicePrefsEntry(store, dependencies.Auth))
-		g.HandleFunc("/api/v1/mqtt", handleMQTTConfig(store, dependencies.DataDir, dependencies.MQTTCredentials, dependencies.MQTTBase, dependencies.EnergySensorOptions))
+		g.HandleFunc("/api/v1/mqtt", handleMQTTConfig(store, dependencies.DataDir, dependencies.AppConfigPath, dependencies.MQTTCredentials, dependencies.MQTTBase, dependencies.EnergySensorOptions))
+		brokerEnv := mqttBrokerEnv{configPath: dependencies.AppConfigPath, dataDir: dependencies.DataDir, executor: dependencies.SystemActions, ledger: dependencies.RestartLedger}
+		g.HandleFunc("/api/v1/mqtt/broker", handleMQTTBroker(brokerEnv, dependencies.Auth))
+		g.HandleFunc("/api/v1/mqtt/legacy", handleMQTTLegacy(brokerEnv, dependencies.Auth, dependencies.MQTTCredentials))
 		g.HandleFunc("/api/v1/mqtt/energy-device", handleMQTTEnergyDevice(store, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/node-settings", handleMQTTNodeSettings(store, dependencies.Auth, dependencies.NodeSimulation))
 		g.HandleFunc("/api/v1/example/stop", handleExampleStop(dependencies.DataDir, configs, store, dependencies.Auth, dependencies.NodeSimulation))
-		g.HandleFunc("/api/v1/mqtt/test", handleMQTTTest(dependencies.MQTTCredentials, dependencies.Auth))
+		g.HandleFunc("/api/v1/mqtt/test", handleMQTTTest(dependencies.AppConfigPath, dependencies.MQTTBase, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/status", handleMQTTStatus(dependencies.MQTT))
 
 		bridgeTargetPath := dependencies.BridgeTargetPath

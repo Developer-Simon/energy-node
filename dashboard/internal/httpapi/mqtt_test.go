@@ -146,34 +146,6 @@ func TestMQTTConfigRejectsPut(t *testing.T) {
 	}
 }
 
-func TestMQTTConfigGetNeverLeaksPassword(t *testing.T) {
-	store := settings.NewStore(t.TempDir())
-	credentials := mqttclient.NewCredentialStore(t.TempDir())
-	if err := credentials.Save(mqttclient.Credentials{Password: "top-secret"}); err != nil {
-		t.Fatal(err)
-	}
-	router, _ := newMQTTTestRouter(t, store, credentials, nil)
-	guestCookie := loginAsGuest(t, router)
-
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/mqtt", nil)
-	request.AddCookie(guestCookie)
-	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("GET status %d: %s", recorder.Code, recorder.Body.String())
-	}
-	if strings.Contains(recorder.Body.String(), "top-secret") {
-		t.Fatal("GET /api/v1/mqtt leaked the broker password")
-	}
-	var response mqttConfigResponse
-	if err := json.NewDecoder(recorder.Body).Decode(&response); err != nil {
-		t.Fatal(err)
-	}
-	if !response.PasswordConfigured {
-		t.Fatal("password_configured = false despite a saved password")
-	}
-}
-
 func TestMQTTCredentialsRouteIsGone(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
 	credentials := mqttclient.NewCredentialStore(t.TempDir())

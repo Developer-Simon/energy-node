@@ -1,10 +1,9 @@
 package httpapi
 
 import (
+	"log"
 	"net/http"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energydiscovery"
@@ -16,12 +15,16 @@ import (
 // läuft. Die Quelle ist config.json. Eine beim Einspielen aus einer alten
 // Version gewanderte Verbindung (mqtt-legacy.json) hat Vorrang: sie übernimmt
 // Host, Port, Benutzer, Passwort, Client-ID und TLS, alles andere kommt aus
-// base. Exportiert, damit cmd/dashboard/main.go für den ersten Connect() dieselbe
-// effektive Config baut, die GET /api/v1/mqtt meldet.
+// base. Eine kaputte mqtt-legacy.json hält den Start nicht auf: sie wird
+// protokolliert und die Verbindung aus config.json gilt. Exportiert, damit
+// cmd/dashboard/main.go für den ersten Connect() dieselbe effektive Config
+// baut, die GET /api/v1/mqtt meldet.
 func ResolveMQTTConfig(dataDir string, credentials *mqttclient.CredentialStore, base mqttclient.Config) (mqttclient.Config, string, error) {
 	legacy, ok, err := settings.LoadLegacyBroker(dataDir)
 	if err != nil {
-		return mqttclient.Config{}, "", err
+		log.Printf("energy-node-dashboard: mqtt-legacy.json ignoriert: %v", err)
+		base.Source = "config"
+		return base, "config", nil
 	}
 	if !ok {
 		base.Source = "config"
@@ -81,32 +84,59 @@ func requireCSRF(w http.ResponseWriter, r *http.Request, manager *auth.Manager) 
 	return true
 }
 
+// mqttBrokerView ist die zentrale Verbindung ohne Passwort.
+type mqttBrokerView struct {
+	Host               string `json:"host"`
+	Port               int    `json:"port"`
+	Username           string `json:"username"`
+	PasswordConfigured bool   `json:"password_configured"`
+}
+
+// mqttLegacyView ist die alte, gewanderte Verbindung ohne Passwort.
+type mqttLegacyView struct {
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Username string `json:"username"`
+	TLS      bool   `json:"tls"`
+}
+
 type mqttConfigResponse struct {
-	Host                string                           `json:"host"`
-	Port                int                              `json:"port"`
-	Username            string                           `json:"username,omitempty"`
-	TLS                 bool                             `json:"tls"`
+	Broker              mqttBrokerView                   `json:"broker"`
+	Source              string                           `json:"source"`
+	Legacy              *mqttLegacyView                  `json:"legacy"`
 	PublishEnergyDevice bool                             `json:"publish_energy_device"`
 	PublishChainSensors bool                             `json:"publish_chain_sensors"`
 	SimulationActive    bool                             `json:"simulation_active"`
 	Metrics             map[string]bool                  `json:"metrics"`
 	EnergySensors       map[string]bool                  `json:"energy_sensors"`
 	EnergySensorOptions []energydiscovery.OptionalSensor `json:"energy_sensor_options"`
-	Source              string                           `json:"source"`
-	PasswordConfigured  bool                             `json:"password_configured"`
 }
 
-// handleMQTTConfig liefert die eigene MQTT-Broker-Verbindung (mqtt.json)
-// nur lesend. GET verlangt nur eine angemeldete Sitzung, die maskierte
-// Ansicht enthält nie das Passwort. Schreibende Routen für diese Verbindung
-// gibt es nicht mehr.
-func handleMQTTConfig(store *settings.Store, dataDir string, credentials *mqttclient.CredentialStore, base mqttclient.Config, energySensorOptions func() []energydiscovery.OptionalSensor) http.HandlerFunc {
+// legacyBrokerView liefert die alte Verbindung, wenn sie lesbar ist. Sonst nil.
+func legacyBrokerView(dataDir string) *mqttLegacyView {
+	legacy, ok, err := settings.LoadLegacyBroker(dataDir)
+	if err != nil || !ok {
+		return nil
+	}
+	return &mqttLegacyView{Host: legacy.Host, Port: legacy.Port, Username: legacy.Username, TLS: legacy.TLS}
+}
+
+// handleMQTTConfig liefert die Broker-Verbindung nur lesend: die zentrale aus
+// config.json, die aktive Quelle und die alte Verbindung, falls vorhanden. GET
+// verlangt nur eine angemeldete Sitzung. Das Passwort steht nie in der Antwort.
+// Schreiben läuft über PUT /api/v1/mqtt/broker und POST /api/v1/mqtt/legacy.
+func handleMQTTConfig(store *settings.Store, dataDir, configPath string, credentials *mqttclient.CredentialStore, base mqttclient.Config, energySensorOptions func() []energydiscovery.OptionalSensor) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			cfg, source, err := ResolveMQTTConfig(dataDir, credentials, base)
+			_, source, err := ResolveMQTTConfig(dataDir, credentials, base)
 			if err != nil {
 				writeErrorDetail(w, http.StatusInternalServerError, "mqtt_invalid", err)
+				return
+			}
+			central, err := loadCentralBroker(configPath, base)
+			if err != nil {
+				writeErrorDetail(w, http.StatusInternalServerError, "config_unreadable", err)
 				return
 			}
 			stored, err := store.LoadMQTT()
@@ -114,24 +144,25 @@ func handleMQTTConfig(store *settings.Store, dataDir string, credentials *mqttcl
 				writeErrorDetail(w, http.StatusInternalServerError, "mqtt_invalid", err)
 				return
 			}
-			port, _ := strconv.Atoi(cfg.Port)
 			options := []energydiscovery.OptionalSensor{}
 			if energySensorOptions != nil {
 				options = append(options, energySensorOptions()...)
 			}
 			writeJSON(w, mqttConfigResponse{
-				Host:                cfg.Host,
-				Port:                port,
-				Username:            cfg.Username,
-				TLS:                 cfg.TLS,
+				Broker: mqttBrokerView{
+					Host:               central.Host,
+					Port:               central.Port,
+					Username:           central.Username,
+					PasswordConfigured: central.Password != "",
+				},
+				Source:              source,
+				Legacy:              legacyBrokerView(dataDir),
 				PublishEnergyDevice: stored.PublishEnergyDevice,
 				PublishChainSensors: stored.PublishChainSensors,
 				SimulationActive:    stored.SimulationActive,
 				Metrics:             stored.Metrics,
 				EnergySensors:       stored.EnergySensors,
 				EnergySensorOptions: options,
-				Source:              source,
-				PasswordConfigured:  mqttPasswordConfigured(credentials),
 			})
 		default:
 			methodNotAllowed(w, http.MethodGet)
@@ -141,7 +172,7 @@ func handleMQTTConfig(store *settings.Store, dataDir string, credentials *mqttcl
 
 // handleMQTTEnergyDevice flips MQTTConfig.publish_energy_device in
 // mqtt.json, and MQTTConfig.publish_chain_sensors when the body carries it.
-// It is deliberately separate from PUT /api/v1/mqtt: the HA energy device is
+// It is deliberately separate from PUT /api/v1/mqtt/broker: the HA energy device is
 // (un)published on every broker connect regardless of whether the
 // dashboard-managed connection is enabled at all (see cmd/dashboard/main.go),
 // so these switches must be usable without supplying a full, valid broker
@@ -200,7 +231,7 @@ func handleMQTTEnergyDevice(store *settings.Store, authManager *auth.Manager) ht
 // MQTT tab into mqtt.json: MQTTConfig.simulation_active (the retained
 // outstation/<node>/settings/simulation_active/set desired state) and
 // MQTTConfig.metrics (the per-metric publish toggles). Like
-// handleMQTTEnergyDevice it is deliberately separate from PUT /api/v1/mqtt
+// handleMQTTEnergyDevice it is deliberately separate from PUT /api/v1/mqtt/broker
 // so the switches work without supplying a full, valid broker config. When
 // simulation_active is part of the request the resolved state is published
 // straight away via NodeSettingsPublisher; the per-connect publish in
@@ -249,81 +280,6 @@ func handleMQTTNodeSettings(store *settings.Store, authManager *auth.Manager, pu
 			publisher.PublishNodeSimulation(stored.SimulationActive)
 		}
 		writeJSON(w, map[string]any{"simulation_active": stored.SimulationActive, "metrics": stored.Metrics})
-	}
-}
-
-func mqttPasswordConfigured(credentials *mqttclient.CredentialStore) bool {
-	if credentials == nil {
-		return false
-	}
-	creds, err := credentials.Load()
-	return err == nil && creds.Password != ""
-}
-
-type mqttTestRequest struct {
-	Host              string `json:"host"`
-	Port              int    `json:"port"`
-	ClientID          string `json:"client_id"`
-	Username          string `json:"username"`
-	Password          string `json:"password,omitempty"`
-	TLS               bool   `json:"tls"`
-	TLSInsecure       bool   `json:"tls_insecure"`
-	DiscoveryPrefix   string `json:"discovery_prefix"`
-	ConnectTimeoutSec int    `json:"connect_timeout_seconds"`
-}
-
-// handleMQTTTest opens a short-lived, separate connection to verify a
-// candidate configuration before it is saved. It never touches the running
-// production connection - see mqttclient.TestConnection.
-func handleMQTTTest(credentials *mqttclient.CredentialStore, authManager *auth.Manager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			methodNotAllowed(w, http.MethodPost)
-			return
-		}
-		if !requireRole(w, r, authManager, auth.RoleMQTTConfig, "mqtt_config_forbidden", "error.mqtt_config_forbidden.test", "Für den Verbindungstest fehlt die Berechtigung") {
-			return
-		}
-		if !requireHTTPS(w, r) {
-			return
-		}
-		if !requireCSRF(w, r, authManager) {
-			return
-		}
-		var body mqttTestRequest
-		if err := decodeBody(r, &body); err != nil {
-			writeErrorDetail(w, http.StatusBadRequest, "mqtt_rejected", err)
-			return
-		}
-		if strings.TrimSpace(body.Host) == "" {
-			writeErrorKey(w, http.StatusBadRequest, "mqtt_rejected", "error.mqtt_rejected.host_empty", nil, "Host darf nicht leer sein")
-			return
-		}
-		if body.Port < 1 || body.Port > 65535 {
-			writeErrorKey(w, http.StatusBadRequest, "mqtt_rejected", "error.mqtt_rejected.port_range", nil, "Port muss zwischen 1 und 65535 liegen")
-			return
-		}
-		password := body.Password
-		if password == "" && credentials != nil {
-			if creds, err := credentials.Load(); err == nil {
-				password = creds.Password
-			}
-		}
-		timeout := time.Duration(body.ConnectTimeoutSec) * time.Second
-		if timeout <= 0 {
-			timeout = 10 * time.Second
-		}
-		result := mqttclient.TestConnection(mqttclient.Config{
-			Host:            body.Host,
-			Port:            strconv.Itoa(body.Port),
-			Username:        body.Username,
-			Password:        password,
-			ClientID:        body.ClientID,
-			TLS:             body.TLS,
-			TLSInsecure:     body.TLSInsecure,
-			DiscoveryPrefix: body.DiscoveryPrefix,
-		}, timeout)
-		writeJSON(w, result)
 	}
 }
 

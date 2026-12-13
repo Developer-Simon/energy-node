@@ -67,6 +67,8 @@ var routeTable = map[string]routeAccess{
 	"/api/v1/mqtt/node-settings":       {group: groupOpen},
 	"/api/v1/example/stop":             {group: groupOpen},
 	"/api/v1/mqtt/test":                {group: groupOpen},
+	"/api/v1/mqtt/broker":              {group: groupOpen},
+	"/api/v1/mqtt/legacy":              {group: groupOpen},
 	"/api/v1/mqtt/status":              {group: groupOpen},
 	"/api/v1/mqtt/bridge":              {group: groupOpen},
 	"/api/v1/mqtt/bridge/":             {group: groupOpen},
