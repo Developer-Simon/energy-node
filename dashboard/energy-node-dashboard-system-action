@@ -200,19 +200,12 @@ ha_domain_ok() {
   [ "${#1}" -le 40 ]
 }
 
-# read_journal prints journal entries of one allowlisted unit as JSON lines.
-# Arguments: key (dashboard|tailscale|ha-<domain>), since in minutes
-# (15|60|360|1440|10080), lines (100|200|500|1000) and an optional cursor. The
-# key is one of the eleven allowlisted service keys in the case below, or
-# ha-<domain> for a Home Assistant port whose manifest exists. The cursor must
-# start with "s=", be at most 256 characters, and contain only [A-Za-z0-9=;], so
-# it can never be read as a journalctl option. Exit codes of journalctl pass
-# through.
-read_journal() {
+# journal_unit KEY sets unit to the systemd unit of an allowlisted key: one of
+# the eleven service keys, or ha-<domain> for a Home Assistant port whose
+# manifest exists. Any other key exits 65. read_journal and restart_service
+# both use it.
+journal_unit() {
   key="$1"
-  since="$2"
-  lines="$3"
-  cursor="$4"
 
   case "$key" in
     dashboard) unit="energy-node-dashboard.service" ;;
@@ -238,6 +231,21 @@ read_journal() {
       ;;
     *) exit 65 ;;
   esac
+}
+
+# read_journal prints journal entries of one allowlisted unit as JSON lines.
+# Arguments: key (dashboard|tailscale|ha-<domain>), since in minutes
+# (15|60|360|1440|10080), lines (100|200|500|1000) and an optional cursor. The
+# key is checked by journal_unit. The cursor must start with "s=", be at most
+# 256 characters, and contain only [A-Za-z0-9=;], so it can never be read as a
+# journalctl option. Exit codes of journalctl pass through.
+read_journal() {
+  key="$1"
+  since="$2"
+  lines="$3"
+  cursor="$4"
+
+  journal_unit "$key"
   case "$since" in
     15|60|360|1440|10080) : ;;
     *) exit 65 ;;
@@ -308,9 +316,9 @@ storage_helper() {
   esac
 }
 
-# service_units prints the units that stop-services and start-services act on:
-# the fixed list, then every enabled Home Assistant port unit. Keep the fixed
-# names in step with the units of the read_journal case statement.
+# service_units prints the units that stop-services, start-services and
+# restart-services act on: the fixed list, then every enabled Home Assistant
+# port unit. Keep the fixed names in step with the units of journal_unit.
 service_units() {
   printf '%s\n' automation.service battery-soc.service shelly-rpc.service \
     trucki-http.service tuya.service apsystems-ez1.service
@@ -356,6 +364,26 @@ service_loop() {
     fi
   done
   return "$failed"
+}
+
+# restart_service KEY restarts the one unit of KEY, an automation, battery-soc,
+# shelly, trucki, tuya, apsystems key or ha-<domain>. The dashboard, updater,
+# mosquitto, caddy and tailscale keys are not restartable here. The key is
+# checked before journal_unit and systemctl: a key with any character outside
+# a-z, 0-9, _ and - (a newline or a slash, for example) exits 65. A unit that
+# is not enabled exits 66, a failing restart exits 1.
+restart_service() {
+  key="$1"
+  case "$key" in
+    ''|*[!a-z0-9_-]*) exit 65 ;;
+  esac
+  case "$key" in
+    automation|battery-soc|shelly|trucki|tuya|apsystems|ha-*) : ;;
+    *) exit 65 ;;
+  esac
+  journal_unit "$key"
+  "$SYSTEMCTL" is-enabled --quiet "$unit" || exit 66
+  "$SYSTEMCTL" restart "$unit" || exit 1
 }
 
 # The Debian package installs the CLI to /usr/bin, the static tarball
@@ -1006,6 +1034,11 @@ case "${1:-}" in
       exit 64
     fi
     ;;
+  restart-service)
+    if [ "$#" -ne 2 ]; then
+      exit 64
+    fi
+    ;;
   *)
     if [ "$#" -ne 1 ]; then
       exit 64
@@ -1043,6 +1076,12 @@ case "$1" in
     ;;
   start-services)
     service_loop start || exit 1
+    ;;
+  restart-services)
+    service_loop restart || exit 1
+    ;;
+  restart-service)
+    restart_service "$2"
     ;;
   tailscale-up)
     cli="$(tailscale_cli)"

@@ -294,3 +294,13 @@ def test_storage_unmount_then_mount_another_uuid_swaps_the_drive(tmp_path, epoch
     assert run_helper(env, "storage", "unmount").returncode == 0
     assert run_helper(env, "storage", "mount", sdb).returncode == 0
     assert (tmp_path / "mount" / "runtime" / "state.json").read_text() == "sdb-data"
+
+
+@pytest.mark.parametrize("args", [["restart-services"], ["restart-service", "shelly"]])
+def test_restart_verbs_are_recorded_with_state(tmp_path, epoch_env, args):
+    state = write_state(tmp_path, {})
+    events = str(tmp_path / "events.jsonl")
+    result = run_helper(with_state(epoch_env, state, events), *args)
+    assert result.returncode == 0
+    assert read_events(events)[-1]["action"] == args[0]
+    assert read_events(events)[-1]["result"] == "ok"
