@@ -379,13 +379,14 @@ func TestExecutorSupportsRestartServices(t *testing.T) {
 
 func TestRestartServiceUsesTheHelperWithDashedUnitKeys(t *testing.T) {
 	cases := map[string]string{
-		"battery_soc": "battery-soc",
-		"ha_nina":     "ha-nina",
-		"shelly":      "shelly",
-		"automation":  "automation",
-		"trucki":      "trucki",
-		"tuya":        "tuya",
-		"apsystems":   "apsystems",
+		"battery_soc":       "battery-soc",
+		"ha_nina":           "ha-nina",
+		"ha_forecast_solar": "ha-forecast_solar",
+		"shelly":            "shelly",
+		"automation":        "automation",
+		"trucki":            "trucki",
+		"tuya":              "tuya",
+		"apsystems":         "apsystems",
 	}
 	for service, unit := range cases {
 		runner := &recordingRunner{}

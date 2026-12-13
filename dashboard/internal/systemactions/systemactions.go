@@ -119,7 +119,7 @@ var haServiceKeyPattern = regexp.MustCompile(`^ha_[a-z0-9_]{1,40}$`)
 
 // RestartService restarts the one service of key service, the key of
 // config.json, through the helper's restart-service verb. battery_soc becomes
-// battery-soc and ha_nina becomes ha-nina. Any other key returns
+// battery-soc, ha_nina becomes ha-nina and ha_forecast_solar ha-forecast_solar. Any other key returns
 // ErrInvalidService without running anything. It shares the busy lock with
 // Execute.
 func (e *Executor) RestartService(ctx context.Context, service string) error {
@@ -134,7 +134,8 @@ func (e *Executor) RestartService(ctx context.Context, service string) error {
 		return err
 	}
 	defer e.release()
-	unit := strings.ReplaceAll(service, "_", "-")
+	// Only the first underscore becomes a dash, the domain of an ha_ key keeps its underscores.
+	unit := strings.Replace(service, "_", "-", 1)
 	err := e.runner.Run(ctx, "sudo", "-n", e.helper, "restart-service", unit)
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) && exitErr.ExitCode() == 66 {
