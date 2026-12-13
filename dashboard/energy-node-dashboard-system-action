@@ -19,6 +19,16 @@ APP_CONFIG_TARGET="/etc/energy-node/config.json"
 APP_CONFIG_BACKUP="/etc/energy-node/.config.json.bak"
 APP_CONFIG_OWNER="energynode"
 
+# MQTT password staging paths for apply-mqtt-password. Hardcoded for the same
+# reason as the paths above. The staged file name matches StagedMQTTPasswordName
+# in dashboard/internal/systemactions/mqttpassword.go. The test
+# scripts/tests/test_system_action_mqtt_password.sh replaces these lines, so
+# keep each assignment on one line.
+MQTT_PW_STAGED="/home/energynode/dashboard/data/mqtt-password.staged"
+MQTT_PW_TARGET="/etc/energy-node/mqtt.pw"
+MQTT_PW_OWNER="energynode"
+MQTT_PW_GROUP="energynode"
+
 # journalctl binary for read-journal. scripts/tests/test_bootstrap_dashboard_read_journal.sh
 # replaces this line with a stub, so keep the assignment on one line.
 JOURNALCTL="/usr/bin/journalctl"
@@ -186,6 +196,26 @@ apply_app_config() {
   fi
   /usr/bin/install -o root -g "$APP_CONFIG_OWNER" -m 0664 "$APP_CONFIG_STAGED" "$APP_CONFIG_TARGET"
   rm -f "$APP_CONFIG_STAGED"
+  exit 0
+}
+
+# apply_mqtt_password installs MQTT_PW_STAGED as MQTT_PW_TARGET
+# (/etc/energy-node/mqtt.pw, root:energynode, mode 0640). The file content is
+# never printed. Unlike apply_app_config there is no backup: the old password
+# is not copied to a .bak file. A symbolic link is refused first, because
+# stat without -L shows the owner and size of the link itself. Then the same
+# owner and size checks as apply_app_config apply, with 1 to 1024 bytes.
+apply_mqtt_password() {
+  [ ! -L "$MQTT_PW_STAGED" ] || exit 65
+  [ -f "$MQTT_PW_STAGED" ] || exit 65
+  owner="$(/usr/bin/stat -c %U "$MQTT_PW_STAGED" 2>/dev/null || echo '')"
+  [ "$owner" = "$MQTT_PW_OWNER" ] || exit 65
+  size="$(/usr/bin/stat -c %s "$MQTT_PW_STAGED" 2>/dev/null || echo 999999999)"
+  [ "$size" -ge 1 ] || exit 65
+  [ "$size" -le 1024 ] || exit 65
+
+  /usr/bin/install -o root -g "$MQTT_PW_GROUP" -m 0640 "$MQTT_PW_STAGED" "$MQTT_PW_TARGET"
+  rm -f "$MQTT_PW_STAGED"
   exit 0
 }
 
@@ -1064,6 +1094,9 @@ case "$1" in
     ;;
   apply-app-config)
     apply_app_config
+    ;;
+  apply-mqtt-password)
+    apply_mqtt_password
     ;;
   restart-mosquitto)
     exec /bin/systemctl restart mosquitto
