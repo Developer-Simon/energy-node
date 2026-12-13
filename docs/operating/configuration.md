@@ -170,27 +170,42 @@ A missing or unreadable path is a startup error with a message that names it.
 
 ## Reload versus restart
 
-Some values can be reloaded at runtime, others need a restart:
+When you save `config.json` in the dashboard, the dashboard compares the old and
+the new file. The comparison decides which units need a restart and which
+services get a reload. The targets are `dashboard` or a key under `services`.
 
-| Reloadable (no restart) | Restart required |
-|---|---|
-| `logging.level` | `mqtt.*` (host, port, authentication) |
-| `services.*.poll_interval_s` | `paths.*` (files, directories) |
-| `services.*.diagnostic_poll_multiplier` | `dashboard.node_device_id`, `services.*.service_id` |
-| `services.*.http_timeout_s` | `dashboard.port`, `.bind_address`, `.tls.*` |
-| `tinytuya.*`, `tailscale.*` | `dashboard.admin_*` |
+| Changed | Restart | Reload |
+|---|---|---|
+| `mqtt`, `paths`, `dashboard.node_device_id` | Dashboard and all services | – |
+| `dashboard.port`, `bind_address`, `tls`, `client_id`, `admin_username`, `admin_password_file`, `node_device_name`, `system_action_helper`, `mosquitto_bridge_target`, `sweep_interval_seconds`, `tailscale`, `tinytuya`, `installed_services` | Dashboard | – |
+| `dashboard.node_poll_interval_s`, `node_diagnostic_poll_multiplier` | – | Dashboard itself |
+| `logging.level` | HA ports | Dashboard itself and the other services |
+| `services.<id>.service_id` | that service | – |
+| `services.shelly.webhook_enabled`, `webhook_port` | Shelly | – |
+| any other field under `services.<id>` | – | that service |
+| `schema_version`, `device_identifier`, `log_level`, `services_version_file` | – | – |
 
-A value needs a restart when it defines the identity of a connection, a topic
-or a listening port.
+"All services" means the keys under `services` that `installed_services` does
+not set to `false`. An unknown field under `dashboard` counts as a dashboard
+restart, so a future field cannot slip through without effect.
+
+A service that needs a restart and a reload gets both. Only the services that
+the change affects receive `config/reload`.
+
+The dashboard applies the node poll rates, the node diagnostic multiplier, the
+log level and the service poll rates itself, without waiting for a service.
+`tinytuya.*` and `tailscale.*` need a dashboard restart. `dashboard.log_level`
+is no longer read. Use `logging.level` instead.
 
 ### Reload sequence
 
-When the dashboard changes a reloadable value:
+When you save a configuration:
 
-1. It writes `config.json` atomically (to a temp file, then `rename`) and stores a revision in `data_dir/revisions/`.
-2. It publishes a message on `outstation/<service_id>/config/reload` for each affected service.
-3. The service loads the new configuration. On an error it keeps the old values and reports `runtime_status: rejected` with a reason.
-4. If the change includes a field from the right-hand column, the dashboard shows "restart required" with the list of units.
+1. The dashboard checks the file against the schema and the path allowlist, then checks the values that depend on each other. The checks for the HTTPS pair (certificate and key are both set or both empty), `dashboard.node_device_id` (must be `energy_node`), each `service_id` (must match its service key) and the ports (8081 belongs to the Home Assistant Companion, and the Shelly webhook port must not clash with it or with the dashboard port) run only when you save. They never run when the file is loaded.
+2. It writes the previous file as a revision under `data_dir/revisions/system-config/`, then writes `config.json` atomically (to a temp file, then `rename`).
+3. It applies the live values itself, then publishes a message on `outstation/<service_id>/config/reload` for each affected service.
+4. The service loads the new configuration. On an error it keeps the old values and reports `runtime_status: rejected` with a reason.
+5. The save response lists the units that need a restart. The dashboard keeps them as pending until the restart happens.
 
 You start the restart yourself in the dashboard.
 

@@ -193,30 +193,47 @@ The central config has no `/revisions` or `/restore` routes. `GET` returns the
 revision list inline, and there is no restore endpoint yet.
 
 **`GET /api/v1/system/config`** returns
-`{"config": {…}, "revisions": ["<UTC timestamp>.json", …]}`. All `*_file`
-fields contain only the path, never the password itself. Not role-gated.
+`{"config": {…}, "revisions": ["<UTC timestamp>.json", …], "restart_pending": [...]}`.
+`restart_pending` lists the services that still wait for a restart after an
+earlier save, sorted. All `*_file` fields contain only the path, never the
+password itself. Not role-gated.
 
 **`PUT /api/v1/system/config`** (body limit 1 MiB):
 
 1. validates the document against `config.schema.json`.
 2. checks every `*_file` value against the allowlist. Only paths under
    `/etc/energy-node/` and `/etc/energy-node-dashboard/` are accepted.
-3. writes a revision of the *previous* file, kept under
+3. checks the values that depend on each other (HTTPS pair, `node_device_id`,
+   `service_id`, ports). These checks run only here, on saving, never when the
+   file is loaded.
+4. writes a revision of the *previous* file, kept under
    `data_dir/revisions/system-config/`, at most 20.
-4. writes the new file atomically.
+5. writes the new file atomically.
 
-Response: `{"config": {…}, "restart_required": [...], "reloaded": {…}}`.
-`restart_required` lists the changed fields that need a unit restart (`mqtt`,
-`paths`, `dashboard.node_device_id`, any `services.*.service_id`,
-`dashboard.port`, `.bind_address`, `.tls`, `.admin_username`,
-`.admin_password_file`). The services pick up everything else over
-`outstation/<id>/config/reload`. `reloaded` maps a service ID to `"ok"` or an
-error string. It is only filled when a reload dispatcher is wired into the
-router. The current build passes `nil`, so `reloaded` comes back empty and no
-reload command is sent.
+Response: `{"config": {…}, "restart_required": [...], "reloaded": {…}, "restart_pending": [...]}`.
+
+- `restart_required` lists the targets that need a restart: `dashboard`, `mqtt`
+  and `paths` changes restart every service, and the other changes name the
+  services they affect. The restart itself is started by the user.
+- `reloaded` maps each service key that received `config/reload` to `"ok"`, or
+  to the error string when the reload failed. A service that needs a restart
+  and a reload is listed here as well as in `restart_required`.
+- `restart_pending` is the full list of services that still wait for a restart.
+  It is the same list that `GET` returns.
 
 Error codes: `config_unreadable`, `invalid_body`, `schema_violation`,
-`path_not_allowed`, `revision_failed`, `config_not_writable`.
+`path_not_allowed`, `config_rejected` (400, a value check on saving failed),
+`revision_failed`, `config_not_writable`.
+
+**`POST /api/v1/system/services/restart`** restarts one service or all of them.
+Gate: `system_actions` + HTTPS + CSRF. The body is `{"service": "shelly"}` for
+one service or `{}` for all services. A restart of all services does not
+restart the dashboard itself, so `dashboard` stays pending in
+`restart_pending`. On success the response is `{"restart_pending": [...]}`.
+Errors: `service_unknown` (400), `service_not_enabled` (409, the service is not
+switched on), `system_action_busy` (409, another system action runs) and
+`system_action_failed` (500). A body that is not valid JSON returns
+`invalid_body` (400).
 
 ## Tailscale
 
