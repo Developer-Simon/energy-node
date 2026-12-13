@@ -22,12 +22,24 @@ import (
 // DeviceInfo is the discovery "device" block for one entity, as parsed from
 // a Home Assistant MQTT Discovery payload.
 type DeviceInfo struct {
-	ID           string // device.identifiers[0], falls back to the discovery topic's device_id segment
-	Name         string
-	Manufacturer string
-	Model        string
-	Firmware     string
-	ViaDevice    string
+	ID               string // device.identifiers[0], falls back to the discovery topic's device_id segment
+	Name             string
+	Manufacturer     string
+	Model            string
+	Firmware         string
+	ViaDevice        string
+	HWVersion        string
+	SerialNumber     string
+	ConfigurationURL string
+	Origin           OriginInfo
+}
+
+// OriginInfo is the discovery "origin" block: the software that announced
+// the entity (for example a bridge add-on).
+type OriginInfo struct {
+	Name       string
+	SWVersion  string
+	SupportURL string
 }
 
 const maxLastMessagePayload = 4096
@@ -57,29 +69,35 @@ type AvailabilityInfo struct {
 
 // EntityInfo is the entity-level discovery metadata for one unique_id.
 type EntityInfo struct {
-	UniqueID            string
-	Component           string // sensor, binary_sensor, switch, number, ...
-	ObjectID            string
-	Name                string
-	Icon                string
-	StateTopic          string
-	AvailabilityTopic   string
-	CommandTopic        string
-	PayloadOn           string
-	PayloadOff          string
-	PayloadAvailable    string
-	PayloadNotAvailable string
-	Availability        []AvailabilityInfo
-	AvailabilityMode    string
-	ValueTemplate       string
-	UnitOfMeasurement   string
-	DeviceClass         string
-	StateClass          string
-	MinValue            *float64
-	MaxValue            *float64
-	Step                *float64
-	DefaultHidden       bool
-	EntityCategory      string
+	UniqueID                  string
+	Component                 string // sensor, binary_sensor, switch, number, ...
+	ObjectID                  string
+	Name                      string
+	Icon                      string
+	StateTopic                string
+	AvailabilityTopic         string
+	CommandTopic              string
+	PayloadOn                 string
+	PayloadOff                string
+	PayloadAvailable          string
+	PayloadNotAvailable       string
+	Availability              []AvailabilityInfo
+	AvailabilityMode          string
+	ValueTemplate             string
+	UnitOfMeasurement         string
+	DeviceClass               string
+	StateClass                string
+	MinValue                  *float64
+	MaxValue                  *float64
+	Step                      *float64
+	DefaultHidden             bool
+	EntityCategory            string
+	SuggestedDisplayPrecision *int
+	Options                   []string
+	PayloadPress              string
+	Mode                      string
+	CommandTemplate           string
+	Pattern                   string
 }
 
 // Discovery bundles a device and one of its entities, as produced by the

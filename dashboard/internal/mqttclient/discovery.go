@@ -13,28 +13,45 @@ import (
 // actually publish - see dashboard/mqtt-topics-und-discovery-format.md
 // ("Verifizierte Objekt-IDs und Payload-Muster").
 type discoveryPayload struct {
-	Name                string          `json:"name"`
-	UniqueID            string          `json:"unique_id"`
-	Icon                string          `json:"icon"`
-	Device              deviceBlock     `json:"device"`
-	StateTopic          string          `json:"state_topic"`
-	AvailabilityTopic   string          `json:"availability_topic"`
-	Availability        json.RawMessage `json:"availability"`
-	AvailabilityMode    string          `json:"availability_mode"`
-	CommandTopic        string          `json:"command_topic"`
-	PayloadOn           string          `json:"payload_on"`
-	PayloadOff          string          `json:"payload_off"`
-	PayloadAvailable    string          `json:"payload_available"`
-	PayloadNotAvailable string          `json:"payload_not_available"`
-	ValueTemplate       string          `json:"value_template"`
-	UnitOfMeasurement   string          `json:"unit_of_measurement"`
-	DeviceClass         string          `json:"device_class"`
-	StateClass          string          `json:"state_class"`
-	MinValue            *float64        `json:"min"`
-	MaxValue            *float64        `json:"max"`
-	Step                *float64        `json:"step"`
-	EnabledByDefault    *bool           `json:"enabled_by_default"`
-	EntityCategory      string          `json:"entity_category"`
+	Name                      string          `json:"name"`
+	UniqueID                  string          `json:"unique_id"`
+	Icon                      string          `json:"icon"`
+	Device                    deviceBlock     `json:"device"`
+	StateTopic                string          `json:"state_topic"`
+	AvailabilityTopic         string          `json:"availability_topic"`
+	Availability              json.RawMessage `json:"availability"`
+	AvailabilityMode          string          `json:"availability_mode"`
+	CommandTopic              string          `json:"command_topic"`
+	PayloadOn                 string          `json:"payload_on"`
+	PayloadOff                string          `json:"payload_off"`
+	PayloadAvailable          string          `json:"payload_available"`
+	PayloadNotAvailable       string          `json:"payload_not_available"`
+	ValueTemplate             string          `json:"value_template"`
+	UnitOfMeasurement         string          `json:"unit_of_measurement"`
+	DeviceClass               string          `json:"device_class"`
+	StateClass                string          `json:"state_class"`
+	MinValue                  *float64        `json:"min"`
+	MaxValue                  *float64        `json:"max"`
+	Step                      *float64        `json:"step"`
+	EnabledByDefault          *bool           `json:"enabled_by_default"`
+	EntityCategory            string          `json:"entity_category"`
+	SuggestedDisplayPrecision *int            `json:"suggested_display_precision"`
+	Options                   []string        `json:"options"`
+	PayloadPress              string          `json:"payload_press"`
+	Mode                      string          `json:"mode"`
+	CommandTemplate           string          `json:"command_template"`
+	Pattern                   string          `json:"pattern"`
+	Origin                    originBlock     `json:"origin"`
+}
+
+// originBlock mirrors the discovery "origin" object. The long form
+// (sw_version, support_url) wins over the short form (sw, url).
+type originBlock struct {
+	Name       string `json:"name"`
+	SWVersion  string `json:"sw_version"`
+	SW         string `json:"sw"`
+	SupportURL string `json:"support_url"`
+	URL        string `json:"url"`
 }
 
 // deviceBlock mirrors the discovery "device" object. Home Assistant accepts
@@ -46,12 +63,15 @@ type discoveryPayload struct {
 // accepts both encodings so a bridge using the "bare string" form doesn't
 // fail json.Unmarshal and silently drop every one of its entities.
 type deviceBlock struct {
-	Identifiers  identifiersOrString `json:"identifiers"`
-	Name         string              `json:"name"`
-	Manufacturer string              `json:"manufacturer"`
-	Model        string              `json:"model"`
-	Firmware     string              `json:"sw_version"`
-	ViaDevice    string              `json:"via_device"`
+	Identifiers      identifiersOrString `json:"identifiers"`
+	Name             string              `json:"name"`
+	Manufacturer     string              `json:"manufacturer"`
+	Model            string              `json:"model"`
+	Firmware         string              `json:"sw_version"`
+	ViaDevice        string              `json:"via_device"`
+	HWVersion        string              `json:"hw_version"`
+	SerialNumber     string              `json:"serial_number"`
+	ConfigurationURL string              `json:"configuration_url"`
 }
 
 // identifiersOrString unmarshals a JSON string or a JSON array of strings
@@ -127,43 +147,73 @@ func parseDiscoveryMessage(prefix, topic string, payload []byte) (disc registry.
 		uniqueID = topicDeviceID + "_" + objectID
 	}
 
+	payloadPress := p.PayloadPress
+	if component == "button" && payloadPress == "" {
+		payloadPress = "PRESS"
+	}
+
+	origin := registry.OriginInfo{
+		Name:       p.Origin.Name,
+		SWVersion:  firstNonEmpty(p.Origin.SWVersion, p.Origin.SW),
+		SupportURL: firstNonEmpty(p.Origin.SupportURL, p.Origin.URL),
+	}
+
 	disc = registry.Discovery{
 		Device: registry.DeviceInfo{
-			ID:           deviceID,
-			Name:         p.Device.Name,
-			Manufacturer: p.Device.Manufacturer,
-			Model:        p.Device.Model,
-			Firmware:     p.Device.Firmware,
-			ViaDevice:    p.Device.ViaDevice,
+			HWVersion:        p.Device.HWVersion,
+			SerialNumber:     p.Device.SerialNumber,
+			ConfigurationURL: p.Device.ConfigurationURL,
+			Origin:           origin,
+			ID:               deviceID,
+			Name:             p.Device.Name,
+			Manufacturer:     p.Device.Manufacturer,
+			Model:            p.Device.Model,
+			Firmware:         p.Device.Firmware,
+			ViaDevice:        p.Device.ViaDevice,
 		},
 		Entity: registry.EntityInfo{
-			UniqueID:            uniqueID,
-			Component:           component,
-			ObjectID:            objectID,
-			Name:                p.Name,
-			Icon:                p.Icon,
-			StateTopic:          p.StateTopic,
-			AvailabilityTopic:   p.AvailabilityTopic,
-			CommandTopic:        p.CommandTopic,
-			PayloadOn:           p.PayloadOn,
-			PayloadOff:          p.PayloadOff,
-			PayloadAvailable:    p.PayloadAvailable,
-			PayloadNotAvailable: p.PayloadNotAvailable,
-			Availability:        availability,
-			AvailabilityMode:    p.AvailabilityMode,
-			ValueTemplate:       p.ValueTemplate,
-			UnitOfMeasurement:   p.UnitOfMeasurement,
-			DeviceClass:         p.DeviceClass,
-			StateClass:          p.StateClass,
-			MinValue:            p.MinValue,
-			MaxValue:            p.MaxValue,
-			Step:                p.Step,
-			DefaultHidden:       p.EnabledByDefault != nil && !*p.EnabledByDefault,
-			EntityCategory:      p.EntityCategory,
+			UniqueID:                  uniqueID,
+			Component:                 component,
+			ObjectID:                  objectID,
+			Name:                      p.Name,
+			Icon:                      p.Icon,
+			StateTopic:                p.StateTopic,
+			AvailabilityTopic:         p.AvailabilityTopic,
+			CommandTopic:              p.CommandTopic,
+			PayloadOn:                 p.PayloadOn,
+			PayloadOff:                p.PayloadOff,
+			PayloadAvailable:          p.PayloadAvailable,
+			PayloadNotAvailable:       p.PayloadNotAvailable,
+			Availability:              availability,
+			AvailabilityMode:          p.AvailabilityMode,
+			ValueTemplate:             p.ValueTemplate,
+			UnitOfMeasurement:         p.UnitOfMeasurement,
+			DeviceClass:               p.DeviceClass,
+			StateClass:                p.StateClass,
+			MinValue:                  p.MinValue,
+			MaxValue:                  p.MaxValue,
+			Step:                      p.Step,
+			DefaultHidden:             p.EnabledByDefault != nil && !*p.EnabledByDefault,
+			EntityCategory:            p.EntityCategory,
+			SuggestedDisplayPrecision: p.SuggestedDisplayPrecision,
+			Options:                   p.Options,
+			PayloadPress:              payloadPress,
+			Mode:                      p.Mode,
+			CommandTemplate:           p.CommandTemplate,
+			Pattern:                   p.Pattern,
 		},
 		RawJSON: string(payload),
 	}
 	return disc, false, nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func parseAvailability(raw json.RawMessage, legacyTopic, legacyAvailable, legacyUnavailable string) ([]registry.AvailabilityInfo, error) {

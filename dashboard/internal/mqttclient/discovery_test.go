@@ -1,6 +1,9 @@
 package mqttclient
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseDiscoveryMessagePreservesIcon(t *testing.T) {
 	disc, removed, err := parseDiscoveryMessage(
@@ -199,5 +202,93 @@ func TestParseDiscoveryMessagePreservesStateClass(t *testing.T) {
 	}
 	if disc.Entity.StateClass != "measurement" {
 		t.Fatalf("state_class = %q, want %q", disc.Entity.StateClass, "measurement")
+	}
+}
+
+func TestParseDiscoveryMessageReadsSelectOptions(t *testing.T) {
+	disc, _, err := parseDiscoveryMessage("homeassistant", "homeassistant/select/z2m/mode/config",
+		[]byte(`{"name":"Mode","unique_id":"z2m_mode","command_topic":"z2m/mode/set","options":["auto","charge","off"],"device":{"identifiers":["z2m"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(disc.Entity.Options, ","); got != "auto,charge,off" {
+		t.Fatalf("options = %q", got)
+	}
+}
+
+func TestParseDiscoveryMessageDefaultsButtonPayloadPress(t *testing.T) {
+	disc, _, err := parseDiscoveryMessage("homeassistant", "homeassistant/button/dev/restart/config",
+		[]byte(`{"name":"Restart","unique_id":"dev_restart","command_topic":"dev/restart/set","device":{"identifiers":["dev"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disc.Entity.PayloadPress != "PRESS" {
+		t.Fatalf("payload_press = %q, want PRESS", disc.Entity.PayloadPress)
+	}
+
+	disc, _, err = parseDiscoveryMessage("homeassistant", "homeassistant/button/dev/restart/config",
+		[]byte(`{"name":"Restart","unique_id":"dev_restart","command_topic":"dev/restart/set","payload_press":"RESTART","device":{"identifiers":["dev"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disc.Entity.PayloadPress != "RESTART" {
+		t.Fatalf("payload_press = %q, want RESTART", disc.Entity.PayloadPress)
+	}
+}
+
+func TestParseDiscoveryMessageReadsTextAndNumberFields(t *testing.T) {
+	disc, _, err := parseDiscoveryMessage("homeassistant", "homeassistant/text/dev/name/config",
+		[]byte(`{"name":"Name","unique_id":"dev_name","command_topic":"dev/name/set","min":1,"max":32,"pattern":"^[a-z]+$","mode":"password","command_template":"{\"v\": \"{{ value }}\"}","device":{"identifiers":["dev"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := disc.Entity
+	if e.MinValue == nil || *e.MinValue != 1 || e.MaxValue == nil || *e.MaxValue != 32 {
+		t.Fatalf("min/max = %v/%v, want 1/32", e.MinValue, e.MaxValue)
+	}
+	if e.Pattern != "^[a-z]+$" {
+		t.Fatalf("pattern = %q", e.Pattern)
+	}
+	if e.Mode != "password" {
+		t.Fatalf("mode = %q, want password", e.Mode)
+	}
+	if want := `{"v": "{{ value }}"}`; e.CommandTemplate != want {
+		t.Fatalf("command_template = %q, want %q", e.CommandTemplate, want)
+	}
+
+	disc, _, err = parseDiscoveryMessage("homeassistant", "homeassistant/number/dev/level/config",
+		[]byte(`{"name":"Level","unique_id":"dev_level","command_topic":"dev/level/set","mode":"box","suggested_display_precision":1,"device":{"identifiers":["dev"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disc.Entity.Mode != "box" {
+		t.Fatalf("mode = %q, want box", disc.Entity.Mode)
+	}
+	if disc.Entity.SuggestedDisplayPrecision == nil || *disc.Entity.SuggestedDisplayPrecision != 1 {
+		t.Fatalf("suggested_display_precision = %v, want 1", disc.Entity.SuggestedDisplayPrecision)
+	}
+}
+
+func TestParseDiscoveryMessageReadsDeviceDetailsAndOrigin(t *testing.T) {
+	disc, _, err := parseDiscoveryMessage("homeassistant", "homeassistant/sensor/sh/power/config",
+		[]byte(`{"name":"Power","unique_id":"sh_power","device":{"identifiers":["sh"],"hw_version":"Gen3","serial_number":"A8032AB1C2D4","configuration_url":"http://192.168.178.50/"},"origin":{"name":"Shelly-Bridge","sw":"0.12.0","url":"https://example.org"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := disc.Device
+	if d.HWVersion != "Gen3" || d.SerialNumber != "A8032AB1C2D4" || d.ConfigurationURL != "http://192.168.178.50/" {
+		t.Fatalf("device details = %#v", d)
+	}
+	if d.Origin.Name != "Shelly-Bridge" || d.Origin.SWVersion != "0.12.0" || d.Origin.SupportURL != "https://example.org" {
+		t.Fatalf("origin (short form) = %#v", d.Origin)
+	}
+
+	disc, _, err = parseDiscoveryMessage("homeassistant", "homeassistant/sensor/sh/power/config",
+		[]byte(`{"name":"Power","unique_id":"sh_power","device":{"identifiers":["sh"]},"origin":{"name":"Shelly-Bridge","sw":"0.12.0","url":"https://example.org","sw_version":"0.13.0","support_url":"https://support.example.org"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := disc.Device.Origin; o.SWVersion != "0.13.0" || o.SupportURL != "https://support.example.org" {
+		t.Fatalf("origin long form must win, got %#v", o)
 	}
 }
