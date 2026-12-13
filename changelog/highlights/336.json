@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Gespeicherte Systemeinstellungen wirken jetzt sofort oder melden, was neu gestartet werden muss"
+  },
+  "en": {
+    "*": "Apply saved system settings and report pending restarts"
+  }
+}
