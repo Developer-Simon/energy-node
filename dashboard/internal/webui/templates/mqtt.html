@@ -1,6 +1,6 @@
 {{define "mqtt"}}
 <section id="settings-mqtt" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'mqtt'" x-data="mqttPanel()" x-init="load()">
-  <div class="setting-card">
+  <div class="setting-card" data-tour="mqtt-broker">
     <h3 class="setting-card-title">{{t "mqtt.connection.title"}}
       <span class="field-help field-help-align-start">
         <button class="field-help-trigger" type="button" aria-label="{{t "mqtt.connection.help"}}"><svg><use href="#ico-help"></use></svg></button>
