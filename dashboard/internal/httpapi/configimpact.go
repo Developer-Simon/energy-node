@@ -10,9 +10,10 @@ import (
 // restartTargetDashboard ist der Dienstname des Dashboards selbst.
 const restartTargetDashboard = "dashboard"
 
-// configImpactAll listet alle Dienste, die eine Aenderung an MQTT oder den
-// Pfaden gemeinsam betrifft.
-var configImpactAll = []string{"apsystems", "automation", "battery_soc", "dashboard", "shelly", "trucki", "tuya"}
+// configImpactFallbackAll listet alle Dienste, falls das neue Dokument nicht
+// lesbar ist. Sonst gehoeren zu ALL das Dashboard und jeder Schluessel unter
+// services des neuen Dokuments.
+var configImpactFallbackAll = []string{"apsystems", "automation", "battery_soc", "dashboard", "shelly", "trucki", "tuya"}
 
 // configImpact beschreibt, was nach dem Speichern einer config.json passieren
 // muss. Restart und Reload sind sortiert und ohne Duplikate. Live heisst, dass
@@ -29,17 +30,34 @@ type configImpact struct {
 // gilt alles als geaendert.
 func configChanges(previous, next []byte) configImpact {
 	nextDoc, nextOK := parseConfigImpactDocument(next)
+	if !nextOK {
+		collector := newConfigImpactCollector(configImpactFallbackAll)
+		collector.restartAll()
+		collector.live = true
+		return collector.finish(nil)
+	}
+
 	previousDoc, previousOK := parseConfigImpactDocument(previous)
-	if !nextOK || !previousOK {
-		collector := newConfigImpactCollector()
+	collector := newConfigImpactCollector(configImpactAllNames(nextDoc))
+	if !previousOK {
 		collector.restartAll()
 		collector.live = true
 		return collector.finish(nextDoc)
 	}
 
-	collector := newConfigImpactCollector()
 	diffConfigImpact(collector, previousDoc, nextDoc)
 	return collector.finish(nextDoc)
+}
+
+// configImpactAllNames liefert ALL für ein lesbares Dokument: das Dashboard
+// und jeder Schlüssel unter services.
+func configImpactAllNames(document map[string]any) []string {
+	names := []string{restartTargetDashboard}
+	for name := range serviceSections(document) {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // parseConfigImpactDocument liefert das Dokument als Map. Leere Eingaben,
@@ -54,13 +72,14 @@ func parseConfigImpactDocument(raw []byte) (map[string]any, bool) {
 
 // configImpactCollector sammelt die Ziele, bevor Ausnahmen abgezogen werden.
 type configImpactCollector struct {
+	all     []string
 	restart map[string]bool
 	reload  map[string]bool
 	live    bool
 }
 
-func newConfigImpactCollector() *configImpactCollector {
-	return &configImpactCollector{restart: map[string]bool{}, reload: map[string]bool{}}
+func newConfigImpactCollector(all []string) *configImpactCollector {
+	return &configImpactCollector{all: all, restart: map[string]bool{}, reload: map[string]bool{}}
 }
 
 func (c *configImpactCollector) restartDashboard() {
@@ -68,7 +87,7 @@ func (c *configImpactCollector) restartDashboard() {
 }
 
 func (c *configImpactCollector) restartAll() {
-	for _, name := range configImpactAll {
+	for _, name := range c.all {
 		c.restart[name] = true
 	}
 }
@@ -191,12 +210,14 @@ func diffServicesImpact(c *configImpactCollector, before, after any) {
 			if reflect.DeepEqual(beforeFields[field], afterFields[field]) {
 				continue
 			}
-			switch field {
-			case "poll_interval_s", "diagnostic_poll_multiplier":
+			switch {
+			case field == "poll_interval_s" || field == "diagnostic_poll_multiplier":
 				c.reload[name] = true
 				c.live = true
-			default:
+			case field == "service_id" || (name == "shelly" && (field == "webhook_enabled" || field == "webhook_port")):
 				c.restart[name] = true
+			default:
+				c.reload[name] = true
 			}
 		}
 	}

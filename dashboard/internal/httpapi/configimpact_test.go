@@ -30,11 +30,12 @@ func setConfigImpactPath(document map[string]any, value any, path ...string) {
 
 func TestConfigChanges(t *testing.T) {
 	cases := []struct {
-		name    string
-		mutate  func(map[string]any)
-		restart []string
-		reload  []string
-		live    bool
+		name           string
+		previousMutate func(map[string]any)
+		mutate         func(map[string]any)
+		restart        []string
+		reload         []string
+		live           bool
 	}{
 		{
 			name:   "unverändert",
@@ -191,6 +192,20 @@ func TestConfigChanges(t *testing.T) {
 			live:   true,
 		},
 		{
+			name: "services.shelly.http_timeout_s",
+			mutate: func(d map[string]any) {
+				setConfigImpactPath(d, 9, "services", "shelly", "http_timeout_s")
+			},
+			reload: []string{"shelly"},
+		},
+		{
+			name: "services.shelly.service_id",
+			mutate: func(d map[string]any) {
+				setConfigImpactPath(d, "shelly2", "services", "shelly", "service_id")
+			},
+			restart: []string{"shelly"},
+		},
+		{
 			name: "services.shelly.webhook_enabled",
 			mutate: func(d map[string]any) {
 				setConfigImpactPath(d, true, "services", "shelly", "webhook_enabled")
@@ -215,6 +230,17 @@ func TestConfigChanges(t *testing.T) {
 			live:    true,
 		},
 		{
+			name: "mqtt.host mit services.ha_nina in beiden Dokumenten",
+			previousMutate: func(d map[string]any) {
+				setConfigImpactPath(d, map[string]any{"service_id": "ha_nina"}, "services", "ha_nina")
+			},
+			mutate: func(d map[string]any) {
+				setConfigImpactPath(d, "10.0.0.5", "mqtt", "host")
+				setConfigImpactPath(d, map[string]any{"service_id": "ha_nina"}, "services", "ha_nina")
+			},
+			restart: []string{"apsystems", "automation", "battery_soc", "dashboard", "ha_nina", "shelly", "trucki", "tuya"},
+		},
+		{
 			name: "mqtt.host mit installed_services.trucki = false",
 			mutate: func(d map[string]any) {
 				setConfigImpactPath(d, "10.0.0.5", "mqtt", "host")
@@ -227,7 +253,11 @@ func TestConfigChanges(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			next := documentWith(t, configImpactBasePath, tc.mutate)
-			previous := documentWith(t, configImpactBasePath, func(map[string]any) {})
+			previousMutate := tc.previousMutate
+			if previousMutate == nil {
+				previousMutate = func(map[string]any) {}
+			}
+			previous := documentWith(t, configImpactBasePath, previousMutate)
 			got := configChanges([]byte(previous), []byte(next))
 			checkConfigImpact(t, got, tc.restart, tc.reload, tc.live)
 		})
@@ -235,23 +265,24 @@ func TestConfigChanges(t *testing.T) {
 }
 
 func TestConfigChangesWithoutValidPrevious(t *testing.T) {
+	valid := documentWith(t, configImpactBasePath, func(map[string]any) {})
 	cases := []struct {
 		name     string
 		previous []byte
+		next     []byte
 	}{
-		{name: "altes Dokument fehlt", previous: nil},
-		{name: "altes Dokument kaputt", previous: []byte("{kaputt")},
+		{name: "altes Dokument fehlt", previous: nil, next: []byte(valid)},
+		{name: "altes Dokument kaputt", previous: []byte("{kaputt"), next: []byte(valid)},
+		{name: "neues Dokument kaputt", previous: []byte(valid), next: []byte("{kaputt")},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			next := documentWith(t, configImpactBasePath, func(map[string]any) {})
-			got := configChanges(tc.previous, []byte(next))
+			got := configChanges(tc.previous, tc.next)
 			checkConfigImpact(t, got, configImpactAllServices, nil, true)
 		})
 	}
 }
-
 func checkConfigImpact(t *testing.T, got configImpact, restart, reload []string, live bool) {
 	t.Helper()
 	if !slices.Equal(got.Restart, restart) {
