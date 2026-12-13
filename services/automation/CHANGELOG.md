@@ -1,9 +1,19 @@
 # Changelog
 
-## v0.8.0 (2026-12-02)
+## v0.8.1-pre.1 (2026-12-13)
 
 ### Features
 
+- **automations:** forward notifications to Home Assistant (#334)
+
+## v0.8.0 (2026-12-13)
+
+### Features
+
+- **automation:** add Home Assistant forwarding settings to the rules schema (9669401)
+- **automation:** publish fired notifications as events (e06e27d)
+- **automation:** forward notifications to Home Assistant by default (5e7937d)
+- **automation:** forward from severity info by default (235851c)
 - **automation:** react to measurement chains in automations (#226) (0066f15)
 - **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
 - **automations:** flag rules that do not work and offer a fix (#278) (d369133)

@@ -89,6 +89,11 @@ commands and regulators:
 - **Regulator interval (s)** (`regulator_interval_s`, default 10) is how often a
   regulator adjusts its output, when its scenario sets no interval of its own.
   A regulator never runs faster than the tick interval.
+- **Forward to Home Assistant** (`ha_forward_enabled`, on by default) sends
+  notifications of rules and scenarios to Home Assistant through the paired
+  Energy Node Companion.
+- **Minimum severity** (`ha_forward_min_severity`, default `info`) holds
+  back notifications below this level. It is shown while forwarding is on.
 
 ## Saving
 

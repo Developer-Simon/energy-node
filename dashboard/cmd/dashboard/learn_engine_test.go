@@ -189,7 +189,7 @@ func TestMinuteSnapshotSystemLocationUsesDataDir(t *testing.T) {
 func TestWatchHandlerRoutesStepsAndKeepsOtherTopics(t *testing.T) {
 	steps := autolearn.NewStepLog(func() int { return 3 }, func() string { return "" })
 	var others []string
-	handler := watchHandler(automationServiceID, steps, func(topic string, _ []byte) {
+	handler := watchHandler(automationServiceID, steps, func([]byte) {}, func(topic string, _ []byte) {
 		others = append(others, topic)
 	})
 	if got := stepTopic(automationServiceID); got != "outstation/automation/scenario/+/step" {
@@ -212,5 +212,33 @@ func TestWatchHandlerRoutesStepsAndKeepsOtherTopics(t *testing.T) {
 		if others[i] != want[i] {
 			t.Fatalf("other topics = %v, want %v", others, want)
 		}
+	}
+}
+
+func TestWatchHandlerRoutesNotificationTopic(t *testing.T) {
+	steps := autolearn.NewStepLog(func() int { return 3 }, func() string { return "" })
+	var notified [][]byte
+	var others []string
+	handler := watchHandler(automationServiceID, steps,
+		func(payload []byte) { notified = append(notified, payload) },
+		func(topic string, _ []byte) { others = append(others, topic) })
+	if got := notificationTopic(automationServiceID); got != "outstation/automation/notification" {
+		t.Fatalf("notification topic = %q", got)
+	}
+	handler("outstation/automation/notification", []byte(`{"id":"a1"}`))
+	if len(notified) != 1 || string(notified[0]) != `{"id":"a1"}` {
+		t.Fatalf("notify payloads = %q, want one notification", notified)
+	}
+	if len(others) != 0 {
+		t.Fatalf("notification leaked into other = %v", others)
+	}
+	now := time.Now()
+	payload := []byte(fmt.Sprintf(`{"at":%d,"err":-5,"net":-5,"from":1200,"to":1200,"why":"unchanged"}`, now.Unix()))
+	handler("outstation/automation/scenario/heizung/step", payload)
+	if got := steps.Steps("heizung", now.Add(-time.Hour), now.Add(time.Hour)); len(got) != 1 {
+		t.Fatalf("step routed to the log = %d, want 1", len(got))
+	}
+	if len(notified) != 1 || len(others) != 0 {
+		t.Fatalf("step topic reached notify or other: notify=%d other=%v", len(notified), others)
 	}
 }

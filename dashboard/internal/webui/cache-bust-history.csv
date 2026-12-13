@@ -1,4 +1,6 @@
 version,date,asset,v,note
+v0.12.2-pre.11,2026-12-13,js/automations-view.js,14,
+v0.12.2-pre.11,2026-12-13,js/automations.page.js,37,
 v0.12.2-pre.10,2026-12-12,css/automations.css,28,
 v0.12.2-pre.10,2026-12-12,js/automations.page.js,36,
 v0.12.2-pre.8,2026-12-07,js/monitoring-insight-model.js,2,

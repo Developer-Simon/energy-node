@@ -224,7 +224,7 @@ def build_tabs(args: argparse.Namespace, log: Log) -> list[Tab]:
     # erst hier importieren.
     if args.companion and args.dashboard:
         from console_companion import CompanionTab
-        tabs.append(CompanionTab(log, args.companion, args.dashboard))
+        tabs.append(CompanionTab(log, args.companion, args.dashboard, args.broker_control))
     if args.broker_control:
         from console_mqtt import MqttTab
         tabs.append(MqttTab(log, args.broker_control))

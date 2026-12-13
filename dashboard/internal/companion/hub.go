@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -41,11 +42,16 @@ type verifyRequest struct {
 type stream struct {
 	out     chan verifyRequest
 	done    chan struct{}
+	wake    chan struct{}
 	endOnce sync.Once
 }
 
 func newStream() *stream {
-	return &stream{out: make(chan verifyRequest), done: make(chan struct{})}
+	return &stream{
+		out:  make(chan verifyRequest),
+		done: make(chan struct{}),
+		wake: make(chan struct{}, 1),
+	}
 }
 
 func (s *stream) end() {
@@ -54,14 +60,19 @@ func (s *stream) end() {
 
 // Hub verteilt Prüfaufträge an den aktuellen Strom und sammelt die Antworten.
 type Hub struct {
-	mu      sync.Mutex
-	current *stream
-	pending map[string]chan VerifyResult
+	mu            sync.Mutex
+	current       *stream
+	pending       map[string]chan VerifyResult
+	notifications []bufferedNotification
+	now           func() time.Time
 }
 
 // NewHub liefert einen Hub ohne Strom.
 func NewHub() *Hub {
-	return &Hub{pending: make(map[string]chan VerifyResult)}
+	return &Hub{
+		pending: make(map[string]chan VerifyResult),
+		now:     time.Now,
+	}
 }
 
 // VerifyHA schickt Benutzername und Passwort über den Strom und wartet auf
@@ -157,6 +168,11 @@ func (h *Hub) ServeStream(w http.ResponseWriter, r *http.Request, onConnect func
 		onConnect()
 	}
 
+	since, _ := strconv.ParseFloat(r.URL.Query().Get("since"), 64)
+	if !h.sendNotifications(w, flusher, since) {
+		return
+	}
+
 	ticker := time.NewTicker(PingInterval)
 	defer ticker.Stop()
 	for {
@@ -174,6 +190,10 @@ func (h *Hub) ServeStream(w http.ResponseWriter, r *http.Request, onConnect func
 				return
 			}
 			flusher.Flush()
+		case <-s.wake:
+			if !h.sendNotifications(w, flusher, 0) {
+				return
+			}
 		case <-ticker.C:
 			if _, err := fmt.Fprint(w, "event: ping\ndata: {}\n\n"); err != nil {
 				return
@@ -181,6 +201,24 @@ func (h *Hub) ServeStream(w http.ResponseWriter, r *http.Request, onConnect func
 			flusher.Flush()
 		}
 	}
+}
+
+// sendNotifications schreibt die fälligen Benachrichtigungen als
+// notification-Ereignisse. Es liefert false, sobald ein Schreibfehler auftritt.
+func (h *Hub) sendNotifications(w http.ResponseWriter, flusher http.Flusher, since float64) bool {
+	for _, n := range h.pendingNotifications(since) {
+		n.HA = false
+		payload, err := json.Marshal(n)
+		if err != nil {
+			return false
+		}
+		if _, err := fmt.Fprintf(w, "event: notification\ndata: %s\n\n", payload); err != nil {
+			return false
+		}
+		flusher.Flush()
+		h.markDelivered(n.ID)
+	}
+	return true
 }
 
 // Resolve nimmt die Antwort auf die Prüfung id entgegen. Es liefert false für

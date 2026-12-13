@@ -1,0 +1,27 @@
+{
+  "de": {
+    "*": "Benachrichtigungen der Automationen an Home Assistant weiterleiten"
+  },
+  "en": {
+    "*": "Forward notifications to Home Assistant"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "panel": "automations-panel",
+          "target": "automations-settings",
+          "text": {
+            "de": "Benachrichtigungen von Regeln und Szenarien gehen über den gekoppelten Energy Node Companion an Home Assistant. In diesen Einstellungen wählst du den Mindest-Schweregrad oder schaltest die Weiterleitung ab, an jeder Aktion kannst du sie einzeln abwählen.",
+            "en": "Notifications of rules and scenarios go to Home Assistant through the paired Energy Node Companion. Choose the minimum severity or switch forwarding off in these settings, and deselect it for single actions."
+          },
+          "title": {
+            "de": "Meldungen in Home Assistant",
+            "en": "Notifications in Home Assistant"
+          }
+        }
+      ]
+    }
+  }
+}

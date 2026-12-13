@@ -92,7 +92,9 @@ command** is left for topics without a device. The **Advanced** tiles appear
 once **+ Action** is open. **Switch** sets a device to
 On, Off or Toggle. **Setpoint** sends a value to an output, and the value can
 come from a measurement. **Notify** raises a notification with a level, a title
-and a text. **MQTT command** publishes a payload to a topic. The head of a
+and a text. **Send to Home Assistant** on the same card is on by default. It
+only has an effect when forwarding is switched on under
+[Settings](automations.md#settings). **MQTT command** publishes a payload to a topic. The head of a
 setpoint card takes the colour of its device's role.
 
 ### Reading a rule

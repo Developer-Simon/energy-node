@@ -20,10 +20,10 @@
 
 - **common:** keep the services starting after a Home Assistant port is deselected (#329) (c5e3399)
 - **ha:** show stopped Home Assistant ports in the status badge (#331) (9a6c071)
+- **ha:** Home Assistant ports stay reachable and leave no ghost devices behind when removed (#332) (f6e4f86)
 - **ha:** keep the error chain of a failed first refresh (85dea82)
 - **ha:** keep the device online while single entities have no value (c714c1e)
 - **ha:** delete the retained topics of a removed port (5c85d61)
-- **ha:** Home Assistant ports stay reachable and leave no ghost devices behind when removed (#332)
 - **common:** do not let a deselected Home Assistant port stop the services (a20d318)
 - **common:** add the date sensor device class to the compat layer (e9796d5)
 - **ha:** avoid false missing names for shadowed or written aliases (1465a93)

@@ -35,8 +35,8 @@
 
 ### Fixes
 
+- **ha:** Home Assistant ports stay reachable and leave no ghost devices behind when removed (#332) (f6e4f86)
 - **installer:** refuse a port build of an older builder or layer (5f4210c)
-- **ha:** Home Assistant ports stay reachable and leave no ghost devices behind when removed (#332)
 - **installer:** let a HACS search result start the build with an empty address field (fcc34f6)
 - **installer:** translate bare HACS warning codes and match the builder format in the fake (0b8fd72)
 - **installer:** warn style for empty fields and unique hint keys (460fdfa)

@@ -2317,3 +2317,140 @@ def test_learned_from_stays_out_of_state_and_history():
     assert "learned_from" not in json.dumps(state_doc)
     assert len(history_events) == 1
     assert "learned_from" not in json.dumps(history_events[0][1])
+
+
+def test_settings_ha_forward_defaults(tmp_path):
+    result = automation.load_and_validate(write_doc(tmp_path, document()))
+    assert result.settings.ha_forward_enabled is True
+    assert result.settings.ha_forward_min_severity == "info"
+
+
+def test_settings_ha_forward_explicit_off_is_kept(tmp_path):
+    doc = document(settings={**minimal_settings(), "ha_forward_enabled": False})
+    result = automation.load_and_validate(write_doc(tmp_path, doc))
+    assert result.settings.ha_forward_enabled is False
+
+
+def test_settings_ha_forward_explicit_values_are_kept(tmp_path):
+    doc = document(settings={**minimal_settings(), "ha_forward_enabled": True, "ha_forward_min_severity": "critical"})
+    result = automation.load_and_validate(write_doc(tmp_path, doc))
+    assert result.settings.ha_forward_enabled is True
+    assert result.settings.ha_forward_min_severity == "critical"
+
+
+def test_settings_ha_forward_min_severity_must_be_known(tmp_path):
+    doc = document(settings={**minimal_settings(), "ha_forward_min_severity": "loud"})
+    with pytest.raises(automation.RuleValidationError, match="settings.ha_forward_min_severity must be info/warning/critical"):
+        automation.load_and_validate(write_doc(tmp_path, doc))
+
+
+def test_settings_ha_forward_enabled_must_be_bool(tmp_path):
+    doc = document(settings={**minimal_settings(), "ha_forward_enabled": "yes"})
+    with pytest.raises(automation.RuleValidationError, match="settings.ha_forward_enabled must be a boolean"):
+        automation.load_and_validate(write_doc(tmp_path, doc))
+
+
+def test_notification_forward_ha_must_be_bool(tmp_path):
+    doc = document(rules=[rule(actions=[{**notification_action(), "forward_ha": "no"}])])
+    with pytest.raises(automation.RuleValidationError, match="forward_ha must be a boolean"):
+        automation.load_and_validate(write_doc(tmp_path, doc))
+
+
+NOTIFY_ACTION = {"type": "notification", "severity": "warning", "title": "Akku", "message": "leer"}
+NOTIFY_SRC = {"id": "r1", "name": "Akku leer", "kind": "rule"}
+
+
+def test_notification_event_fields():
+    s = automation.Settings(ha_forward_enabled=True, ha_forward_min_severity="warning")
+    action = {"type": "notification", "severity": "critical", "title": "Akku", "message": "leer"}
+    ev = automation.build_notification_event(action, NOTIFY_SRC, s, at=100.5, event_id="abc")
+    assert ev == {"id": "abc", "rule_id": "r1", "rule_name": "Akku leer", "kind": "rule", "severity": "critical",
+                  "title": "Akku", "message": "leer", "at": 100.5, "ha": True}
+
+
+def test_notification_event_below_min_severity_not_forwarded():
+    s = automation.Settings(ha_forward_enabled=True, ha_forward_min_severity="warning")
+    ev = automation.build_notification_event({**NOTIFY_ACTION, "severity": "info"}, NOTIFY_SRC, s, at=1, event_id="x")
+    assert ev["ha"] is False
+
+
+def test_notification_event_global_off_not_forwarded():
+    ev = automation.build_notification_event(NOTIFY_ACTION, NOTIFY_SRC, automation.Settings(ha_forward_enabled=False), at=1, event_id="x")
+    assert ev["ha"] is False
+
+
+def test_notification_event_forward_ha_false_not_forwarded():
+    s = automation.Settings(ha_forward_enabled=True)
+    ev = automation.build_notification_event({**NOTIFY_ACTION, "forward_ha": False}, NOTIFY_SRC, s, at=1, event_id="x")
+    assert ev["ha"] is False
+
+
+def test_notification_event_forward_ha_missing_means_on():
+    s = automation.Settings(ha_forward_enabled=True)
+    ev = automation.build_notification_event(NOTIFY_ACTION, NOTIFY_SRC, s, at=1, event_id="x")
+    assert ev["ha"] is True
+
+
+def test_notification_event_rule_without_name_uses_id():
+    s = automation.Settings()
+    src = {"id": "r9", "kind": "rule"}
+    ev = automation.build_notification_event(NOTIFY_ACTION, src, s, at=1, event_id="x")
+    assert ev["rule_name"] == "r9"
+
+
+def test_executor_calls_notification_fn_with_source():
+    calls = []
+    ex = automation.ActionExecutor(publish_fn=None, publish_allowed_prefixes=[],
+                                   notification_fn=lambda a, s: calls.append((a, s)))
+    ex.execute(NOTIFY_ACTION, balance=None, topic_values={}, event_sink=lambda m: None, source=NOTIFY_SRC)
+    assert calls == [(NOTIFY_ACTION, NOTIFY_SRC)]
+
+
+def test_executor_without_source_does_not_notify():
+    calls = []
+    ex = automation.ActionExecutor(publish_fn=None, publish_allowed_prefixes=[],
+                                   notification_fn=lambda a, s: calls.append(a))
+    ex.execute(NOTIFY_ACTION, balance=None, topic_values={}, event_sink=lambda m: None)
+    assert calls == []
+
+
+def _notification_publishes(client):
+    return [(t, p, r) for t, p, r in client.published if t == "outstation/automation/notification"]
+
+
+def test_rule_fire_publishes_notification_event():
+    service = _service_with(
+        [{"id": "r1", "name": "Akku leer", "enabled": True, "cooldown_seconds": 0,
+          "conditions": [{"type": "balance_threshold", "field": "grid_export", "comparison": "above",
+                          "threshold": 500, "hysteresis": 0, "hold_seconds": 0}],
+          "actions": [{"type": "notification", "severity": "critical", "title": "Akku", "message": "leer"}]}])
+    service.doc.settings.ha_forward_enabled = True
+    service.client = FakeClient()
+    service.engine.tick(service.doc, balance={"grid_export": 900}, balance_age=0, topic_values={}, now_ts=1000.0)
+    published = _notification_publishes(service.client)
+    assert len(published) == 1
+    _topic, payload, retain = published[0]
+    assert retain is False
+    ev = json.loads(payload)
+    assert ev["kind"] == "rule"
+    assert ev["rule_id"] == "r1"
+    assert ev["ha"] is True
+
+
+def test_scenario_on_start_notification_publishes_event():
+    service = _service_with([])
+    service.doc.settings.ha_forward_enabled = True
+    service.client = FakeClient()
+    scenario = automation._validate_scenario(
+        {"id": "s1", "name": "Pumpe", "enabled": True,
+         "when": {"conditions": [{"type": "balance_threshold", "field": "grid_export", "comparison": "above",
+                                  "threshold": 500, "hysteresis": 0, "hold_seconds": 0}]},
+         "until": None, "while": {}, "on_start": {"actions": [NOTIFY_ACTION]}},
+        0, [], set(), 30)
+    doc = automation.RulesDocument(version=1, settings=service.doc.settings, rules=[], scenarios=[scenario])
+    service.scenario_engine.tick(doc, balance={"grid_export": 900}, balance_age=0, topic_values={}, now_ts=1000.0)
+    published = _notification_publishes(service.client)
+    assert len(published) == 1
+    ev = json.loads(published[0][1])
+    assert ev["kind"] == "scenario"
+    assert ev["rule_id"] == "s1"

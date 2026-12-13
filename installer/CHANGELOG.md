@@ -30,9 +30,9 @@
 ### Fixes
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
-- **installer:** refuse a port build of an older builder or layer (5f4210c)
-- **ha:** Outdated builds of Home Assistant integrations are no longer installed (#332)
+- **ha:** Outdated builds of Home Assistant integrations are no longer installed (#332) (f6e4f86)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
+- **installer:** refuse a port build of an older builder or layer (5f4210c)
 - **installer:** install paho-mqtt in the expert-mode builder venv (e5d9a84)
 - **installer:** install the builder and layer wheels without resolving dependencies (8f28324)
 - **installer:** install setuptools and wheel into the expert-mode builder venv (fe33555)

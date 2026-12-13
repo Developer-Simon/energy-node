@@ -340,3 +340,17 @@ func TestAutomationSchemaCasesLearnedFrom(t *testing.T) {
 		}
 	}
 }
+
+// The Home Assistant forwarding fields are optional settings and per action
+// flags. The minimum severity is one of info, warning or critical.
+func TestAutomationSchemaAcceptsHAForwardFields(t *testing.T) {
+	settings := `{"tick_interval_s":10,"settling_seconds":60,"balance_max_age_s":30,"publish_allowed_prefixes":[],"ha_forward_enabled":true,"ha_forward_min_severity":"critical"}`
+	valid := `{"version":1,"settings":` + settings + `,"rules":[{"id":"r1","name":"R","enabled":true,"conditions":[{"type":"balance_threshold","field":"grid_export","comparison":"above","threshold":800,"hysteresis":100,"hold_seconds":300}],"actions":[{"type":"notification","severity":"info","title":"t","message":"m","forward_ha":false}]}],"scenarios":[]}`
+	if err := ValidateDocument([]byte(valid), automationSchema(t)); err != nil {
+		t.Errorf("ha forward fields: expected acceptance, got %v", err)
+	}
+	loud := strings.Replace(valid, `"ha_forward_min_severity":"critical"`, `"ha_forward_min_severity":"loud"`, 1)
+	if err := ValidateDocument([]byte(loud), automationSchema(t)); err == nil {
+		t.Error("ha_forward_min_severity loud: expected rejection")
+	}
+}
