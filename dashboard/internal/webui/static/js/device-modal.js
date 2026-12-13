@@ -558,6 +558,20 @@
       return t(`devices.unsupported.hint.${entity.component}`);
     },
 
+    // Geraetedaten: Herkunft mit Version und Geraeteseite als Host mit Pfad.
+    originLabel(detail) {
+      return [detail?.origin?.name, detail?.origin?.sw_version].filter(Boolean).join(' ');
+    },
+
+    urlHost(url) {
+      try {
+        const u = new URL(url);
+        return u.host + (u.pathname === '/' ? '' : u.pathname);
+      } catch {
+        return url;
+      }
+    },
+
     // Auswahl: die optimistische Option (sel) gilt, bis das Geraet sie bestaetigt,
     // ablehnt oder nicht antwortet.
     selectSegmented(entity) {

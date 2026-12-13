@@ -155,6 +155,16 @@ test('hintIcon waehlt das Sprite-Icon nach Schwere', () => {
   assert.equal(panel.hintIcon('unbekannt'), '#ico-warning');
 });
 
+test('originLabel nennt Name und Version, urlHost Host und Pfad ohne Schema', () => {
+  const panel = createDevicesPanel();
+  assert.equal(panel.originLabel({ origin: { name: 'Shelly-Bridge', sw_version: '0.12.0' } }), 'Shelly-Bridge 0.12.0');
+  assert.equal(panel.originLabel({ origin: { name: 'Shelly-Bridge' } }), 'Shelly-Bridge');
+  assert.equal(panel.originLabel({}), '');
+  assert.equal(panel.urlHost('http://192.168.178.50/'), '192.168.178.50');
+  assert.equal(panel.urlHost('https://example.org/config/a'), 'example.org/config/a');
+  assert.equal(panel.urlHost('kein url'), 'kein url');
+});
+
 test('openHintsInAnalysis schliesst das Popover und wechselt in die Analyse, ohne Recht nichts', () => {
   const panel = createDevicesPanel();
   panel.$nextTick = fn => fn();

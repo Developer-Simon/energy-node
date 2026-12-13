@@ -114,6 +114,27 @@ func TestDeviceModalAssetCarriesTheModal(t *testing.T) {
 	}
 }
 
+func TestDeviceModalRendersControlFragments(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	Overview(registry.New(), nil, nil).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("got status %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+	for _, marker := range []string{
+		`x-bind:data-kind="controlKind(entity)"`,
+		`data-tour="device-control"`,
+		`class="dc-seg"`,
+		`class="dc-stepper"`,
+		`class="dc-press"`,
+		`deviceDetail?.serial_number`,
+	} {
+		if !strings.Contains(body, marker) {
+			t.Fatalf("device modal does not contain %q", marker)
+		}
+	}
+}
+
 func TestManagerAssetsLoadIndependently(t *testing.T) {
 	assets := map[string][]string{
 		"/static/js/config.page.js":    {"configPanel", "/api/v1/configurations", "/api/v1/topics", "/api/v1/shelly/presets", "applyShellyPreset", "shelly_devices", "confirmSave", "initActionBar", "editorDirty"},

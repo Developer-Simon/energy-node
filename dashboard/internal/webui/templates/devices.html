@@ -376,6 +376,10 @@
   <div class="device-modal-meta-line" x-show="deviceDetail?.manufacturer"><dt>{{t "devices.device_info.manufacturer"}}</dt><dd x-text="deviceDetail?.manufacturer"></dd></div>
   <div class="device-modal-meta-line" x-show="deviceDetail?.model"><dt>{{t "devices.device_info.model"}}</dt><dd x-text="deviceDetail?.model"></dd></div>
   <div class="device-modal-meta-line" x-show="deviceDetail?.firmware"><dt>{{t "devices.device_info.firmware"}}</dt><dd x-text="deviceDetail?.firmware"></dd></div>
+  <div class="device-modal-meta-line" x-show="deviceDetail?.hw_version" x-cloak><dt>{{t "devices.device_info.hardware"}}</dt><dd x-text="deviceDetail?.hw_version"></dd></div>
+  <div class="device-modal-meta-line" x-show="deviceDetail?.serial_number" x-cloak><dt>{{t "devices.device_info.serial_number"}}</dt><dd class="dc-mono" x-text="deviceDetail?.serial_number"></dd></div>
+  <div class="device-modal-meta-line" x-show="deviceDetail?.origin?.name" x-cloak><dt>{{t "devices.device_info.reported_by"}}</dt><dd><template x-if="deviceDetail?.origin?.support_url"><a class="dc-link" x-bind:href="deviceDetail.origin.support_url" target="_blank" rel="noopener noreferrer" x-text="originLabel(deviceDetail)"></a></template><template x-if="!deviceDetail?.origin?.support_url"><span x-text="originLabel(deviceDetail)"></span></template></dd></div>
+  <div class="device-modal-meta-line" x-show="deviceDetail?.configuration_url" x-cloak><dt>{{t "devices.device_info.device_page"}}</dt><dd><a class="dc-link" x-bind:href="deviceDetail?.configuration_url" target="_blank" rel="noopener noreferrer"><span x-text="urlHost(deviceDetail?.configuration_url)"></span><span aria-hidden="true">↗</span></a></dd></div>
   <div class="device-modal-meta-line"><dt>{{t "devices.device_info.entities"}}</dt><dd x-text="deviceDetail?.entities?.length || 0"></dd></div>
   <template x-if="subManageOffered()"><button type="button" class="device-modal-sub-btn device-modal-manage-btn" x-bind:class="{ 'is-on': subManage }" x-bind:aria-pressed="subManage ? 'true' : 'false'" x-on:click="subManage = !subManage"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-layers"></use></svg>{{t "devices.sub.manage"}}</button></template>
 </div>
@@ -406,10 +410,12 @@
 
 {{define "device-modal-stat-tile"}}
 <template x-for="entity in {{.}}" :key="entity.unique_id">
-  <article class="device-modal-stat" x-bind:class="{ 'is-warn': entity.stale || (entity.has_availability && !entity.available) }">
+  <article class="device-modal-stat" x-bind:data-kind="controlKind(entity)" x-bind:class="{ 'is-warn': entity.stale || (entity.has_availability && !entity.available) }">
     <button type="button" class="device-modal-star" data-tour="device-favorite" x-show="canEditAppearance" x-bind:class="{ 'is-on': isFavorite(entity) }" x-bind:aria-pressed="isFavorite(entity) ? 'true' : 'false'" x-bind:aria-label="isFavorite(entity) ? $t('devices.favourites.unstar') : $t('devices.favourites.star')" x-on:click.stop="toggleFavorite(entity)"><span aria-hidden="true" x-text="isFavorite(entity) ? '★' : '☆'"></span></button>
     <div class="k" x-text="entityDisplayName(entity)"></div>
+    <span class="dc-unsupported" x-show="controlKind(entity) === 'unsupported'" x-cloak>{{t "devices.unsupported.badge"}}</span>
     <div class="v"><span x-roll x-bind:data-roll-value="entity.value" x-bind:data-roll-precision="entity.suggested_display_precision ?? ''" x-bind:data-roll-unit="entity.unit_of_measurement || ''" x-text="entity.has_value ? I18n.formatValue(entity.value, entity.unit_of_measurement, entity.suggested_display_precision) : '-'"></span><small x-show="entity.has_value && entity.unit_of_measurement" x-text="entity.unit_of_measurement"></small></div>
+    <small class="dc-unsupported-hint" x-show="controlKind(entity) === 'unsupported'" x-cloak x-text="unsupportedHint(entity)"></small>
     <div class="device-modal-sub" x-show="subDeviceRowVisible(entity)" x-cloak>
       <div class="device-modal-sub-current" x-show="subDeviceFor(entity)">
         <span class="device-modal-sub-icon" aria-hidden="true" x-html="iconMarkup(subDeviceFor(entity)?.icon)"></span>
@@ -427,12 +433,73 @@
 
 {{define "device-modal-control-tile"}}
 <template x-for="entity in {{.}}" :key="entity.unique_id">
-  <article class="device-modal-control-card" x-bind:class="{ 'is-warn': entity.stale || (entity.has_availability && !entity.available) }">
+  <article class="device-modal-control-card" data-tour="device-control" x-bind:data-kind="controlKind(entity)" x-bind:class="{ 'is-warn': entity.stale || (entity.has_availability && !entity.available) }">
     <button type="button" class="device-modal-star" data-tour="device-favorite" x-show="canEditAppearance" x-bind:class="{ 'is-on': isFavorite(entity) }" x-bind:aria-pressed="isFavorite(entity) ? 'true' : 'false'" x-bind:aria-label="isFavorite(entity) ? $t('devices.favourites.unstar') : $t('devices.favourites.star')" x-on:click.stop="toggleFavorite(entity)"><span aria-hidden="true" x-text="isFavorite(entity) ? '★' : '☆'"></span></button>
     <div class="label" x-text="entityDisplayName(entity)"></div>
-    <div x-show="entity.commandable && entity.component === 'number'" class="entity-number-control"><input type="range" class="entity-number-slider" data-command-type="number" x-model="entity.value" x-bind:data-entity-id="entity.unique_id" x-bind:min="entity.min_value ?? 0" x-bind:max="entity.max_value ?? 100" x-bind:step="entity.step ?? 'any'" x-bind:disabled="entity.pending" x-on:change="sendNumberCommand($el)" x-bind:aria-label="$t('entity.adjust', {name: entity.name || entity.object_id})"><output x-text="`${entity.value}${entity.unit_of_measurement ? ` ${entity.unit_of_measurement}` : ''}`"></output></div>
-    <div x-show="!(entity.commandable && entity.component === 'number')" class="v"><span x-roll x-bind:data-roll-value="entity.value" x-bind:data-roll-precision="entity.suggested_display_precision ?? ''" x-bind:data-roll-unit="entity.unit_of_measurement || ''" x-text="entity.has_value ? I18n.formatValue(entity.value, entity.unit_of_measurement, entity.suggested_display_precision) : '-'"></span><small x-show="entity.has_value && entity.unit_of_measurement" x-text="entity.unit_of_measurement"></small></div>
-    <button x-show="entity.commandable && entity.component !== 'number'" type="button" class="device-modal-control-action" x-bind:disabled="entity.pending" x-on:click="sendCommand($event)" x-bind:data-entity-id="entity.unique_id" x-bind:aria-label="$t('entity.switch', {name: entity.name || entity.object_id})">{{t "devices.device_info.switch"}}</button>
+    <div x-show="entity.commandable && entity.component === 'number' && controlKind(entity) !== 'box'" class="entity-number-control"><input type="range" class="entity-number-slider" data-command-type="number" x-model="entity.value" x-bind:data-entity-id="entity.unique_id" x-bind:min="entity.min_value ?? 0" x-bind:max="entity.max_value ?? 100" x-bind:step="entity.step ?? 'any'" x-bind:disabled="entity.pending" x-on:change="sendNumberCommand($el)" x-bind:aria-label="$t('entity.adjust', {name: entity.name || entity.object_id})"><output x-text="`${entity.value}${entity.unit_of_measurement ? ` ${entity.unit_of_measurement}` : ''}`"></output></div>
+    <div x-show="!(entity.commandable && entity.component === 'number') && !['select', 'text', 'box', 'button'].includes(controlKind(entity))" class="v"><span x-roll x-bind:data-roll-value="entity.value" x-bind:data-roll-precision="entity.suggested_display_precision ?? ''" x-bind:data-roll-unit="entity.unit_of_measurement || ''" x-text="entity.has_value ? I18n.formatValue(entity.value, entity.unit_of_measurement, entity.suggested_display_precision) : '-'"></span><small x-show="entity.has_value && entity.unit_of_measurement" x-text="entity.unit_of_measurement"></small></div>
+    <button x-show="entity.commandable && entity.component !== 'number' && !['select', 'text', 'box', 'button'].includes(controlKind(entity))" type="button" class="device-modal-control-action" x-bind:disabled="entity.pending" x-on:click="sendCommand($event)" x-bind:data-entity-id="entity.unique_id" x-bind:aria-label="$t('entity.switch', {name: entity.name || entity.object_id})">{{t "devices.device_info.switch"}}</button>
+<div class="dc-ctl" x-show="controlKind(entity)" x-cloak>
+  <template x-if="controlKind(entity) === 'select'">
+    <div>
+      <template x-if="!selectSegmented(entity)">
+        <label class="dc-select-field" x-bind:class="{ 'is-pending': entity.pending }">
+          <select class="dc-select" x-on:change="chooseOption(entity, $event.target.value)" x-bind:aria-label="entityDisplayName(entity)">
+            <template x-for="opt in entity.options" :key="opt"><option x-bind:value="opt" x-bind:selected="opt === selectedOption(entity)" x-text="opt"></option></template>
+          </select>
+          <svg class="dc-select-chev" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+        </label>
+      </template>
+      <template x-if="selectSegmented(entity)">
+        <div class="dc-seg" role="radiogroup" x-bind:aria-label="entityDisplayName(entity)" x-bind:class="{ 'is-pending': entity.pending }" x-bind:style="segmentGridStyle(entity)">
+          <span class="dc-seg-thumb" aria-hidden="true" x-bind:style="segmentThumbStyle(entity)"></span>
+          <template x-for="opt in entity.options" :key="opt">
+            <button type="button" role="radio" class="dc-seg-opt" x-bind:aria-checked="opt === selectedOption(entity) ? 'true' : 'false'" x-on:click="chooseOption(entity, opt)" x-text="opt"></button>
+          </template>
+        </div>
+      </template>
+    </div>
+  </template>
+  <template x-if="controlKind(entity) === 'text'">
+    <form class="dc-text" novalidate x-on:submit.prevent="submitText(entity)" x-bind:class="{ 'is-bad': controlError(entity) }">
+      <div class="dc-field">
+        <input type="text" class="dc-input" x-bind:type="isPassword(entity) ? 'password' : 'text'" x-bind:value="controlValue(entity)" x-on:input="controlInput(entity, $el.value)" x-on:keydown.escape.stop="controlReset(entity, $el)" x-bind:maxlength="entity.max_value ?? 255" x-bind:aria-label="entityDisplayName(entity)" x-bind:aria-invalid="controlError(entity) ? 'true' : 'false'" autocomplete="off" spellcheck="false">
+        <button type="submit" class="dc-send" x-bind:disabled="!controlReady(entity) || entity.pending">{{t "devices.controls.send"}}</button>
+      </div>
+      <div class="dc-meta">
+        <small class="dc-hint" x-text="controlError(entity) || textHint(entity)"></small>
+        <small class="dc-count" x-text="textCount(entity)"></small>
+      </div>
+    </form>
+  </template>
+  <template x-if="controlKind(entity) === 'box'">
+    <form class="dc-box" novalidate x-on:submit.prevent="submitBox(entity)" x-bind:class="{ 'is-bad': controlError(entity) }">
+      <div class="dc-field">
+        <div class="dc-stepper">
+          <button type="button" class="dc-step" x-bind:aria-label="$t('devices.controls.less')" x-bind:disabled="atMin(entity)" x-on:pointerdown="holdStep(entity, -1, $event)">−</button>
+          <label class="dc-box-value"><input type="text" class="dc-input" inputmode="decimal" x-bind:value="controlValue(entity)" x-on:input="controlInput(entity, $el.value)" x-on:keydown.escape.stop="controlReset(entity, $el)" x-on:keydown.up.prevent="nudge(entity, 1)" x-on:keydown.down.prevent="nudge(entity, -1)" x-bind:aria-label="entityDisplayName(entity)" x-bind:aria-invalid="controlError(entity) ? 'true' : 'false'"><span class="dc-unit" x-show="entity.unit_of_measurement" x-text="entity.unit_of_measurement"></span></label>
+          <button type="button" class="dc-step" x-bind:aria-label="$t('devices.controls.more')" x-bind:disabled="atMax(entity)" x-on:pointerdown="holdStep(entity, 1, $event)">+</button>
+        </div>
+        <button type="submit" class="dc-send" x-bind:disabled="!controlReady(entity) || entity.pending">{{t "devices.controls.set"}}</button>
+      </div>
+      <div class="dc-meta"><small class="dc-hint" x-text="controlError(entity) || rangeHint(entity)"></small></div>
+    </form>
+  </template>
+  <template x-if="controlKind(entity) === 'button'">
+    <div class="dc-press" x-bind:class="{ 'is-confirm': controlFor(entity).confirm, 'is-arming': controlFor(entity).arming, 'is-flash': controlFor(entity).flash, 'is-danger': isDangerous(entity) }">
+      <button type="button" class="dc-press-btn" x-bind:inert="controlFor(entity).confirm" x-bind:disabled="controlFor(entity).status?.tone === 'busy'" x-on:click="pressButton(entity)">
+        <span class="dc-press-face dc-press-idle"><svg aria-hidden="true"><use x-bind:href="isDangerous(entity) ? '#ico-refresh' : '#ico-play'"></use></svg><span x-text="$t(pressLabelKey(entity))"></span></span>
+        <span class="dc-press-face dc-press-done" aria-hidden="true"><svg><use href="#ico-check"></use></svg><span>{{t "devices.controls.done"}}</span></span>
+      </button>
+      <div class="dc-confirm" role="group" x-bind:aria-hidden="controlFor(entity).confirm ? 'false' : 'true'" x-bind:inert="!controlFor(entity).confirm">
+        <button type="button" class="dc-confirm-no" x-on:click="cancelPress(entity)">{{t "devices.controls.cancel"}}</button>
+        <button type="button" class="dc-confirm-yes" x-on:click="pressButton(entity, true)" x-text="$t(pressLabelKey(entity))"></button>
+        <span class="dc-confirm-timer" aria-hidden="true"></span>
+      </div>
+    </div>
+  </template>
+  <small class="dc-status" role="status" x-bind:class="controlStatusClass(entity)"><svg aria-hidden="true"><use x-bind:href="controlStatusIcon(entity)"></use></svg><span x-text="controlStatus(entity)?.text || ''"></span></small>
+</div>
     <small class="entity-command-status" x-cloak x-show="commandStatusText(entity)" x-text="commandStatusText(entity)"></small>
   </article>
 </template>
