@@ -13,6 +13,9 @@ import (
 // belegen.
 const CompanionPort = 8081
 
+// DefaultWebhookPort ist der Schema-Standard von services.shelly.webhook_port.
+const DefaultWebhookPort = 8082
+
 // ValidateSemantics prüft beim Schreiben Zusammenhänge zwischen Feldern, die
 // das Schema allein nicht ausdrückt. Fehlende Felder werden nicht geprüft.
 // Wie bei ValidateSecretPaths trägt jede Ablehnung einen Katalogschlüssel.
@@ -62,9 +65,14 @@ func ValidateSemantics(data []byte) error {
 			"Port 8081 gehört dem Home Assistant Companion", nil)
 	}
 
+	// Das Formular lässt Standardwerte beim Speichern weg, ein fehlender
+	// webhook_port meint darum den Schema-Standard.
 	shelly := document.Services["shelly"]
-	if shelly.WebhookEnabled != nil && *shelly.WebhookEnabled && shelly.WebhookPort != nil {
-		webhook := *shelly.WebhookPort
+	if shelly.WebhookEnabled != nil && *shelly.WebhookEnabled {
+		webhook := DefaultWebhookPort
+		if shelly.WebhookPort != nil {
+			webhook = *shelly.WebhookPort
+		}
 		if webhook == CompanionPort || (port != nil && webhook == *port) {
 			return uierror.New("error.config_rejected.webhook_port",
 				"Der Port der Aufwachmeldung ist schon belegt", nil)

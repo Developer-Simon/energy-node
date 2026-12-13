@@ -53,6 +53,10 @@ func TestValidateSemantics(t *testing.T) {
 			shelly(d)["webhook_enabled"] = true
 			shelly(d)["webhook_port"] = 8080
 		}, "error.config_rejected.webhook_port", nil},
+		{"Webhook ohne webhook_port trifft den Standardport 8082", func(d map[string]any) {
+			dashboard(d)["port"] = 8082
+			shelly(d)["webhook_enabled"] = true
+		}, "error.config_rejected.webhook_port", nil},
 		{"Webhook auf Port 8081", func(d map[string]any) {
 			shelly(d)["webhook_enabled"] = true
 			shelly(d)["webhook_port"] = 8081
