@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -34,9 +35,9 @@ func testBase() mqttclient.Config {
 	}
 }
 
-func TestResolveMQTTConfigUsesConfigWithoutStoredSettings(t *testing.T) {
-	store := settings.NewStore(t.TempDir())
-	cfg, source, err := ResolveMQTTConfig(store, nil, testBase())
+func TestResolveMQTTConfigUsesTheCentralBroker(t *testing.T) {
+	dir := t.TempDir()
+	cfg, source, err := ResolveMQTTConfig(dir, nil, testBase())
 	if err != nil {
 		t.Fatalf("ResolveMQTTConfig: %v", err)
 	}
@@ -44,26 +45,41 @@ func TestResolveMQTTConfigUsesConfigWithoutStoredSettings(t *testing.T) {
 		t.Fatalf("source = %q / %q, erwartet \"config\"", source, cfg.Source)
 	}
 	if cfg.Host != "127.0.0.1" || cfg.Username != "energynode_client" || cfg.Password != "geheim" {
-		t.Fatalf("Basis nicht uebernommen: %+v", cfg)
+		t.Fatalf("Basis nicht uebernommen: Host %q, Benutzer %q, Passwort gesetzt %t", cfg.Host, cfg.Username, cfg.Password != "")
 	}
 }
 
-func TestResolveMQTTConfigStoredSettingsWinCompletely(t *testing.T) {
-	store := settings.NewStore(t.TempDir())
-	stored := settings.DefaultMQTT()
-	stored.Enabled = true
-	stored.Host = "broker.local"
-	stored.Port = 8883
-	stored.Username = "aus-settings"
-	if err := store.SaveMQTT(stored); err != nil {
-		t.Fatalf("SaveMQTT: %v", err)
+func TestResolveMQTTConfigKeepsALegacyBroker(t *testing.T) {
+	dir := t.TempDir()
+	legacy := []byte(`{"host":"broker.local","port":8883,"username":"aus-legacy","client_id":"legacy-id","tls":true,"tls_insecure":true}`)
+	if err := os.WriteFile(filepath.Join(dir, "mqtt-legacy.json"), legacy, 0600); err != nil {
+		t.Fatal(err)
 	}
-	cfg, source, err := ResolveMQTTConfig(store, nil, testBase())
+	credentials := mqttclient.NewCredentialStore(dir)
+	if err := credentials.Save(mqttclient.Credentials{Password: "legacy-pw"}); err != nil {
+		t.Fatal(err)
+	}
+	base := testBase()
+	base.AvailabilityTopic = "outstation/energy_node/status/online"
+
+	cfg, source, err := ResolveMQTTConfig(dir, credentials, base)
 	if err != nil {
 		t.Fatalf("ResolveMQTTConfig: %v", err)
 	}
-	if source != "settings" || cfg.Host != "broker.local" || cfg.Username != "aus-settings" {
-		t.Fatalf("settings gewinnen nicht vollstaendig: %+v (source %q)", cfg, source)
+	if source != "legacy" || cfg.Source != "legacy" {
+		t.Fatalf("source = %q / %q, erwartet \"legacy\"", source, cfg.Source)
+	}
+	if cfg.Host != "broker.local" || cfg.Port != "8883" || cfg.Username != "aus-legacy" || cfg.Password != "legacy-pw" {
+		t.Fatalf("Legacy-Verbindung nicht uebernommen: Host %q, Port %q, Benutzer %q, Passwort gesetzt %t", cfg.Host, cfg.Port, cfg.Username, cfg.Password != "")
+	}
+	if cfg.ClientID != "legacy-id" || !cfg.TLS || !cfg.TLSInsecure {
+		t.Fatalf("ClientID oder TLS nicht uebernommen: ClientID %q, TLS %t, TLSInsecure %t", cfg.ClientID, cfg.TLS, cfg.TLSInsecure)
+	}
+	if cfg.KeepaliveSeconds != base.KeepaliveSeconds || cfg.DiscoveryPrefix != base.DiscoveryPrefix {
+		t.Fatalf("Felder aus base fehlen: KeepaliveSeconds %d, DiscoveryPrefix %q", cfg.KeepaliveSeconds, cfg.DiscoveryPrefix)
+	}
+	if cfg.AvailabilityTopic != base.AvailabilityTopic {
+		t.Fatalf("legacy branch dropped AvailabilityTopic: %q", cfg.AvailabilityTopic)
 	}
 }
 
@@ -125,7 +141,7 @@ func TestMQTTConfigRejectsPut(t *testing.T) {
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("admin PUT status %d, want 405: %s", recorder.Code, recorder.Body.String())
 	}
-	if stored, err := store.LoadMQTT(); err != nil || stored.Host == "broker" {
+	if stored, err := store.LoadMQTT(); err != nil || stored.SimulationActive {
 		t.Fatalf("mqtt.json was changed by a rejected PUT: %#v (err=%v)", stored, err)
 	}
 }
@@ -303,36 +319,6 @@ func TestMQTTStatusReportsFailedFirstConnectAndStartsWithoutBroker(t *testing.T)
 	}
 }
 
-func TestResolveMQTTConfigCarriesAvailabilityTopic(t *testing.T) {
-	base := testBase()
-	base.AvailabilityTopic = "outstation/energy_node/status/online"
-
-	// Zweig "config" (nichts gespeichert)
-	cfg, _, err := ResolveMQTTConfig(settings.NewStore(t.TempDir()), nil, base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.AvailabilityTopic != base.AvailabilityTopic {
-		t.Fatalf("config branch dropped AvailabilityTopic: %q", cfg.AvailabilityTopic)
-	}
-
-	// Zweig "settings"
-	store := settings.NewStore(t.TempDir())
-	stored := settings.DefaultMQTT()
-	stored.Enabled = true
-	stored.Host = "broker.local"
-	if err := store.SaveMQTT(stored); err != nil {
-		t.Fatal(err)
-	}
-	cfg, _, err = ResolveMQTTConfig(store, nil, base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.AvailabilityTopic != base.AvailabilityTopic {
-		t.Fatalf("settings branch dropped AvailabilityTopic: %q", cfg.AvailabilityTopic)
-	}
-}
-
 func TestMQTTConfigGetIncludesPublishEnergyDevice(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
 	router, _ := newMQTTTestRouter(t, store, nil, nil)
@@ -358,7 +344,7 @@ func TestMQTTConfigGetIncludesPublishEnergyDevice(t *testing.T) {
 	}
 }
 
-func TestMQTTEnergyDevicePUTTogglesIndependentlyOfEnabled(t *testing.T) {
+func TestMQTTEnergyDevicePUTTogglesPublishFlag(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
 	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	adminCookie, csrf := loginAsAdmin(t, router)
@@ -383,9 +369,6 @@ func TestMQTTEnergyDevicePUTTogglesIndependentlyOfEnabled(t *testing.T) {
 	if stored.PublishEnergyDevice {
 		t.Fatal("PublishEnergyDevice = true after PUT false")
 	}
-	if stored.Enabled {
-		t.Fatal("toggling the energy device must not enable the dashboard-managed connection")
-	}
 
 	if rec := put(`{"publish_energy_device":true}`); rec.Code != http.StatusOK {
 		t.Fatalf("PUT true = %d: %s", rec.Code, rec.Body.String())
@@ -396,9 +379,6 @@ func TestMQTTEnergyDevicePUTTogglesIndependentlyOfEnabled(t *testing.T) {
 	}
 	if !stored.PublishEnergyDevice {
 		t.Fatal("PublishEnergyDevice = false after PUT true")
-	}
-	if stored.Enabled {
-		t.Fatal("still must not be enabled")
 	}
 }
 

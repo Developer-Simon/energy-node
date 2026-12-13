@@ -240,8 +240,8 @@ type RouterDependencies struct {
 	// itself, not to a single password file which would otherwise be unrecoverable
 	// without SSH access.
 	AdminAuthWarningKey string
-	// MQTTBase ist die Verbindung aus config.json - die zweite Stufe der
-	// Praezedenz, wenn keine aktivierte mqtt.json vorliegt.
+	// MQTTBase ist die Verbindung aus config.json, die Quelle der Broker-Verbindung
+	// (eine gewanderte mqtt-legacy.json hat Vorrang).
 	MQTTBase mqttclient.Config
 	// EnergySensorOptions liefert alle optionalen Energie-Sensoren, die zu
 	// den Rollen und Kategorien der Anlage passen, ungefiltert (fuer
@@ -547,7 +547,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/device/icons", handleDeviceIcons())
 		g.HandleFunc("/api/v1/device/prefs", handleDevicePrefs(store))
 		g.HandleFunc("/api/v1/device/prefs/", handleDevicePrefsEntry(store, dependencies.Auth))
-		g.HandleFunc("/api/v1/mqtt", handleMQTTConfig(store, dependencies.MQTTCredentials, dependencies.MQTTBase, dependencies.EnergySensorOptions))
+		g.HandleFunc("/api/v1/mqtt", handleMQTTConfig(store, dependencies.DataDir, dependencies.MQTTCredentials, dependencies.MQTTBase, dependencies.EnergySensorOptions))
 		g.HandleFunc("/api/v1/mqtt/energy-device", handleMQTTEnergyDevice(store, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/node-settings", handleMQTTNodeSettings(store, dependencies.Auth, dependencies.NodeSimulation))
 		g.HandleFunc("/api/v1/example/stop", handleExampleStop(dependencies.DataDir, configs, store, dependencies.Auth, dependencies.NodeSimulation))

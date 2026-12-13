@@ -12,45 +12,39 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
 )
 
-// ResolveMQTTConfig wendet die Praezedenz an, die der MQTT-Einstellungstab
-// dokumentiert: eine gespeicherte, aktivierte mqtt.json gewinnt
-// vollstaendig (kein Feld-fuer-Feld-Mischen), sonst gilt die Verbindung
-// aus config.json. Einen dritten Zweig gibt es nicht mehr - config.json
-// ist Pflicht, eingebaute Standardwerte waeren nur eine stille
-// Fehlerquelle. Exportiert, damit cmd/dashboard/main.go fuer den ersten
-// Connect() dieselbe effektive Config baut, die dieses Paket spaeter ueber
-// GET /api/v1/mqtt meldet.
-func ResolveMQTTConfig(store *settings.Store, credentials *mqttclient.CredentialStore, base mqttclient.Config) (mqttclient.Config, string, error) {
-	stored, err := store.LoadMQTT()
+// ResolveMQTTConfig liefert die Broker-Verbindung, mit der das Dashboard
+// läuft. Die Quelle ist config.json. Eine beim Einspielen aus einer alten
+// Version gewanderte Verbindung (mqtt-legacy.json) hat Vorrang: sie übernimmt
+// Host, Port, Benutzer, Passwort, Client-ID und TLS, alles andere kommt aus
+// base. Exportiert, damit cmd/dashboard/main.go für den ersten Connect() dieselbe
+// effektive Config baut, die GET /api/v1/mqtt meldet.
+func ResolveMQTTConfig(dataDir string, credentials *mqttclient.CredentialStore, base mqttclient.Config) (mqttclient.Config, string, error) {
+	legacy, ok, err := settings.LoadLegacyBroker(dataDir)
 	if err != nil {
 		return mqttclient.Config{}, "", err
 	}
-	if stored.Enabled {
-		password := ""
-		if credentials != nil {
-			if creds, credErr := credentials.Load(); credErr == nil {
-				password = creds.Password
-			}
-		}
-		return mqttclient.Config{
-			Host:              stored.Host,
-			Port:              strconv.Itoa(stored.Port),
-			Username:          stored.Username,
-			Password:          password,
-			ClientID:          stored.ClientID,
-			TLS:               stored.TLS,
-			TLSInsecure:       stored.TLSInsecure,
-			KeepaliveSeconds:  stored.KeepaliveSeconds,
-			CleanSession:      stored.CleanSession,
-			DiscoveryPrefix:   stored.DiscoveryPrefix,
-			ConnectTimeoutSec: stored.ConnectTimeoutSec,
-			AvailabilityTopic: base.AvailabilityTopic,
-			Source:            "settings",
-		}, "settings", nil
+	if !ok {
+		base.Source = "config"
+		return base, "config", nil
 	}
-
-	base.Source = "config"
-	return base, "config", nil
+	password := ""
+	if credentials != nil {
+		if creds, credErr := credentials.Load(); credErr == nil {
+			password = creds.Password
+		}
+	}
+	cfg := base
+	cfg.Host = legacy.Host
+	cfg.Port = strconv.Itoa(legacy.Port)
+	cfg.Username = legacy.Username
+	cfg.Password = password
+	if legacy.ClientID != "" {
+		cfg.ClientID = legacy.ClientID
+	}
+	cfg.TLS = legacy.TLS
+	cfg.TLSInsecure = legacy.TLSInsecure
+	cfg.Source = "legacy"
+	return cfg, "legacy", nil
 }
 
 func requireRole(w http.ResponseWriter, r *http.Request, manager *auth.Manager, role, code, key, message string) bool {
@@ -88,17 +82,10 @@ func requireCSRF(w http.ResponseWriter, r *http.Request, manager *auth.Manager) 
 }
 
 type mqttConfigResponse struct {
-	Enabled             bool                             `json:"enabled"`
 	Host                string                           `json:"host"`
 	Port                int                              `json:"port"`
-	ClientID            string                           `json:"client_id"`
 	Username            string                           `json:"username,omitempty"`
 	TLS                 bool                             `json:"tls"`
-	TLSInsecure         bool                             `json:"tls_insecure"`
-	KeepaliveSeconds    int                              `json:"keepalive_seconds"`
-	CleanSession        bool                             `json:"clean_session"`
-	DiscoveryPrefix     string                           `json:"discovery_prefix"`
-	ConnectTimeoutSec   int                              `json:"connect_timeout_seconds"`
 	PublishEnergyDevice bool                             `json:"publish_energy_device"`
 	PublishChainSensors bool                             `json:"publish_chain_sensors"`
 	SimulationActive    bool                             `json:"simulation_active"`
@@ -113,11 +100,11 @@ type mqttConfigResponse struct {
 // nur lesend. GET verlangt nur eine angemeldete Sitzung, die maskierte
 // Ansicht enthält nie das Passwort. Schreibende Routen für diese Verbindung
 // gibt es nicht mehr.
-func handleMQTTConfig(store *settings.Store, credentials *mqttclient.CredentialStore, base mqttclient.Config, energySensorOptions func() []energydiscovery.OptionalSensor) http.HandlerFunc {
+func handleMQTTConfig(store *settings.Store, dataDir string, credentials *mqttclient.CredentialStore, base mqttclient.Config, energySensorOptions func() []energydiscovery.OptionalSensor) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			cfg, source, err := ResolveMQTTConfig(store, credentials, base)
+			cfg, source, err := ResolveMQTTConfig(dataDir, credentials, base)
 			if err != nil {
 				writeErrorDetail(w, http.StatusInternalServerError, "mqtt_invalid", err)
 				return
@@ -133,17 +120,10 @@ func handleMQTTConfig(store *settings.Store, credentials *mqttclient.CredentialS
 				options = append(options, energySensorOptions()...)
 			}
 			writeJSON(w, mqttConfigResponse{
-				Enabled:             stored.Enabled,
 				Host:                cfg.Host,
 				Port:                port,
-				ClientID:            cfg.ClientID,
 				Username:            cfg.Username,
 				TLS:                 cfg.TLS,
-				TLSInsecure:         cfg.TLSInsecure,
-				KeepaliveSeconds:    cfg.KeepaliveSeconds,
-				CleanSession:        cfg.CleanSession,
-				DiscoveryPrefix:     cfg.DiscoveryPrefix,
-				ConnectTimeoutSec:   cfg.ConnectTimeoutSec,
 				PublishEnergyDevice: stored.PublishEnergyDevice,
 				PublishChainSensors: stored.PublishChainSensors,
 				SimulationActive:    stored.SimulationActive,

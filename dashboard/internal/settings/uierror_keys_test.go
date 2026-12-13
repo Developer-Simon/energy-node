@@ -20,7 +20,6 @@ func TestFormValidationErrorsCarryCatalogKeys(t *testing.T) {
 	}
 	placeholder := regexp.MustCompile(`\{(\w+)\}`)
 	cases := map[string]error{
-		"host":         validateMQTT(MQTTConfig{Host: "bad host", Port: 1883, ClientID: "energy-node-dashboard", DiscoveryPrefix: "homeassistant", KeepaliveSeconds: 30, ConnectTimeoutSec: 10}),
 		"prefix_empty": validateDiscoveryPrefix(""),
 		"prefix_slash": validateDiscoveryPrefix("/ha"),
 		"bridge_topic": validateBridgeTopic(BridgeTopic{Pattern: "#", Direction: "in"}),
