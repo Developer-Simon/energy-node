@@ -23,7 +23,7 @@
 - **ha:** keep the error chain of a failed first refresh (85dea82)
 - **ha:** keep the device online while single entities have no value (c714c1e)
 - **ha:** delete the retained topics of a removed port (5c85d61)
-- **ha:** keep ports reachable and clean up when a port is removed (#332)
+- **ha:** Home Assistant ports stay reachable and leave no ghost devices behind when removed (#332)
 - **common:** do not let a deselected Home Assistant port stop the services (a20d318)
 - **common:** add the date sensor device class to the compat layer (e9796d5)
 - **ha:** avoid false missing names for shadowed or written aliases (1465a93)
