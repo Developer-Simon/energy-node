@@ -136,9 +136,17 @@ def _first_record(path: str) -> dict:
 def _finish(code: int, package: str, args: argparse.Namespace, message: str) -> int:
     """On a port error with --ha-version, print the issue link for the failure."""
     if code == EXIT_PORT_ERROR and args.ha_version:
+        hacs = {}
+        if args.hacs_repo:
+            # Same title and label as the ports builder uses for HACS.
+            hacs = {
+                "title": f"HACS: {args.hacs_repo} ({args.domain}) fails on layer "
+                         f"for HA {args.ha_version}",
+                "label": "hacs",
+            }
         url = issue_url(
             args.domain, args.ha_version, platform.python_version(),
-            surface.missing_names(package), message,
+            surface.missing_names(package), message, **hacs,
         )
         print(f"issue: {url}", file=sys.stderr)
     return code
@@ -189,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--package", help="port package (default energy_node_ha_<domain>)")
     parser.add_argument("--ha-version", default="",
                         help="HA version for the issue link printed on exit 1")
+    parser.add_argument("--hacs-repo", default="", metavar="OWNER/NAME",
+                        help="the port is a HACS integration, label the issue link so")
     args = parser.parse_args(argv)
 
     package = args.package or f"energy_node_ha_{args.domain}"

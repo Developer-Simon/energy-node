@@ -85,10 +85,19 @@ them the runner behaves as before.
 The systemd template `energy-node-ha@.service` runs it as
 `energy-node-ha@<domain>.service` and restarts it after a failure. If setup
 fails, for example because the API is not reachable, the runner reports the
-service offline with the reason and exits with code 1. Without configured
-devices, with a devices file it cannot read, or when the port package
-`energy_node_ha_<domain>` is not installed, it exits with code 2 before it
-connects to MQTT.
+service offline with the reason and exits with code 1. With a devices file it
+cannot read at start, or when the port package `energy_node_ha_<domain>` is not
+installed, it exits with code 2 before it connects to MQTT.
+
+Without a configured device the runner stays online and rereads the devices file
+every 30 seconds. It starts the integration with the first record it finds. A
+running integration still needs a restart to pick up changes. With `--devices`
+it exits with code 2 instead: that file is a systemd credential, a copy that
+only a restart renews.
+
+While it runs, set up or waiting for its first device, the runner renews
+`last_update` on `outstation/ha_<domain>/settings/status` every 30 seconds. The
+dashboard uses that stamp to show a port that is installed but not running.
 
 ## Sandboxed unit for HACS ports
 
@@ -116,7 +125,9 @@ Without `--devices` the record is the `smoke_record` of the port's `port.json`.
 
 Exit codes: 0 ok, 1 port error, 3 network error only. With `--ha-version` a
 port error also prints an `issue:` line on stderr. It is a link to a prefilled
-issue that lists the names the port imports but the layer lacks.
+issue that lists the names the port imports but the layer lacks, including
+missing members of the layer's enums. With `--hacs-repo <owner/name>` the link
+names that repository and carries the label `hacs` instead of `expert-mode`.
 
 ## Topics
 
@@ -128,7 +139,7 @@ For a record with ID `<id>`, the base topic is `ha_<domain>/<id>`.
 - `object_id` is the slugified `unique_id`
 - State: `<base>/<object_id>`, attributes as JSON on `<base>/<object_id>/attributes`
 - Availability: `<base>/status/online` plus one availability discovery per device
-- Service status: `outstation/ha_<domain>/status/online`
+- Service status: `outstation/ha_<domain>/status/online` and `.../settings/status`
 
 Enum values are published as their value, dicts and lists as JSON, everything
 else as text.

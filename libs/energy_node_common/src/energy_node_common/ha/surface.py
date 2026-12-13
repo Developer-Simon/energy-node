@@ -1,4 +1,9 @@
-"""Finds names that a port imports from the energy_node_common.ha layer but the layer lacks."""
+"""Finds names that a port imports from the energy_node_common.ha layer but the layer lacks.
+
+This covers imported names, attributes of imported layer modules and members of
+imported layer enums such as ``SensorDeviceClass.DATE``. Attributes of other
+classes are not checked, instance attributes are not visible on the class.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +11,7 @@ import ast
 import importlib
 import importlib.util
 from collections import Counter
+from enum import Enum
 from pathlib import Path
 
 LAYER = "energy_node_common.ha"
@@ -33,6 +39,8 @@ def _check_tree(tree: ast.AST) -> list[str]:
     missing: list[str] = []
     # alias -> (full module name, label prefix), only for modules of the layer
     aliases: dict[str, tuple[str, str]] = {}
+    # alias -> (enum class of the layer, label prefix)
+    enums: dict[str, tuple[type[Enum], str]] = {}
     shadowed = _shadowed_names(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
@@ -44,11 +52,17 @@ def _check_tree(tree: ast.AST) -> list[str]:
             missing.extend(_check(rel, [alias.name for alias in node.names]))
             for alias in node.names:
                 key = alias.asname or alias.name
-                if key not in shadowed and _is_submodule(f"{_dotted(rel)}.{alias.name}"):
+                if key in shadowed:
+                    continue
+                if _is_submodule(f"{_dotted(rel)}.{alias.name}"):
                     aliases[key] = (
                         f"{_dotted(rel)}.{alias.name}",
                         _label(rel, alias.name),
                     )
+                    continue
+                value = getattr(_module(_dotted(rel)), alias.name, None)
+                if _is_enum(value):
+                    enums[key] = (value, _label(rel, alias.name))
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.asname is None or (
@@ -60,16 +74,27 @@ def _check_tree(tree: ast.AST) -> list[str]:
                     missing.append(rel)
                 elif alias.asname not in shadowed:
                     aliases[alias.asname] = (alias.name, rel)
-    if aliases:
+    if aliases or enums:
         for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Attribute)
-                and isinstance(node.ctx, ast.Load)
-                and isinstance(node.value, ast.Name)
-                and node.value.id in aliases
-            ):
-                full, prefix = aliases[node.value.id]
+            if not isinstance(node, ast.Attribute) or not isinstance(node.ctx, ast.Load):
+                continue
+            base = node.value
+            if isinstance(base, ast.Name) and base.id in aliases:
+                full, prefix = aliases[base.id]
                 missing.extend(_check_attribute(full, prefix, node.attr))
+            elif isinstance(base, ast.Name) and base.id in enums:
+                missing.extend(_check_member(*enums[base.id], node.attr))
+            elif (
+                # module.EnumClass.MEMBER
+                isinstance(base, ast.Attribute)
+                and isinstance(base.value, ast.Name)
+                and base.value.id in aliases
+            ):
+                full, prefix = aliases[base.value.id]
+                value = getattr(_module(full), base.attr, None)
+                if _is_enum(value):
+                    label = f"{prefix}.{base.attr}" if prefix else base.attr
+                    missing.extend(_check_member(value, label, node.attr))
     return missing
 
 
@@ -125,6 +150,14 @@ def _check_attribute(full: str, prefix: str, attr: str) -> list[str]:
     if hasattr(module, attr) or _is_submodule(f"{full}.{attr}"):
         return []
     return [label]
+
+
+def _is_enum(value) -> bool:
+    return isinstance(value, type) and issubclass(value, Enum)
+
+
+def _check_member(enum: type[Enum], prefix: str, attr: str) -> list[str]:
+    return [] if hasattr(enum, attr) else [f"{prefix}.{attr}"]
 
 
 def _module(full: str):

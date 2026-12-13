@@ -108,6 +108,34 @@ if [[ ! -s "${plan}" ]]; then
   exit 0
 fi
 
+# Das Dashboard liest die Manifeste nur beim Start, und Schritt 65 startet es
+# schon vorher. Aendert sich hier ein Port-Manifest, startet es am Ende neu,
+# sonst fehlt der Port in seiner Dienstueberwachung.
+port_manifests() {
+  local file
+  for file in "${EN_ROOT}/etc/energy-node/manifests"/ha_*.json; do
+    if [[ -f "${file}" ]]; then
+      cksum "${file}"
+    fi
+  done
+}
+manifests_before="$(port_manifests)"
+
+# Ein Port laeuft mit der Schicht aus energy_node_common. Aendert sie sich,
+# startet er neu, auch wenn sein Wheel gleich bleibt (wie LIBRARY_USERS in
+# lib/restart_rule.py fuer die eigenen Dienste).
+layer_changed="$(python3 - "${EN_BUNDLE_DIR}/manifest.json" "${EN_STATE_DIR}/installed-manifest.json" <<'PY'
+import json, sys
+def layer(path):
+    try:
+        return json.load(open(path, encoding="utf-8"))["components"]["energy_node_common"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+new, old = layer(sys.argv[1]), layer(sys.argv[2])
+print(1 if new and old and new != old else 0)
+PY
+)"
+
 installs=()
 removes=()
 smoke_args=()
@@ -248,10 +276,10 @@ open(props_out, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 PY
 }
 
-# run_hacs_smoke <domain> <ha-version>: Live-Test eines HACS-Ports, nur ueber
+# run_hacs_smoke <domain> <ha-version> <repo>: Live-Test eines HACS-Ports, nur ueber
 # systemd-run in der Sandbox. Der Smoke-Seam (EN_HA_SMOKE) wird dafuer nie benutzt.
 run_hacs_smoke() {
-  local domain="$1" ha_version="$2" prop
+  local domain="$1" ha_version="$2" repo="$3" prop
   local props=()
   while IFS= read -r prop; do
     props+=(-p "${prop//%i/${domain}}")
@@ -261,7 +289,7 @@ run_hacs_smoke() {
   "${SUDO[@]}" "${SYSTEMD_RUN[@]}" --wait --pipe --collect --quiet \
     --unit="energy-node-ha-hacs-smoke-${domain}" -p RuntimeMaxSec=180 "${props[@]}" \
     /usr/bin/python3 -m energy_node_common.ha.smoke "${domain}" \
-    --devices '${CREDENTIALS_DIRECTORY}/devices' --ha-version "${ha_version}" --timeout 60
+    --devices '${CREDENTIALS_DIRECTORY}/devices' --ha-version "${ha_version}" --hacs-repo "${repo}" --timeout 60
 }
 
 if [[ "${#installs[@]}" -gt 0 ]]; then
@@ -371,7 +399,10 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
         "${ports_dir}/expert/${domain}/port.json" 2>/dev/null || true)"
       smoke_rc=0
       if [[ "${unit}" == ha-hacs ]]; then
-        run_hacs_smoke "${domain}" "${ha_version}" > "${work}/smoke.log" 2>&1 || smoke_rc=$?
+        # Der Planer hat source.repo schon gegen sein Muster geprueft.
+        repo="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["source"]["repo"])' \
+          "${ports_dir}/expert/${domain}/port.json" 2>/dev/null || true)"
+        run_hacs_smoke "${domain}" "${ha_version}" "${repo}" > "${work}/smoke.log" 2>&1 || smoke_rc=$?
       else
         "${HA_SMOKE[@]}" "${domain}" --devices "${devices}/ha_${domain}_devices.json" \
           --ha-version "${ha_version}" --timeout 60 > "${work}/smoke.log" 2>&1 || smoke_rc=$?
@@ -398,7 +429,7 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
       smoke_args+=(--smoke "${domain}=${smoke_result}")
     fi
     "${SUDO[@]}" systemctl enable "${service}" || step_fail SERVICE_START_FAILED
-    if [[ "${changed}" == 1 || "${EN_RESTART:-}" == all ]] \
+    if [[ "${changed}" == 1 || "${layer_changed}" == 1 || "${EN_RESTART:-}" == all ]] \
         || ! "${SUDO[@]}" systemctl is-active --quiet "${service}"; then
       "${SUDO[@]}" systemctl restart "${service}" || step_fail SERVICE_START_FAILED
       step_log "Port ${domain} eingerichtet und neu gestartet."
@@ -425,6 +456,11 @@ for entry in "${removes[@]}"; do
   rm -f "${devices}/ha_${domain}_devices.schema.json"
   step_log "Port ${domain} entfernt. Geraetedatei und Konfiguration bleiben."
 done
+
+if [[ "$(port_manifests)" != "${manifests_before}" ]]; then
+  # try-restart und "|| true" wie in 65-dashboard-config.sh.
+  "${SUDO[@]}" systemctl try-restart "${BINARY_NAME:-energy-node-dashboard}.service" 2>/dev/null || true
+fi
 
 # Der installierte Stand gilt fuer genau die Ports, die nach diesem Lauf
 # laufen. Entfernte Ports fehlen darin.
