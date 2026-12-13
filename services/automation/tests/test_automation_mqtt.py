@@ -2317,3 +2317,34 @@ def test_learned_from_stays_out_of_state_and_history():
     assert "learned_from" not in json.dumps(state_doc)
     assert len(history_events) == 1
     assert "learned_from" not in json.dumps(history_events[0][1])
+
+
+def test_settings_ha_forward_defaults(tmp_path):
+    result = automation.load_and_validate(write_doc(tmp_path, document()))
+    assert result.settings.ha_forward_enabled is False
+    assert result.settings.ha_forward_min_severity == "warning"
+
+
+def test_settings_ha_forward_explicit_values_are_kept(tmp_path):
+    doc = document(settings={**minimal_settings(), "ha_forward_enabled": True, "ha_forward_min_severity": "critical"})
+    result = automation.load_and_validate(write_doc(tmp_path, doc))
+    assert result.settings.ha_forward_enabled is True
+    assert result.settings.ha_forward_min_severity == "critical"
+
+
+def test_settings_ha_forward_min_severity_must_be_known(tmp_path):
+    doc = document(settings={**minimal_settings(), "ha_forward_min_severity": "loud"})
+    with pytest.raises(automation.RuleValidationError, match="settings.ha_forward_min_severity must be info/warning/critical"):
+        automation.load_and_validate(write_doc(tmp_path, doc))
+
+
+def test_settings_ha_forward_enabled_must_be_bool(tmp_path):
+    doc = document(settings={**minimal_settings(), "ha_forward_enabled": "yes"})
+    with pytest.raises(automation.RuleValidationError, match="settings.ha_forward_enabled must be a boolean"):
+        automation.load_and_validate(write_doc(tmp_path, doc))
+
+
+def test_notification_forward_ha_must_be_bool(tmp_path):
+    doc = document(rules=[rule(actions=[{**notification_action(), "forward_ha": "no"}])])
+    with pytest.raises(automation.RuleValidationError, match="forward_ha must be a boolean"):
+        automation.load_and_validate(write_doc(tmp_path, doc))

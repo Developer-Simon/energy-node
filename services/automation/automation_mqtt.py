@@ -142,6 +142,8 @@ class Settings:
     publish_allowed_prefixes: list[str] = field(default_factory=list)
     history_limit: int = 10
     history_persist: bool = True
+    ha_forward_enabled: bool = False
+    ha_forward_min_severity: str = "warning"
     latitude: Optional[float] = None
     longitude: Optional[float] = None
 
@@ -369,6 +371,8 @@ def _validate_action(action: dict, index: int, errors: list[str]) -> dict:
             errors.append(f"{prefix}: title required")
         if not result.get("message"):
             errors.append(f"{prefix}: message required")
+        if "forward_ha" in result and not isinstance(result["forward_ha"], bool):
+            errors.append(f"{prefix}: forward_ha must be a boolean")
     return result
 
 
@@ -650,6 +654,14 @@ def load_and_validate(path: str) -> RulesDocument:
         else:
             intervals[key] = raw_value
     latitude, longitude = _validate_location(settings_raw, errors)
+    ha_forward_enabled = settings_raw.get("ha_forward_enabled", False)
+    if not isinstance(ha_forward_enabled, bool):
+        errors.append("settings.ha_forward_enabled must be a boolean")
+        ha_forward_enabled = False
+    ha_forward_min_severity = settings_raw.get("ha_forward_min_severity", "warning")
+    if ha_forward_min_severity not in ("info", "warning", "critical"):
+        errors.append("settings.ha_forward_min_severity must be info/warning/critical")
+        ha_forward_min_severity = "warning"
     settings = Settings(
         tick_interval_s=settings_raw.get("tick_interval_s", 10),
         settling_seconds=settings_raw.get("settling_seconds", 60),
@@ -659,6 +671,8 @@ def load_and_validate(path: str) -> RulesDocument:
         publish_allowed_prefixes=list(settings_raw.get("publish_allowed_prefixes", [])),
         history_limit=history_limit,
         history_persist=bool(settings_raw.get("history_persist", True)),
+        ha_forward_enabled=ha_forward_enabled,
+        ha_forward_min_severity=ha_forward_min_severity,
         latitude=latitude,
         longitude=longitude,
     )
