@@ -76,6 +76,8 @@ The button opens HACS in your Home Assistant with the repository pre-filled. Or 
   the sign-in works.
 - [History backfill](companion-history.md): which series are supplied and how
   the exchange works.
+- [Automation notifications](companion-notifications.md): rules of the node
+  in Home Assistant, and push to your phone.
 - [Troubleshooting](companion-troubleshooting.md): error messages and where to
   report problems.
 

@@ -104,6 +104,7 @@
         - { label: "Setup & options", url: "ha/companion-setup.md" }
         - { label: "Dashboard in the sidebar", url: "ha/companion-sidebar.md" }
         - { label: "History backfill", url: "ha/companion-history.md" }
+        - { label: "Automation notifications", url: "ha/companion-notifications.md" }
         - { label: "Troubleshooting", url: "ha/companion-troubleshooting.md" }
     - label: "Battery SoC integration"
       url: "ha/battery-soc.md"
