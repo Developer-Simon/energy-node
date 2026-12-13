@@ -185,6 +185,27 @@ test('save() reports broken raw JSON as a critical toast', async () => {
   assert.match(toasts.last('critical'), /JSON/);
 });
 
+test('save() names the restart targets', async () => {
+  const restartAfterSave = (restartRequired) => async (url, options) => {
+    if (url.endsWith('/api/v1/system/config') && options && options.method === 'PUT') {
+      return jsonResponse({ config: JSON.parse(options.body), restart_required: restartRequired, reloaded: {} });
+    }
+    return defaultFetch()(url, options);
+  };
+
+  const known = createPanel({ fetchImpl: restartAfterSave(['dashboard', 'shelly']) });
+  await known.component.load();
+  known.form.querySelector('[data-schema-key="host"] .schema-control').value = 'b.local';
+  await known.component.save();
+  assert.equal(known.toasts.last('warning'), `${known.t('settings.system.config.restart_required')} Dashboard, Shelly`);
+
+  const unknown = createPanel({ fetchImpl: restartAfterSave(['ha_nina']) });
+  await unknown.component.load();
+  unknown.form.querySelector('[data-schema-key="host"] .schema-control').value = 'b.local';
+  await unknown.component.save();
+  assert.equal(unknown.toasts.last('warning'), `${unknown.t('settings.system.config.restart_required')} ha_nina`);
+});
+
 test('discard() confirms the reset with an info toast', async () => {
   const { component, toasts, t } = createPanel({ fetchImpl: defaultFetch() });
   await component.load();
