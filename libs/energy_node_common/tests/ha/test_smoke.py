@@ -119,6 +119,31 @@ def test_live_network_error_exit_3(pkg, capsys):
     assert "network error" in capsys.readouterr().err
 
 
+def test_live_network_error_in_first_refresh_exit_3(pkg, capsys):
+    pkg(
+        """
+        import logging
+
+        import aiohttp
+        from energy_node_common.ha.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+        async def async_setup_entry(hass, entry):
+            async def update():
+                try:
+                    raise aiohttp.ClientConnectionError("no route to host")
+                except aiohttp.ClientError as exc:
+                    raise UpdateFailed("forecast unavailable") from exc
+
+            coordinator = DataUpdateCoordinator(
+                hass, logging.getLogger(__name__), name="x", update_method=update)
+            await coordinator.async_config_entry_first_refresh()
+            return True
+        """
+    )
+    assert main(["smokefake", "--timeout", "2", "--package", PACKAGE]) == 3
+    assert "network error: no route to host" in capsys.readouterr().err
+
+
 def test_live_key_error_exit_1(pkg, capsys):
     pkg(
         """
