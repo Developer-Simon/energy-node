@@ -4051,7 +4051,7 @@
   "mqtt.chain_sensors.help_text": "Sends the efficiency, loss and loss energy of each measurement chain to Home Assistant.",
   "mqtt.chain_sensors.label": "Measurement chain sensors",
   "mqtt.connection.help": "About the connection",
-  "mqtt.connection.help_text": "The dashboard's connection to the MQTT broker. Changing it needs the mqtt_config role and HTTPS.",
+  "mqtt.connection.help_text": "The broker for the dashboard and all services. Changing it needs the mqtt_config role, system rights and HTTPS.",
   "mqtt.connection.title": "Connection",
   "mqtt.energy_device.disabled_toast": "The Home Assistant energy device will be removed on the next connect.",
   "mqtt.energy_device.enabled_toast": "Energy values will be offered as a Home Assistant device on the next connect.",

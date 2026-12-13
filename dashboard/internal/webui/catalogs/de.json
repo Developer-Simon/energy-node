@@ -4051,7 +4051,7 @@
   "mqtt.chain_sensors.help_text": "Sendet je Messkette Wirkungsgrad, Verlust und Verlustenergie an Home Assistant.",
   "mqtt.chain_sensors.label": "Messketten-Sensoren",
   "mqtt.connection.help": "Erklärung zur Verbindung",
-  "mqtt.connection.help_text": "Verbindung des Dashboards zum MQTT-Broker. Ändern erfordert die Rolle mqtt_config und HTTPS.",
+  "mqtt.connection.help_text": "Der Broker für das Dashboard und alle Dienste. Ändern erfordert die Rolle mqtt_config, Systemrechte und HTTPS.",
   "mqtt.connection.title": "Verbindung",
   "mqtt.energy_device.disabled_toast": "Das Home-Assistant-Energie-Gerät wird beim nächsten Verbinden entfernt.",
   "mqtt.energy_device.enabled_toast": "Energiewerte werden beim nächsten Verbinden als Home-Assistant-Gerät angeboten.",
