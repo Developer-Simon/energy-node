@@ -1190,3 +1190,106 @@ test('Fehlerstatus bleibt 5000 ms, Bestaetigung 3200 ms', async () => {
   assert.equal(panel.controlStatus(e).tone, 'ok');
   assert.deepEqual(delays, [3200]);
 });
+
+test('Text prueft Länge, Muster und Bereitschaft gegen den Gerätewert', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 't1', component: 'text', commandable: true, min_value: 1, max_value: 5, pattern: '^[a-z]+$', value: 'abc' });
+  panel.controlInput(e, '');
+  assert.notEqual(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), false);
+  panel.controlInput(e, 'ab');
+  assert.equal(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), true);
+  panel.controlInput(e, 'abc');
+  assert.equal(panel.controlReady(e), false, 'unveraendert ist nicht bereit');
+  panel.controlInput(e, 'abcdef');
+  assert.notEqual(panel.controlError(e), '');
+  panel.controlInput(e, 'abcd');
+  assert.equal(panel.textCount(e), '4/5');
+  panel.controlInput(e, 'ab');
+  assert.equal(panel.textCount(e), '');
+  assert.notEqual(panel.textHint(e), '');
+  await panel.submitText(e);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.body, '{"payload":"ab"}');
+  assert.equal(panel.controlFor(e).text, null);
+});
+
+test('Passwort-Text startet leer und verlangt nur eine gültige, nicht leere Eingabe', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 'p1', component: 'text', mode: 'password', commandable: true, min_value: 8, max_value: 63, value: 'geheim' });
+  assert.equal(panel.isPassword(e), true);
+  assert.equal(panel.controlValue(e), '');
+  assert.equal(panel.controlReady(e), false);
+  panel.controlInput(e, 'kurz');
+  assert.notEqual(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), false);
+  panel.controlInput(e, 'langgenug');
+  assert.equal(panel.controlReady(e), true);
+  await panel.submitText(e);
+  assert.equal(calls[0].options.body, '{"payload":"langgenug"}');
+  assert.equal(panel.controlValue(e), '', 'nach dem Senden wieder leer');
+});
+
+test('Zahl-Kasten rastet in Schritten ein und prueft Eingaben', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 'n1', component: 'number', mode: 'box', commandable: true, min_value: 0, max_value: 800, step: 10, unit_of_measurement: 'W', value: '790' });
+  panel.nudge(e, 1);
+  assert.equal(panel.atMax(e), true);
+  assert.equal(panel.controlReady(e), true);
+  panel.controlInput(e, '605');
+  assert.notEqual(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), false);
+  panel.controlInput(e, '6,1e2');
+  assert.notEqual(panel.controlError(e), '');
+  panel.controlInput(e, '610');
+  assert.equal(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), true);
+  await panel.submitBox(e);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.body, '{"value":610}');
+});
+
+test('Zahl-Kasten: Halten wiederholt den Schritt nach 400 ms und endet bei pointerup', () => {
+  const panel = createDevicesPanel();
+  const timers = [];
+  panel.testWindow.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  panel.testWindow.clearTimeout = () => {};
+  const e = entity({ unique_id: 'n2', component: 'number', mode: 'box', commandable: true, min_value: 0, max_value: 800, step: 10, value: '500' });
+  const button = panel.testWindow.document.createElement('button');
+  const event = { button: 0, pointerId: 1, currentTarget: button, preventDefault() {} };
+  panel.holdStep(e, 1, event);
+  assert.equal(panel.controlValue(e), '510');
+  assert.equal(timers[0].ms, 400);
+  timers[0].fn();
+  assert.equal(panel.controlValue(e), '520');
+  assert.equal(timers[1].ms, 70);
+  button.dispatchEvent(new panel.testWindow.Event('pointerup'));
+  timers[timers.length - 1].fn();
+  assert.equal(panel.controlValue(e), '520', 'nach pointerup kein weiterer Schritt');
+});
+
+test('controlReset setzt den Entwurf auf den Geraetewert zurück', () => {
+  const panel = createDevicesPanel();
+  const e = entity({ unique_id: 't2', component: 'text', commandable: true, min_value: 0, max_value: 20, value: 'Energy Node' });
+  const el = { value: '' };
+  panel.controlInput(e, 'Neu');
+  panel.controlReset(e, el);
+  assert.equal(panel.controlFor(e).text, null);
+  assert.equal(el.value, 'Energy Node');
+});
+
+test('Gaeste ohne Schreibrecht senden keine Text- oder Zahlwerte', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const text = entity({ unique_id: 't3', component: 'text', commandable: false, value: 'a' });
+  const box = entity({ unique_id: 'n3', component: 'number', mode: 'box', commandable: false, value: '10' });
+  panel.controlInput(text, 'b');
+  panel.controlInput(box, '20');
+  await panel.submitText(text);
+  await panel.submitBox(box);
+  assert.equal(calls.length, 0);
+});

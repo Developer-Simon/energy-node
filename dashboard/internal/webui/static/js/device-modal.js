@@ -31,8 +31,17 @@
   const CONFIRM_MS = 5000;
   const ARM_MS = 400;
   const FLASH_MS = 1400;
+  // Halten eines Zahl-Schritts: erst nach HOLD_DELAY_MS, dann alle HOLD_REPEAT_MS.
+  const HOLD_DELAY_MS = 400;
+  const HOLD_REPEAT_MS = 70;
   // Timer der Bedienelemente, je Entitaet und Zweck (Schluessel "<unique_id>:<zweck>").
   const controlTimers = {};
+  // Eine Zahl aus Eingabe oder Geraetewert. Komma und Punkt sind erlaubt, Exponenten nicht.
+  const parseNumber = (raw) => {
+    const text = String(raw ?? '').trim().replace(',', '.');
+    return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+  };
+  const formatNum = (n) => (window.I18n?.formatNumber ? window.I18n.formatNumber(n) : String(n));
   const scheduleControl = (key, ms, fn) => {
     window.clearTimeout(controlTimers[key]);
     controlTimers[key] = window.setTimeout(fn, ms);
@@ -668,6 +677,183 @@
       } catch (error) {
         this.setControlStatus(entity, 'error', error.message, ERROR_MS);
       }
+    },
+
+    // Text und Zahl. Der Entwurf liegt in controlState.text (null = Geraetewert).
+    // Gueltigkeit und Aenderung werden bei jedem Aufruf neu geprueft.
+    isPassword(entity) {
+      return entity.component === 'text' && entity.mode === 'password';
+    },
+
+    // Was das Feld zeigt: der Entwurf, sonst der Geraetewert. Passwoerter starten leer.
+    controlValue(entity) {
+      const text = this.controlFor(entity).text;
+      if (text !== null) return text;
+      if (this.isPassword(entity)) return '';
+      if (entity.component === 'text') return entity.value || '';
+      const n = parseNumber(entity.value);
+      return Number.isNaN(n) ? String(entity.value ?? '') : formatNum(n);
+    },
+
+    controlInput(entity, value) {
+      this.controlFor(entity).text = String(value);
+    },
+
+    controlReset(entity, el) {
+      this.controlFor(entity).text = null;
+      if (el) el.value = this.controlValue(entity);
+    },
+
+    controlError(entity) {
+      const text = this.controlFor(entity).text;
+      if (text === null) return '';
+      return entity.component === 'text' ? this.textError(entity, text) : this.boxError(entity, text);
+    },
+
+    textError(entity, value) {
+      const chars = [...value].length;
+      const min = entity.min_value ?? 0;
+      const max = entity.max_value ?? 255;
+      if (chars === 0 && min > 0) return t('devices.controls.err_empty');
+      if (chars < min) return t('devices.controls.err_min_chars', {min});
+      if (chars > max) return t('devices.controls.err_max_chars', {max});
+      if (entity.pattern) {
+        try {
+          if (!new RegExp(entity.pattern).test(value)) return t('devices.controls.err_pattern');
+        } catch {
+          // Ein ungueltiges Muster prueft das Geraet selbst.
+        }
+      }
+      return '';
+    },
+
+    boxError(entity, raw) {
+      const n = parseNumber(raw);
+      if (Number.isNaN(n)) return t('devices.controls.err_number');
+      const unit = entity.unit_of_measurement ? ` ${entity.unit_of_measurement}` : '';
+      if (entity.min_value != null && n < entity.min_value) return t('devices.controls.err_min', {min: formatNum(entity.min_value), unit});
+      if (entity.max_value != null && n > entity.max_value) return t('devices.controls.err_max', {max: formatNum(entity.max_value), unit});
+      if (entity.step) {
+        const steps = (n - (entity.min_value ?? 0)) / entity.step;
+        if (Math.abs(steps - Math.round(steps)) > 1e-9) return t('devices.controls.err_step', {step: formatNum(entity.step), unit});
+      }
+      return '';
+    },
+
+    controlReady(entity) {
+      const text = this.controlFor(entity).text;
+      if (text === null || this.controlError(entity)) return false;
+      if (this.isPassword(entity)) return text !== '';
+      if (entity.component === 'text') return text !== (entity.value || '');
+      return parseNumber(text) !== parseNumber(entity.value);
+    },
+
+    textHint(entity) {
+      const min = entity.min_value ?? 0;
+      const max = entity.max_value ?? 255;
+      return min > 0 ? t('devices.controls.text_range', {min, max}) : t('devices.controls.text_max', {max});
+    },
+
+    // Zeichenzaehler erst ab 75 % der Hoechstlaenge.
+    textCount(entity) {
+      const max = entity.max_value ?? 255;
+      const len = [...this.controlValue(entity)].length;
+      return len < max * 0.75 ? '' : `${len}/${max}`;
+    },
+
+    rangeHint(entity) {
+      const unit = entity.unit_of_measurement ? ` ${entity.unit_of_measurement}` : '';
+      const parts = [];
+      if (entity.min_value != null && entity.max_value != null) {
+        parts.push(t('devices.controls.range', {min: formatNum(entity.min_value), max: formatNum(entity.max_value), unit}));
+      }
+      if (entity.step) parts.push(t('devices.controls.step', {step: formatNum(entity.step)}));
+      return parts.join(', ');
+    },
+
+    // Sendet einen Befehl mit Status, ohne Auswahl-Zustand. Gibt zurueck, ob er angenommen wurde.
+    async postCommand(entity, body) {
+      const ctl = this.controlFor(entity);
+      const seq = ++ctl.seq;
+      this.setControlStatus(entity, 'busy', t('devices.controls.sending'));
+      try {
+        await requestJSON(`/api/v1/entities/${encodeURIComponent(entity.unique_id)}/command`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(body),
+        });
+        if (seq === ctl.seq && ctl.status?.tone === 'busy') ctl.status = null;
+        return true;
+      } catch (error) {
+        if (seq === ctl.seq) this.setControlStatus(entity, 'error', error.message, ERROR_MS);
+        return false;
+      }
+    },
+
+    async submitText(entity) {
+      if (!entity.commandable || !this.controlReady(entity)) return;
+      const ctl = this.controlFor(entity);
+      const text = ctl.text;
+      if (await this.postCommand(entity, {payload: text}) && ctl.text === text) ctl.text = null;
+    },
+
+    async submitBox(entity) {
+      if (!entity.commandable || !this.controlReady(entity)) return;
+      const ctl = this.controlFor(entity);
+      const text = ctl.text;
+      if (await this.postCommand(entity, {value: parseNumber(text)}) && ctl.text === text) ctl.text = null;
+    },
+
+    boxValue(entity) {
+      return parseNumber(this.controlFor(entity).text ?? entity.value);
+    },
+
+    atMin(entity) {
+      return entity.min_value != null && this.boxValue(entity) <= entity.min_value;
+    },
+
+    atMax(entity) {
+      return entity.max_value != null && this.boxValue(entity) >= entity.max_value;
+    },
+
+    // Ein Schritt in Richtung dir (+1 oder -1), begrenzt auf min und max.
+    nudge(entity, dir) {
+      if (!entity.commandable) return;
+      const step = entity.step || 1;
+      const current = this.boxValue(entity);
+      let v = (Number.isNaN(current) ? (entity.min_value ?? 0) : current) + dir * step;
+      if (entity.min_value != null) v = Math.max(entity.min_value, v);
+      if (entity.max_value != null) v = Math.min(entity.max_value, v);
+      this.controlFor(entity).text = String(Math.round(v * 1e6) / 1e6);
+    },
+
+    // Gedrueckt halten: ein Schritt sofort, dann nach HOLD_DELAY_MS wiederholt, bis der Zeiger loslaesst.
+    holdStep(entity, dir, event) {
+      if (!entity.commandable || event.button !== 0) return;
+      event.preventDefault();
+      const button = event.currentTarget;
+      button.setPointerCapture?.(event.pointerId);
+      this.nudge(entity, dir);
+      let active = true;
+      let timer = null;
+      const next = (ms) => {
+        timer = window.setTimeout(() => {
+          if (!active) return;
+          this.nudge(entity, dir);
+          next(HOLD_REPEAT_MS);
+        }, ms);
+      };
+      next(HOLD_DELAY_MS);
+      const stop = () => {
+        active = false;
+        window.clearTimeout(timer);
+        button.removeEventListener('pointerup', stop);
+        button.removeEventListener('pointercancel', stop);
+        button.removeEventListener('lostpointercapture', stop);
+      };
+      button.addEventListener('pointerup', stop);
+      button.addEventListener('pointercancel', stop);
+      button.addEventListener('lostpointercapture', stop);
     },
 
     entityCategory(entity) {
