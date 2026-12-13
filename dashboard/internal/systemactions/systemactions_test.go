@@ -446,3 +446,94 @@ func TestBusyLockIsSharedBetweenExecuteAndRestartService(t *testing.T) {
 	close(runner.release)
 	wg.Wait()
 }
+
+type timezoneRunner struct {
+	calls [][]string
+	code  int
+}
+
+func (r *timezoneRunner) Run(_ context.Context, name string, args ...string) error {
+	r.calls = append(r.calls, append([]string{name}, args...))
+	if r.code == 0 {
+		return nil
+	}
+	return exec.Command("sh", "-c", fmt.Sprintf("exit %d", r.code)).Run()
+}
+
+func TestSetTimezoneCallsTheHelperWithExactArguments(t *testing.T) {
+	runner := &timezoneRunner{}
+	executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+	if err := executor.SetTimezone(context.Background(), "Europe/Berlin"); err != nil {
+		t.Fatalf("SetTimezone = %v, want nil", err)
+	}
+	want := []string{"sudo", "-n", "/usr/local/sbin/energy-node-dashboard-system-action", "set-timezone", "Europe/Berlin"}
+	if len(runner.calls) != 1 || !slices.Equal(runner.calls[0], want) {
+		t.Fatalf("helper calls %v, want [%v]", runner.calls, want)
+	}
+}
+
+func TestSetTimezoneAcceptsTheLongestAllowedName(t *testing.T) {
+	runner := &timezoneRunner{}
+	executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+	name := strings.Repeat("a", 64)
+	if err := executor.SetTimezone(context.Background(), name); err != nil {
+		t.Fatalf("SetTimezone(64 characters) = %v, want nil", err)
+	}
+	if len(runner.calls) != 1 {
+		t.Fatalf("helper calls %v, want one", runner.calls)
+	}
+}
+
+func TestSetTimezoneRejectsBadNamesBeforeTheHelper(t *testing.T) {
+	bad := []string{
+		"",
+		"/Europe/Berlin",
+		"Europe/",
+		"Europe//Berlin",
+		"Europe/../Berlin",
+		"Europe.Berlin",
+		"Europe Berlin",
+		"Europe/Berlin;reboot",
+		"Europe/Berlin\n",
+		"Europe/Käsekuchen",
+		strings.Repeat("a", 65),
+	}
+	for _, name := range bad {
+		runner := &timezoneRunner{}
+		executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+		if err := executor.SetTimezone(context.Background(), name); !errors.Is(err, ErrInvalidTimezone) {
+			t.Fatalf("SetTimezone(%q) = %v, want ErrInvalidTimezone", name, err)
+		}
+		if len(runner.calls) != 0 {
+			t.Fatalf("SetTimezone(%q) reached the helper: %v", name, runner.calls)
+		}
+	}
+}
+
+func TestSetTimezoneMapsTheHelpersRefusalToErrInvalidTimezone(t *testing.T) {
+	runner := &timezoneRunner{code: 65}
+	executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+	if err := executor.SetTimezone(context.Background(), "Europe/Atlantis"); !errors.Is(err, ErrInvalidTimezone) {
+		t.Fatalf("SetTimezone with helper exit 65 = %v, want ErrInvalidTimezone", err)
+	}
+}
+
+func TestSetTimezoneSharesTheBusyLock(t *testing.T) {
+	runner := &blockingRunner{release: make(chan struct{}), started: make(chan struct{})}
+	executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_ = executor.Execute(context.Background(), RestartMosquitto)
+	}()
+	<-runner.started
+
+	if err := executor.SetTimezone(context.Background(), "Europe/Berlin"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("SetTimezone while another action runs = %v, want ErrBusy", err)
+	}
+
+	close(runner.release)
+	wg.Wait()
+}

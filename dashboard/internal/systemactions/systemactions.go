@@ -256,3 +256,41 @@ func IsSupported(action Action) bool {
 	_, ok := actions[action]
 	return ok
 }
+
+// ErrInvalidTimezone is returned for a time zone name that the helper would
+// refuse. The name is checked here before the helper runs, and an exit status
+// 65 from the helper maps to the same error.
+var ErrInvalidTimezone = errors.New("invalid time zone")
+
+const setTimezoneVerb = "set-timezone"
+
+var timezonePattern = regexp.MustCompile(`^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$`)
+
+// ValidTimezoneName reports whether name has the form the helper accepts. The
+// file below zoneinfo is not checked here, the helper does that.
+func ValidTimezoneName(name string) bool {
+	return len(name) <= 64 && timezonePattern.MatchString(name)
+}
+
+// SetTimezone sets the system time zone to name, such as Europe/Berlin, through
+// the helper's set-timezone verb. The name follows the rules of the helper:
+// segments of letters, digits, _, + and -, joined by single slashes, at most 64
+// characters. It shares the busy lock with Execute.
+func (e *Executor) SetTimezone(ctx context.Context, name string) error {
+	if !ValidTimezoneName(name) {
+		return ErrInvalidTimezone
+	}
+	if e.helper == "" {
+		return errors.New("system action helper is not configured")
+	}
+	if err := e.acquire(); err != nil {
+		return err
+	}
+	defer e.release()
+	err := e.runner.Run(ctx, "sudo", "-n", e.helper, setTimezoneVerb, name)
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 65 {
+		return ErrInvalidTimezone
+	}
+	return err
+}

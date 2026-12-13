@@ -226,6 +226,9 @@ type RouterDependencies struct {
 	// internal/versions.
 	DpkgStatusPath string
 	OSReleasePath  string
+	// LocaltimePath ist der Link, dessen Ziel die Zeitzone nennt. Leer heisst
+	// /etc/localtime. Die Demo setzt ihn ueber ENERGY_NODE_LOCALTIME.
+	LocaltimePath string
 	// DebianVersionPath und KernelReleasePath ersetzen die Dateien mit dem
 	// Punkt-Release und dem laufenden Kernel. Leer heisst die Vorgabe.
 	DebianVersionPath string
@@ -526,6 +529,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/system/config/revisions/", handleSystemConfigRevision(dependencies.DataDir, dependencies.Auth))
 	}
 	g.HandleFunc("/api/v1/system/services/status", handleServicesStatus(dependencies.NodeAgent))
+	g.HandleFunc("/api/v1/system/timezone", handleSystemTimezone(dependencies.Auth, dependencies.SystemActions, dependencies.RestartLedger, dependencies.LocaltimePath, dependencies.AppConfigPath))
 	if configs != nil {
 		g.HandleFunc("/api/v1/configurations", handleConfigurations(configs))
 		g.HandleFunc("/api/v1/configurations/", handleConfiguration(configs, dependencies.Auth, dependencies.NodeAgent))

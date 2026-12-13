@@ -61,6 +61,7 @@ var routeTable = map[string]routeAccess{
 	"/api/v1/system/config/schema":     {group: groupOpen},
 	"/api/v1/system/config/revisions/": {group: groupOpen},
 	"/api/v1/system/services/status":   {group: groupOpen},
+	"/api/v1/system/timezone":          {group: groupOpen},
 	"/api/v1/health/storage":           {group: groupOpen},
 	"/api/v1/settings":                 {group: groupOpen},
 	"/api/v1/settings/":                {group: groupOpen},
