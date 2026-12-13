@@ -164,12 +164,22 @@ func stepScenario(serviceID, topic string) (string, bool) {
 	return id, true
 }
 
+// notificationTopic ist das Topic der Benachrichtigungen des Dienstes.
+func notificationTopic(serviceID string) string {
+	return "outstation/" + serviceID + "/notification"
+}
+
 // watchHandler verteilt die Nachrichten von mqttclient.WatchTopics. Schritte gehen
-// an den StepLog, alles andere an other. Ein unlesbarer Schritt faellt in Add weg.
-func watchHandler(serviceID string, steps *autolearn.StepLog, other func(topic string, payload []byte)) func(topic string, payload []byte) {
+// an den StepLog, Benachrichtigungen an notify, alles andere an other. Ein
+// unlesbarer Schritt faellt in Add weg.
+func watchHandler(serviceID string, steps *autolearn.StepLog, notify func(payload []byte), other func(topic string, payload []byte)) func(topic string, payload []byte) {
 	return func(topic string, payload []byte) {
 		if id, ok := stepScenario(serviceID, topic); ok {
 			_ = steps.Add(id, payload)
+			return
+		}
+		if topic == notificationTopic(serviceID) {
+			notify(payload)
 			return
 		}
 		other(topic, payload)

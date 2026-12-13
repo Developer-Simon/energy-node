@@ -1028,11 +1028,22 @@ func main() {
 		log.Printf("energy-node-dashboard: manifests unreadable: %v", err)
 	}
 	nodeAgent.SetServiceCatalog(serviceIDs, cfg.Services)
+	// Der Hub fuer den Companion entsteht vor WatchTopics, damit der Callback
+	// nie eine erst spaeter gesetzte Variable liest. Ohne Companion-Port bleibt er
+	// ungenutzt, Notify auf ihm ist dann folgenlos.
+	notifyHub := companion.NewHub()
 	// Ein einziger Aufruf, WatchTopics ersetzt die ganze Liste. Dazu kommen die
-	// Reglerschritte der Automationen fuer die Minutenaufzeichnung.
+	// Reglerschritte und Benachrichtigungen der Automationen.
 	client.WatchTopics(
-		append(nodeAgent.WatchTopicsFor(), stepTopic(automationServiceID)),
-		watchHandler(automationServiceID, minutes.steps, nodeAgent.ObserveLiveness),
+		append(nodeAgent.WatchTopicsFor(), stepTopic(automationServiceID), notificationTopic(automationServiceID)),
+		watchHandler(automationServiceID, minutes.steps,
+			func(payload []byte) {
+				if n, ok := companion.ParseNotification(payload); ok {
+					notifyHub.Notify(n)
+				}
+			},
+			nodeAgent.ObserveLiveness,
+		),
 	)
 
 	// Leistungsmessung: Messung alle 15 s, Fenster 6 h, Anlaufphase 5 min.
@@ -1449,7 +1460,7 @@ func main() {
 		if err != nil {
 			log.Printf("energy-node-dashboard: companion port disabled, certificate: %v", err)
 		} else {
-			companionHub = companion.NewHub()
+			companionHub = notifyHub
 			authManager.SetHAVerifier(companionHub)
 			companionCert = cert
 			companionFingerprint = fingerprint
