@@ -99,6 +99,10 @@ func MigrateMQTT(dir string, central CentralBroker) error {
 		if err := config.AtomicWrite(filepath.Join(dir, legacyBrokerFileName), legacyData, 0600); err != nil {
 			return err
 		}
+	} else if err := removeIfExists(filepath.Join(dir, legacyBrokerFileName)); err != nil {
+		// Eine alte mqtt-legacy.json bliebe ohne ihre gelöschte Passwortdatei
+		// in Betrieb. Sie fällt daher vor dem Umschreiben von mqtt.json weg.
+		return err
 	}
 
 	for _, key := range legacyMQTTFields {

@@ -290,3 +290,30 @@ func TestRemoveLegacyBrokerRemovesBothFilesAndToleratesMissing(t *testing.T) {
 	assertFileExists(t, filepath.Join(dir, "mqtt-legacy.json"), false)
 	assertFileExists(t, filepath.Join(dir, "mqtt_credentials.json"), false)
 }
+
+func TestMigrateMQTTNotMovedRemovesStaleLegacyFile(t *testing.T) {
+	cases := []struct {
+		name    string
+		enabled bool
+		host    string
+	}{
+		{"deaktiviert", false, "10.0.0.5"},
+		{"gleicher Broker", true, "localhost"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeTestFile(t, filepath.Join(dir, "mqtt.json"), oldMQTTJSON(t, tc.enabled, tc.host, 1883, "energy", false))
+			writeTestFile(t, filepath.Join(dir, "mqtt_credentials.json"), []byte(`{"password":"x"}`))
+			writeTestFile(t, filepath.Join(dir, "mqtt-legacy.json"), []byte(`{"host":"stale","port":1,"username":"stale"}`))
+
+			if err := MigrateMQTT(dir, testCentral); err != nil {
+				t.Fatal(err)
+			}
+
+			assertMigratedMQTT(t, dir)
+			assertFileExists(t, filepath.Join(dir, "mqtt-legacy.json"), false)
+			assertFileExists(t, filepath.Join(dir, "mqtt_credentials.json"), false)
+		})
+	}
+}
