@@ -143,7 +143,7 @@ class Settings:
     publish_allowed_prefixes: list[str] = field(default_factory=list)
     history_limit: int = 10
     history_persist: bool = True
-    ha_forward_enabled: bool = False
+    ha_forward_enabled: bool = True
     ha_forward_min_severity: str = "warning"
     latitude: Optional[float] = None
     longitude: Optional[float] = None
@@ -655,10 +655,10 @@ def load_and_validate(path: str) -> RulesDocument:
         else:
             intervals[key] = raw_value
     latitude, longitude = _validate_location(settings_raw, errors)
-    ha_forward_enabled = settings_raw.get("ha_forward_enabled", False)
+    ha_forward_enabled = settings_raw.get("ha_forward_enabled", True)
     if not isinstance(ha_forward_enabled, bool):
         errors.append("settings.ha_forward_enabled must be a boolean")
-        ha_forward_enabled = False
+        ha_forward_enabled = True
     ha_forward_min_severity = settings_raw.get("ha_forward_min_severity", "warning")
     if ha_forward_min_severity not in ("info", "warning", "critical"):
         errors.append("settings.ha_forward_min_severity must be info/warning/critical")

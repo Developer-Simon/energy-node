@@ -2321,8 +2321,14 @@ def test_learned_from_stays_out_of_state_and_history():
 
 def test_settings_ha_forward_defaults(tmp_path):
     result = automation.load_and_validate(write_doc(tmp_path, document()))
-    assert result.settings.ha_forward_enabled is False
+    assert result.settings.ha_forward_enabled is True
     assert result.settings.ha_forward_min_severity == "warning"
+
+
+def test_settings_ha_forward_explicit_off_is_kept(tmp_path):
+    doc = document(settings={**minimal_settings(), "ha_forward_enabled": False})
+    result = automation.load_and_validate(write_doc(tmp_path, doc))
+    assert result.settings.ha_forward_enabled is False
 
 
 def test_settings_ha_forward_explicit_values_are_kept(tmp_path):
@@ -2369,7 +2375,7 @@ def test_notification_event_below_min_severity_not_forwarded():
 
 
 def test_notification_event_global_off_not_forwarded():
-    ev = automation.build_notification_event(NOTIFY_ACTION, NOTIFY_SRC, automation.Settings(), at=1, event_id="x")
+    ev = automation.build_notification_event(NOTIFY_ACTION, NOTIFY_SRC, automation.Settings(ha_forward_enabled=False), at=1, event_id="x")
     assert ev["ha"] is False
 
 

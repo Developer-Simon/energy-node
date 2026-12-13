@@ -150,7 +150,7 @@
     version: 1,
     settings: { tick_interval_s: 10, settling_seconds: 60, balance_max_age_s: 30,
                 history_limit: 10, history_persist: true,
-                ha_forward_enabled: false, ha_forward_min_severity: 'warning',
+                ha_forward_enabled: true, ha_forward_min_severity: 'warning',
                 publish_allowed_prefixes: [], publish_allowed_prefixes_auto: false,
                 publish_min_interval_s: 30, regulator_interval_s: 10 },
     rules: [],

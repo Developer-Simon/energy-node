@@ -4810,6 +4810,12 @@ test('setForwardToHA removes the flag when on and stores false when off', () => 
 test('a loaded document without the HA settings gets the defaults', () => {
   const { component } = createAutomationsPanel();
   const shown = component.toDisplayDocument({ version: 1, rules: [], settings: {} });
-  assert.equal(shown.settings.ha_forward_enabled, false);
+  assert.equal(shown.settings.ha_forward_enabled, true);
   assert.equal(shown.settings.ha_forward_min_severity, 'warning');
+});
+
+test('a loaded document with ha_forward_enabled false still shows false', () => {
+  const { component } = createAutomationsPanel();
+  const shown = component.toDisplayDocument({ version: 1, rules: [], settings: { ha_forward_enabled: false } });
+  assert.equal(shown.settings.ha_forward_enabled, false);
 });
