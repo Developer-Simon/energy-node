@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -405,5 +406,29 @@ func TestSchemaRejectsHAPortExtraField(t *testing.T) {
 	}
 	if _, err := appconfig.Load(writeConfig(t, document)); err == nil {
 		t.Fatal("erwartete einen Schema-Fehler fuer ein Zusatzfeld in einem HA-Port-Abschnitt")
+	}
+}
+
+func TestParseMatchesLoadOfTemplate(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("energy-node.config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromParse, err := appconfig.Parse(raw)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	fromLoad, err := appconfig.Load(filepath.Join("energy-node.config.json"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !reflect.DeepEqual(fromParse, fromLoad) {
+		t.Fatalf("Parse = %+v, Load = %+v", fromParse, fromLoad)
+	}
+}
+
+func TestParseRejectsInvalidJSON(t *testing.T) {
+	if _, err := appconfig.Parse([]byte("{")); err == nil {
+		t.Fatal("erwartet Fehler bei ungueltigem JSON")
 	}
 }

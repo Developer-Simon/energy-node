@@ -71,6 +71,14 @@ func (a *Agent) SetServiceCatalog(ids []string, poll map[string]appconfig.Servic
 	}
 }
 
+// SetServicePolls ersetzt nur die Poll-Perioden. Der gemerkte Zustand
+// (Online, letzter Status) bleibt erhalten.
+func (a *Agent) SetServicePolls(poll map[string]appconfig.ServicePoll) {
+	a.live.mu.Lock()
+	defer a.live.mu.Unlock()
+	a.live.poll = poll
+}
+
 // WatchTopicsFor liefert die Topics, die cmd/dashboard an
 // mqttclient.WatchTopics uebergibt.
 func (a *Agent) WatchTopicsFor() []string {

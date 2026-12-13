@@ -150,27 +150,36 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("%s: Konfigurationsdatei nicht lesbar (anderer Pfad ueber -config): %w", path, err)
 	}
-	if IsSchemaVersionOne(data) {
-		migrated, _, mErr := MigrateV1toV2(data)
-		if mErr != nil {
-			return Config{}, fmt.Errorf("%s: schema_version 1 liess sich nicht auf 2 migrieren: %w", path, mErr)
-		}
-		data = migrated
-	}
-	if err := config.ValidateDocument(data, schemaJSON); err != nil {
+	cfg, err := Parse(data)
+	if err != nil {
 		return Config{}, fmt.Errorf("%s: %w", path, err)
-	}
-	var cfg Config
-	if err := json.Unmarshal(data, &cfg); err != nil {
-		return Config{}, fmt.Errorf("%s: ungueltiges JSON: %w", path, err)
-	}
-	if cfg.SchemaVersion != SchemaVersion {
-		return Config{}, fmt.Errorf("%s: schema_version %d passt nicht zu erwarteter Version %d", path, cfg.SchemaVersion, SchemaVersion)
 	}
 	return cfg, nil
 }
 
-// DevicesConfig loest die Konvention devices_dir/<name>_devices.json auf.
+// Parse validiert ein Konfigurationsdokument ohne Dateizugriff und liefert
+// die Konfiguration. Fehler nennen keinen Pfad, Load stellt ihn voran.
+func Parse(data []byte) (Config, error) {
+	if IsSchemaVersionOne(data) {
+		migrated, _, mErr := MigrateV1toV2(data)
+		if mErr != nil {
+			return Config{}, fmt.Errorf("schema_version 1 liess sich nicht auf 2 migrieren: %w", mErr)
+		}
+		data = migrated
+	}
+	if err := config.ValidateDocument(data, schemaJSON); err != nil {
+		return Config{}, err
+	}
+	var cfg Config
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return Config{}, fmt.Errorf("ungueltiges JSON: %w", err)
+	}
+	if cfg.SchemaVersion != SchemaVersion {
+		return Config{}, fmt.Errorf("schema_version %d passt nicht zu erwarteter Version %d", cfg.SchemaVersion, SchemaVersion)
+	}
+	return cfg, nil
+}
+
 func (c Config) DevicesConfig(name string) string {
 	return filepath.Join(c.Paths.DevicesDir, name+"_devices.json")
 }
