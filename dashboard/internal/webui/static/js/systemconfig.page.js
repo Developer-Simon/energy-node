@@ -141,7 +141,12 @@
       announceSaved(restartRequired, reloaded) {
         this.$store.toasts.push(t('config.toast.saved'));
         if (restartRequired.length) {
-          this.$store.toasts.push(`${t('settings.system.config.restart_required')} ${restartRequired.join(', ')}`, 'warning');
+          // Ziele sind Dienst-IDs; bekannte bekommen ihren Katalognamen, unbekannte bleiben als ID.
+          const names = restartRequired.map((id) => {
+            const key = `performance.js.unit.${id}`;
+            return window.I18n && window.I18n.has(key) ? t(key) : id;
+          });
+          this.$store.toasts.push(`${t('settings.system.config.restart_required')} ${names.join(', ')}`, 'warning');
         }
         for (const [service, status] of Object.entries(reloaded)) {
           if (status === 'ok') continue;

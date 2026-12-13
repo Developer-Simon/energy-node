@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -53,7 +55,8 @@ func newRollbackFixture(t *testing.T, change *performance.Change) rollbackFixtur
 			Configs:    apply.configs,
 			SystemPath: apply.configPath,
 			DataDir:    apply.writer.DataDir,
-			NodeRates:  apply.rates,
+			Reloader:   apply.reloader,
+			ApplyLive:  apply.rates.apply,
 			Changes:    monitor,
 		},
 	}
@@ -191,6 +194,38 @@ func TestRollbackOnlyUnchanged(t *testing.T) {
 	}
 	if state := fx.monitor.CurrentChange().State; state != "undone" {
 		t.Fatalf("state %q, want undone", state)
+	}
+}
+
+func TestRollbackRouteReloadsTheService(t *testing.T) {
+	change := performance.Change{
+		At:        time.Now(),
+		Before:    map[performance.RowID]float64{performance.RowShelly: 20},
+		After:     map[performance.RowID]float64{performance.RowShelly: 30},
+		Expected:  50,
+		Available: 60,
+		State:     "running",
+	}
+	fx := newRollbackFixture(t, &change)
+	// Nach der Übernahme stehen 30 in der Datei und auf der Seite.
+	system := readJSONFile(t, fx.apply.configPath)
+	system["services"].(map[string]any)["shelly"].(map[string]any)["poll_interval_s"] = float64(30)
+	encoded, err := json.Marshal(system)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fx.apply.configPath, encoded, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	fx.rates.Services["shelly"] = 30
+	cookie, csrfToken := loginAsAdmin(t, fx.router)
+
+	recorder := postRollback(fx.router, cookie, csrfToken, `{}`)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if !reflect.DeepEqual(fx.apply.reloader.calls, []string{"shelly"}) {
+		t.Fatalf("Reloader-Aufrufe %v, erwartet [shelly]", fx.apply.reloader.calls)
 	}
 }
 

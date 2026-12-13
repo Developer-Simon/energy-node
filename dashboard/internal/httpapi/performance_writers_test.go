@@ -34,7 +34,7 @@ func TestSaveSystemConfigReturnsRestartSorted(t *testing.T) {
 		t.Fatalf("saveSystemConfig: %v", err)
 	}
 	if len(result.Restart) == 0 {
-		t.Fatal("Restart ist leer, erwartet mqtt und paths")
+		t.Fatal("Restart ist leer, erwartet die Ziele von mqtt und paths")
 	}
 	if !sort.StringsAreSorted(result.Restart) {
 		t.Fatalf("Restart nicht sortiert: %v", result.Restart)

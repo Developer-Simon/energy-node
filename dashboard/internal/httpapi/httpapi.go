@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/basepath"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/companion"
@@ -143,12 +144,16 @@ type RouterDependencies struct {
 	StorageFallback func() string
 	// PerformanceStatus liefert den Befund performance_over_budget. Er haengt am
 	// Knoten NodeDeviceID.
-	PerformanceStatus  diagnostics.PerformanceStatus
-	NodeDeviceID       string
-	MQTT               mqttclient.StatusProvider
-	MQTTReconfigure    MQTTReconfigurer
-	MQTTCredentials    *mqttclient.CredentialStore
-	Reloader           DeviceReloader
+	PerformanceStatus diagnostics.PerformanceStatus
+	NodeDeviceID      string
+	MQTT              mqttclient.StatusProvider
+	MQTTReconfigure   MQTTReconfigurer
+	MQTTCredentials   *mqttclient.CredentialStore
+	Reloader          DeviceReloader
+	ConfigReloader    ConfigReloader
+	ApplyLiveConfig   func(appconfig.Config)
+	// RestartLedger merkt die Dienste mit ausstehendem Neustart, geteilt mit PerformanceDeps.
+	RestartLedger      *RestartLedger
 	Auth               *auth.Manager
 	SystemActions      SystemActionExecutor
 	DeviceFilter       *devicefilter.Store
@@ -493,6 +498,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/system/restart-dashboard", handleSystemAction(dependencies.Auth, dependencies.SystemActions, systemactions.RestartDashboard))
 		g.HandleFunc("/api/v1/system/reboot", handleSystemAction(dependencies.Auth, dependencies.SystemActions, systemactions.Reboot))
 		g.HandleFunc("/api/v1/system/poweroff", handleSystemAction(dependencies.Auth, dependencies.SystemActions, systemactions.Poweroff))
+		g.HandleFunc("/api/v1/system/services/restart", handleServicesRestart(dependencies.Auth, dependencies.SystemActions, dependencies.RestartLedger))
 	}
 	if dependencies.ServiceLogs != nil {
 		g.HandleFunc("/api/v1/system/logs", handleServiceLogs(dependencies.Auth, dependencies.ServiceLogs))
@@ -519,7 +525,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/backup/import/result", backupDeps.handleImportResult(dependencies.Auth))
 	}
 	if dependencies.AppConfigPath != "" {
-		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, nil, dependencies.SystemActions))
+		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, dependencies.ConfigReloader, dependencies.SystemActions, dependencies.ApplyLiveConfig, dependencies.RestartLedger))
 		g.HandleFunc("/api/v1/system/config/schema", handleSystemConfigSchema())
 	}
 	if configs != nil {

@@ -25,9 +25,18 @@ const (
 	TailscaleRestart  Action = "tailscale-restart"
 	StopServices      Action = "stop-services"
 	StartServices     Action = "start-services"
+	RestartServices   Action = "restart-services"
 )
 
 var ErrBusy = errors.New("a system action is already running")
+
+// ErrInvalidService is returned for a service key that RestartService does not
+// accept. It is checked before the helper runs.
+var ErrInvalidService = errors.New("invalid service")
+
+// ErrServiceNotEnabled is returned when the helper refuses a restart because
+// the unit is not enabled (exit status 66).
+var ErrServiceNotEnabled = errors.New("service is not enabled")
 
 var actions = map[Action]struct{}{
 	RestartDashboard:  {},
@@ -41,6 +50,7 @@ var actions = map[Action]struct{}{
 	TailscaleRestart:  {},
 	StopServices:      {},
 	StartServices:     {},
+	RestartServices:   {},
 }
 
 type Runner interface {
@@ -92,6 +102,52 @@ func (e *Executor) Execute(ctx context.Context, action Action) error {
 		return nil
 	}
 	return err
+}
+
+// fixedServiceKeys are the config.json keys that RestartService accepts besides
+// the ha_ keys. They match the restart-service keys of the helper.
+var fixedServiceKeys = map[string]struct{}{
+	"automation":  {},
+	"battery_soc": {},
+	"shelly":      {},
+	"trucki":      {},
+	"tuya":        {},
+	"apsystems":   {},
+}
+
+var haServiceKeyPattern = regexp.MustCompile(`^ha_[a-z0-9_]{1,40}$`)
+
+// RestartService restarts the one service of key service, the key of
+// config.json, through the helper's restart-service verb. battery_soc becomes
+// battery-soc, ha_nina becomes ha-nina and ha_forecast_solar ha-forecast_solar. Any other key returns
+// ErrInvalidService without running anything. It shares the busy lock with
+// Execute.
+func (e *Executor) RestartService(ctx context.Context, service string) error {
+	_, fixed := fixedServiceKeys[service]
+	if !fixed && !haServiceKeyPattern.MatchString(service) {
+		return ErrInvalidService
+	}
+	if e.helper == "" {
+		return errors.New("system action helper is not configured")
+	}
+	if err := e.acquire(); err != nil {
+		return err
+	}
+	defer e.release()
+	// Only the first underscore becomes a dash, the domain of an ha_ key keeps its underscores.
+	unit := strings.Replace(service, "_", "-", 1)
+	err := e.runner.Run(ctx, "sudo", "-n", e.helper, "restart-service", unit)
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 66 {
+		return ErrServiceNotEnabled
+	}
+	return err
+}
+
+// ServiceRestarter is the single-service part of Executor. The services
+// endpoint takes it from the SystemActions value by a type check.
+type ServiceRestarter interface {
+	RestartService(context.Context, string) error
 }
 
 // acquire takes the busy lock shared by every helper call of this Executor.

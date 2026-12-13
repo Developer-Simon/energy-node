@@ -9,10 +9,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/performance"
@@ -22,22 +24,24 @@ import (
 
 type recordingReloader struct {
 	calls []string
+	err   error
 }
 
 func (r *recordingReloader) ReloadService(deviceID string) error {
 	r.calls = append(r.calls, deviceID)
-	return nil
+	return r.err
 }
 
+// recordingRates hält die Live-Übernahme fest, also den Takt des Knotens.
 type recordingRates struct {
 	calls      int
 	poll, mult float64
 }
 
-func (r *recordingRates) SetRates(poll, mult float64) {
+func (r *recordingRates) apply(cfg appconfig.Config) {
 	r.calls++
-	r.poll = poll
-	r.mult = mult
+	r.poll = cfg.Dashboard.NodePollIntervalS
+	r.mult = cfg.Dashboard.NodeDiagnosticPollMultiplier
 }
 
 type applyFixture struct {
@@ -87,7 +91,7 @@ func newApplyFixture(t *testing.T) applyFixture {
 		SystemPath: configPath,
 		DataDir:    t.TempDir(),
 		Reloader:   fixture.reloader,
-		NodeRates:  fixture.rates,
+		ApplyLive:  fixture.rates.apply,
 	}
 	return fixture
 }
@@ -262,7 +266,7 @@ func TestApplyTargetOnlyHasNoChange(t *testing.T) {
 		t.Fatalf("performance_target_pct %d, erwartet 40", current.PerformanceTargetPct)
 	}
 	if fx.rates.calls != 0 {
-		t.Fatal("NodeRates bei reiner Zielprozent aufgerufen")
+		t.Fatal("ApplyLive bei reiner Zielprozent aufgerufen")
 	}
 }
 
@@ -309,7 +313,7 @@ func applyContains(values []string, want string) bool {
 
 // applyEndpointRouter wires POST /api/v1/performance/apply to the fixture's
 // stores and files, behind the authenticated router.
-func applyEndpointRouter(t *testing.T) (http.Handler, *auth.Manager) {
+func applyEndpointRouter(t *testing.T) (http.Handler, *auth.Manager, applyFixture) {
 	t.Helper()
 	fixture := newApplyFixture(t)
 	manager, err := auth.NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
@@ -329,11 +333,12 @@ func applyEndpointRouter(t *testing.T) (http.Handler, *auth.Manager) {
 			Configs:    fixture.configs,
 			SystemPath: fixture.configPath,
 			DataDir:    fixture.writer.DataDir,
-			NodeRates:  fixture.rates,
+			Reloader:   fixture.reloader,
+			ApplyLive:  fixture.rates.apply,
 		},
 	}
 	router := NewAuthenticatedRouter(registry.New(), fixture.configs, fixture.store, nil, nil, nil, nil, nil, deps)
-	return router, manager
+	return router, manager, fixture
 }
 
 func postApply(router http.Handler, cookie *http.Cookie, csrfToken, body string) *httptest.ResponseRecorder {
@@ -349,8 +354,21 @@ func postApply(router http.Handler, cookie *http.Cookie, csrfToken, body string)
 	return recorder
 }
 
+func TestPerformanceApplyRouteReloadsTheService(t *testing.T) {
+	router, _, fx := applyEndpointRouter(t)
+	cookie, csrfToken := loginAsAdmin(t, router)
+
+	recorder := postApply(router, cookie, csrfToken, `{"rates":{"shelly":30}}`)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if !reflect.DeepEqual(fx.reloader.calls, []string{"shelly"}) {
+		t.Fatalf("Reloader-Aufrufe %v, erwartet [shelly]", fx.reloader.calls)
+	}
+}
+
 func TestApplyEndpointRequiresCSRF(t *testing.T) {
-	router, _ := applyEndpointRouter(t)
+	router, _, _ := applyEndpointRouter(t)
 	cookie, _ := loginAsAdmin(t, router)
 
 	recorder := postApply(router, cookie, "", `{"rates":{"live_update":5}}`)
@@ -360,7 +378,7 @@ func TestApplyEndpointRequiresCSRF(t *testing.T) {
 }
 
 func TestApplyEndpointReturnsExpected(t *testing.T) {
-	router, _ := applyEndpointRouter(t)
+	router, _, _ := applyEndpointRouter(t)
 	cookie, csrfToken := loginAsAdmin(t, router)
 
 	recorder := postApply(router, cookie, csrfToken, `{"rates":{"live_update":5}}`)
@@ -382,7 +400,7 @@ func TestApplyEndpointReturnsExpected(t *testing.T) {
 }
 
 func TestApplyEndpointChecksRowRights(t *testing.T) {
-	router, manager := applyEndpointRouter(t)
+	router, manager, _ := applyEndpointRouter(t)
 	cookie, csrfToken := loginWithRoles(t, router, manager, "einrichter", []string{auth.RoleEditSetup})
 
 	// edit_setup darf die Live-Aktualisierung, aber nicht die Dienstperiode von shelly.
@@ -511,7 +529,8 @@ func applyEndpointRouterWith(t *testing.T, changes ChangeStore) (http.Handler, *
 			Configs:    fixture.configs,
 			SystemPath: fixture.configPath,
 			DataDir:    fixture.writer.DataDir,
-			NodeRates:  fixture.rates,
+			Reloader:   fixture.reloader,
+			ApplyLive:  fixture.rates.apply,
 			Changes:    changes,
 		},
 	}

@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.2-pre.11 (2026-12-07)
+## v0.12.2-pre.12 (2026-12-07)
 
 ### Features
 
@@ -14,6 +14,10 @@
 - **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
 - **dashboard:** discard all unsaved automation changes next to Save (#330) (0f2f90e)
 - **automations:** forward notifications to Home Assistant (#334) (f3b7731)
+- **dashboard:** derive restart and reload targets from a config change (2a0b18d)
+- **dashboard:** remember which parts still need a restart (f36f37a)
+- **dashboard:** let the system action helper restart single services (c19e01d)
+- **dashboard:** add an endpoint to restart the services (5bb7e7f)
 - **automation:** add Home Assistant forwarding settings to the rules schema (9669401)
 - **companion:** buffer automation notifications for the companion stream (fbf09e9)
 - **dashboard:** relay automation notifications to the companion (21113db)
@@ -48,6 +52,15 @@
 ### Fixes
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
+- **dashboard:** reload changed service fields and include every service (799ab24)
+- **dashboard:** reload the services after saving the system configuration (40ff38a)
+- **dashboard:** keep the live poll rates valid and current after saving (3295bb9)
+- **dashboard:** reject configurations that keep the dashboard from starting (93c012e)
+- **dashboard:** check the default wake webhook port as well (1024dd1)
+- **dashboard:** keep the underscores of a port domain (ed707cd)
+- **dashboard:** name the parts that need a restart after saving (c53c472)
+- **dashboard:** reload a service even when it also needs a restart (f9c9a8d)
+- **dashboard:** apply saved system settings and report pending restarts (#336)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **automations:** keep the settings grid aligned below the severity choice (81958cf)
 - **automations:** keep the operate save from leaving a phantom unsaved change (439a066)
@@ -65,6 +78,7 @@
 
 ### Refactors
 
+- **dashboard:** parse the configuration without a file and swap service poll rates (3797cd6)
 - **energy:** move the plant renderer into a shared devicemap-live core (99e8dbd)
 - **settings:** retire status_bar_items, the status popover shows every value (4a944fb)
 - **settings:** drop the status field chooser from settings and installer (1b4cce1)
@@ -79,6 +93,7 @@
 
 ### Style
 
+- **dashboard:** restore the DevicesConfig comment (b338a4b)
 - **automations:** group the unsaved count and discard action with Save (1b4ecfb)
 - **overview:** give the device map card the same title header as the other cards (9926343)
 - **overview:** drop the glass label from the device map card comment (979149d)
@@ -88,6 +103,7 @@
 
 ### Chores
 
+- **webui:** bump the cache marker of the system config page (37487ab)
 - **dashboard:** bump asset versions for the forwarding UI (575ea82)
 - **automations:** add a tour target on the service settings (320d9a3)
 - **dashboard:** bump cache marks for the discard action (7d9eb64)

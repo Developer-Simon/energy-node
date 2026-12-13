@@ -964,7 +964,7 @@ func main() {
 	mqttLogger := log.New(os.Stdout, "mqttclient: ", log.LstdFlags)
 
 	client := mqttclient.NewWithContextAndFilter(ctx, mqttCfg, reg, mqttLogger, deviceFilterStore)
-	client.SetVerboseLogging(strings.EqualFold(cfg.Dashboard.LogLevel, "debug"))
+	client.SetVerboseLogging(strings.EqualFold(cfg.Logging.Level, "debug"))
 	client.SetStateObserver(func(changes []registry.StateChange) {
 		runtimeStore.ObserveChanges(changes)
 		origin.observeStates(time.Now(), changes)
@@ -1028,6 +1028,16 @@ func main() {
 		log.Printf("energy-node-dashboard: manifests unreadable: %v", err)
 	}
 	nodeAgent.SetServiceCatalog(serviceIDs, cfg.Services)
+	// restartLedger merkt die Dienste, deren gespeicherte Änderung auf einen Neustart wartet.
+	// Router und Performance-Übernahme teilen sich dieselbe Instanz.
+	restartLedger := httpapi.NewRestartLedger()
+	// applyLive übernimmt die Werte, die ohne Neustart greifen. Sie läuft nach dem
+	// Speichern der Systemkonfiguration, im Router und bei der Performance-Übernahme.
+	applyLive := func(next appconfig.Config) {
+		nodeAgent.SetRates(next.Dashboard.NodePollIntervalS, next.Dashboard.NodeDiagnosticPollMultiplier)
+		client.SetVerboseLogging(strings.EqualFold(next.Logging.Level, "debug"))
+		nodeAgent.SetServicePolls(next.Services)
+	}
 	// Der Hub fuer den Companion entsteht vor WatchTopics, damit der Callback
 	// nie eine erst spaeter gesetzte Variable liest. Ohne Companion-Port bleibt er
 	// ungenutzt, Notify auf ihm ist dann folgenlos.
@@ -1173,9 +1183,12 @@ func main() {
 				}
 			}
 		}
+		// Die Dienst-Perioden kommen vom Agenten, damit sie nach dem Speichern
+		// der Systemkonfiguration aktuell sind und nicht vom Start stammen.
+		polls := nodeAgent.ServicePolls()
 		for id := range perfUnits {
 			rates.Services[id] = 10
-			if svc, ok := cfg.Services[id]; ok && svc.PollIntervalS > 0 {
+			if svc, ok := polls[id]; ok && svc.PollIntervalS > 0 {
 				rates.Services[id] = svc.PollIntervalS
 			}
 		}
@@ -1511,6 +1524,9 @@ func main() {
 		MQTTReconfigure:      client,
 		MQTTCredentials:      mqttCredentialStore,
 		Reloader:             client,
+		ConfigReloader:       client,
+		ApplyLiveConfig:      applyLive,
+		RestartLedger:        restartLedger,
 		Auth:                 authManager,
 		AdminAuthWarningKey:  adminAuthWarningKey,
 		SystemActions:        systemExecutor,
@@ -1599,19 +1615,21 @@ func main() {
 		CompanionFingerprint: companionFingerprint,
 		EventStreams:         eventStreams,
 		Performance: &httpapi.PerformanceDeps{
-			Provider:   perfProvider,
-			Rates:      performanceRates,
-			Automation: performanceAutomation,
-			Learning:   &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow},
-			Floors:     perfFloors,
-			Changes:    perfMonitor,
-			Auth:       authManager,
-			Settings:   settingsStore,
-			Configs:    configManager,
-			SystemPath: *configPath,
-			DataDir:    dataDir,
-			Executor:   systemExecutor,
-			NodeRates:  nodeAgent,
+			Provider:      perfProvider,
+			Rates:         performanceRates,
+			Automation:    performanceAutomation,
+			Learning:      &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow},
+			Floors:        perfFloors,
+			Changes:       perfMonitor,
+			Auth:          authManager,
+			Settings:      settingsStore,
+			Configs:       configManager,
+			SystemPath:    *configPath,
+			DataDir:       dataDir,
+			Executor:      systemExecutor,
+			Reloader:      client,
+			ApplyLive:     applyLive,
+			RestartLedger: restartLedger,
 		},
 	})))
 

@@ -133,3 +133,34 @@ func TestServiceWindowUsesPollSettings(t *testing.T) {
 		t.Fatalf("unknown window = %v, want 120s", got)
 	}
 }
+
+func TestSetServicePollsKeepsTheState(t *testing.T) {
+	now := time.Unix(10_000, 0)
+	a := livenessAgent(t, now)
+	a.ObserveLiveness("outstation/shelly/status/online", []byte("1"))
+	a.ObserveLiveness("outstation/shelly/settings/status", []byte(`{"runtime_status":"ok","last_update":10000}`))
+	a.SetServicePolls(map[string]appconfig.ServicePoll{
+		"shelly": {PollIntervalS: 10, DiagnosticPollMultiplier: 3}, // Fenster 30 + 60
+	})
+	if !a.ServiceStatus("shelly").Received {
+		t.Fatal("Received nach SetServicePolls verloren")
+	}
+	if got := a.ServiceWindow("shelly"); got != 90*time.Second {
+		t.Fatalf("shelly window = %v, want 90s", got)
+	}
+}
+
+func TestServicePollsReturnsTheNewValues(t *testing.T) {
+	now := time.Unix(10_000, 0)
+	a := livenessAgent(t, now)
+	a.SetServicePolls(map[string]appconfig.ServicePoll{
+		"shelly": {PollIntervalS: 10, DiagnosticPollMultiplier: 3},
+	})
+	got := a.ServicePolls()
+	if want := (appconfig.ServicePoll{PollIntervalS: 10, DiagnosticPollMultiplier: 3}); got["shelly"] != want {
+		t.Fatalf("ServicePolls()[shelly] = %+v, want %+v", got["shelly"], want)
+	}
+	if _, ok := got["apsystems"]; ok {
+		t.Fatal("ServicePolls() still holds the replaced map entries")
+	}
+}

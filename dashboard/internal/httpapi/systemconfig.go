@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"time"
 
@@ -21,34 +20,13 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/systemactions"
 )
 
-// restartRequiredFields listet die JSON-Pfade, deren Aenderung ein
-// Neustart erfordert: alles, was die Identitaet einer Verbindung oder
-// eines Topics bestimmt. Alle uebrigen Felder uebernehmen die Dienste
-// ueber outstation/<id>/config/reload ohne Neustart.
-var restartRequiredFields = []string{
-	"mqtt",
-	"paths",
-	"dashboard.node_device_id",
-	"services.apsystems.service_id",
-	"services.battery_soc.service_id",
-	"services.shelly.service_id",
-	"services.trucki.service_id",
-	"services.tuya.service_id",
-	"services.automation.service_id",
-	"dashboard.port",
-	"dashboard.bind_address",
-	"dashboard.tls",
-	"dashboard.admin_username",
-	"dashboard.admin_password_file",
-}
-
 // ConfigReloader schickt einem Dienst die Aufforderung, seine
 // Konfiguration neu zu laden, und meldet das Ergebnis je Dienst.
 type ConfigReloader interface {
 	ReloadService(deviceID string) error
 }
 
-func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloader ConfigReloader, executor SystemActionExecutor) http.HandlerFunc {
+func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloader ConfigReloader, executor SystemActionExecutor, applyLive func(appconfig.Config), ledger *RestartLedger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -59,7 +37,7 @@ func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloade
 			}
 			var document json.RawMessage = data
 			revisions, _ := systemConfigRevisions(dataDir)
-			writeJSONStatus(w, http.StatusOK, map[string]any{"config": document, "revisions": revisions})
+			writeJSONStatus(w, http.StatusOK, map[string]any{"config": document, "revisions": revisions, "restart_pending": ledger.Pending()})
 		case http.MethodPut:
 			if !requireHTTPS(w, r) {
 				return
@@ -76,10 +54,12 @@ func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloade
 				return
 			}
 			result, err := saveSystemConfig(r.Context(), systemConfigDeps{
-				Path:     path,
-				DataDir:  dataDir,
-				Reloader: reloader,
-				Executor: executor,
+				Path:      path,
+				DataDir:   dataDir,
+				Reloader:  reloader,
+				Executor:  executor,
+				ApplyLive: applyLive,
+				Ledger:    ledger,
 			}, body)
 			if err != nil {
 				var saveErr *saveError
@@ -94,6 +74,7 @@ func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloade
 				"config":           json.RawMessage(body),
 				"restart_required": result.Restart,
 				"reloaded":         result.Reloaded,
+				"restart_pending":  ledger.Pending(),
 			})
 		default:
 			w.Header().Set("Allow", "GET, PUT")
@@ -197,108 +178,4 @@ func writeSystemConfigRevision(dataDir string, data []byte) error {
 	}
 
 	return nil
-}
-
-// changedRestartFields vergleicht zwei JSON-Dokumente und liefert die
-// Pfade aus restartRequiredFields, die sich unterscheiden. Ein Pfad wie
-// "mqtt" vergleicht den ganzen Abschnitt, "dashboard.node_device_id" nur das Blatt.
-func changedRestartFields(previous, next []byte) []string {
-	var prevDoc, nextDoc map[string]any
-	if err := json.Unmarshal(previous, &prevDoc); err != nil {
-		return nil
-	}
-	if err := json.Unmarshal(next, &nextDoc); err != nil {
-		return nil
-	}
-
-	var changed []string
-	for _, path := range restartRequiredFields {
-		prevVal := getPath(prevDoc, path)
-		nextVal := getPath(nextDoc, path)
-		if !reflect.DeepEqual(prevVal, nextVal) {
-			changed = append(changed, path)
-		}
-	}
-	return changed
-}
-
-// serviceDeviceIDs liefert alle Dienst-/Node-IDs aus dem JSON-Dokument.
-// Das sind die service_id-Werte aller Eintraege unter "services" plus "dashboard.node_device_id".
-func serviceDeviceIDs(data []byte) []string {
-	var doc map[string]any
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil
-	}
-
-	var ids []string
-
-	// dashboard.node_device_id
-	if dashVal, ok := doc["dashboard"]; ok {
-		if dash, ok := dashVal.(map[string]any); ok {
-			if id, ok := dash["node_device_id"].(string); ok && id != "" {
-				ids = append(ids, id)
-			}
-		}
-	}
-
-	// services.*.service_id
-	if servicesVal, ok := doc["services"]; ok {
-		if services, ok := servicesVal.(map[string]any); ok {
-			for _, serviceVal := range services {
-				if service, ok := serviceVal.(map[string]any); ok {
-					if id, ok := service["service_id"].(string); ok && id != "" {
-						ids = append(ids, id)
-					}
-				}
-			}
-		}
-	}
-
-	if len(ids) == 0 {
-		return nil
-	}
-	sort.Strings(ids)
-	// Duplikate entfernen.
-	j := 0
-	for i := 1; i < len(ids); i++ {
-		if ids[i] != ids[j] {
-			j++
-			ids[j] = ids[i]
-		}
-	}
-	return ids[:j+1]
-}
-
-// getPath liest einen Wert aus einem verschachtelten Dokument anhand eines
-// Pfads in Punktschreibweise, z.B. "services.shelly.service_id" oder "mqtt".
-func getPath(doc map[string]any, path string) any {
-	if doc == nil {
-		return nil
-	}
-
-	var parts []string
-	var current string
-	for _, ch := range path {
-		if ch == '.' {
-			if current != "" {
-				parts = append(parts, current)
-			}
-			current = ""
-		} else {
-			current += string(ch)
-		}
-	}
-	if current != "" {
-		parts = append(parts, current)
-	}
-
-	var currentValue any = doc
-	for _, part := range parts {
-		if m, ok := currentValue.(map[string]any); ok {
-			currentValue = m[part]
-		} else {
-			return nil
-		}
-	}
-	return currentValue
 }

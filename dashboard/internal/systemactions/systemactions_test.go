@@ -3,7 +3,10 @@ package systemactions
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -351,4 +354,95 @@ func TestShutdownActionsStillReportARealFailure(t *testing.T) {
 	if err := executor.Execute(context.Background(), Reboot); err == nil {
 		t.Fatal("exit status 1 was swallowed")
 	}
+}
+
+// exitRunner ends every call with the given exit status, the way the helper
+// reports a refusal (66 for a service that is not enabled).
+type exitRunner struct {
+	code int
+}
+
+func (r *exitRunner) Run(context.Context, string, ...string) error {
+	return exec.Command("sh", "-c", fmt.Sprintf("exit %d", r.code)).Run()
+}
+
+func TestExecutorSupportsRestartServices(t *testing.T) {
+	runner := &recordingRunner{}
+	executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+	if err := executor.Execute(context.Background(), RestartServices); err != nil {
+		t.Fatalf("Execute(RestartServices) = %v, want nil", err)
+	}
+	if runner.args[len(runner.args)-1] != "restart-services" {
+		t.Fatalf("runner args = %#v, want last arg %q", runner.args, "restart-services")
+	}
+}
+
+func TestRestartServiceUsesTheHelperWithDashedUnitKeys(t *testing.T) {
+	cases := map[string]string{
+		"battery_soc":       "battery-soc",
+		"ha_nina":           "ha-nina",
+		"ha_forecast_solar": "ha-forecast_solar",
+		"shelly":            "shelly",
+		"automation":        "automation",
+		"trucki":            "trucki",
+		"tuya":              "tuya",
+		"apsystems":         "apsystems",
+	}
+	for service, unit := range cases {
+		runner := &recordingRunner{}
+		executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+		if err := executor.RestartService(context.Background(), service); err != nil {
+			t.Fatalf("RestartService(%s) = %v, want nil", service, err)
+		}
+		want := []string{"-n", "/usr/local/sbin/energy-node-dashboard-system-action", "restart-service", unit}
+		if runner.name != "sudo" || !slices.Equal(runner.args, want) {
+			t.Fatalf("RestartService(%s) ran %s %#v, want sudo %#v", service, runner.name, runner.args, want)
+		}
+	}
+}
+
+func TestRestartServiceRejectsUnknownServicesBeforeAnyCall(t *testing.T) {
+	for _, service := range []string{"", "dashboard", "mosquitto", "caddy", "tailscale", "ha_../x", "ha_", "ha_" + strings.Repeat("a", 41), "HA_nina", "battery-soc", "shelly; reboot"} {
+		runner := &recordingRunner{}
+		executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+		if err := executor.RestartService(context.Background(), service); !errors.Is(err, ErrInvalidService) {
+			t.Fatalf("RestartService(%q) = %v, want ErrInvalidService", service, err)
+		}
+		if runner.name != "" {
+			t.Fatalf("RestartService(%q) called %s, want no call", service, runner.name)
+		}
+	}
+}
+
+func TestRestartServiceMapsExitCode66ToNotEnabled(t *testing.T) {
+	runner := &exitRunner{code: 66}
+	executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+	if err := executor.RestartService(context.Background(), "tuya"); !errors.Is(err, ErrServiceNotEnabled) {
+		t.Fatalf("RestartService with exit 66 = %v, want ErrServiceNotEnabled", err)
+	}
+	failing := &exitRunner{code: 1}
+	executor = NewExecutor(failing, "/usr/local/sbin/energy-node-dashboard-system-action")
+	if err := executor.RestartService(context.Background(), "tuya"); err == nil || errors.Is(err, ErrServiceNotEnabled) {
+		t.Fatalf("RestartService with exit 1 = %v, want a plain failure", err)
+	}
+}
+
+func TestBusyLockIsSharedBetweenExecuteAndRestartService(t *testing.T) {
+	runner := &blockingRunner{release: make(chan struct{}), started: make(chan struct{})}
+	executor := NewExecutor(runner, "/usr/local/sbin/energy-node-dashboard-system-action")
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_ = executor.Execute(context.Background(), RestartServices)
+	}()
+	<-runner.started
+
+	if err := executor.RestartService(context.Background(), "shelly"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("RestartService while restart-services runs = %v, want ErrBusy", err)
+	}
+
+	close(runner.release)
+	wg.Wait()
 }

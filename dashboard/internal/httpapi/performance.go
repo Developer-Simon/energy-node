@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/autolearn"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
@@ -48,7 +49,12 @@ type PerformanceDeps struct {
 	SystemPath string
 	DataDir    string
 	Executor   SystemActionExecutor
-	NodeRates  interface{ SetRates(float64, float64) }
+	// Reloader schickt den geänderten Diensten die Aufforderung zum Nachladen.
+	Reloader ConfigReloader
+	// ApplyLive übernimmt Takt und Dienstperioden ohne Neustart, wie beim Speichern.
+	ApplyLive func(appconfig.Config)
+	// RestartLedger merkt die Dienste mit ausstehendem Neustart, geteilt mit dem Router.
+	RestartLedger *RestartLedger
 
 	// Automation gives the active rules and scenarios for the breakdown and the
 	// regulator row. Nil means no entries, the regulator row stays as it was.
@@ -588,7 +594,9 @@ func handlePerformanceApply(deps *PerformanceDeps, now func() time.Time) http.Ha
 			SystemPath: deps.SystemPath,
 			DataDir:    deps.DataDir,
 			Executor:   deps.Executor,
-			NodeRates:  deps.NodeRates,
+			Reloader:   deps.Reloader,
+			ApplyLive:  deps.ApplyLive,
+			Ledger:     deps.RestartLedger,
 		}
 		resp, err := writer.Apply(r.Context(), req, rows, func(right string) bool {
 			return auth.HasRole(user, performanceRightRole(right))
@@ -713,7 +721,9 @@ func handlePerformanceRollback(deps *PerformanceDeps, now func() time.Time) http
 				SystemPath: deps.SystemPath,
 				DataDir:    deps.DataDir,
 				Executor:   deps.Executor,
-				NodeRates:  deps.NodeRates,
+				Reloader:   deps.Reloader,
+				ApplyLive:  deps.ApplyLive,
+				Ledger:     deps.RestartLedger,
 			}
 			_, err := writer.Apply(r.Context(), ApplyRequest{Rates: rates}, rows, func(right string) bool {
 				return auth.HasRole(user, performanceRightRole(right))

@@ -45,6 +45,15 @@ chmod +x "$tmp/helper"
 sed -i "s|^SYSTEMCTL=\"/bin/systemctl\"|SYSTEMCTL=\"$tmp/systemctl\"|" "$tmp/helper"
 grep -q "^SYSTEMCTL=\"$tmp/systemctl\"" "$tmp/helper" || fail "test setup: SYSTEMCTL was not replaced"
 
+# restart-service resolves ha-<domain> through the manifest folder and the HACS
+# folder, so both point at temp dirs. Only ha_nina.json exists, as a manifest.
+mkdir -p "$tmp/manifests" "$tmp/hacs"
+: > "$tmp/manifests/ha_nina.json"
+sed -i "s|^HA_MANIFEST_DIR=\"/etc/energy-node/manifests\"|HA_MANIFEST_DIR=\"$tmp/manifests\"|" "$tmp/helper"
+grep -q "^HA_MANIFEST_DIR=\"$tmp/manifests\"" "$tmp/helper" || fail "test setup: HA_MANIFEST_DIR was not replaced"
+sed -i "s|^HA_HACS_DIR=\"/opt/energy-node-ha-hacs\"|HA_HACS_DIR=\"$tmp/hacs\"|" "$tmp/helper"
+grep -q "^HA_HACS_DIR=\"$tmp/hacs\"" "$tmp/helper" || fail "test setup: HA_HACS_DIR was not replaced"
+
 ALL_UNITS="automation.service battery-soc.service shelly-rpc.service trucki-http.service tuya.service apsystems-ez1.service"
 
 # run_case LABEL WANT_EXIT ENABLED_UNITS FAIL_UNITS ARGS...
@@ -157,5 +166,60 @@ run_case "start with extra argument" 64 "$ALL_UNITS" "" start-services extra
 want_calls "start with extra argument"
 run_case "unknown verb" 64 "$ALL_UNITS" "" stop-everything
 want_calls "unknown verb"
+
+# restart-services restarts the fixed units, then the enabled port units
+LISTED_UNITS="energy-node-ha@nordpool.service energy-node-ha-hacs@hx.service"
+export LISTED_UNITS
+run_case "restart all enabled" 0 \
+  "$ALL_UNITS energy-node-ha@nordpool.service energy-node-ha-hacs@hx.service" "" restart-services
+want_calls "restart all enabled" \
+  "restart automation.service" "restart battery-soc.service" "restart shelly-rpc.service" \
+  "restart trucki-http.service" "restart tuya.service" "restart apsystems-ez1.service" \
+  "restart energy-node-ha@nordpool.service" "restart energy-node-ha-hacs@hx.service"
+LISTED_UNITS=""
+export LISTED_UNITS
+
+# restart-service KEY restarts the one unit of the key
+run_case "restart-service shelly" 0 "shelly-rpc.service" "" restart-service shelly
+want_calls "restart-service shelly" "restart shelly-rpc.service"
+
+# ha-<domain> uses the core template, or the HACS template when a HACS folder exists
+run_case "restart-service ha-nina" 0 "energy-node-ha@nina.service" "" restart-service ha-nina
+want_calls "restart-service ha-nina" "restart energy-node-ha@nina.service"
+mkdir -p "$tmp/hacs/nina"
+run_case "restart-service ha-nina hacs" 0 "energy-node-ha-hacs@nina.service" "" restart-service ha-nina
+want_calls "restart-service ha-nina hacs" "restart energy-node-ha-hacs@nina.service"
+rmdir "$tmp/hacs/nina"
+
+# A disabled service is not restarted
+run_case "restart-service not enabled" 66 "" "" restart-service shelly
+want_calls "restart-service not enabled"
+run_case "restart-service port not enabled" 66 "" "" restart-service ha-nina
+want_calls "restart-service port not enabled"
+
+# A domain without a manifest is rejected like an unknown key
+run_case "restart-service ha without manifest" 65 "energy-node-ha@x.service" "" restart-service ha-x
+want_calls "restart-service ha without manifest"
+
+# A failing systemctl restart exits 1
+run_case "restart-service fails" 1 "shelly-rpc.service" "shelly-rpc.service" restart-service shelly
+want_calls "restart-service fails" "restart shelly-rpc.service"
+
+# Keys outside the allowlist, and names with newlines, slashes or semicolons, are
+# rejected with 65 before systemctl is called. All units are enabled, so a key
+# that slipped through would be restarted.
+for key in dashboard updater mosquitto caddy tailscale '../shelly' 'shelly;reboot' '' \
+  "$(printf 'shelly\nreboot')" 'ha-../x'; do
+  run_case "restart-service rejects key" 65 "$ALL_UNITS" "" restart-service "$key"
+  want_calls "restart-service rejects key"
+done
+
+# Argument counts: restart-service takes exactly one key, restart-services none
+run_case "restart-service without key" 64 "$ALL_UNITS" "" restart-service
+want_calls "restart-service without key"
+run_case "restart-service with two keys" 64 "$ALL_UNITS" "" restart-service shelly extra
+want_calls "restart-service with two keys"
+run_case "restart-services with argument" 64 "$ALL_UNITS" "" restart-services x
+want_calls "restart-services with argument"
 
 echo "PASS: test_system_action_services"

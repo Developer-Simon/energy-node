@@ -47,3 +47,16 @@ func TestSetRatesSignalsAndChangesIntervals(t *testing.T) {
 		t.Fatalf("PollInterval() after second SetRates = %v, want 30s", got)
 	}
 }
+
+// Ein gespeicherter Wert <= 0 faellt auf die Standardwerte von New zurueck,
+// sonst bekaeme time.Ticker.Reset(0) ein Intervall von 0 und panikt.
+func TestSetRatesFallsBackToDefaultsForZero(t *testing.T) {
+	agent := New(Options{})
+	agent.SetRates(0, 0)
+	if got := agent.PollInterval(); got != 60*time.Second {
+		t.Fatalf("PollInterval() = %v, want 60s", got)
+	}
+	if got := agent.DiagnosticInterval(); got != 600*time.Second {
+		t.Fatalf("DiagnosticInterval() = %v, want 600s", got)
+	}
+}

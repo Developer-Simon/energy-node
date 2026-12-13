@@ -61,9 +61,10 @@ HELPER_MODES = ("normal", "denied", "hang", "fail")
 ACTION_RESULTS = ("ok", "fail")
 SYSTEM_ACTIONS = ("restart-dashboard", "stop-services", "start-services", "reboot", "poweroff",
                   "apply-bridge-config", "apply-app-config", "restart-mosquitto", "tailscale-up",
-                  "tailscale-logout", "tailscale-restart")
+                  "tailscale-logout", "tailscale-restart", "restart-services", "restart-service")
 # Harmless no-ops that succeed even without a state file.
-NOOP_ACTIONS = ("stop-services", "start-services", "restart-dashboard")
+NOOP_ACTIONS = ("stop-services", "start-services", "restart-dashboard", "restart-services",
+                "restart-service")
 HANG_SECONDS = 15
 # Laufwerke der Demo stehen in fake_storage (demo/fixtures/storage-catalog.json).
 # STORAGE_DRIVE_UUID ist die Uuid des Demo-Sticks sdb, der beim Start steckt.
