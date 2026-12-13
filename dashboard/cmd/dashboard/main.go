@@ -104,6 +104,17 @@ func runBackupApply(src backup.Sources, startServices func() error) {
 	}
 }
 
+// prepareMQTT wandert eine alte, eigene Broker-Verbindung aus mqtt.json nach
+// mqtt-legacy.json. Nach einem Einspielen gehört sie dazu, daher läuft der
+// Schritt nach runBackupApply. Ein Fehler wird nur protokolliert, der Start
+// hält nicht an.
+func prepareMQTT(dataDir string, cfg appconfig.Config) {
+	central := settings.CentralBroker{Host: cfg.MQTT.Host, Port: cfg.MQTT.Port, Username: cfg.MQTT.Username}
+	if err := settings.MigrateMQTT(dataDir, central); err != nil {
+		log.Printf("energy-node-dashboard: mqtt migration: %v", err)
+	}
+}
+
 // batteryStateFiles liest id -> state_file aus battery_soc_devices.json. Fehlt
 // die Datei oder ist sie nicht lesbar, ist das Ergebnis leer.
 func batteryStateFiles(devicesDir string) map[string]string {
@@ -224,6 +235,7 @@ func main() {
 	systemExecutor := systemactions.NewExecutor(nil, cfg.Dashboard.SystemActionHelper)
 	backupSources := buildSources(cfg, *configPath)
 	runBackupApply(backupSources, systemExecutor.StartServices)
+	prepareMQTT(dataDir, cfg)
 	shellyPresetsPath := cfg.ShellyPresets()
 	shellyPresetsStore := shellypresets.NewStore(shellyPresetsPath)
 	configManager.ExcludeName(strings.TrimSuffix(filepath.Base(shellyPresetsPath), ".json"))
@@ -956,7 +968,7 @@ func main() {
 		AvailabilityTopic: energydiscovery.AvailabilityTopic,
 		Source:            "config",
 	}
-	mqttCfg, mqttSource, err := httpapi.ResolveMQTTConfig(settingsStore, mqttCredentialStore, mqttBase)
+	mqttCfg, mqttSource, err := httpapi.ResolveMQTTConfig(dataDir, mqttCredentialStore, mqttBase)
 	if err != nil {
 		log.Fatalf("energy-node-dashboard: mqtt config invalid: %v", err)
 	}
@@ -1521,7 +1533,6 @@ func main() {
 		}),
 		NodeDeviceID:         cfg.Dashboard.NodeDeviceID,
 		MQTT:                 client,
-		MQTTReconfigure:      client,
 		MQTTCredentials:      mqttCredentialStore,
 		Reloader:             client,
 		ConfigReloader:       client,

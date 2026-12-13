@@ -22,6 +22,9 @@ checks_mqtt_falsch() {
   check "MQTT-Status: das Passwort erscheint nicht im Status" \
     "'smoke-falsch-1' not in json.dumps(data)" \
     "$BASE/api/v1/mqtt/status"
+  check "MQTT-Konfiguration: Quelle ist config.json, kein Passwort in der Antwort" \
+    "data['source'] == 'config' and 'smoke-falsch-1' not in json.dumps(data)" \
+    "$BASE/api/v1/mqtt"
   check "Health-Endpunkt laeuft und zeigt MQTT als nicht verbunden" \
     "data['mqtt']['connected'] is False" \
     "$BASE/api/v1/health"

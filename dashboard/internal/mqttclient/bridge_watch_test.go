@@ -11,8 +11,7 @@ import (
 
 // fakeMessage is a minimal mqtt.Message for feeding handleBridgeState
 // directly, without a real broker connection - none is available in this
-// test environment (see the "Umsetzungsstand" note on Teil A's
-// Reconfigure/rollback tests for the same limitation).
+// test environment.
 type fakeMessage struct {
 	topic   string
 	payload []byte

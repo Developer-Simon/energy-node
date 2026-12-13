@@ -69,6 +69,7 @@ var catalog = []Entry{
 	{RootData, "example.json", ClassConfig, AreaSettings},
 	{RootData, "ignored_devices.json", ClassConfig, AreaSettings},
 	{RootData, "mqtt.json", ClassConfig, AreaSettings},
+	{RootData, "mqtt-legacy.json", ClassConfig, AreaSettings},
 	{RootData, "bridge.json", ClassConfig, AreaSettings},
 	{RootData, "backup.json", ClassConfig, AreaSettings},
 	// users.json enthaelt auch Hashes, die Task 4 als Secret behandelt.

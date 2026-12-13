@@ -1,4 +1,5 @@
 version,date,asset,v,note
+v0.12.2-pre.14,2026-12-13,js/mqtt.page.js,14,
 v0.12.2-pre.13,2026-12-13,css/base.css,58,
 v0.12.2-pre.13,2026-12-13,js/compact-card-values.js,2,
 v0.12.2-pre.13,2026-12-13,js/dashboard.js,60,

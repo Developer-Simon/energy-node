@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -34,9 +35,9 @@ func testBase() mqttclient.Config {
 	}
 }
 
-func TestResolveMQTTConfigUsesConfigWithoutStoredSettings(t *testing.T) {
-	store := settings.NewStore(t.TempDir())
-	cfg, source, err := ResolveMQTTConfig(store, nil, testBase())
+func TestResolveMQTTConfigUsesTheCentralBroker(t *testing.T) {
+	dir := t.TempDir()
+	cfg, source, err := ResolveMQTTConfig(dir, nil, testBase())
 	if err != nil {
 		t.Fatalf("ResolveMQTTConfig: %v", err)
 	}
@@ -44,37 +45,52 @@ func TestResolveMQTTConfigUsesConfigWithoutStoredSettings(t *testing.T) {
 		t.Fatalf("source = %q / %q, erwartet \"config\"", source, cfg.Source)
 	}
 	if cfg.Host != "127.0.0.1" || cfg.Username != "energynode_client" || cfg.Password != "geheim" {
-		t.Fatalf("Basis nicht uebernommen: %+v", cfg)
+		t.Fatalf("Basis nicht uebernommen: Host %q, Benutzer %q, Passwort gesetzt %t", cfg.Host, cfg.Username, cfg.Password != "")
 	}
 }
 
-func TestResolveMQTTConfigStoredSettingsWinCompletely(t *testing.T) {
-	store := settings.NewStore(t.TempDir())
-	stored := settings.DefaultMQTT()
-	stored.Enabled = true
-	stored.Host = "broker.local"
-	stored.Port = 8883
-	stored.Username = "aus-settings"
-	if err := store.SaveMQTT(stored); err != nil {
-		t.Fatalf("SaveMQTT: %v", err)
+func TestResolveMQTTConfigKeepsALegacyBroker(t *testing.T) {
+	dir := t.TempDir()
+	legacy := []byte(`{"host":"broker.local","port":8883,"username":"aus-legacy","client_id":"legacy-id","tls":true,"tls_insecure":true}`)
+	if err := os.WriteFile(filepath.Join(dir, "mqtt-legacy.json"), legacy, 0600); err != nil {
+		t.Fatal(err)
 	}
-	cfg, source, err := ResolveMQTTConfig(store, nil, testBase())
+	credentials := mqttclient.NewCredentialStore(dir)
+	if err := credentials.Save(mqttclient.Credentials{Password: "legacy-pw"}); err != nil {
+		t.Fatal(err)
+	}
+	base := testBase()
+	base.AvailabilityTopic = "outstation/energy_node/status/online"
+
+	cfg, source, err := ResolveMQTTConfig(dir, credentials, base)
 	if err != nil {
 		t.Fatalf("ResolveMQTTConfig: %v", err)
 	}
-	if source != "settings" || cfg.Host != "broker.local" || cfg.Username != "aus-settings" {
-		t.Fatalf("settings gewinnen nicht vollstaendig: %+v (source %q)", cfg, source)
+	if source != "legacy" || cfg.Source != "legacy" {
+		t.Fatalf("source = %q / %q, erwartet \"legacy\"", source, cfg.Source)
+	}
+	if cfg.Host != "broker.local" || cfg.Port != "8883" || cfg.Username != "aus-legacy" || cfg.Password != "legacy-pw" {
+		t.Fatalf("Legacy-Verbindung nicht uebernommen: Host %q, Port %q, Benutzer %q, Passwort gesetzt %t", cfg.Host, cfg.Port, cfg.Username, cfg.Password != "")
+	}
+	if cfg.ClientID != "legacy-id" || !cfg.TLS || !cfg.TLSInsecure {
+		t.Fatalf("ClientID oder TLS nicht uebernommen: ClientID %q, TLS %t, TLSInsecure %t", cfg.ClientID, cfg.TLS, cfg.TLSInsecure)
+	}
+	if cfg.KeepaliveSeconds != base.KeepaliveSeconds || cfg.DiscoveryPrefix != base.DiscoveryPrefix {
+		t.Fatalf("Felder aus base fehlen: KeepaliveSeconds %d, DiscoveryPrefix %q", cfg.KeepaliveSeconds, cfg.DiscoveryPrefix)
+	}
+	if cfg.AvailabilityTopic != base.AvailabilityTopic {
+		t.Fatalf("legacy branch dropped AvailabilityTopic: %q", cfg.AvailabilityTopic)
 	}
 }
 
-func newMQTTTestRouter(t *testing.T, store *settings.Store, credentials *mqttclient.CredentialStore, reconfigurer MQTTReconfigurer, statusProvider mqttclient.StatusProvider) (http.Handler, *auth.Manager) {
+func newMQTTTestRouter(t *testing.T, store *settings.Store, credentials *mqttclient.CredentialStore, statusProvider mqttclient.StatusProvider) (http.Handler, *auth.Manager) {
 	t.Helper()
 	manager, err := auth.NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
 	router := NewAuthenticatedRouter(registry.New(), config.NewManager(t.TempDir()), store, nil, nil, nil, nil, nil, RouterDependencies{
-		Auth: manager, MQTT: statusProvider, MQTTReconfigure: reconfigurer, MQTTCredentials: credentials,
+		Auth: manager, MQTT: statusProvider, MQTTCredentials: credentials,
 	})
 	return router, manager
 }
@@ -108,129 +124,58 @@ func loginAsGuest(t *testing.T, router http.Handler) *http.Cookie {
 	return recorder.Result().Cookies()[0]
 }
 
-func TestMQTTConfigPutRequiresRoleHTTPSAndCSRF(t *testing.T) {
+func TestMQTTConfigRejectsPut(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, nil, nil, nil)
+	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	body := `{"enabled":true,"host":"broker","port":1883,"client_id":"dashboard","tls":false,"tls_insecure":false,"keepalive_seconds":30,"clean_session":true,"discovery_prefix":"homeassistant","connect_timeout_seconds":10}`
-
-	// No X-Forwarded-Proto here: the guest cookie was issued over plain HTTP
-	// (sessionCookieName picks the cookie by the *current* request's
-	// scheme), so marking this request "secure" would just make
-	// authMiddleware look for the wrong cookie name and 401 before ever
-	// reaching the role check this test wants to exercise.
-	guestCookie := loginAsGuest(t, router)
-	guestRequest := httptest.NewRequest(http.MethodPut, "/api/v1/mqtt", strings.NewReader(body))
-	guestRequest.AddCookie(guestCookie)
-	guestRecorder := httptest.NewRecorder()
-	router.ServeHTTP(guestRecorder, guestRequest)
-	if guestRecorder.Code != http.StatusForbidden {
-		t.Fatalf("guest PUT status %d, want 403: %s", guestRecorder.Code, guestRecorder.Body.String())
-	}
-
 	adminCookie, csrfToken := loginAsAdmin(t, router)
 
-	// The bootstrap admin also holds system_actions, and authMiddleware
-	// refuses to even recognise that cookie on a request that isn't marked
-	// secure (sessionCookieName picks a different cookie name for insecure
-	// requests) - so this never reaches handleMQTTConfig's own HTTPS check;
-	// it 401s one layer up. Either way, HTTP is blocked end to end, which is
-	// what this assertion actually cares about.
-	insecureRequest := httptest.NewRequest(http.MethodPut, "/api/v1/mqtt", strings.NewReader(body))
-	insecureRequest.AddCookie(adminCookie)
-	insecureRequest.Header.Set("X-CSRF-Token", csrfToken)
-	insecureRecorder := httptest.NewRecorder()
-	router.ServeHTTP(insecureRecorder, insecureRequest)
-	if insecureRecorder.Code == http.StatusOK {
-		t.Fatalf("insecure admin PUT status %d, want it rejected", insecureRecorder.Code)
-	}
-
-	noCSRFRequest := httptest.NewRequest(http.MethodPut, "/api/v1/mqtt", strings.NewReader(body))
-	noCSRFRequest.AddCookie(adminCookie)
-	noCSRFRequest.Header.Set("X-Forwarded-Proto", "https")
-	noCSRFRecorder := httptest.NewRecorder()
-	router.ServeHTTP(noCSRFRecorder, noCSRFRequest)
-	if noCSRFRecorder.Code != http.StatusForbidden {
-		t.Fatalf("missing-CSRF admin PUT status %d, want 403: %s", noCSRFRecorder.Code, noCSRFRecorder.Body.String())
-	}
-
-	okRequest := httptest.NewRequest(http.MethodPut, "/api/v1/mqtt", strings.NewReader(body))
-	okRequest.AddCookie(adminCookie)
-	okRequest.Header.Set("X-Forwarded-Proto", "https")
-	okRequest.Header.Set("X-CSRF-Token", csrfToken)
-	okRecorder := httptest.NewRecorder()
-	router.ServeHTTP(okRecorder, okRequest)
-	if okRecorder.Code != http.StatusOK {
-		t.Fatalf("valid admin PUT status %d, want 200: %s", okRecorder.Code, okRecorder.Body.String())
-	}
-	if stored, err := store.LoadMQTT(); err != nil || stored.Host != "broker" {
-		t.Fatalf("mqtt.json was not persisted: %#v (err=%v)", stored, err)
-	}
-}
-
-func TestMQTTConfigGetNeverLeaksPassword(t *testing.T) {
-	store := settings.NewStore(t.TempDir())
-	credentials := mqttclient.NewCredentialStore(t.TempDir())
-	if err := credentials.Save(mqttclient.Credentials{Password: "top-secret"}); err != nil {
-		t.Fatal(err)
-	}
-	router, _ := newMQTTTestRouter(t, store, credentials, nil, nil)
-	guestCookie := loginAsGuest(t, router)
-
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/mqtt", nil)
-	request.AddCookie(guestCookie)
+	// Schreiben läuft nicht mehr über PUT /api/v1/mqtt: GET bleibt, PUT ist
+	// abgelehnt, auch mit gültiger Sitzung, HTTPS und CSRF-Token.
+	request := httptest.NewRequest(http.MethodPut, "/api/v1/mqtt", strings.NewReader(body))
+	request.AddCookie(adminCookie)
+	request.Header.Set("X-Forwarded-Proto", "https")
+	request.Header.Set("X-CSRF-Token", csrfToken)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("GET status %d: %s", recorder.Code, recorder.Body.String())
+	if recorder.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("admin PUT status %d, want 405: %s", recorder.Code, recorder.Body.String())
 	}
-	if strings.Contains(recorder.Body.String(), "top-secret") {
-		t.Fatal("GET /api/v1/mqtt leaked the broker password")
-	}
-	var response mqttConfigResponse
-	if err := json.NewDecoder(recorder.Body).Decode(&response); err != nil {
-		t.Fatal(err)
-	}
-	if !response.PasswordConfigured {
-		t.Fatal("password_configured = false despite a saved password")
+	if stored, err := store.LoadMQTT(); err != nil || stored.SimulationActive {
+		t.Fatalf("mqtt.json was changed by a rejected PUT: %#v (err=%v)", stored, err)
 	}
 }
 
-func TestMQTTCredentialsRoundTripNeverEchoesPassword(t *testing.T) {
+func TestMQTTCredentialsRouteIsGone(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
 	credentials := mqttclient.NewCredentialStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, credentials, nil, nil)
+	if err := credentials.Save(mqttclient.Credentials{Password: "s3cret"}); err != nil {
+		t.Fatal(err)
+	}
+	router, _ := newMQTTTestRouter(t, store, credentials, nil)
 	adminCookie, csrfToken := loginAsAdmin(t, router)
 
-	setRequest := httptest.NewRequest(http.MethodPost, "/api/v1/mqtt/credentials", strings.NewReader(`{"password":"s3cret"}`))
-	setRequest.AddCookie(adminCookie)
-	setRequest.Header.Set("X-Forwarded-Proto", "https")
-	setRequest.Header.Set("X-CSRF-Token", csrfToken)
-	setRecorder := httptest.NewRecorder()
-	router.ServeHTTP(setRecorder, setRequest)
-	if setRecorder.Code != http.StatusOK || strings.Contains(setRecorder.Body.String(), "s3cret") {
-		t.Fatalf("set credentials status %d, body %q", setRecorder.Code, setRecorder.Body.String())
+	for _, method := range []string{http.MethodPost, http.MethodDelete} {
+		request := httptest.NewRequest(method, "/api/v1/mqtt/credentials", strings.NewReader(`{"password":"other"}`))
+		request.AddCookie(adminCookie)
+		request.Header.Set("X-Forwarded-Proto", "https")
+		request.Header.Set("X-CSRF-Token", csrfToken)
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		// Ohne Route fällt der Pfad auf die Übersichtsseite ("/") zurück. Die
+		// entfernte Route antwortete immer mit JSON.
+		if strings.HasPrefix(recorder.Header().Get("Content-Type"), "application/json") {
+			t.Fatalf("%s /api/v1/mqtt/credentials still answered as JSON: %d %s", method, recorder.Code, recorder.Body.String())
+		}
 	}
 	if creds, err := credentials.Load(); err != nil || creds.Password != "s3cret" {
-		t.Fatalf("credentials not persisted: %#v (err=%v)", creds, err)
-	}
-
-	deleteRequest := httptest.NewRequest(http.MethodDelete, "/api/v1/mqtt/credentials", nil)
-	deleteRequest.AddCookie(adminCookie)
-	deleteRequest.Header.Set("X-Forwarded-Proto", "https")
-	deleteRequest.Header.Set("X-CSRF-Token", csrfToken)
-	deleteRecorder := httptest.NewRecorder()
-	router.ServeHTTP(deleteRecorder, deleteRequest)
-	if deleteRecorder.Code != http.StatusOK {
-		t.Fatalf("delete credentials status %d: %s", deleteRecorder.Code, deleteRecorder.Body.String())
-	}
-	if _, err := credentials.Load(); err == nil {
-		t.Fatal("credentials still present after DELETE")
+		t.Fatalf("stored password changed through the removed route: %#v (err=%v)", creds, err)
 	}
 }
 
 func TestMQTTTestEndpointReportsFailureWithoutTouchingProductionConnection(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, nil, nil, nil)
+	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	adminCookie, csrfToken := loginAsAdmin(t, router)
 
 	// Port 1 on loopback is reserved and nothing listens there, so this
@@ -256,59 +201,26 @@ func TestMQTTTestEndpointReportsFailureWithoutTouchingProductionConnection(t *te
 	}
 }
 
-type fakeMQTTReconfigurer struct {
-	gotConfig mqttclient.Config
-	err       error
-}
-
-func (f *fakeMQTTReconfigurer) Reconfigure(cfg mqttclient.Config) error {
-	f.gotConfig = cfg
-	return f.err
-}
-
-func TestMQTTReconnectRequiresRoleAndAppliesResolvedConfig(t *testing.T) {
+func TestMQTTReconnectRouteIsGone(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
-	if err := store.SaveMQTT(settings.MQTTConfig{
-		Enabled: true, Host: "settings-broker", Port: 1883, ClientID: "dashboard",
-		KeepaliveSeconds: 30, CleanSession: true, DiscoveryPrefix: "homeassistant", ConnectTimeoutSec: 10,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	reconfigurer := &fakeMQTTReconfigurer{}
-	statusProvider := &fakeMQTTStatusProvider{status: mqttclient.Status{Connected: true, BrokerAddress: "settings-broker:1883"}}
-	router, _ := newMQTTTestRouter(t, store, nil, reconfigurer, statusProvider)
-
-	guestCookie := loginAsGuest(t, router)
-	guestRequest := httptest.NewRequest(http.MethodPost, "/api/v1/mqtt/reconnect", nil)
-	guestRequest.AddCookie(guestCookie)
-	guestRecorder := httptest.NewRecorder()
-	router.ServeHTTP(guestRecorder, guestRequest)
-	if guestRecorder.Code != http.StatusForbidden {
-		t.Fatalf("guest reconnect status %d, want 403: %s", guestRecorder.Code, guestRecorder.Body.String())
-	}
-	if reconfigurer.gotConfig.Host != "" {
-		t.Fatal("Reconfigure was called despite the guest being forbidden")
-	}
-
+	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	adminCookie, csrfToken := loginAsAdmin(t, router)
+
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/mqtt/reconnect", nil)
 	request.AddCookie(adminCookie)
 	request.Header.Set("X-Forwarded-Proto", "https")
 	request.Header.Set("X-CSRF-Token", csrfToken)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("admin reconnect status %d: %s", recorder.Code, recorder.Body.String())
-	}
-	if reconfigurer.gotConfig.Host != "settings-broker" {
-		t.Fatalf("Reconfigure got %#v, want the stored settings-broker config", reconfigurer.gotConfig)
+	if strings.HasPrefix(recorder.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("reconnect still answered as JSON: %d %s", recorder.Code, recorder.Body.String())
 	}
 }
 
 func TestMQTTStatusReturnsProviderStatus(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
 	statusProvider := &fakeMQTTStatusProvider{status: mqttclient.Status{Connected: true, BrokerAddress: "broker:1883", Source: "settings"}}
-	router, _ := newMQTTTestRouter(t, store, nil, nil, statusProvider)
+	router, _ := newMQTTTestRouter(t, store, nil, statusProvider)
 	guestCookie := loginAsGuest(t, router)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/mqtt/status", nil)
@@ -357,7 +269,7 @@ func TestMQTTStatusReportsFailedFirstConnectAndStartsWithoutBroker(t *testing.T)
 	}
 
 	store := settings.NewStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, nil, nil, client)
+	router, _ := newMQTTTestRouter(t, store, nil, client)
 	guestCookie := loginAsGuest(t, router)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/mqtt/status", nil)
@@ -379,39 +291,9 @@ func TestMQTTStatusReportsFailedFirstConnectAndStartsWithoutBroker(t *testing.T)
 	}
 }
 
-func TestResolveMQTTConfigCarriesAvailabilityTopic(t *testing.T) {
-	base := testBase()
-	base.AvailabilityTopic = "outstation/energy_node/status/online"
-
-	// Zweig "config" (nichts gespeichert)
-	cfg, _, err := ResolveMQTTConfig(settings.NewStore(t.TempDir()), nil, base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.AvailabilityTopic != base.AvailabilityTopic {
-		t.Fatalf("config branch dropped AvailabilityTopic: %q", cfg.AvailabilityTopic)
-	}
-
-	// Zweig "settings"
-	store := settings.NewStore(t.TempDir())
-	stored := settings.DefaultMQTT()
-	stored.Enabled = true
-	stored.Host = "broker.local"
-	if err := store.SaveMQTT(stored); err != nil {
-		t.Fatal(err)
-	}
-	cfg, _, err = ResolveMQTTConfig(store, nil, base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.AvailabilityTopic != base.AvailabilityTopic {
-		t.Fatalf("settings branch dropped AvailabilityTopic: %q", cfg.AvailabilityTopic)
-	}
-}
-
 func TestMQTTConfigGetIncludesPublishEnergyDevice(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, nil, nil, nil)
+	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	guestCookie := loginAsGuest(t, router)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/mqtt", nil)
@@ -434,9 +316,9 @@ func TestMQTTConfigGetIncludesPublishEnergyDevice(t *testing.T) {
 	}
 }
 
-func TestMQTTEnergyDevicePUTTogglesIndependentlyOfEnabled(t *testing.T) {
+func TestMQTTEnergyDevicePUTTogglesPublishFlag(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, nil, nil, nil)
+	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	adminCookie, csrf := loginAsAdmin(t, router)
 
 	put := func(body string) *httptest.ResponseRecorder {
@@ -459,9 +341,6 @@ func TestMQTTEnergyDevicePUTTogglesIndependentlyOfEnabled(t *testing.T) {
 	if stored.PublishEnergyDevice {
 		t.Fatal("PublishEnergyDevice = true after PUT false")
 	}
-	if stored.Enabled {
-		t.Fatal("toggling the energy device must not enable the dashboard-managed connection")
-	}
 
 	if rec := put(`{"publish_energy_device":true}`); rec.Code != http.StatusOK {
 		t.Fatalf("PUT true = %d: %s", rec.Code, rec.Body.String())
@@ -472,9 +351,6 @@ func TestMQTTEnergyDevicePUTTogglesIndependentlyOfEnabled(t *testing.T) {
 	}
 	if !stored.PublishEnergyDevice {
 		t.Fatal("PublishEnergyDevice = false after PUT true")
-	}
-	if stored.Enabled {
-		t.Fatal("still must not be enabled")
 	}
 }
 
@@ -543,7 +419,7 @@ func TestMQTTNodeSettingsSavesMetrics(t *testing.T) {
 
 func TestMQTTEnergyDevicePUTRejectsInsecureRequest(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, nil, nil, nil)
+	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	guestCookie := loginAsGuest(t, router)
 
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/mqtt/energy-device", strings.NewReader(`{"publish_energy_device":true}`))
@@ -557,7 +433,7 @@ func TestMQTTEnergyDevicePUTRejectsInsecureRequest(t *testing.T) {
 
 func TestMQTTEnergyDeviceStoresEnergySensorsAndKeepsThemWhenOmitted(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, nil, nil, nil)
+	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	adminCookie, csrfToken := loginAsAdmin(t, router)
 
 	put := func(body string) *httptest.ResponseRecorder {
@@ -595,7 +471,7 @@ func TestMQTTEnergyDeviceStoresEnergySensorsAndKeepsThemWhenOmitted(t *testing.T
 
 func TestMQTTEnergyDeviceSetsAndKeepsChainSensorFlag(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, nil, nil, nil)
+	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	adminCookie, csrfToken := loginAsAdmin(t, router)
 
 	put := func(body string) *httptest.ResponseRecorder {
@@ -675,7 +551,7 @@ func TestMQTTConfigGetListsEnergySensorOptions(t *testing.T) {
 
 func TestMQTTConfigPublishChainSensorsGetAndPut(t *testing.T) {
 	store := settings.NewStore(t.TempDir())
-	router, _ := newMQTTTestRouter(t, store, nil, nil, nil)
+	router, _ := newMQTTTestRouter(t, store, nil, nil)
 	adminCookie, csrfToken := loginAsAdmin(t, router)
 
 	guestCookie := loginAsGuest(t, router)
@@ -691,8 +567,10 @@ func TestMQTTConfigPublishChainSensorsGetAndPut(t *testing.T) {
 		t.Fatalf("publish_chain_sensors = %v, want false by default", before["publish_chain_sensors"])
 	}
 
-	body := `{"enabled":false,"host":"broker","port":1883,"client_id":"dashboard","tls":false,"tls_insecure":false,"keepalive_seconds":30,"clean_session":true,"discovery_prefix":"homeassistant","connect_timeout_seconds":10,"publish_chain_sensors":true}`
-	put := httptest.NewRequest(http.MethodPut, "/api/v1/mqtt", strings.NewReader(body))
+	// Den Kettensensor-Schalter setzt die Energiegerät-Route, PUT /api/v1/mqtt
+	// nimmt keine Schreibvorgänge mehr an.
+	body := `{"publish_energy_device":false,"publish_chain_sensors":true}`
+	put := httptest.NewRequest(http.MethodPut, "/api/v1/mqtt/energy-device", strings.NewReader(body))
 	put.AddCookie(adminCookie)
 	put.Header.Set("X-Forwarded-Proto", "https")
 	put.Header.Set("X-CSRF-Token", csrfToken)

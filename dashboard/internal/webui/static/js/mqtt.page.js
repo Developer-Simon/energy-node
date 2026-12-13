@@ -16,13 +16,14 @@
     return body;
   };
 
-  // Schrittweite und Grenzen der Stepper im Verbindungs-Formular; die Grenzen
-  // spiegeln min/max der Felder und valid() unten wider, ein Klick kann also
-  // nie einen Wert erzeugen, den das Speichern ablehnt.
+  // Adresse eines Brokers als host:port, für Hinweise und Warnungen.
+  const brokerAddress = (broker) => `${broker.host}:${broker.port}`;
+
+  // Schrittweite und Grenzen des Port-Steppers im Broker-Formular; die Grenzen
+  // spiegeln min/max des Feldes und brokerValid unten wider, ein Klick kann
+  // also nie einen Wert erzeugen, den das Speichern ablehnt.
   const STEP_FIELDS_MQTT = {
     port: {min: 1, max: 65535, step: 1},
-    keepalive_seconds: {min: 5, max: 300, step: 1},
-    connect_timeout_seconds: {min: 1, max: 60, step: 1},
   };
   const STEP_FIELDS_BRIDGE = {
     port: {min: 1, max: 65535, step: 1},
@@ -30,18 +31,9 @@
     keepalive_seconds: {min: 10, max: 300, step: 1},
   };
 
+  // form haelt nur die Schalter und Stepper, die ohne gueltigen Broker
+  // speicherbar sind. Die Verbindung selbst steht in broker und brokerForm.
   const defaultForm = () => ({
-    enabled: false,
-    host: '',
-    port: 1883,
-    client_id: '',
-    username: '',
-    tls: false,
-    tls_insecure: false,
-    keepalive_seconds: 30,
-    clean_session: true,
-    discovery_prefix: 'homeassistant',
-    connect_timeout_seconds: 10,
     publish_energy_device: true,
     publish_chain_sensors: false,
     simulation_active: false,
@@ -49,16 +41,25 @@
     energy_sensors: {},
   });
 
+  const defaultBrokerForm = () => ({host: '', port: 1883, username: '', password: ''});
+
   const mqttPanel = () => ({
     form: defaultForm(),
-    password: '',
-    passwordConfigured: false,
+    // Der eine Broker für Dashboard und Dienste, ohne Passwort.
+    broker: {host: '', port: 1883, username: '', password_configured: false},
+    // Alte, aus einer früheren Version gewanderte Verbindung, sonst null.
+    legacy: null,
+    editing: false,
+    brokerForm: defaultBrokerForm(),
+    testResult: null,
     source: '',
     status: null,
     csrfToken: '',
     canConfigure: false,
     // Whether the session may change the configuration, from trusted in GET /api/v1/auth/session.
     trusted: false,
+    // system_actions aus GET /api/v1/auth/session: nötig, um den Broker zu ändern.
+    systemActions: false,
     loading: false,
     statusLoading: false,
     busy: false,
@@ -78,6 +79,7 @@
         this.csrfToken = (session && session.csrf_token) || '';
         this.trusted = Boolean(session && session.trusted);
         this.canConfigure = Boolean(session && session.mqtt_config) && this.trusted;
+        this.systemActions = Boolean(session && session.system_actions);
         await this.loadStatus();
         if (this.$nextTick) this.$nextTick(() => {
           this.initMetricsChoices();
@@ -91,18 +93,15 @@
     },
 
     applyConfig(config) {
+      const broker = config.broker || {};
+      this.broker = {
+        host: broker.host || '',
+        port: broker.port || 1883,
+        username: broker.username || '',
+        password_configured: Boolean(broker.password_configured),
+      };
+      this.legacy = config.legacy || null;
       this.form = {
-        enabled: Boolean(config.enabled),
-        host: config.host || '',
-        port: config.port || 1883,
-        client_id: config.client_id || '',
-        username: config.username || '',
-        tls: Boolean(config.tls),
-        tls_insecure: Boolean(config.tls_insecure),
-        keepalive_seconds: config.keepalive_seconds || 30,
-        clean_session: config.clean_session !== false,
-        discovery_prefix: config.discovery_prefix || 'homeassistant',
-        connect_timeout_seconds: config.connect_timeout_seconds || 10,
         publish_energy_device: config.publish_energy_device !== false,
         publish_chain_sensors: Boolean(config.publish_chain_sensors),
         simulation_active: Boolean(config.simulation_active),
@@ -111,7 +110,6 @@
       };
       this.energySensorOptions = config.energy_sensor_options || [];
       this.source = config.source || '';
-      this.passwordConfigured = Boolean(config.password_configured);
     },
 
     sourceLabel(source) {
@@ -144,60 +142,144 @@
       }
     },
 
-    get valid() {
-      return Boolean(this.form.host) && this.form.port >= 1 && this.form.port <= 65535 &&
-        Boolean(this.form.client_id) && Boolean(this.form.discovery_prefix) &&
-        this.form.keepalive_seconds >= 5 && this.form.keepalive_seconds <= 300 &&
-        this.form.connect_timeout_seconds >= 1 && this.form.connect_timeout_seconds <= 60;
+    // Der Broker ist die eine Verbindung für Dashboard und alle Dienste. Ändern
+    // braucht mqtt_config und system_actions, und zwar über HTTPS (trusted).
+    get canEditBroker() {
+      return this.canConfigure && this.systemActions;
     },
 
-    async savePasswordIfChanged() {
-      if (!this.password) return;
-      const result = await requestJSON('/api/v1/mqtt/credentials', {
+    get brokerValid() {
+      return Boolean(this.brokerForm.host) && this.brokerForm.port >= 1 && this.brokerForm.port <= 65535;
+    },
+
+    // Eine verschlüsselte alte Verbindung können die Dienste nicht übernehmen.
+    get adoptBlocked() {
+      return Boolean(this.legacy && this.legacy.tls);
+    },
+
+    get adoptBlockedReason() {
+      return this.adoptBlocked ? t('error.mqtt_legacy_tls') : '';
+    },
+
+    get legacyText() {
+      if (!this.legacy) return '';
+      return t('mqtt.legacy.text', {legacy: brokerAddress(this.legacy), central: brokerAddress(this.broker)});
+    },
+
+    startEdit() {
+      this.brokerForm = {host: this.broker.host, port: this.broker.port, username: this.broker.username, password: ''};
+      this.testResult = null;
+      this.editing = true;
+    },
+
+    cancelEdit() {
+      this.editing = false;
+      this.testResult = null;
+      this.brokerForm = defaultBrokerForm();
+    },
+
+    // Das Formular als Verbindungsdaten für den Test. Ein leeres Passwort heißt
+    // auf dem Server: unverändert.
+    brokerPayload() {
+      return {
+        host: this.brokerForm.host,
+        port: this.brokerForm.port,
+        username: this.brokerForm.username,
+        password: this.brokerForm.password,
+      };
+    },
+
+    // Prüft die Verbindung aus dem Formular. Das Ergebnis bleibt in testResult
+    // stehen; ein Fehler der Anfrage selbst wirft.
+    async runBrokerTest() {
+      const result = await requestJSON('/api/v1/mqtt/test', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
-        body: JSON.stringify({password: this.password}),
+        body: JSON.stringify(this.brokerPayload()),
       });
-      this.passwordConfigured = Boolean(result.password_configured);
-      this.password = '';
+      this.testResult = result;
+      return result;
     },
 
-    async save(reconnect) {
-      if (!this.canConfigure || !this.valid || this.busy) return;
-      this.busy = reconnect ? 'reconnect' : 'save';
+    async testBroker() {
+      if (!this.canEditBroker || !this.editing || !this.brokerValid || this.busy) return;
+      this.busy = 'test';
       try {
-        await this.savePasswordIfChanged();
-        await requestJSON('/api/v1/mqtt', {
+        await this.runBrokerTest();
+      } catch (error) {
+        this.$store.toasts.push(error.message || t('common.request_failed'), 'critical');
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    // Speichern prüft zuerst. Schlägt der Test fehl, fragt die Oberfläche nach,
+    // und ohne Zustimmung geht kein Speichern an den Server. Ein leeres
+    // Passwort fehlt im Body, dann bleibt das gespeicherte.
+    async saveBroker() {
+      if (!this.canEditBroker || !this.editing || !this.brokerValid || this.busy) return;
+      this.busy = 'save';
+      try {
+        const result = await this.runBrokerTest();
+        if (!result.ok) {
+          const confirmed = await this.$store.modal.confirm({
+            title: t('mqtt.connection.title'),
+            body: t('mqtt.broker.save_anyway'),
+            confirmLabel: t('common.save'),
+          });
+          if (!confirmed) return;
+        }
+        const body = {host: this.brokerForm.host, port: this.brokerForm.port, username: this.brokerForm.username};
+        if (this.brokerForm.password) body.password = this.brokerForm.password;
+        const response = await requestJSON('/api/v1/mqtt/broker', {
           method: 'PUT',
           headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
-          body: JSON.stringify(this.form),
+          body: JSON.stringify(body),
         });
-        if (reconnect) {
-          // A failed reconnect answers 502 with {ok: false, status, error}. That
-          // body is the result to show, not a generic request failure.
-          let result;
-          try {
-            result = await requestJSON('/api/v1/mqtt/reconnect', {
-              method: 'POST',
-              headers: {'X-CSRF-Token': this.csrfToken},
-            });
-          } catch (error) {
-            if (!error.body || error.body.ok !== false) throw error;
-            result = error.body;
-          }
-          this.status = result.status || this.status;
-          if (result.ok) {
-            this.$store.toasts.push(t('mqtt.saved_and_reconnected'));
-          } else {
-            // With the switch off the reconnect uses the service configuration,
-            // not the form, so say that instead of leaving the user guessing.
-            const key = this.form.enabled ? 'mqtt.reconnect_failed' : 'mqtt.reconnect_failed_disabled';
-            this.$store.toasts.push(t(key, {error: result.error || ''}), 'critical');
-          }
-        } else {
-          this.$store.toasts.push(t('common.saved') + '.');
-        }
-        await this.loadStatus();
+        this.$store.toasts.push(t('common.saved') + '.');
+        this.restartWarning(response.restart_pending);
+        this.cancelEdit();
+        await this.load();
+      } catch (error) {
+        this.$store.toasts.push(error.message || t('common.request_failed'), 'critical');
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    // Warnt mit den Diensten, die nach einer Änderung neu starten müssen. Die
+    // Namen kommen aus dem Katalog der Dienste, unbekannte bleiben als ID.
+    restartWarning(restartPending) {
+      const ids = restartPending || [];
+      if (!ids.length) return;
+      const names = ids.map((id) => {
+        const key = `performance.js.unit.${id}`;
+        return window.I18n && window.I18n.has(key) ? t(key) : id;
+      });
+      this.$store.toasts.push(`${t('settings.system.config.restart_required')} ${names.join(', ')}`, 'warning');
+    },
+
+    // action ist 'adopt' (für alle übernehmen) oder 'discard' (zentralen
+    // Broker verwenden). Beide fragen vorher nach.
+    async resolveLegacy(action) {
+      if (action !== 'adopt' && action !== 'discard') return;
+      if (!this.canEditBroker || !this.legacy || this.busy) return;
+      if (action === 'adopt' && this.adoptBlocked) return;
+      const confirmed = await this.$store.modal.confirm({
+        title: t('mqtt.legacy.title'),
+        body: this.legacyText,
+        confirmLabel: action === 'adopt' ? t('mqtt.legacy.adopt') : t('mqtt.legacy.discard'),
+      });
+      if (!confirmed) return;
+      this.busy = action;
+      try {
+        const response = await requestJSON('/api/v1/mqtt/legacy', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
+          body: JSON.stringify({action}),
+        });
+        this.restartWarning(response.restart_pending);
+        await this.load();
       } catch (error) {
         this.$store.toasts.push(error.message || t('common.request_failed'), 'critical');
       } finally {
@@ -429,36 +511,15 @@
       }
     },
 
-    async test() {
-      if (!this.canConfigure || !this.valid || this.busy) return;
-      this.busy = 'test';
-      try {
-        const result = await requestJSON('/api/v1/mqtt/test', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
-          body: JSON.stringify({...this.form, password: this.password}),
-        });
-        if (result.ok) {
-          this.$store.toasts.push(t('mqtt.test.success', {duration_ms: result.duration_ms, discovery_messages_seen: result.discovery_messages_seen}));
-        } else {
-          this.$store.toasts.push(this.testErrorText(result), 'critical');
-        }
-      } catch (error) {
-        this.$store.toasts.push(error.message, 'critical');
-      } finally {
-        this.busy = false;
-      }
-    },
-
-    // Ein Klick auf - / + eines Stepper-Felds im Verbindungs-Formular. dir
-    // ist +1 oder -1; der Wert bleibt in den Feldgrenzen aus STEP_FIELDS_MQTT.
+    // Ein Klick auf - / + des Port-Steppers im Broker-Formular. dir ist +1 oder
+    // -1; der Wert bleibt in den Feldgrenzen aus STEP_FIELDS_MQTT.
     stepField(name, dir) {
       const cfg = STEP_FIELDS_MQTT[name];
       if (!cfg) return;
-      const current = Number(this.form[name]);
+      const current = Number(this.brokerForm[name]);
       const base = Number.isFinite(current) ? current : cfg.min;
       const next = base + (dir < 0 ? -cfg.step : cfg.step);
-      this.form[name] = Math.min(cfg.max, Math.max(cfg.min, next));
+      this.brokerForm[name] = Math.min(cfg.max, Math.max(cfg.min, next));
     },
 
     // Gedrueckt halten: der erste Schritt kommt ueber x-on:click (auch per

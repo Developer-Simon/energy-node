@@ -44,6 +44,7 @@ var actions = map[Action]struct{}{
 	Poweroff:          {},
 	ApplyBridgeConfig: {},
 	ApplyAppConfig:    {},
+	ApplyMQTTPassword: {},
 	RestartMosquitto:  {},
 	TailscaleUp:       {},
 	TailscaleLogout:   {},

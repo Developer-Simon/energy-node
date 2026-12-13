@@ -1,61 +1,66 @@
 {{define "mqtt"}}
 <section id="settings-mqtt" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'mqtt'" x-data="mqttPanel()" x-init="load()">
-  <div class="setting-card">
+  <div class="setting-card" data-tour="mqtt-broker">
     <h3 class="setting-card-title">{{t "mqtt.connection.title"}}
       <span class="field-help field-help-align-start">
         <button class="field-help-trigger" type="button" aria-label="{{t "mqtt.connection.help"}}"><svg><use href="#ico-help"></use></svg></button>
         <span class="field-help-text" role="tooltip">{{t "mqtt.connection.help_text"}}</span>
       </span>
     </h3>
-    <label class="switch-row" for="mqtt-enabled">
-      <span>{{t "mqtt.enabled.label"}}
-        <span class="field-help">
-          <button class="field-help-trigger" type="button" aria-label="{{t "mqtt.enabled.help"}}"><svg><use href="#ico-help"></use></svg></button>
-          <span class="field-help-text" role="tooltip">{{t "mqtt.enabled.help_text"}}</span>
-        </span>
-      </span>
-      <span class="settings-toggle"><input id="mqtt-enabled" type="checkbox" role="switch" x-model="form.enabled" x-bind:disabled="!canConfigure" x-bind:aria-checked="form.enabled"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></span>
-    </label>
-    <div class="form-grid">
-      <label for="mqtt-host">{{t "mqtt.host.label"}}</label><input id="mqtt-host" type="text" autocomplete="off" x-model.trim="form.host" x-bind:disabled="!canConfigure">
-      <label class="stepper-row" for="mqtt-port" id="lbl-mqtt-port">{{t "mqtt.port.label"}}
-        <span class="stepper" role="group" aria-labelledby="lbl-mqtt-port">
-          <button type="button" class="stepper-btn" aria-label="{{t "mqtt.port.decrease"}}" x-bind:disabled="!canConfigure" x-on:click="stepField('port', -1)" x-on:pointerdown="startRepeat('port', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">&minus;</button>
-          <input id="mqtt-port" class="stepper-input" type="number" min="1" max="65535" x-model.number="form.port" x-bind:disabled="!canConfigure">
-          <button type="button" class="stepper-btn" aria-label="{{t "mqtt.port.increase"}}" x-bind:disabled="!canConfigure" x-on:click="stepField('port', 1)" x-on:pointerdown="startRepeat('port', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">+</button>
-        </span>
-      </label>
-      <label for="mqtt-client-id">{{t "mqtt.client_id.label"}}</label><input id="mqtt-client-id" type="text" autocomplete="off" x-model.trim="form.client_id" x-bind:disabled="!canConfigure">
-      <label for="mqtt-username">{{t "mqtt.username.label"}}</label><input id="mqtt-username" type="text" autocomplete="off" x-model.trim="form.username" x-bind:disabled="!canConfigure">
-      <label for="mqtt-password">{{t "mqtt.password.label"}}</label><input id="mqtt-password" type="password" autocomplete="off" x-model="password" x-bind:placeholder="passwordConfigured ? $t('bridge.remote_password.configured') : ''" x-bind:disabled="!canConfigure">
-      <label for="mqtt-discovery-prefix">{{t "mqtt.discovery_prefix.label"}}</label><input id="mqtt-discovery-prefix" type="text" autocomplete="off" x-model.trim="form.discovery_prefix" x-bind:disabled="!canConfigure">
-      <label class="stepper-row" for="mqtt-keepalive" id="lbl-mqtt-keepalive">{{t "mqtt.keepalive.label"}}
-        <span class="stepper" role="group" aria-labelledby="lbl-mqtt-keepalive">
-          <button type="button" class="stepper-btn" aria-label="{{t "mqtt.keepalive.decrease"}}" x-bind:disabled="!canConfigure" x-on:click="stepField('keepalive_seconds', -1)" x-on:pointerdown="startRepeat('keepalive_seconds', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">&minus;</button>
-          <input id="mqtt-keepalive" class="stepper-input" type="number" min="5" max="300" x-model.number="form.keepalive_seconds" x-bind:disabled="!canConfigure">
-          <button type="button" class="stepper-btn" aria-label="{{t "mqtt.keepalive.increase"}}" x-bind:disabled="!canConfigure" x-on:click="stepField('keepalive_seconds', 1)" x-on:pointerdown="startRepeat('keepalive_seconds', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">+</button>
-        </span>
-      </label>
-      <label class="stepper-row" for="mqtt-connect-timeout" id="lbl-mqtt-connect-timeout">{{t "mqtt.connect_timeout.label"}}
-        <span class="stepper" role="group" aria-labelledby="lbl-mqtt-connect-timeout">
-          <button type="button" class="stepper-btn" aria-label="{{t "mqtt.connect_timeout.decrease"}}" x-bind:disabled="!canConfigure" x-on:click="stepField('connect_timeout_seconds', -1)" x-on:pointerdown="startRepeat('connect_timeout_seconds', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">&minus;</button>
-          <input id="mqtt-connect-timeout" class="stepper-input" type="number" min="1" max="60" x-model.number="form.connect_timeout_seconds" x-bind:disabled="!canConfigure">
-          <button type="button" class="stepper-btn" aria-label="{{t "mqtt.connect_timeout.increase"}}" x-bind:disabled="!canConfigure" x-on:click="stepField('connect_timeout_seconds', 1)" x-on:pointerdown="startRepeat('connect_timeout_seconds', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">+</button>
-        </span>
-      </label>
-      <label class="settings-toggle-label" for="mqtt-tls">TLS <span class="settings-toggle"><input id="mqtt-tls" type="checkbox" role="switch" x-model="form.tls" x-bind:disabled="!canConfigure" x-bind:aria-checked="form.tls"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></span></label>
-      <label class="settings-toggle-label" for="mqtt-tls-insecure">{{t "mqtt.tls_insecure.label"}} <span class="settings-toggle"><input id="mqtt-tls-insecure" type="checkbox" role="switch" x-model="form.tls_insecure" x-bind:disabled="!canConfigure || !form.tls" x-bind:aria-checked="form.tls_insecure"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></span></label>
-      <label class="settings-toggle-label" for="mqtt-clean-session">{{t "mqtt.clean_session.label"}} <span class="settings-toggle"><input id="mqtt-clean-session" type="checkbox" role="switch" x-model="form.clean_session" x-bind:disabled="!canConfigure" x-bind:aria-checked="form.clean_session"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></span></label>
-    </div>
-    <p class="setting-note" x-show="!canConfigure">{{t "mqtt.cannot_configure"}}</p>
-    <div class="setting-actionbar-dock">
-      <div class="setting-actionbar">
-        <button type="button" x-on:click="test()" x-bind:disabled="!canConfigure || busy || !valid" x-text="busy === 'test' ? $t('mqtt.test.loading') : $t('mqtt.test')"></button>
-        <button class="primary" type="button" x-on:click="save(false)" x-bind:disabled="!canConfigure || busy || !valid" x-text="busy === 'save' ? $t('mqtt.save.loading') : $t('common.save')"></button>
-        <button type="button" x-on:click="save(true)" x-bind:disabled="!canConfigure || busy || !valid" x-text="busy === 'reconnect' ? $t('mqtt.reconnect.loading') : $t('mqtt.reconnect')"></button>
+    <template x-if="legacy">
+      <div class="settings-help-notes">
+        <p class="settings-help-note is-warning"><svg class="automation-icon" aria-hidden="true"><use href="#ico-warning"></use></svg><span><strong>{{t "mqtt.legacy.title"}}</strong><br><span x-text="legacyText"></span></span></p>
+        <template x-if="canEditBroker">
+          <div class="toolbar">
+            <button class="primary" type="button" x-on:click="resolveLegacy('adopt')" x-bind:disabled="busy || adoptBlocked">{{t "mqtt.legacy.adopt"}}</button>
+            <button type="button" x-on:click="resolveLegacy('discard')" x-bind:disabled="busy">{{t "mqtt.legacy.discard"}}</button>
+          </div>
+        </template>
+        <p class="setting-note" x-cloak x-show="adoptBlocked" x-text="adoptBlockedReason"></p>
       </div>
-    </div>
-    <p class="setting-note" x-cloak x-show="busy === 'reconnect'">{{t "mqtt.reconnect.note"}}</p>
+    </template>
+
+    <template x-if="!editing">
+      <div>
+        <table class="storage-health-table">
+          <tbody>
+            <tr><th scope="row">{{t "mqtt.broker.address.label"}}</th><td x-text="broker.host ? broker.host + ':' + broker.port : '-'">-</td></tr>
+            <tr><th scope="row">{{t "mqtt.broker.login.label"}}</th><td x-text="broker.username ? broker.username + (broker.password_configured ? ' · ' + $t('bridge.remote_password.configured') : '') : (broker.password_configured ? $t('bridge.remote_password.configured') : '-')">-</td></tr>
+          </tbody>
+        </table>
+        <p class="setting-note">{{t "mqtt.broker.scope"}}</p>
+        <template x-if="canEditBroker">
+          <div class="toolbar">
+            <button type="button" x-on:click="startEdit()">{{t "mqtt.broker.edit"}}</button>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <template x-if="editing">
+      <div>
+        <div class="form-grid">
+          <label for="mqtt-broker-host">{{t "mqtt.broker.address.label"}}</label><input id="mqtt-broker-host" type="text" autocomplete="off" x-model.trim="brokerForm.host">
+          <label class="stepper-row" for="mqtt-broker-port" id="lbl-mqtt-broker-port">{{t "mqtt.port.label"}}
+            <span class="stepper" role="group" aria-labelledby="lbl-mqtt-broker-port">
+              <button type="button" class="stepper-btn" aria-label="{{t "mqtt.port.decrease"}}" x-on:click="stepField('port', -1)" x-on:pointerdown="startRepeat('port', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">&minus;</button>
+              <input id="mqtt-broker-port" class="stepper-input" type="number" min="1" max="65535" x-model.number="brokerForm.port">
+              <button type="button" class="stepper-btn" aria-label="{{t "mqtt.port.increase"}}" x-on:click="stepField('port', 1)" x-on:pointerdown="startRepeat('port', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">+</button>
+            </span>
+          </label>
+          <label for="mqtt-broker-username">{{t "mqtt.username.label"}}</label><input id="mqtt-broker-username" type="text" autocomplete="off" x-model.trim="brokerForm.username">
+          <label for="mqtt-broker-password">{{t "mqtt.password.label"}}</label><input id="mqtt-broker-password" type="password" autocomplete="new-password" x-model="brokerForm.password" x-bind:placeholder="$t('mqtt.broker.password.placeholder')">
+        </div>
+        <p class="setting-note">{{t "mqtt.broker.local_note"}}</p>
+        <p class="setting-note" role="status" x-cloak x-show="testResult && testResult.ok" x-text="testResult && testResult.ok ? $t('mqtt.test.success', {duration_ms: testResult.duration_ms, discovery_messages_seen: testResult.discovery_messages_seen}) : ''"></p>
+        <p class="setting-note" role="alert" x-cloak x-show="testResult && !testResult.ok" x-text="testErrorText(testResult)"></p>
+        <div class="setting-actionbar">
+          <button type="button" x-on:click="testBroker()" x-bind:disabled="busy || !brokerValid" x-text="busy === 'test' ? $t('mqtt.test.loading') : $t('mqtt.test')"></button>
+          <button class="primary" type="button" x-on:click="saveBroker()" x-bind:disabled="busy || !brokerValid" x-text="busy === 'save' ? $t('mqtt.save.loading') : $t('common.save')"></button>
+          <button type="button" x-on:click="cancelEdit()" x-bind:disabled="busy">{{t "common.cancel"}}</button>
+        </div>
+      </div>
+    </template>
   </div>
 
   <section class="setting-card storage-health-panel" aria-labelledby="mqtt-status-heading" aria-live="polite">
@@ -65,9 +70,7 @@
       <tbody>
         <tr><th scope="row">{{t "mqtt.status.connected"}}</th><td x-text="status && status.connected ? $t('mqtt.status.yes') : $t('mqtt.status.no')">-</td></tr>
         <tr><th scope="row">{{t "mqtt.status.broker"}}</th><td x-text="(status && status.broker_address) || '-'">-</td></tr>
-        <tr><th scope="row">{{t "mqtt.status.source"}}</th><td x-text="sourceLabel(source)">-</td></tr>
         <tr><th scope="row">{{t "mqtt.status.connected_since"}}</th><td x-text="formatTime(status && status.last_connected_at)">-</td></tr>
-        <tr><th scope="row">{{t "mqtt.status.last_reconfigured"}}</th><td x-text="formatTime(status && status.last_reconfigured_at)">-</td></tr>
         <tr><th scope="row">{{t "mqtt.status.failed_attempts"}}</th><td x-text="(status && status.failed_attempts) || 0">0</td></tr>
         <tr x-show="status && status.last_error"><th scope="row">{{t "mqtt.status.last_error"}}</th><td x-text="status && status.last_error"></td></tr>
       </tbody>

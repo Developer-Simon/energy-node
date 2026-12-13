@@ -1,0 +1,27 @@
+{
+  "de": {
+    "*": "Dashboard und Dienste nutzen jetzt denselben MQTT-Broker, änderbar auf der Seite MQTT"
+  },
+  "en": {
+    "*": "Use one MQTT broker for the dashboard and all services"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "page": "mqtt",
+          "panel": "settings-panel",
+          "target": "mqtt-broker",
+          "text": {
+            "de": "Dashboard und alle Dienste nutzen jetzt denselben Broker. Hier siehst und änderst du ihn. Hatte dein Dashboard eine eigene Verbindung zu einem anderen Broker, wählst du hier, welcher gilt.",
+            "en": "The dashboard and all services now use the same broker. You can see and change it here. If your dashboard had its own connection to another broker, choose here which one applies."
+          },
+          "title": {
+            "de": "Ein Broker für alles",
+            "en": "One broker for everything"
+          }
+        }
+      ]
+    }
+  }
+}

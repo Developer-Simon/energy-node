@@ -18,8 +18,7 @@ import (
 )
 
 // BridgeWatcher is implemented by *mqttclient.Client. It is its own
-// interface (like MQTTReconfigurer) so tests can supply a fake without a
-// real Paho connection.
+// interface so tests can supply a fake without a real Paho connection.
 type BridgeWatcher interface {
 	SetBridgeWatch(remoteClientID string)
 	BridgeStatus() mqttclient.BridgeConnectionState

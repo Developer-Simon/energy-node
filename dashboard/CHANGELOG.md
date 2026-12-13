@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.2-pre.13 (2026-12-07)
+## v0.12.2-pre.14 (2026-12-07)
 
 ### Features
 
@@ -14,6 +14,14 @@
 - **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
 - **dashboard:** discard all unsaved automation changes next to Save (#330) (0f2f90e)
 - **automations:** forward notifications to Home Assistant (#334) (f3b7731)
+- **dashboard:** Select, text and button entities from Home Assistant discovery can be operated in the device view (#337) (ce0a5f5)
+- **dashboard:** move a separate broker connection out of mqtt.json (c834ab9)
+- **dashboard:** install the broker password through the system action helper (1d15d27)
+- **dashboard:** change the broker for the dashboard and all services at once (5236621)
+- **dashboard:** change the one broker from the MQTT page script (11cef30)
+- **dashboard:** show and change the one broker on the MQTT page (ee051e6)
+- **dashboard:** mark the broker card as a tour target (8b4bf19)
+- **dashboard:** use one MQTT broker for the dashboard and all services (#338)
 - **discovery:** parse select, text, button and device detail fields (16ae3a6)
 - **registry:** support command templates with a single value placeholder (fb4b26b)
 - **registry:** derive commandability per component and expose control fields (90284e2)
@@ -24,7 +32,6 @@
 - **dashboard:** add the control logic for select and button (a99fd8d)
 - **dashboard:** add the control logic for text and box inputs (3b96cda)
 - **dashboard:** render select, text, box and button controls in the device modal (042e318)
-- **dashboard:** Select, text and button entities from Home Assistant discovery can be operated in the device view (#337)
 - **dashboard:** derive restart and reload targets from a config change (2a0b18d)
 - **dashboard:** remember which parts still need a restart (f36f37a)
 - **dashboard:** let the system action helper restart single services (c19e01d)
@@ -64,12 +71,15 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
+- **dashboard:** drop a stale legacy broker file (3078fbc)
+- **dashboard:** copy the staged broker password without following links (5057103)
+- **dashboard:** name the system rights in the broker help text (c6a15f1)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** keep select, text and button off the tile toggles (ab79ccb)
 - **dashboard:** release the selection when the device answers differently (325b8bd)
 - **dashboard:** confirm text and box writes like the selection (5054750)
 - **dashboard:** keep Escape in the control inputs and drop duplicate status (bbac0e6)
 - **discovery:** tolerate wrong JSON types in the new fields (e9993ed)
-- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** reload changed service fields and include every service (799ab24)
 - **dashboard:** reload the services after saving the system configuration (40ff38a)
 - **dashboard:** keep the live poll rates valid and current after saving (3295bb9)
@@ -94,6 +104,8 @@
 
 ### Refactors
 
+- **dashboard:** remove the routes that changed the dashboard's own broker connection (b4cc556)
+- **dashboard:** take the broker connection from config.json only (1235296)
 - **dashboard:** parse the configuration without a file and swap service poll rates (3797cd6)
 - **energy:** move the plant renderer into a shared devicemap-live core (99e8dbd)
 - **settings:** retire status_bar_items, the status popover shows every value (4a944fb)
@@ -101,10 +113,14 @@
 
 ### Documentation
 
+- **mqtt:** describe the single broker connection (0eb753f)
+- **mqtt:** drop the remaining mentions of the separate connection (eda4103)
 - **dashboard:** describe the status chip and bump the changed assets (97f7d92)
 
 ### Tests
 
+- **companion:** wait for the delivery mark before opening a second stream (db88016)
+- **smoke:** show the answer when the backup preview fails (e7ec624)
 - **demo:** add a device with select, text, box and button controls (8203279)
 - **dashboard:** check that the title row never truncates (28ca2c5)
 
@@ -120,6 +136,8 @@
 
 ### Chores
 
+- **webui:** bump the cache marker of the MQTT page (d86492b)
+- **webui:** move the cache marker of the MQTT page to the new pre-release (3591ef8)
 - **dashboard:** bump cache busting for the device controls (e9c79db)
 - **webui:** bump the cache marker of the system config page (37487ab)
 - **dashboard:** bump asset versions for the forwarding UI (575ea82)

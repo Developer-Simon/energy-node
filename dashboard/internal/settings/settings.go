@@ -538,22 +538,10 @@ type RelationOverride struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// MQTTConfig is the dashboard's own MQTT broker connection, stored in
-// mqtt.json as an alternative to the MQTT login from the central configuration. The broker
-// password is deliberately not part of this struct - it lives in
-// mqtt_credentials.json (mode 0600) so it never ends up in a revision copy.
+// MQTTConfig sind die Schalter des MQTT-Tabs in mqtt.json. Die Broker-
+// Verbindung steht allein in config.json, eine alte eigene Verbindung wandert
+// über MigrateMQTT nach mqtt-legacy.json. Das Passwort liegt nie hier.
 type MQTTConfig struct {
-	Enabled           bool   `json:"enabled"`
-	Host              string `json:"host"`
-	Port              int    `json:"port"`
-	ClientID          string `json:"client_id"`
-	Username          string `json:"username,omitempty"`
-	TLS               bool   `json:"tls"`
-	TLSInsecure       bool   `json:"tls_insecure"`
-	KeepaliveSeconds  int    `json:"keepalive_seconds"`
-	CleanSession      bool   `json:"clean_session"`
-	DiscoveryPrefix   string `json:"discovery_prefix"`
-	ConnectTimeoutSec int    `json:"connect_timeout_seconds"`
 	// PublishEnergyDevice steuert, ob das Dashboard seine Energiewerte per
 	// HA-MQTT-Discovery als eigenes Gerät anbietet (siehe
 	// internal/energydiscovery). Default true; bei false setzt der
@@ -695,13 +683,6 @@ func LearningFeatures() []string {
 
 func DefaultMQTT() MQTTConfig {
 	return MQTTConfig{
-		Port:              1883,
-		ClientID:          "energy-node-dashboard",
-		KeepaliveSeconds:  30,
-		CleanSession:      true,
-		DiscoveryPrefix:   "homeassistant",
-		ConnectTimeoutSec: 10,
-
 		PublishEnergyDevice: true,
 	}
 }
@@ -1714,42 +1695,16 @@ func (s *Store) RestoreMQTT(revision string) (MQTTConfig, error) {
 	return value, nil
 }
 
-// validateMQTT rejects the values a JSON-schema type/range check cannot
-// express: characters that could break out of the field they are stored in.
-// This document itself never reaches a shell or a config file the way the
-// mosquitto bridge config does, but the client_id and discovery_prefix are
-// used to build MQTT topic filters, so control characters and stray '/'
-// segments are rejected the same defensive way.
+// validateMQTT prüft gegen das Schema. Die Schalter haben keine Werte, die
+// in eine Datei oder einen Topic-Filter wandern, daher gibt es keine weiteren
+// Regeln.
 func validateMQTT(value MQTTConfig) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	if err := config.ValidateDocument(data, mqttSchema); err != nil {
-		return err
-	}
-	if value.Host != "" && !isCleanHost(value.Host) {
-		return uierror.New("error.mqtt_rejected.host",
-			"mqtt: host must not contain whitespace, control characters or slashes",
-			nil)
-	}
-	if value.ClientID != "" && !mqttClientIDPattern.MatchString(value.ClientID) {
-		return uierror.New("error.mqtt_rejected.client_id",
-			"mqtt: client_id must match ^[A-Za-z0-9._-]{1,64}$",
-			nil)
-	}
-	if hasControlChars(value.Username) {
-		return uierror.New("error.mqtt_rejected.username",
-			"mqtt: username must not contain control characters",
-			nil)
-	}
-	if err := validateDiscoveryPrefix(value.DiscoveryPrefix); err != nil {
-		return err
-	}
-	return nil
+	return config.ValidateDocument(data, mqttSchema)
 }
-
-var mqttClientIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 func isCleanHost(value string) bool {
 	if len(value) > 253 {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/autolearn"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/backup"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/chainwatch"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
@@ -213,5 +215,43 @@ func TestLocationMissing(t *testing.T) {
 				t.Errorf("locationMissing = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestStartupMigratesAfterABackupApply(t *testing.T) {
+	root := t.TempDir()
+	src := backup.Sources{
+		DataDir:       filepath.Join(root, "data"),
+		DevicesDir:    filepath.Join(root, "devices"),
+		AppConfigPath: filepath.Join(root, "config.json"),
+	}
+	if err := os.MkdirAll(src.DataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stage := filepath.Join(root, "stage")
+	if err := os.MkdirAll(filepath.Join(stage, "data"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	archived := `{"enabled": true, "host": "10.0.0.5", "port": 1883, "client_id": "dashboard",
+		"username": "old", "tls": false, "tls_insecure": false, "keepalive_seconds": 30,
+		"clean_session": true, "discovery_prefix": "homeassistant", "connect_timeout_seconds": 10}`
+	if err := os.WriteFile(filepath.Join(stage, "data", "mqtt.json"), []byte(archived), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := backup.WritePending(src.DataDir, stage, backup.Pending{Areas: map[backup.Area]bool{backup.AreaSettings: true}}); err != nil {
+		t.Fatal(err)
+	}
+
+	runBackupApply(src, func() error { return nil })
+
+	cfg := appconfig.Config{MQTT: appconfig.MQTTSection{Host: "broker.central", Port: 1883, Username: "energynode_client"}}
+	prepareMQTT(src.DataDir, cfg)
+
+	legacy, err := os.ReadFile(filepath.Join(src.DataDir, "mqtt-legacy.json"))
+	if err != nil {
+		t.Fatalf("mqtt-legacy.json fehlt nach dem Start: %v", err)
+	}
+	if !strings.Contains(string(legacy), "10.0.0.5") {
+		t.Fatalf("mqtt-legacy.json enthält nicht den fremden Host: %s", legacy)
 	}
 }

@@ -116,30 +116,47 @@ self-references (`relation_self_reference`), unknown IDs (`unknown_device`,
 
 | Method | Path | Gate | Purpose |
 |---|---|---|---|
-| GET | `/api/v1/mqtt` | – | Effective configuration (masked) |
-| PUT | `/api/v1/mqtt` | `mqtt_config` + HTTPS + CSRF | Save configuration |
-| POST | `/api/v1/mqtt/credentials` | `mqtt_config` + HTTPS + CSRF | Set password |
-| DELETE | `/api/v1/mqtt/credentials` | `mqtt_config` + HTTPS + CSRF | Delete password |
+| GET | `/api/v1/mqtt` | – | Central broker (no password), `source`, the old connection in `legacy`, and the MQTT switches |
+| PUT | `/api/v1/mqtt/broker` | `mqtt_config` + `system_actions` + HTTPS + CSRF | Set host, port, username and optional password of the central broker |
+| POST | `/api/v1/mqtt/legacy` | `mqtt_config` + `system_actions` + HTTPS + CSRF | Body `{"action": "adopt"}` or `{"action": "discard"}` for the old connection |
 | POST | `/api/v1/mqtt/test` | `mqtt_config` + HTTPS + CSRF | Test connection |
-| POST | `/api/v1/mqtt/reconnect` | `mqtt_config` + HTTPS + CSRF | Rebuild the running connection |
 | PUT | `/api/v1/mqtt/energy-device` | `mqtt_config` + HTTPS + CSRF | Toggle `publish_energy_device` in `mqtt.json`, body `{"publish_energy_device": true}` |
 | GET | `/api/v1/mqtt/status` | – | Connection status |
 
-A saved and activated `mqtt.json` replaces the central configuration
-(`config.json`) completely. Fields are not merged. `GET /api/v1/mqtt` returns
-the configuration in effect and names its origin in `source`: `settings` or
-`config`.
+The central broker is the `mqtt` block of `config.json`. It is the one
+connection for the dashboard and all services. `GET /api/v1/mqtt` names its
+origin in `source`: `config`, or `legacy` while an old connection is in use.
+The response never contains the password, only `password_configured`.
 
-Saving, testing and reconnecting are three separate operations on purpose.
-`PUT /api/v1/mqtt` only saves and leaves the running connection alone.
-`POST /api/v1/mqtt/test` opens a short, separate connection.
-`POST /api/v1/mqtt/reconnect` switches to the saved configuration and falls
-back to the previous one if that fails. The response always contains the
-resulting status, also after a failure.
+`PUT /api/v1/mqtt/broker` writes host, port and username to `config.json`. A
+password goes to `mqtt.password_file` through the system helper action
+`apply-mqtt-password`, which installs it from a staging file in `data_dir`. The
+response is `{"restart_pending": [...]}`. The change takes effect after a
+restart. A new password adds the dashboard and every enabled service to
+`restart_pending`, even when `config.json` itself did not change, because the
+services read the password only at start.
 
-The password lives in `mqtt_credentials.json`, separate from `mqtt.json`, so it
-does not end up in revision copies. The API never returns it and only reports
-`password_configured`.
+An old connection from before the single broker is moved to `mqtt-legacy.json`
+at startup when it is enabled and points to another broker. Otherwise it is
+removed. The migration runs again after a backup restore. `POST
+/api/v1/mqtt/legacy` with `adopt` makes the old connection the central one and
+removes it. It is refused with `409 mqtt_legacy_tls` while the old connection
+uses TLS. `discard` removes the old connection and keeps the central broker.
+Both add the dashboard to `restart_pending`.
+
+`POST /api/v1/mqtt/test` opens a short, separate connection with a fixed timeout
+of 10 seconds. It uses the central password only when the caller has
+`system_actions`, or when host, port and username equal the central broker. For
+any other host the request must carry the password. The test never changes the
+running connection.
+
+No response returns a password. The central password lives in the file named by
+`mqtt.password_file`, an old connection's password in `mqtt_credentials.json` in
+`data_dir`. Neither appears in responses, logs or revisions.
+
+The routes `PUT /api/v1/mqtt`, `POST` and `DELETE /api/v1/mqtt/credentials`, and
+`POST /api/v1/mqtt/reconnect` were removed with the single broker. A fresh
+installation sets up the broker on the device again.
 
 ## Mosquitto bridge
 

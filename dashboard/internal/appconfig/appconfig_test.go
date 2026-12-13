@@ -427,6 +427,31 @@ func TestParseMatchesLoadOfTemplate(t *testing.T) {
 	}
 }
 
+// Spec 4.4: device_identifier, log_level und sweep_interval_seconds werden
+// nicht mehr gelesen. Eine Datei ohne sie muss laden, damit neue Installationen
+// sie nicht mehr brauchen.
+func TestLoadAcceptsAConfigWithoutTheRetiredFields(t *testing.T) {
+	document := validDocument()
+	dashboard := document["dashboard"].(map[string]any)
+	delete(dashboard, "device_identifier")
+	delete(dashboard, "log_level")
+	delete(dashboard, "sweep_interval_seconds")
+	if _, err := appconfig.Load(writeConfig(t, document)); err != nil {
+		t.Fatalf("Load ohne ausgemusterte Felder: %v", err)
+	}
+}
+
+// Spec 4.4: die Vorlage behaelt die ausgemusterten Felder, damit bestehende
+// Installationen und Dokumentation mit denselben Schluesseln uebereinstimmen.
+func TestTemplateStillCarriesTheRetiredFields(t *testing.T) {
+	dashboard := validDocument()["dashboard"].(map[string]any)
+	for _, key := range []string{"device_identifier", "log_level", "sweep_interval_seconds"} {
+		if _, ok := dashboard[key]; !ok {
+			t.Errorf("Vorlage fehlt %q (Spec 4.4)", key)
+		}
+	}
+}
+
 func TestParseRejectsInvalidJSON(t *testing.T) {
 	if _, err := appconfig.Parse([]byte("{")); err == nil {
 		t.Fatal("erwartet Fehler bei ungueltigem JSON")

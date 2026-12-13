@@ -38,7 +38,7 @@ const defaultDiscoveryPrefix = "homeassistant"
 
 // Config holds the MQTT broker connection settings, normally sourced from
 // energy_node_dashboard.env, or from the dashboard's own mqtt.json
-// settings document once Reconfigure is used.
+// settings document once it is in use.
 type Config struct {
 	Host     string
 	Port     string
@@ -71,7 +71,6 @@ type Status struct {
 	LastConnectedAt    time.Time `json:"last_connected_at,omitempty"`
 	LastDisconnectedAt time.Time `json:"last_disconnected_at,omitempty"`
 	LastReloadAt       time.Time `json:"last_reload_at,omitempty"`
-	LastReconfiguredAt time.Time `json:"last_reconfigured_at,omitempty"`
 	LastError          string    `json:"last_error,omitempty"`
 	FailedAttempts     int       `json:"failed_attempts,omitempty"`
 	RolledBack         bool      `json:"rolled_back,omitempty"`
@@ -569,7 +568,7 @@ func (c *Client) recordConnectFailure(err error) {
 }
 
 // retryLoop runs until the connection is up or c.ctx is cancelled. Each round
-// takes reloadMu, so a retry never overlaps a Reconfigure or Reload.
+// takes reloadMu, so a retry never overlaps a Reload.
 func (c *Client) retryLoop() {
 	for round := 1; ; round++ {
 		timer := time.NewTimer(c.retryDelay(round))
@@ -613,9 +612,9 @@ func defaultRetryDelay(attempt int) time.Duration {
 	return delay
 }
 
-// getConfig and setConfig guard c.cfg with c.mu so Reconfigure can swap the
-// active configuration while onConnect, buildOptions and friends keep
-// reading a consistent snapshot from any goroutine.
+// getConfig and setConfig guard c.cfg with c.mu so the active configuration
+// can be swapped while onConnect, buildOptions and friends keep reading a
+// consistent snapshot from any goroutine.
 func (c *Client) getConfig() Config {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -703,8 +702,8 @@ func (c *Client) buildOptions() *mqtt.ClientOptions {
 // connectWithTimeout opens a fresh Paho client with the current c.cfg and
 // blocks until the connection succeeds or timeout elapses. It only starts
 // logSummaryPeriodically once for the lifetime of the Client (via
-// c.logOnce), so a later Reconfigure reconnect does not accumulate one more
-// ticking goroutine per call - see the package doc comment on Reconfigure.
+// c.logOnce), so a later reconnect does not accumulate one more ticking
+// goroutine per call.
 func (c *Client) connectWithTimeout(timeout time.Duration) error {
 	opts := c.buildOptions()
 	paho := mqtt.NewClient(opts)
@@ -722,93 +721,6 @@ func (c *Client) connectWithTimeout(timeout time.Duration) error {
 
 	c.logOnce.Do(func() { go c.logSummaryPeriodically() })
 	return nil
-}
-
-// disconnectLocked disconnects the current Paho client without cancelling
-// c.ctx, so the subscriptionWorker goroutine keeps running - unlike Close(),
-// this is meant to be followed by another connectWithTimeout call as part of
-// Reconfigure. The name matches Reload()'s locking convention: callers must
-// already hold c.reloadMu.
-func (c *Client) disconnectLocked() {
-	c.mu.Lock()
-	paho := c.paho
-	c.mu.Unlock()
-	if paho != nil && paho.IsConnected() {
-		paho.Disconnect(250)
-	}
-	c.mu.Lock()
-	c.status.Connected = false
-	c.status.LastDisconnectedAt = time.Now().UTC()
-	c.mu.Unlock()
-}
-
-// Reconfigure disconnects the current broker connection and reconnects with
-// a new Config, replaying the discovery cache exactly like Reload(). If the
-// new configuration fails to connect, it automatically falls back to the
-// previous, known-working configuration so the dashboard never ends up
-// permanently disconnected because of a typo in a saved setting. The
-// returned error is non-nil whenever the new configuration failed, even if
-// the fallback succeeded; Status().RolledBack distinguishes the two cases.
-//
-// If the Client has never connected (the dashboard started while the broker
-// was unreachable), there is no working configuration to fall back to. The
-// error is returned without a rollback, RolledBack stays false, and the retry
-// loop started by StartConnecting keeps trying the new configuration.
-func (c *Client) Reconfigure(cfg Config) error {
-	c.reloadMu.Lock()
-	defer c.reloadMu.Unlock()
-
-	previous := c.getConfig()
-
-	c.disconnectLocked()
-	c.setConfig(cfg)
-	c.reg.Reset()
-	c.mu.Lock()
-	c.subscribed = make(map[string]bool)
-	c.mu.Unlock()
-
-	if err := c.attempt(); err == nil {
-		c.mu.Lock()
-		c.status.LastReconfiguredAt = time.Now().UTC()
-		c.status.LastError = ""
-		c.status.RolledBack = false
-		c.mu.Unlock()
-		return nil
-	} else {
-		primaryErr := err
-
-		c.mu.Lock()
-		everConnected := c.everConnected
-		c.mu.Unlock()
-		if !everConnected {
-			c.mu.Lock()
-			c.status.LastError = primaryErr.Error()
-			c.status.RolledBack = false
-			c.mu.Unlock()
-			return fmt.Errorf("mqttclient: reconfigure failed: %w", primaryErr)
-		}
-
-		c.disconnectLocked()
-		c.setConfig(previous)
-		c.reg.Reset()
-		c.mu.Lock()
-		c.subscribed = make(map[string]bool)
-		c.mu.Unlock()
-
-		rollbackErr := c.attempt()
-		c.mu.Lock()
-		c.status.FailedAttempts++
-		if rollbackErr != nil {
-			c.status.LastError = fmt.Sprintf("%v; rollback failed: %v", primaryErr, rollbackErr)
-			c.status.RolledBack = false
-			c.mu.Unlock()
-			return fmt.Errorf("mqttclient: reconfigure failed: %w; rollback also failed: %v", primaryErr, rollbackErr)
-		}
-		c.status.LastError = primaryErr.Error()
-		c.status.RolledBack = true
-		c.mu.Unlock()
-		return fmt.Errorf("mqttclient: reconfigure failed, rolled back to previous configuration: %w", primaryErr)
-	}
 }
 
 // logSummaryPeriodically is a Phase-1 debugging aid: it logs how many

@@ -9,11 +9,45 @@ title: "Settings: MQTT"
 The tab **MQTT** under *Settings*. Which topics the dashboard reads and writes
 is described in [Data flows](../developing/data-flow.md).
 
-## MQTT
+## Broker connection
 
-The broker connection comes with a live status table: connected or not,
-address, where the configuration came from, connected since, last reconnect
-and failed attempts.
+The dashboard and all services use one MQTT broker. Its address, port, user and
+password are stored in `config.json`, and this card shows them. The card also
+shows a status table: whether the dashboard is connected, the broker, connected
+since, the last error and the number of failed attempts. The password is never
+shown.
+
+Select **Change** to edit the address, port, user and password. An empty password
+field keeps the saved password. **Test connection** checks the entries before
+saving. If the broker does not answer, the dashboard asks whether to save anyway.
+Changing the broker needs the MQTT configuration role, system rights and HTTPS.
+Other users see the connection but cannot change it.
+
+A saved change takes effect after a restart. The page names the services and
+the dashboard that need one. A new password adds all of them, even when the
+address stays the same, because the services read the password only when they
+start. A fresh installation sets up the broker on this device again.
+
+### Old separate connection
+
+Dashboards from before the single broker could use their own connection to a
+different broker. When the dashboard starts, such a connection is moved to
+`mqtt-legacy.json`, but only if it is enabled and points to another broker.
+Otherwise the old connection is removed. The same migration runs again after a
+backup is restored.
+
+While the old connection exists, the card shows a notice that the dashboard uses
+a different broker than the services, with two choices:
+
+- **Use for everything** makes the old connection the one broker for the
+  dashboard and all services. It is not possible while the old connection uses
+  TLS, because the services cannot connect over TLS yet.
+- **Use the central broker** keeps the central broker and removes the old
+  connection.
+
+Both choices need system rights and take effect after a restart.
+
+## MQTT
 
 **Publish energy values as a Home Assistant device** makes the dashboard
 announce itself over MQTT Discovery as the device "Energy Node" with PV, grid,
@@ -41,11 +75,6 @@ remembered in `energydiscovery/announced.json`. In Home Assistant each category
 sensor is named after the category's label and has the unique ID
 `energy_node_custom_<id>`. Storage categories get a sensor too, but Energy Node
 does not count them in its energy statistics.
-
-**Use dashboard settings instead of the central configuration** decides which
-values win. When it is off, the values from `/etc/energy-node/config.json` are
-used unchanged. When it is on, the settings stored here replace them
-completely. Fields are not merged.
 
 Further down, the same tab configures the **Mosquitto bridge to the main site**
 and can apply it and restart it.

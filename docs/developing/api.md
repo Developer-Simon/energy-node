@@ -175,10 +175,10 @@ details are in [Settings and connections](api-settings.md).
 
 ### Files in the data directory
 
-`settings.json`, `layout.json`, `energy.json`, `mqtt.json`, `bridge.json`,
-`users.json`, `sessions.json`, `runtime.json`, `ignored_devices.json` and the separate secret
-files `mqtt_credentials.json`, `mqtt_bridge_credentials.json`, and
-`tinytuya_credentials.json`.
+`settings.json`, `layout.json`, `energy.json`, `mqtt.json`, `mqtt-legacy.json`,
+`bridge.json`, `users.json`, `sessions.json`, `runtime.json`,
+`ignored_devices.json` and the separate secret files `mqtt_credentials.json`,
+`mqtt_bridge_credentials.json`, and `tinytuya_credentials.json`.
 
 ### Deliberate limits
 

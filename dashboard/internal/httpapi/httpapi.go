@@ -76,13 +76,6 @@ type SystemActionExecutor interface {
 	Execute(context.Context, systemactions.Action) error
 }
 
-// MQTTReconfigurer is implemented by *mqttclient.Client. It is its own
-// interface (rather than reusing mqttclient.StatusProvider) so tests can
-// supply a fake without pulling in a real Paho connection.
-type MQTTReconfigurer interface {
-	Reconfigure(mqttclient.Config) error
-}
-
 // NodeSettingsPublisher pushes the retained node broadcast state
 // (outstation/<node>/settings/simulation_active/set) whenever the MQTT tab
 // changes it. It is implemented by a small adapter around
@@ -148,7 +141,6 @@ type RouterDependencies struct {
 	PerformanceStatus diagnostics.PerformanceStatus
 	NodeDeviceID      string
 	MQTT              mqttclient.StatusProvider
-	MQTTReconfigure   MQTTReconfigurer
 	MQTTCredentials   *mqttclient.CredentialStore
 	Reloader          DeviceReloader
 	ConfigReloader    ConfigReloader
@@ -248,8 +240,8 @@ type RouterDependencies struct {
 	// itself, not to a single password file which would otherwise be unrecoverable
 	// without SSH access.
 	AdminAuthWarningKey string
-	// MQTTBase ist die Verbindung aus config.json - die zweite Stufe der
-	// Praezedenz, wenn keine aktivierte mqtt.json vorliegt.
+	// MQTTBase ist die Verbindung aus config.json, die Quelle der Broker-Verbindung
+	// (eine gewanderte mqtt-legacy.json hat Vorrang).
 	MQTTBase mqttclient.Config
 	// EnergySensorOptions liefert alle optionalen Energie-Sensoren, die zu
 	// den Rollen und Kategorien der Anlage passen, ungefiltert (fuer
@@ -555,13 +547,14 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/device/icons", handleDeviceIcons())
 		g.HandleFunc("/api/v1/device/prefs", handleDevicePrefs(store))
 		g.HandleFunc("/api/v1/device/prefs/", handleDevicePrefsEntry(store, dependencies.Auth))
-		g.HandleFunc("/api/v1/mqtt", handleMQTTConfig(store, dependencies.MQTTCredentials, dependencies.Auth, dependencies.MQTTBase, dependencies.EnergySensorOptions))
-		g.HandleFunc("/api/v1/mqtt/credentials", handleMQTTCredentials(dependencies.MQTTCredentials, dependencies.Auth))
+		g.HandleFunc("/api/v1/mqtt", handleMQTTConfig(store, dependencies.DataDir, dependencies.AppConfigPath, dependencies.MQTTCredentials, dependencies.MQTTBase, dependencies.EnergySensorOptions))
+		brokerEnv := mqttBrokerEnv{configPath: dependencies.AppConfigPath, dataDir: dependencies.DataDir, executor: dependencies.SystemActions, ledger: dependencies.RestartLedger}
+		g.HandleFunc("/api/v1/mqtt/broker", handleMQTTBroker(brokerEnv, dependencies.Auth))
+		g.HandleFunc("/api/v1/mqtt/legacy", handleMQTTLegacy(brokerEnv, dependencies.Auth, dependencies.MQTTCredentials))
 		g.HandleFunc("/api/v1/mqtt/energy-device", handleMQTTEnergyDevice(store, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/node-settings", handleMQTTNodeSettings(store, dependencies.Auth, dependencies.NodeSimulation))
 		g.HandleFunc("/api/v1/example/stop", handleExampleStop(dependencies.DataDir, configs, store, dependencies.Auth, dependencies.NodeSimulation))
-		g.HandleFunc("/api/v1/mqtt/test", handleMQTTTest(dependencies.MQTTCredentials, dependencies.Auth))
-		g.HandleFunc("/api/v1/mqtt/reconnect", handleMQTTReconnect(store, dependencies.MQTTCredentials, dependencies.Auth, dependencies.MQTTReconfigure, dependencies.MQTT, dependencies.MQTTBase))
+		g.HandleFunc("/api/v1/mqtt/test", handleMQTTTest(dependencies.AppConfigPath, dependencies.MQTTBase, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/status", handleMQTTStatus(dependencies.MQTT))
 
 		bridgeTargetPath := dependencies.BridgeTargetPath

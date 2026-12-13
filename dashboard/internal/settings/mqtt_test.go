@@ -15,26 +15,16 @@ func TestStorePersistsMQTTConfigWithDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Enabled {
-		t.Fatalf("got enabled=true before anything is saved, want false")
-	}
-	if got.Port != 1883 || got.ClientID != "energy-node-dashboard" || got.KeepaliveSeconds != 30 ||
-		!got.CleanSession || got.DiscoveryPrefix != "homeassistant" || got.ConnectTimeoutSec != 10 {
+	if !got.PublishEnergyDevice || got.SimulationActive || got.PublishChainSensors {
 		t.Fatalf("got %#v, want the documented defaults before anything is saved", got)
 	}
 
 	value := MQTTConfig{
-		Enabled:           true,
-		Host:              "mqtt.example.internal",
-		Port:              8883,
-		ClientID:          "energy-node-dashboard",
-		Username:          "dashboard",
-		TLS:               true,
-		TLSInsecure:       false,
-		KeepaliveSeconds:  60,
-		CleanSession:      false,
-		DiscoveryPrefix:   "homeassistant",
-		ConnectTimeoutSec: 5,
+		PublishEnergyDevice: false,
+		Metrics:             map[string]bool{"cpu_temp": false},
+		EnergySensors:       map[string]bool{"wallbox": false},
+		PublishChainSensors: true,
+		SimulationActive:    true,
 	}
 	if err := store.SaveMQTT(value); err != nil {
 		t.Fatal(err)
@@ -47,67 +37,82 @@ func TestStorePersistsMQTTConfigWithDefaults(t *testing.T) {
 		t.Fatalf("got %#v, want the saved value round-tripped", got)
 	}
 
-	// A hand-edited or pre-upgrade mqtt.json that omits a newer field (here:
-	// everything but host/client_id/enabled) must fall back to the
-	// documented default when loaded, not to Go's zero value - this is what
-	// makes "port absent from the file" mean 1883 rather than an invalid 0.
-	partial := []byte(`{"enabled": true, "host": "broker", "client_id": "id"}`)
+	// Eine ältere mqtt.json ohne publish_energy_device fällt beim Laden auf den
+	// Default zurück, nicht auf Go's Nullwert.
+	partial := []byte(`{"simulation_active": true}`)
 	if err := os.WriteFile(filepath.Join(dir, "mqtt.json"), partial, 0600); err != nil {
 		t.Fatal(err)
 	}
-	partialStore := NewStore(dir)
-	if got, err = partialStore.LoadMQTT(); err != nil {
+	if got, err = NewStore(dir).LoadMQTT(); err != nil {
 		t.Fatal(err)
-	} else if got.Port != 1883 || got.KeepaliveSeconds != 30 || !got.CleanSession || got.ConnectTimeoutSec != 10 || got.DiscoveryPrefix != "homeassistant" {
+	} else if !got.PublishEnergyDevice || !got.SimulationActive {
 		t.Fatalf("got %#v, want fields absent from the file defaulted on load", got)
 	}
 }
 
-func TestSaveMQTTRejectsUnsafeValues(t *testing.T) {
-	store := NewStore(t.TempDir())
-	base := DefaultMQTT()
-	base.Host = "broker.local"
-	base.ClientID = "dashboard"
-
-	cases := []struct {
-		name    string
-		mutate  func(MQTTConfig) MQTTConfig
-		wantErr bool
-	}{
-		{"valid baseline", func(v MQTTConfig) MQTTConfig { return v }, false},
-		{"port too low", func(v MQTTConfig) MQTTConfig { v.Port = 0; return v }, true},
-		{"port too high", func(v MQTTConfig) MQTTConfig { v.Port = 70000; return v }, true},
-		{"host with control character", func(v MQTTConfig) MQTTConfig { v.Host = "broker\n.local"; return v }, true},
-		{"host with slash", func(v MQTTConfig) MQTTConfig { v.Host = "broker/local"; return v }, true},
-		{"client id with space", func(v MQTTConfig) MQTTConfig { v.ClientID = "my dashboard"; return v }, true},
-		{"discovery prefix with hash", func(v MQTTConfig) MQTTConfig { v.DiscoveryPrefix = "home#assistant"; return v }, true},
-		{"discovery prefix with plus", func(v MQTTConfig) MQTTConfig { v.DiscoveryPrefix = "home+assistant"; return v }, true},
-		{"discovery prefix with leading slash", func(v MQTTConfig) MQTTConfig { v.DiscoveryPrefix = "/homeassistant"; return v }, true},
-		{"discovery prefix empty", func(v MQTTConfig) MQTTConfig { v.DiscoveryPrefix = ""; return v }, true},
-		{"keepalive below minimum", func(v MQTTConfig) MQTTConfig { v.KeepaliveSeconds = 1; return v }, true},
-		{"connect timeout above maximum", func(v MQTTConfig) MQTTConfig { v.ConnectTimeoutSec = 120; return v }, true},
+// Eine mqtt.json aus der Zeit, als die Broker-Verbindung noch darin stand,
+// lädt weiter. Die alten Felder werden ignoriert und beim nächsten Speichern
+// nicht mehr geschrieben.
+func TestLoadMQTTIgnoresRemovedFields(t *testing.T) {
+	dir := t.TempDir()
+	old := []byte(`{"enabled": true, "host": "10.0.0.5", "port": 8883, "client_id": "dashboard",
+		"username": "old", "tls": true, "tls_insecure": false, "keepalive_seconds": 30,
+		"clean_session": true, "discovery_prefix": "homeassistant", "connect_timeout_seconds": 10,
+		"metrics": {"wifi_signal": false}, "simulation_active": true}`)
+	if err := os.WriteFile(filepath.Join(dir, "mqtt.json"), old, 0600); err != nil {
+		t.Fatal(err)
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			err := store.SaveMQTT(testCase.mutate(base))
-			if testCase.wantErr && err == nil {
-				t.Fatal("expected an error, got nil")
-			}
-			if !testCase.wantErr && err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-		})
+	store := NewStore(dir)
+	got, err := store.LoadMQTT()
+	if err != nil {
+		t.Fatalf("LoadMQTT: %v", err)
+	}
+	if got.Metrics["wifi_signal"] || !got.SimulationActive {
+		t.Fatalf("Metrics oder SimulationActive nicht geladen: %#v", got)
+	}
+	if err := store.SaveMQTT(got); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(filepath.Join(dir, "mqtt.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "host") || strings.Contains(string(saved), "enabled") {
+		t.Fatalf("mqtt.json behält alte Felder: %s", saved)
+	}
+}
+
+// Eine alte Revision mit den entfernten Feldern lässt sich wiederherstellen.
+func TestRestoreMQTTIgnoresRemovedFieldsInOldRevision(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	revisionDir := filepath.Join(dir, "revisions", "mqtt")
+	if err := os.MkdirAll(revisionDir, 0750); err != nil {
+		t.Fatal(err)
+	}
+	old := []byte(`{"enabled": true, "host": "10.0.0.5", "client_id": "dashboard", "metrics": {"cpu_temp": false}}`)
+	if err := os.WriteFile(filepath.Join(revisionDir, "2026-01-01T00-00-00.000000000Z.json"), old, 0600); err != nil {
+		t.Fatal(err)
+	}
+	revisions, err := store.MQTTRevisions()
+	if err != nil || len(revisions) != 1 {
+		t.Fatalf("MQTTRevisions: %v, %d Revisionen", err, len(revisions))
+	}
+	restored, err := store.RestoreMQTT(revisions[0].Name)
+	if err != nil {
+		t.Fatalf("RestoreMQTT: %v", err)
+	}
+	if !restored.PublishEnergyDevice || restored.Metrics["cpu_temp"] {
+		t.Fatalf("wiederhergestellt: %#v", restored)
 	}
 }
 
 func TestMQTTRevisionsCanBeReadAndRestored(t *testing.T) {
 	store := NewStore(t.TempDir())
 	first := DefaultMQTT()
-	first.Enabled = true
-	first.Host = "broker-a"
-	first.ClientID = "dashboard"
+	first.SimulationActive = true
 	second := first
-	second.Host = "broker-b"
+	second.SimulationActive = false
 
 	if err := store.SaveMQTT(first); err != nil {
 		t.Fatal(err)
@@ -127,15 +132,15 @@ func TestMQTTRevisionsCanBeReadAndRestored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if restored.Host != "broker-a" {
-		t.Fatalf("got host %q after restore, want %q", restored.Host, "broker-a")
+	if !restored.SimulationActive {
+		t.Fatalf("got simulation_active=false after restore, want true")
 	}
 	current, err := store.LoadMQTT()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if current.Host != "broker-a" {
-		t.Fatalf("got current host %q after restore, want %q", current.Host, "broker-a")
+	if !current.SimulationActive {
+		t.Fatalf("got current simulation_active=false after restore, want true")
 	}
 }
 
@@ -173,7 +178,7 @@ func TestMQTTConfigPublishEnergyDeviceDefaultsTrue(t *testing.T) {
 
 	dir := t.TempDir()
 	// Datei ohne das neue Feld -> muss beim Laden auf true defaulten.
-	partial := []byte(`{"enabled": true, "host": "broker", "client_id": "id"}`)
+	partial := []byte(`{"simulation_active": false}`)
 	if err := os.WriteFile(filepath.Join(dir, "mqtt.json"), partial, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -187,8 +192,6 @@ func TestMQTTConfigPublishEnergyDeviceDefaultsTrue(t *testing.T) {
 
 	// Explizit false speichern und laden -> bleibt false.
 	off := DefaultMQTT()
-	off.Host = "broker.local"
-	off.ClientID = "dashboard"
 	off.PublishEnergyDevice = false
 	store := NewStore(t.TempDir())
 	if err := store.SaveMQTT(off); err != nil {
@@ -204,7 +207,7 @@ func TestMQTTConfigPublishEnergyDeviceDefaultsTrue(t *testing.T) {
 func TestMQTTConfigPublishChainSensorsOmitempty(t *testing.T) {
 	dir := t.TempDir()
 	// Alte mqtt.json ohne das Feld -> false.
-	partial := []byte(`{"enabled": true, "host": "broker", "client_id": "id"}`)
+	partial := []byte(`{"simulation_active": false}`)
 	if err := os.WriteFile(filepath.Join(dir, "mqtt.json"), partial, 0600); err != nil {
 		t.Fatal(err)
 	}
