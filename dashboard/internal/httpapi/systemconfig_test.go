@@ -243,6 +243,37 @@ func TestSystemConfigPutRejectsPathOutsideAllowlist(t *testing.T) {
 	}
 }
 
+func TestSystemConfigPutRejectsAHalfTLSPair(t *testing.T) {
+	router, configPath, dataDir := newSystemConfigTestRouter(t)
+	before, _ := os.ReadFile(configPath)
+	body := documentWith(t, configPath, func(document map[string]any) {
+		document["dashboard"].(map[string]any)["tls"] = map[string]any{"cert_file": "/etc/energy-node-dashboard/cert.pem", "key_file": ""}
+	})
+
+	recorder := putSystemConfig(t, router, body)
+
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status %d, erwartet 400: %s", recorder.Code, recorder.Body.String())
+	}
+	var response struct {
+		Code       string `json:"code"`
+		MessageKey string `json:"message_key"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != "config_rejected" || response.MessageKey != "error.config_rejected.tls_pair" {
+		t.Fatalf("code %q, message_key %q", response.Code, response.MessageKey)
+	}
+	after, _ := os.ReadFile(configPath)
+	if string(after) != string(before) {
+		t.Fatal("die Datei wurde trotz halbem TLS-Paar geaendert")
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "revisions", "system-config")); err == nil {
+		t.Fatal("eine Revision wurde trotz Ablehnung geschrieben")
+	}
+}
+
 func TestSystemConfigPutRejectsSchemaViolation(t *testing.T) {
 	router, configPath, _ := newSystemConfigTestRouter(t)
 	before, _ := os.ReadFile(configPath)

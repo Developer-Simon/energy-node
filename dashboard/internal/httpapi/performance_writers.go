@@ -54,6 +54,9 @@ func saveSystemConfig(ctx context.Context, deps systemConfigDeps, body []byte) (
 	if err := appconfig.ValidateSecretPaths(body); err != nil {
 		return systemConfigResult{}, &saveError{Status: http.StatusBadRequest, Code: "path_not_allowed", Err: err}
 	}
+	if err := appconfig.ValidateSemantics(body); err != nil {
+		return systemConfigResult{}, &saveError{Status: http.StatusBadRequest, Code: "config_rejected", Err: err}
+	}
 	previous, _ := os.ReadFile(deps.Path)
 	if err := writeSystemConfigRevision(deps.DataDir, previous); err != nil {
 		return systemConfigResult{}, &saveError{Status: http.StatusInternalServerError, Code: "revision_failed", Err: err}
