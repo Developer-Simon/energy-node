@@ -180,14 +180,14 @@
      ist gar nicht ablesbar, solange kein Wert da ist. */}}
 {{define "entity-value-card"}}
 {{ $entity := . }}
-{{if and .Commandable (ne .Component "number")}}<button type="button" class="entity-value-card{{if .Stale}} stale{{end}}{{if and .HasAvailability (not .Available)}} is-offline{{end}}" data-entity-id="{{.UniqueID}}" data-device-class="{{.DeviceClass}}" data-unit="{{.UnitOfMeasurement}}" {{if .Pending}}disabled aria-busy="true"{{end}} x-on:click="sendCommand($event)" aria-label="{{t "entity.switch" "name" .Name}}">{{else}}<article class="entity-value-card{{if .Stale}} stale{{end}}{{if and .HasAvailability (not .Available)}} is-offline{{end}}" data-entity-id="{{.UniqueID}}" data-device-class="{{.DeviceClass}}" data-unit="{{.UnitOfMeasurement}}">{{end}}
+{{if and .Commandable (eq .Component "switch")}}<button type="button" class="entity-value-card{{if .Stale}} stale{{end}}{{if and .HasAvailability (not .Available)}} is-offline{{end}}" data-entity-id="{{.UniqueID}}" data-device-class="{{.DeviceClass}}" data-unit="{{.UnitOfMeasurement}}" {{if .Pending}}disabled aria-busy="true"{{end}} x-on:click="sendCommand($event)" aria-label="{{t "entity.switch" "name" .Name}}">{{else}}<article class="entity-value-card{{if .Stale}} stale{{end}}{{if and .HasAvailability (not .Available)}} is-offline{{end}}" data-entity-id="{{.UniqueID}}" data-device-class="{{.DeviceClass}}" data-unit="{{.UnitOfMeasurement}}">{{end}}
   <header class="entity-value-top">
     <span class="entity-value-label">{{.Name}}</span>
     <span class="entity-value-dot{{if not .HasAvailability}} entity-value-dot-unknown{{else if .Available}} entity-value-dot-ok{{else}} entity-value-dot-bad{{end}}"></span>
   </header>
   <div class="entity-value-num">{{if .HasValue}}<strong>{{if eq .DeviceClass "timestamp"}}<time data-relative-timestamp="{{.Value}}">{{.Value}}</time>{{else}}{{formatValue .Value .UnitOfMeasurement}}{{end}}</strong>{{if .UnitOfMeasurement}}<span class="entity-value-unit">{{.UnitOfMeasurement}}</span>{{end}}{{else}}<strong>-</strong>{{end}}</div>
   <small class="entity-command-status" x-cloak x-show="commandStates['{{.UniqueID}}']" x-text="commandStates['{{.UniqueID}}']" x-init="commandStates['{{.UniqueID}}'] = {{if .Pending}}$t('entity.command_status.awaiting'){{else if eq .LastCommandResult "timeout"}}$t('entity.timeout'){{else}}''{{end}}"></small>
-{{if and .Commandable (ne .Component "number")}}</button>{{else}}</article>{{end}}
+{{if and .Commandable (eq .Component "switch")}}</button>{{else}}</article>{{end}}
 {{end}}
 
 {{/* entity_group: frei zusammengestellte Entitaetenliste (Chip-Raster).
@@ -201,12 +201,12 @@
   <header class="entity-group-head"><h4>{{if .Title}}{{.Title}}{{else}}{{t "overview.entity_group.default_title"}}{{end}}</h4><span class="entity-group-count">{{len .Entities}}</span></header>
   <div class="entity-group-grid">
     {{range .Entities}}{{ $entity := . }}
-    {{if and .Commandable (ne .Component "number")}}<button type="button" class="entity-group-chip{{if .Stale}} stale{{end}}" data-entity-id="{{.UniqueID}}" data-device-class="{{.DeviceClass}}" data-unit="{{.UnitOfMeasurement}}" {{if .Pending}}disabled aria-busy="true"{{end}} x-on:click="sendCommand($event)" aria-label="{{t "entity.switch" "name" .Name}}">{{else}}<article class="entity-group-chip{{if .Stale}} stale{{end}}" data-entity-id="{{.UniqueID}}" data-device-class="{{.DeviceClass}}" data-unit="{{.UnitOfMeasurement}}">{{end}}
+    {{if and .Commandable (eq .Component "switch")}}<button type="button" class="entity-group-chip{{if .Stale}} stale{{end}}" data-entity-id="{{.UniqueID}}" data-device-class="{{.DeviceClass}}" data-unit="{{.UnitOfMeasurement}}" {{if .Pending}}disabled aria-busy="true"{{end}} x-on:click="sendCommand($event)" aria-label="{{t "entity.switch" "name" .Name}}">{{else}}<article class="entity-group-chip{{if .Stale}} stale{{end}}" data-entity-id="{{.UniqueID}}" data-device-class="{{.DeviceClass}}" data-unit="{{.UnitOfMeasurement}}">{{end}}
       <div class="entity-group-chip-top">{{with iconFor .}}<span class="entity-icon{{if .Fallback}} entity-icon-fallback{{end}}" role="img" aria-label="{{.Label}}" title="{{.Label}}">{{.SVG}}</span>{{end}}<span class="entity-group-chip-dot{{if not .HasAvailability}} entity-group-chip-dot-unknown{{else if .Available}} entity-group-chip-dot-ok{{else}} entity-group-chip-dot-bad{{end}}"></span></div>
       <div class="entity-group-chip-val">{{if .HasValue}}{{if eq .DeviceClass "timestamp"}}<time data-relative-timestamp="{{.Value}}">{{.Value}}</time>{{else}}{{formatValue .Value .UnitOfMeasurement}}{{end}}{{if .UnitOfMeasurement}}<span>{{.UnitOfMeasurement}}</span>{{end}}{{else}}-{{end}}</div>
       <div class="entity-group-chip-label">{{.Name}}</div>
       <small class="entity-command-status" x-cloak x-show="commandStates['{{.UniqueID}}']" x-text="commandStates['{{.UniqueID}}']" x-init="commandStates['{{.UniqueID}}'] = {{if .Pending}}$t('entity.command_status.awaiting'){{else if eq .LastCommandResult "timeout"}}$t('entity.timeout'){{else}}''{{end}}"></small>
-    {{if and .Commandable (ne .Component "number")}}</button>{{else}}</article>{{end}}
+    {{if and .Commandable (eq .Component "switch")}}</button>{{else}}</article>{{end}}
     {{end}}
   </div>
 </section>
