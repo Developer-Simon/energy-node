@@ -90,6 +90,30 @@ def test_relay_ignores_unknown_switch_payloads_and_other_topics():
     assert messages["plug/balkon/output"] == b"OFF"
 
 
+SELECT_CONFIG = (b'{"state_topic": "werkstatt/laden/state", "command_topic": "werkstatt/laden/set",'
+                 b' "options": ["Laden", "Pause"]}')
+BUTTON_CONFIG = b'{"command_topic": "werkstatt/neustart/set", "device_class": "restart"}'
+
+
+def test_relay_echoes_a_select_command_as_plain_state():
+    # Ein select, text oder number meldet den gesendeten Wert unveraendert auf
+    # seinem state_topic zurueck, als Live-Nachricht ohne Retain-Flag.
+    messages = {"homeassistant/select/werkstatt/laden/config": SELECT_CONFIG,
+                "werkstatt/laden/state": b"Pause"}
+    conn = FakeConn()
+    minibroker.relay(messages, {conn: FakeLock()}, "werkstatt/laden/set", b"Laden", False)
+    assert messages["werkstatt/laden/state"] == b"Laden"
+    assert minibroker.publish_packet("werkstatt/laden/state", b"Laden", retain=False) in conn.sent
+
+
+def test_relay_does_not_echo_a_button_press():
+    messages = {"homeassistant/button/werkstatt/neustart/config": BUTTON_CONFIG}
+    conn = FakeConn()
+    minibroker.relay(messages, {conn: FakeLock()}, "werkstatt/neustart/set", b"PRESS", False)
+    assert "werkstatt/neustart/state" not in messages
+    assert conn.sent == [minibroker.publish_packet("werkstatt/neustart/set", b"PRESS", retain=False)]
+
+
 def test_load_fixture_turns_ages_into_times(tmp_path):
     fixture = tmp_path / "f.json"
     fixture.write_text('[{"topic": "a", "payload": {"rules": {"r": [{"at_ago_s": 60, "result": "fired"}]}}}]', encoding="utf-8")

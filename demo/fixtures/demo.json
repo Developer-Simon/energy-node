@@ -2204,5 +2204,287 @@
   {
     "topic": "plug/spuelmaschine/output",
     "payload": "OFF"
+  },
+  {
+    "topic": "werkstatt_speicher/online",
+    "payload": "true"
+  },
+  {
+    "topic": "homeassistant/select/werkstatt_speicher/betriebsart/config",
+    "payload": {
+      "name": "Betriebsart",
+      "unique_id": "werkstatt_speicher_betriebsart",
+      "origin": {
+        "name": "Demo-Bridge",
+        "sw": "1.0"
+      },
+      "device": {
+        "identifiers": [
+          "werkstatt_speicher"
+        ],
+        "name": "Werkstatt-Speicher",
+        "manufacturer": "Demo",
+        "model": "Speicher Gen3",
+        "hw_version": "Gen3 Rev. B",
+        "serial_number": "A8032AB1C2D4",
+        "configuration_url": "http://192.168.178.50/",
+        "via_device": "energy_node"
+      },
+      "availability_topic": "werkstatt_speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "state_topic": "werkstatt_speicher/betriebsart",
+      "command_topic": "werkstatt_speicher/betriebsart/set",
+      "options": [
+        "Automatik",
+        "Eigenverbrauch",
+        "Netzladung",
+        "Aus"
+      ]
+    }
+  },
+  {
+    "topic": "homeassistant/select/werkstatt_speicher/ladeprofil/config",
+    "payload": {
+      "name": "Ladeprofil",
+      "unique_id": "werkstatt_speicher_ladeprofil",
+      "origin": {
+        "name": "Demo-Bridge",
+        "sw": "1.0"
+      },
+      "device": {
+        "identifiers": [
+          "werkstatt_speicher"
+        ],
+        "name": "Werkstatt-Speicher",
+        "manufacturer": "Demo",
+        "model": "Speicher Gen3",
+        "hw_version": "Gen3 Rev. B",
+        "serial_number": "A8032AB1C2D4",
+        "configuration_url": "http://192.168.178.50/",
+        "via_device": "energy_node"
+      },
+      "availability_topic": "werkstatt_speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "state_topic": "werkstatt_speicher/ladeprofil",
+      "command_topic": "werkstatt_speicher/ladeprofil/set",
+      "options": [
+        "Sanft",
+        "Normal",
+        "Schnell",
+        "Nachtladung",
+        "Solar",
+        "Wintermodus",
+        "Manuell"
+      ]
+    }
+  },
+  {
+    "topic": "homeassistant/text/werkstatt_speicher/wlan_name/config",
+    "payload": {
+      "name": "WLAN-Name",
+      "unique_id": "werkstatt_speicher_wlan_name",
+      "origin": {
+        "name": "Demo-Bridge",
+        "sw": "1.0"
+      },
+      "device": {
+        "identifiers": [
+          "werkstatt_speicher"
+        ],
+        "name": "Werkstatt-Speicher",
+        "manufacturer": "Demo",
+        "model": "Speicher Gen3",
+        "hw_version": "Gen3 Rev. B",
+        "serial_number": "A8032AB1C2D4",
+        "configuration_url": "http://192.168.178.50/",
+        "via_device": "energy_node"
+      },
+      "availability_topic": "werkstatt_speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "state_topic": "werkstatt_speicher/wlan_name",
+      "command_topic": "werkstatt_speicher/wlan_name/set",
+      "min": 1,
+      "max": 32,
+      "pattern": "^[A-Za-z0-9 _-]+$"
+    }
+  },
+  {
+    "topic": "homeassistant/number/werkstatt_speicher/einspeiselimit/config",
+    "payload": {
+      "name": "Einspeiselimit",
+      "unique_id": "werkstatt_speicher_einspeiselimit",
+      "origin": {
+        "name": "Demo-Bridge",
+        "sw": "1.0"
+      },
+      "device": {
+        "identifiers": [
+          "werkstatt_speicher"
+        ],
+        "name": "Werkstatt-Speicher",
+        "manufacturer": "Demo",
+        "model": "Speicher Gen3",
+        "hw_version": "Gen3 Rev. B",
+        "serial_number": "A8032AB1C2D4",
+        "configuration_url": "http://192.168.178.50/",
+        "via_device": "energy_node"
+      },
+      "availability_topic": "werkstatt_speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "state_topic": "werkstatt_speicher/einspeiselimit",
+      "command_topic": "werkstatt_speicher/einspeiselimit/set",
+      "unit_of_measurement": "W",
+      "min": 0,
+      "max": 800,
+      "step": 10,
+      "mode": "box"
+    }
+  },
+  {
+    "topic": "homeassistant/button/werkstatt_speicher/tageszaehler_reset/config",
+    "payload": {
+      "name": "Tageszähler zurücksetzen",
+      "unique_id": "werkstatt_speicher_tageszaehler_reset",
+      "origin": {
+        "name": "Demo-Bridge",
+        "sw": "1.0"
+      },
+      "device": {
+        "identifiers": [
+          "werkstatt_speicher"
+        ],
+        "name": "Werkstatt-Speicher",
+        "manufacturer": "Demo",
+        "model": "Speicher Gen3",
+        "hw_version": "Gen3 Rev. B",
+        "serial_number": "A8032AB1C2D4",
+        "configuration_url": "http://192.168.178.50/",
+        "via_device": "energy_node"
+      },
+      "availability_topic": "werkstatt_speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "command_topic": "werkstatt_speicher/tageszaehler/set"
+    }
+  },
+  {
+    "topic": "homeassistant/button/werkstatt_speicher/neustart/config",
+    "payload": {
+      "name": "Neustart",
+      "unique_id": "werkstatt_speicher_neustart",
+      "origin": {
+        "name": "Demo-Bridge",
+        "sw": "1.0"
+      },
+      "device": {
+        "identifiers": [
+          "werkstatt_speicher"
+        ],
+        "name": "Werkstatt-Speicher",
+        "manufacturer": "Demo",
+        "model": "Speicher Gen3",
+        "hw_version": "Gen3 Rev. B",
+        "serial_number": "A8032AB1C2D4",
+        "configuration_url": "http://192.168.178.50/",
+        "via_device": "energy_node"
+      },
+      "availability_topic": "werkstatt_speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "command_topic": "werkstatt_speicher/neustart/set",
+      "device_class": "restart"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/werkstatt_speicher/netzspannung/config",
+    "payload": {
+      "name": "Netzspannung",
+      "unique_id": "werkstatt_speicher_netzspannung",
+      "origin": {
+        "name": "Demo-Bridge",
+        "sw": "1.0"
+      },
+      "device": {
+        "identifiers": [
+          "werkstatt_speicher"
+        ],
+        "name": "Werkstatt-Speicher",
+        "manufacturer": "Demo",
+        "model": "Speicher Gen3",
+        "hw_version": "Gen3 Rev. B",
+        "serial_number": "A8032AB1C2D4",
+        "configuration_url": "http://192.168.178.50/",
+        "via_device": "energy_node"
+      },
+      "availability_topic": "werkstatt_speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "state_topic": "werkstatt_speicher/netzspannung",
+      "unit_of_measurement": "V",
+      "device_class": "voltage",
+      "state_class": "measurement",
+      "suggested_display_precision": 1
+    }
+  },
+  {
+    "topic": "homeassistant/cover/werkstatt_speicher/rollladen_sued/config",
+    "payload": {
+      "name": "Rollladen Süd",
+      "unique_id": "werkstatt_speicher_rollladen_sued",
+      "origin": {
+        "name": "Demo-Bridge",
+        "sw": "1.0"
+      },
+      "device": {
+        "identifiers": [
+          "werkstatt_speicher"
+        ],
+        "name": "Werkstatt-Speicher",
+        "manufacturer": "Demo",
+        "model": "Speicher Gen3",
+        "hw_version": "Gen3 Rev. B",
+        "serial_number": "A8032AB1C2D4",
+        "configuration_url": "http://192.168.178.50/",
+        "via_device": "energy_node"
+      },
+      "availability_topic": "werkstatt_speicher/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "state_topic": "werkstatt_speicher/rollladen/state",
+      "command_topic": "werkstatt_speicher/rollladen/set",
+      "payload_open": "OPEN",
+      "payload_close": "CLOSE",
+      "payload_stop": "STOP",
+      "state_open": "open",
+      "state_closed": "closed"
+    }
+  },
+  {
+    "topic": "werkstatt_speicher/betriebsart",
+    "payload": "Automatik"
+  },
+  {
+    "topic": "werkstatt_speicher/ladeprofil",
+    "payload": "Normal"
+  },
+  {
+    "topic": "werkstatt_speicher/wlan_name",
+    "payload": "Hausnetz"
+  },
+  {
+    "topic": "werkstatt_speicher/einspeiselimit",
+    "payload": "400"
+  },
+  {
+    "topic": "werkstatt_speicher/netzspannung",
+    "payload": "230.45678"
+  },
+  {
+    "topic": "werkstatt_speicher/rollladen/state",
+    "payload": "open"
   }
 ]
