@@ -40,7 +40,8 @@
           "panel": "Sidebar",
           "panel_title": "Name in the sidebar",
           "panel_icon": "Icon in the sidebar",
-          "pairing_code": "Pairing code"
+          "pairing_code": "Pairing code",
+          "notify_persistent": "Create persistent notifications"
         },
         "data_description": {
           "history": "Fills gaps in the dashboard's history charts from the recorder.",
@@ -48,7 +49,8 @@
           "panel": "Shows the dashboard in the Home Assistant sidebar, for all users or only for administrators.",
           "panel_title": "Empty uses Energy Node.",
           "panel_icon": "Empty uses the solar icon.",
-          "pairing_code": "Create the code in the dashboard under Settings, Users, Home Assistant. Home Assistant users can then sign in to the dashboard."
+          "pairing_code": "Create the code in the dashboard under Settings, Users, Home Assistant. Home Assistant users can then sign in to the dashboard.",
+          "notify_persistent": "Automation notifications appear in Home Assistant notifications. The energy_node_notification event is always fired."
         }
       },
       "stats": {
@@ -79,6 +81,13 @@
         "all": "All users",
         "admins": "Administrators only",
         "off": "Off"
+      }
+    }
+  },
+  "entity": {
+    "event": {
+      "notification": {
+        "name": "Automation notification"
       }
     }
   }
