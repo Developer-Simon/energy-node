@@ -622,6 +622,11 @@
       // Ein gebauter Expertenport, dessen Quellen sich seit dem Bau geaendert haben.
       expertStale(domain) {
         var report = this.expertReports[domain];
+        if (window.Services.hacsIsSource(this.expertSources, domain)) {
+          // Der Bau dieser Sitzung geht vor dem aus dem Cache.
+          var fresh = this.hacsReport && this.hacsReport.domain === domain ? this.hacsReport : null;
+          report = fresh || ((this.hacsView && this.hacsView.builds) || {})[domain];
+        }
         return !!report && report.status === 'ok' && report.stale === true;
       },
 

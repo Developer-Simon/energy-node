@@ -662,6 +662,29 @@ test('HACS-Bereich: ein neuer Commit nimmt den Port zurueck und loescht die Best
   assert.equal(document.querySelector('.expert-pane[data-source="hacs"] .expert-use input').disabled, true);
 });
 
+test('HACS-Bereich: ein veralteter Bau wird gemeldet, ein neuer Bau nimmt den Hinweis weg', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().hacsView = Object.assign(structuredClone(HACS_VIEW), {
+    builds: { nina: Object.assign(structuredClone(HACS_REPORT), { stale: true }) },
+  });
+  data().expertPorts = ['nina'];
+  data().expertSources = { nina: { kind: 'hacs', repo: 'o/nina', commit: 'a'.repeat(40), confirmed_commit: 'a'.repeat(40) } };
+  await settle();
+  const hint = () => [...document.querySelectorAll('.expert-hacs-stale')].filter((el) => el.style.display !== 'none');
+  assert.equal(data().expertStale('nina'), true);
+  assert.equal(hint().length, 1, 'Hinweis mit Knopf');
+  assert.ok(hint()[0].textContent.includes('nina'), 'der Hinweis nennt den Port');
+  assert.ok(hint()[0].querySelector('.expert-build'), 'neu bauen');
+
+  window.Api.post = async () => structuredClone(HACS_REPORT);
+  await data().hacsBuild('o/nina', 'nina');
+  await settle();
+  assert.equal(data().expertStale('nina'), false, 'der Bau dieser Sitzung zaehlt');
+  assert.equal(hint().length, 0);
+});
+
 test('ein Suchtreffer startet den Probebau auch bei leerem Adressfeld', async () => {
   const { screen } = await mount();
   screen.expertView = { status: 'ok' };

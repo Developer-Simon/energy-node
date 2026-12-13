@@ -219,7 +219,7 @@ func (h *Host) stageHAPorts(ctx context.Context, client *transport.Client, sel *
 	if err := checkPortConflict(sel); err != nil {
 		return err
 	}
-	experts, err := h.prepareExpertPorts(manifest.Arch, sel)
+	experts, err := h.prepareExpertPorts(ctx, manifest, sel)
 	if err != nil {
 		return err
 	}
@@ -297,8 +297,13 @@ type expertStage struct {
 }
 
 // prepareExpertPorts checks that every expert-mode port of the selection has a
-// successful build for arch and writes its staging copy on this PC.
-func (h *Host) prepareExpertPorts(arch string, sel *selection.Selection) ([]expertStage, error) {
+// successful and current build for the node architecture and writes its staging
+// copy on this PC.
+func (h *Host) prepareExpertPorts(ctx context.Context, manifest *bundle.Manifest, sel *selection.Selection) ([]expertStage, error) {
+	if len(sel.HAPortsExpert) == 0 {
+		return nil, nil
+	}
+	builderSHA, layerSHA := h.buildHashes(ctx, manifest)
 	var out []expertStage
 	for _, domain := range sel.HAPortsExpert {
 		devices, ok := sel.ExpertDevices[domain]
@@ -309,7 +314,7 @@ func (h *Host) prepareExpertPorts(arch string, sel *selection.Selection) ([]expe
 		if e, ok := sel.HAPortsExpertSources[domain]; ok && e.Kind == "hacs" {
 			src = &e
 		}
-		files, err := h.stageExpertPort(domain, arch, devices, src)
+		files, err := h.stageExpertPort(domain, manifest.Arch, devices, src, builderSHA, layerSHA)
 		if err != nil {
 			return nil, err
 		}
@@ -320,8 +325,9 @@ func (h *Host) prepareExpertPorts(arch string, sel *selection.Selection) ([]expe
 
 // stageExpertPort copies the build of one expert-mode port into a staging
 // folder, adds devices.json and sets devices_sha256 in port.json. A HACS port
-// (src not nil) stages only the build of the confirmed commit.
-func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage, src *selection.ExpertSource) ([]bundlesource.LocalPackage, error) {
+// (src not nil) stages only the build of the confirmed commit. A build of
+// another builder or layer is refused, it may not run on the node.
+func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage, src *selection.ExpertSource, builderSHA, layerSHA string) ([]bundlesource.LocalPackage, error) {
 	base := h.expertCacheDir()
 	if base == "" {
 		return nil, notBuiltError(domain, arch)
@@ -345,6 +351,10 @@ func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage, src
 		if err != nil || commit != src.Commit {
 			return nil, notBuiltError(domain, arch)
 		}
+	}
+
+	if expert.Outdated(rep, builderSHA, layerSHA) {
+		return nil, &hostapi.Error{Code: "HA_EXPERT_BUILD_STALE", Detail: domain + " " + arch, Status: http.StatusConflict}
 	}
 
 	stageDir := filepath.Join(base, "ha-expert", "stage", domain)
@@ -415,6 +425,18 @@ func portSourceCommit(path string) (string, error) {
 // successful build on this PC for the node architecture.
 func notBuiltError(domain, arch string) error {
 	return &hostapi.Error{Code: "HA_EXPERT_NOT_BUILT", Detail: domain + " " + arch, Status: http.StatusConflict}
+}
+
+// buildHashes returns the builder and layer a current build is made of. A hash
+// that cannot be found out, like the builder's without the catalog, is "".
+func (h *Host) buildHashes(ctx context.Context, manifest *bundle.Manifest) (builderSHA, layerSHA string) {
+	if _, sha, err := layerWheel(manifest); err == nil {
+		layerSHA = sha
+	}
+	if cat, err := h.haPortsCatalogOnce(ctx); err == nil && cat.cat.Builder != nil {
+		builderSHA = cat.cat.Builder.SHA256
+	}
+	return builderSHA, layerSHA
 }
 
 // writePortJSON copies port.json and sets devices_sha256 in the copy.
