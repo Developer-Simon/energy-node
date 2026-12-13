@@ -44,6 +44,8 @@ type systemConfigDeps struct {
 	// ApplyLive übernimmt die Werte, die ohne Neustart greifen, sobald die
 	// Datei geschrieben ist.
 	ApplyLive func(appconfig.Config)
+	// Ledger merkt die Dienste, die nach dem Speichern einen Neustart brauchen.
+	Ledger *RestartLedger
 }
 
 // saveSystemConfig validates and writes a new config.json. The error is a *saveError.
@@ -65,6 +67,7 @@ func saveSystemConfig(ctx context.Context, deps systemConfigDeps, body []byte) (
 		return systemConfigResult{}, &saveError{Status: http.StatusInternalServerError, Code: "config_not_writable", Err: err}
 	}
 	impact := configChanges(previous, body)
+	deps.Ledger.Add(impact.Restart...)
 	// Nur ein lesbares Dokument wird übernommen, Parse ist dasselbe wie beim Laden.
 	if impact.Live && deps.ApplyLive != nil {
 		if cfg, err := appconfig.Parse(body); err == nil {
@@ -132,6 +135,8 @@ type rateWriter struct {
 	Executor   SystemActionExecutor
 	// ApplyLive übernimmt Takt und Dienstperioden ohne Neustart, wie beim Speichern.
 	ApplyLive func(appconfig.Config)
+	// Ledger merkt die Dienste mit ausstehendem Neustart.
+	Ledger *RestartLedger
 }
 
 // Apply prüft alle Zeilen, bevor etwas geschrieben wird, und schreibt dann in
@@ -291,7 +296,7 @@ func (w *rateWriter) Apply(ctx context.Context, req ApplyRequest, rows []perform
 		if err != nil {
 			return rollback(err)
 		}
-		deps := systemConfigDeps{Path: w.SystemPath, DataDir: w.DataDir, Reloader: w.Reloader, Executor: w.Executor, ApplyLive: w.ApplyLive}
+		deps := systemConfigDeps{Path: w.SystemPath, DataDir: w.DataDir, Reloader: w.Reloader, Executor: w.Executor, ApplyLive: w.ApplyLive, Ledger: w.Ledger}
 		if _, err := saveSystemConfig(ctx, deps, append(data, '\n')); err != nil {
 			return rollback(err)
 		}

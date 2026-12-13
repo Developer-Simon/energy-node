@@ -144,14 +144,16 @@ type RouterDependencies struct {
 	StorageFallback func() string
 	// PerformanceStatus liefert den Befund performance_over_budget. Er haengt am
 	// Knoten NodeDeviceID.
-	PerformanceStatus  diagnostics.PerformanceStatus
-	NodeDeviceID       string
-	MQTT               mqttclient.StatusProvider
-	MQTTReconfigure    MQTTReconfigurer
-	MQTTCredentials    *mqttclient.CredentialStore
-	Reloader           DeviceReloader
-	ConfigReloader     ConfigReloader
-	ApplyLiveConfig    func(appconfig.Config)
+	PerformanceStatus diagnostics.PerformanceStatus
+	NodeDeviceID      string
+	MQTT              mqttclient.StatusProvider
+	MQTTReconfigure   MQTTReconfigurer
+	MQTTCredentials   *mqttclient.CredentialStore
+	Reloader          DeviceReloader
+	ConfigReloader    ConfigReloader
+	ApplyLiveConfig   func(appconfig.Config)
+	// RestartLedger merkt die Dienste mit ausstehendem Neustart, geteilt mit PerformanceDeps.
+	RestartLedger      *RestartLedger
 	Auth               *auth.Manager
 	SystemActions      SystemActionExecutor
 	DeviceFilter       *devicefilter.Store
@@ -522,7 +524,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/backup/import/result", backupDeps.handleImportResult(dependencies.Auth))
 	}
 	if dependencies.AppConfigPath != "" {
-		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, dependencies.ConfigReloader, dependencies.SystemActions, dependencies.ApplyLiveConfig))
+		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, dependencies.ConfigReloader, dependencies.SystemActions, dependencies.ApplyLiveConfig, dependencies.RestartLedger))
 		g.HandleFunc("/api/v1/system/config/schema", handleSystemConfigSchema())
 	}
 	if configs != nil {

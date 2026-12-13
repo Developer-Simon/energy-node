@@ -598,3 +598,57 @@ func TestRuntimeDirChangeRequiresRestart(t *testing.T) {
 		t.Fatalf("Restart = %v, erwartet [dashboard]", impact.Restart)
 	}
 }
+
+func TestSystemConfigGetListsPendingRestarts(t *testing.T) {
+	router, configPath, _ := newSystemConfigTestRouterDeps(t, RouterDependencies{RestartLedger: NewRestartLedger()})
+	cookie, _ := loginAsAdmin(t, router)
+
+	readPending := func() json.RawMessage {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/system/config", nil)
+		request.AddCookie(cookie)
+		request.Header.Set("X-Forwarded-Proto", "https")
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("GET Status %d: %s", recorder.Code, recorder.Body.String())
+		}
+		var payload map[string]json.RawMessage
+		if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		return payload["restart_pending"]
+	}
+
+	if got := string(readPending()); got != "[]" {
+		t.Fatalf("restart_pending ohne Änderung = %s, erwartet []", got)
+	}
+
+	body := documentWith(t, configPath, func(document map[string]any) {
+		document["dashboard"].(map[string]any)["port"] = 18123
+	})
+	if recorder := putSystemConfig(t, router, body); recorder.Code != http.StatusOK {
+		t.Fatalf("PUT Status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if got := string(readPending()); got != `["dashboard"]` {
+		t.Fatalf("restart_pending nach dashboard.port = %s, erwartet [\"dashboard\"]", got)
+	}
+}
+
+func TestSystemConfigGetPendingIsEmptyListWithoutLedger(t *testing.T) {
+	router, _, _ := newSystemConfigTestRouterDeps(t, RouterDependencies{})
+	cookie, _ := loginAsAdmin(t, router)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/system/config", nil)
+	request.AddCookie(cookie)
+	request.Header.Set("X-Forwarded-Proto", "https")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(payload["restart_pending"]); got != "[]" {
+		t.Fatalf("restart_pending ohne Ledger = %s, erwartet []", got)
+	}
+}

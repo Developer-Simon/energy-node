@@ -53,6 +53,8 @@ type PerformanceDeps struct {
 	Reloader ConfigReloader
 	// ApplyLive übernimmt Takt und Dienstperioden ohne Neustart, wie beim Speichern.
 	ApplyLive func(appconfig.Config)
+	// RestartLedger merkt die Dienste mit ausstehendem Neustart, geteilt mit dem Router.
+	RestartLedger *RestartLedger
 
 	// Automation gives the active rules and scenarios for the breakdown and the
 	// regulator row. Nil means no entries, the regulator row stays as it was.
@@ -594,6 +596,7 @@ func handlePerformanceApply(deps *PerformanceDeps, now func() time.Time) http.Ha
 			Executor:   deps.Executor,
 			Reloader:   deps.Reloader,
 			ApplyLive:  deps.ApplyLive,
+			Ledger:     deps.RestartLedger,
 		}
 		resp, err := writer.Apply(r.Context(), req, rows, func(right string) bool {
 			return auth.HasRole(user, performanceRightRole(right))
@@ -720,6 +723,7 @@ func handlePerformanceRollback(deps *PerformanceDeps, now func() time.Time) http
 				Executor:   deps.Executor,
 				Reloader:   deps.Reloader,
 				ApplyLive:  deps.ApplyLive,
+				Ledger:     deps.RestartLedger,
 			}
 			_, err := writer.Apply(r.Context(), ApplyRequest{Rates: rates}, rows, func(right string) bool {
 				return auth.HasRole(user, performanceRightRole(right))

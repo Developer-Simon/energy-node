@@ -26,7 +26,7 @@ type ConfigReloader interface {
 	ReloadService(deviceID string) error
 }
 
-func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloader ConfigReloader, executor SystemActionExecutor, applyLive func(appconfig.Config)) http.HandlerFunc {
+func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloader ConfigReloader, executor SystemActionExecutor, applyLive func(appconfig.Config), ledger *RestartLedger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -37,7 +37,7 @@ func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloade
 			}
 			var document json.RawMessage = data
 			revisions, _ := systemConfigRevisions(dataDir)
-			writeJSONStatus(w, http.StatusOK, map[string]any{"config": document, "revisions": revisions})
+			writeJSONStatus(w, http.StatusOK, map[string]any{"config": document, "revisions": revisions, "restart_pending": ledger.Pending()})
 		case http.MethodPut:
 			if !requireHTTPS(w, r) {
 				return
@@ -59,6 +59,7 @@ func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloade
 				Reloader:  reloader,
 				Executor:  executor,
 				ApplyLive: applyLive,
+				Ledger:    ledger,
 			}, body)
 			if err != nil {
 				var saveErr *saveError
@@ -73,6 +74,7 @@ func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloade
 				"config":           json.RawMessage(body),
 				"restart_required": result.Restart,
 				"reloaded":         result.Reloaded,
+				"restart_pending":  ledger.Pending(),
 			})
 		default:
 			w.Header().Set("Allow", "GET, PUT")

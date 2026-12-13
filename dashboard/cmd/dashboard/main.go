@@ -1028,6 +1028,9 @@ func main() {
 		log.Printf("energy-node-dashboard: manifests unreadable: %v", err)
 	}
 	nodeAgent.SetServiceCatalog(serviceIDs, cfg.Services)
+	// restartLedger merkt die Dienste, deren gespeicherte Änderung auf einen Neustart wartet.
+	// Router und Performance-Übernahme teilen sich dieselbe Instanz.
+	restartLedger := httpapi.NewRestartLedger()
 	// applyLive übernimmt die Werte, die ohne Neustart greifen. Sie läuft nach dem
 	// Speichern der Systemkonfiguration, im Router und bei der Performance-Übernahme.
 	applyLive := func(next appconfig.Config) {
@@ -1523,6 +1526,7 @@ func main() {
 		Reloader:             client,
 		ConfigReloader:       client,
 		ApplyLiveConfig:      applyLive,
+		RestartLedger:        restartLedger,
 		Auth:                 authManager,
 		AdminAuthWarningKey:  adminAuthWarningKey,
 		SystemActions:        systemExecutor,
@@ -1611,20 +1615,21 @@ func main() {
 		CompanionFingerprint: companionFingerprint,
 		EventStreams:         eventStreams,
 		Performance: &httpapi.PerformanceDeps{
-			Provider:   perfProvider,
-			Rates:      performanceRates,
-			Automation: performanceAutomation,
-			Learning:   &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow},
-			Floors:     perfFloors,
-			Changes:    perfMonitor,
-			Auth:       authManager,
-			Settings:   settingsStore,
-			Configs:    configManager,
-			SystemPath: *configPath,
-			DataDir:    dataDir,
-			Executor:   systemExecutor,
-			Reloader:   client,
-			ApplyLive:  applyLive,
+			Provider:      perfProvider,
+			Rates:         performanceRates,
+			Automation:    performanceAutomation,
+			Learning:      &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow},
+			Floors:        perfFloors,
+			Changes:       perfMonitor,
+			Auth:          authManager,
+			Settings:      settingsStore,
+			Configs:       configManager,
+			SystemPath:    *configPath,
+			DataDir:       dataDir,
+			Executor:      systemExecutor,
+			Reloader:      client,
+			ApplyLive:     applyLive,
+			RestartLedger: restartLedger,
 		},
 	})))
 
