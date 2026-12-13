@@ -28,7 +28,7 @@ flowchart TB
         S1["settings.json"]
         S2["layout.json"]
         S3["energy.json"]
-        S4["mqtt.json / bridge.json"]
+        S4["mqtt.json / mqtt-legacy.json / bridge.json"]
         S5["users.json"]
         S6["runtime.json"]
         S7["ignored_devices.json"]

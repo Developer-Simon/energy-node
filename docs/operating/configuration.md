@@ -64,7 +64,7 @@ The file follows this JSON structure:
 | `mqtt.host` | String | Python, Go | IP or hostname of the broker |
 | `mqtt.port` | Integer | Python, Go | Broker port (normally 1883) |
 | `mqtt.username` | String | Python, Go | Username for broker authentication |
-| `mqtt.password_file` | String | Python, Go | Path to the file containing the broker password |
+| `mqtt.password_file` | String | Python, Go | Path to the file containing the broker password. The dashboard and all services use this one broker. Change it on the MQTT settings page, not by editing this file |
 | | | | |
 | **Paths (base directories)** | | | |
 | `paths.devices_dir` | String | Python, Go | Base path for `*_devices.json` and other device configurations |
@@ -87,9 +87,9 @@ The file follows this JSON structure:
 | `dashboard.bind_address` | String | Go | Bind address (usually `0.0.0.0` for local and network access) |
 | `dashboard.port` | Integer | Go | HTTP port of the dashboard (default: 8080) |
 | `dashboard.client_id` | String | Go | Unique MQTT client ID of the dashboard |
-| `dashboard.device_identifier` | String | Go | Device identifier for the dashboard's MQTT communication |
-| `dashboard.log_level` | String | Go | Log level: debug, info, warn, error |
-| `dashboard.sweep_interval_seconds` | Integer | Go | Seconds between two saves of the last known device values to disk, also saved on shutdown (default: 1800) |
+| `dashboard.device_identifier` | String | Go | No longer used. Still accepted so that older files stay valid, and not needed in new ones |
+| `dashboard.log_level` | String | Go | No longer used. Use `logging.level` instead. Still accepted so that older files stay valid, and not needed in new ones |
+| `dashboard.sweep_interval_seconds` | Integer | Go | Start value until a value is set under Settings > Storage: seconds between two saves of the last known device values to disk, also saved on shutdown (default: 1800) |
 | `dashboard.admin_username` | String | Go | Admin username for dashboard access |
 | `dashboard.admin_password_file` | String | Go | Path to the file containing the admin password |
 | `dashboard.tls.cert_file` | String | Go | Path to the TLS certificate file (empty means no TLS) |
@@ -121,6 +121,7 @@ Paths and file names follow fixed conventions:
 | Automation rules | `{paths.devices_dir}/automation_rules.json` | `{devices_dir}/automation_rules.json` |
 | Shelly presets | `{paths.devices_dir}/shelly_presets.json` | `{devices_dir}/shelly_presets.json` |
 | Dashboard operating state | `{paths.data_dir}/{settings,mqtt,bridge,layout}.json` | `{data_dir}/settings.json` |
+| Old separate broker connection | `{paths.data_dir}/mqtt-legacy.json` | `{data_dir}/mqtt-legacy.json` |
 | MQTT password | `{mqtt.password_file}` | `/etc/energy-node/mqtt.pw` |
 | Admin password | `{dashboard.admin_password_file}` | `/etc/energy-node-dashboard/auth.pw` |
 
@@ -281,8 +282,8 @@ operating state and are not part of `config.json`. They contain what users save
 in the dashboard at runtime:
 
 - `settings.json`: general dashboard settings.
-- `mqtt.json`: MQTT settings (alternative broker settings), with two optional
-  fields besides the broker connection. `metrics` maps a metric name to a bool.
+- `mqtt.json`: MQTT settings. The broker connection is not stored here, it is
+  the `mqtt` block in `config.json`. `metrics` maps a metric name to a bool.
   A missing key means the metric is published. Setting it to `false` stops the
   dashboard's node agent from publishing that system metric.
   `simulation_active` is a bool, default `false`. When it is `true`, the
