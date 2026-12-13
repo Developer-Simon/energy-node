@@ -23,7 +23,7 @@
           "type": "string"
         },
         "client_id": {
-          "description": "Client ID of the dashboard at the broker, unique per broker. A connection saved on the MQTT settings page replaces it.",
+          "description": "Client ID of the dashboard at the broker, unique per broker.",
           "minLength": 1,
           "title": "MQTT client ID",
           "type": "string"

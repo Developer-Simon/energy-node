@@ -77,7 +77,7 @@
       "properties": {
         "bind_address": {"type": "string", "minLength": 1, "title": "Bind address", "description": "Network address the dashboard listens on. 0.0.0.0 accepts connections on every network interface."},
         "port": {"type": "integer", "minimum": 1, "maximum": 65535, "title": "HTTP port", "description": "Port on which the dashboard serves its web pages."},
-        "client_id": {"type": "string", "minLength": 1, "title": "MQTT client ID", "description": "Client ID of the dashboard at the broker, unique per broker. A connection saved on the MQTT settings page replaces it."},
+        "client_id": {"type": "string", "minLength": 1, "title": "MQTT client ID", "description": "Client ID of the dashboard at the broker, unique per broker."},
         "device_identifier": {"type": "string", "minLength": 1, "title": "Own device identifier", "description": "No longer used."},
         "log_level": {"type": "string", "minLength": 1, "title": "Log level", "description": "No longer used."},
         "sweep_interval_seconds": {"type": "integer", "minimum": 1, "title": "Sweep interval", "description": "Start value until a value is set under Settings > Storage."},

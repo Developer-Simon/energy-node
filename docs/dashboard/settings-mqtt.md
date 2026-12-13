@@ -23,8 +23,8 @@ saving. If the broker does not answer, the dashboard asks whether to save anyway
 Changing the broker needs the MQTT configuration role, system rights and HTTPS.
 Other users see the connection but cannot change it.
 
-A saved change takes effect after a restart. The response lists the services and
-the dashboard as pending restarts. A new password adds all of them, even when the
+A saved change takes effect after a restart. The page names the services and
+the dashboard that need one. A new password adds all of them, even when the
 address stays the same, because the services read the password only when they
 start. A fresh installation sets up the broker on this device again.
 

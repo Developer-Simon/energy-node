@@ -218,7 +218,7 @@
   "schema.system.dashboard.admin_username.title": "Admin-Benutzername",
   "schema.system.dashboard.bind_address.description": "Netzwerkadresse, auf der das Dashboard lauscht. 0.0.0.0 nimmt Verbindungen auf allen Netzwerkschnittstellen an.",
   "schema.system.dashboard.bind_address.title": "Bind-Adresse",
-  "schema.system.dashboard.client_id.description": "Client-ID des Dashboards am Broker, je Broker eindeutig. Eine auf der Einstellungsseite MQTT gespeicherte Verbindung ersetzt sie.",
+  "schema.system.dashboard.client_id.description": "Client-ID des Dashboards beim Broker, je Broker eindeutig.",
   "schema.system.dashboard.client_id.title": "MQTT-Client-ID",
   "schema.system.dashboard.device_identifier.description": "Wird nicht mehr verwendet.",
   "schema.system.dashboard.device_identifier.title": "Eigener Gerätebezeichner",
