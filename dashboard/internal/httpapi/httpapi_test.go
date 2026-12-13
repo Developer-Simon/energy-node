@@ -349,6 +349,107 @@ func TestEntityCommandEndpointPublishesValidatedNumberPayload(t *testing.T) {
 	}
 }
 
+func TestEntityCommandEndpointValidatesSelectOption(t *testing.T) {
+	reg := registry.New()
+	reg.UpsertEntity(registry.Discovery{
+		Device: registry.DeviceInfo{ID: "node"},
+		Entity: registry.EntityInfo{UniqueID: "node_mode", Component: "select", CommandTopic: "node/mode/set", Options: []string{"Automatik", "Laden"}},
+	})
+	publisher := &recordingCommandPublisher{}
+	router := NewRouterWithTinyTuyaAndPublisher(reg, nil, nil, nil, nil, publisher)
+
+	valid := httptest.NewRecorder()
+	router.ServeHTTP(valid, httptest.NewRequest(http.MethodPost, "/api/v1/entities/node_mode/command", strings.NewReader(`{"payload":"Laden"}`)))
+	if valid.Code != http.StatusOK || publisher.payload != "Laden" {
+		t.Fatalf("select command status %d, payload %q", valid.Code, publisher.payload)
+	}
+
+	invalid := httptest.NewRecorder()
+	router.ServeHTTP(invalid, httptest.NewRequest(http.MethodPost, "/api/v1/entities/node_mode/command", strings.NewReader(`{"payload":"Turbo"}`)))
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("unknown select option status %d, want %d", invalid.Code, http.StatusBadRequest)
+	}
+}
+
+func TestEntityCommandEndpointValidatesText(t *testing.T) {
+	minimum, maximum := 1.0, 5.0
+	reg := registry.New()
+	reg.UpsertEntity(registry.Discovery{
+		Device: registry.DeviceInfo{ID: "node"},
+		Entity: registry.EntityInfo{UniqueID: "node_label", Component: "text", CommandTopic: "node/label/set", MinValue: &minimum, MaxValue: &maximum, Pattern: "^[a-z]+$"},
+	})
+	publisher := &recordingCommandPublisher{}
+	router := NewRouterWithTinyTuyaAndPublisher(reg, nil, nil, nil, nil, publisher)
+
+	cases := []struct {
+		body string
+		want int
+	}{
+		{`{"payload":"abc"}`, http.StatusOK},
+		{`{"payload":""}`, http.StatusBadRequest},
+		{`{"payload":"abcdef"}`, http.StatusBadRequest},
+		{`{"payload":"ABC"}`, http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/entities/node_label/command", strings.NewReader(tc.body)))
+		if recorder.Code != tc.want {
+			t.Fatalf("text command %s status %d, want %d", tc.body, recorder.Code, tc.want)
+		}
+	}
+
+	// An unsupported (non-RE2) pattern is not enforced, only the length is checked.
+	reg.UpsertEntity(registry.Discovery{
+		Device: registry.DeviceInfo{ID: "node"},
+		Entity: registry.EntityInfo{UniqueID: "node_look", Component: "text", CommandTopic: "node/look/set", MinValue: &minimum, MaxValue: &maximum, Pattern: "(?<=x)"},
+	})
+	lookahead := httptest.NewRecorder()
+	router.ServeHTTP(lookahead, httptest.NewRequest(http.MethodPost, "/api/v1/entities/node_look/command", strings.NewReader(`{"payload":"abc"}`)))
+	if lookahead.Code != http.StatusOK {
+		t.Fatalf("non-RE2 pattern command status %d, want %d", lookahead.Code, http.StatusOK)
+	}
+}
+
+func TestEntityCommandEndpointRendersCommandTemplate(t *testing.T) {
+	reg := registry.New()
+	reg.UpsertEntity(registry.Discovery{
+		Device: registry.DeviceInfo{ID: "node"},
+		Entity: registry.EntityInfo{UniqueID: "node_display", Component: "text", CommandTopic: "node/display/set", CommandTemplate: `{"display": "{{ value }}"}`},
+	})
+	publisher := &recordingCommandPublisher{}
+	router := NewRouterWithTinyTuyaAndPublisher(reg, nil, nil, nil, nil, publisher)
+
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/entities/node_display/command", strings.NewReader(`{"payload":"Sag \"Hallo\""}`)))
+	if recorder.Code != http.StatusOK || publisher.payload != `{"display": "Sag \"Hallo\""}` {
+		t.Fatalf("templated command status %d, payload %q", recorder.Code, publisher.payload)
+	}
+}
+
+func TestEntityCommandEndpointButtonPublishesWithoutPending(t *testing.T) {
+	reg := registry.New()
+	reg.UpsertEntity(registry.Discovery{
+		Device: registry.DeviceInfo{ID: "node"},
+		Entity: registry.EntityInfo{UniqueID: "node_restart", Component: "button", CommandTopic: "node/restart/set", PayloadPress: "RESTART"},
+	})
+	publisher := &recordingCommandPublisher{}
+	router := NewRouterWithTinyTuyaAndPublisher(reg, nil, nil, nil, nil, publisher)
+
+	for index := 0; index < 2; index++ {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/entities/node_restart/command", nil))
+		if recorder.Code != http.StatusOK || publisher.payload != "RESTART" {
+			t.Fatalf("button press %d status %d, payload %q", index, recorder.Code, publisher.payload)
+		}
+		if !strings.Contains(recorder.Body.String(), `"status":"published"`) {
+			t.Fatalf("button press %d response %s, want status published", index, recorder.Body.String())
+		}
+	}
+	if entity := reg.Snapshot()[0].Entities[0]; entity.Pending {
+		t.Fatalf("button entity is pending after press, want not pending")
+	}
+}
+
 func TestEntityCommandHistoryRecordsPublishErrorsAndIsBounded(t *testing.T) {
 	reg := registry.New()
 	reg.UpsertEntity(registry.Discovery{

@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
@@ -1022,6 +1023,35 @@ func handleEntityCommand(reg *registry.Registry, publisher CommandPublisher, his
 			writeError(w, http.StatusBadRequest, "invalid_command", "Ungültiger Befehlsinhalt")
 			return
 		}
+		if command.Component == "button" {
+			// A press carries no state to confirm, so it is published directly
+			// and never enters the pending-command flow.
+			now := time.Now().UTC()
+			pressed := command.PayloadPress
+			action := CommandAction{At: now, EntityID: uniqueID, Topic: command.Topic, Payload: pressed, Result: "published"}
+			if user, ok := auth.UserFromContext(r.Context()); ok {
+				action.User = user.Username
+			}
+			deviceID := entityDeviceID(reg, uniqueID)
+			if err := publisher.Publish(command.Topic, pressed); err != nil {
+				action.Result = "error"
+				action.Error = err.Error()
+				history.add(deviceID, action)
+				writeErrorDetail(w, http.StatusBadGateway, "command_publish_failed", err)
+				return
+			}
+			history.add(deviceID, action)
+			if observe != nil {
+				observe(now, uniqueID, pressed)
+			}
+			writeJSON(w, map[string]any{
+				"entity_id": uniqueID,
+				"payload":   pressed,
+				"status":    "published",
+				"at":        now.Format(time.RFC3339Nano),
+			})
+			return
+		}
 		payload := command.PayloadOn
 		if command.Component == "number" {
 			if request.Value == nil || math.IsNaN(*request.Value) || math.IsInf(*request.Value, 0) {
@@ -1045,6 +1075,35 @@ func handleEntityCommand(reg *registry.Registry, publisher CommandPublisher, his
 				}
 			}
 			payload = strconv.FormatFloat(value, 'f', -1, 64)
+		} else if command.Component == "select" {
+			if !slices.Contains(command.Options, request.Payload) {
+				writeErrorKey(w, http.StatusBadRequest, "invalid_command_option", "error.invalid_command_option", nil, "Diese Option kennt das Gerät nicht")
+				return
+			}
+			payload = request.Payload
+		} else if command.Component == "text" {
+			if !utf8.ValidString(request.Payload) {
+				writeErrorKey(w, http.StatusBadRequest, "invalid_command_payload", "error.command_text_pattern", nil, "Der Text enthält Zeichen, die das Gerät nicht annimmt")
+				return
+			}
+			length := float64(utf8.RuneCountInString(request.Payload))
+			minLength, maxLength := 0.0, 255.0
+			if command.MinValue != nil {
+				minLength = *command.MinValue
+			}
+			if command.MaxValue != nil {
+				maxLength = *command.MaxValue
+			}
+			if length < minLength || length > maxLength {
+				writeErrorKey(w, http.StatusBadRequest, "command_text_length", "error.command_text_length", nil, "Der Text hat nicht die erlaubte Länge")
+				return
+			}
+			// A pattern RE2 cannot compile is not enforced, only the length is.
+			if re, err := regexp.Compile(command.Pattern); command.Pattern != "" && err == nil && !re.MatchString(request.Payload) {
+				writeErrorKey(w, http.StatusBadRequest, "command_text_pattern", "error.command_text_pattern", nil, "Der Text enthält Zeichen, die das Gerät nicht annimmt")
+				return
+			}
+			payload = request.Payload
 		} else if request.Payload != "" {
 			if request.Payload != command.PayloadOn && request.Payload != command.PayloadOff {
 				writeError(w, http.StatusBadRequest, "invalid_command_payload", "Ungültiger Schaltwert")
@@ -1053,6 +1112,14 @@ func handleEntityCommand(reg *registry.Registry, publisher CommandPublisher, his
 			payload = request.Payload
 		} else if command.HasValue && command.Value == command.PayloadOn {
 			payload = command.PayloadOff
+		}
+		if command.Component == "number" || command.Component == "select" || command.Component == "text" {
+			rendered, ok := registry.RenderCommandPayload(command.CommandTemplate, payload)
+			if !ok {
+				writeErrorKey(w, http.StatusBadRequest, "command_template_unsupported", "error.command_template_unsupported", nil, "Diese Befehlsvorlage wird nicht unterstützt")
+				return
+			}
+			payload = rendered
 		}
 		now := time.Now().UTC()
 		ok, conflict := reg.BeginPendingCommand(uniqueID, payload, now, entityCommandPendingTimeout)
