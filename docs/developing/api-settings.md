@@ -212,9 +212,10 @@ password itself. Not role-gated.
 
 Response: `{"config": {…}, "restart_required": [...], "reloaded": {…}, "restart_pending": [...]}`.
 
-- `restart_required` lists the targets that need a restart: `dashboard`, `mqtt`
-  and `paths` changes restart every service, and the other changes name the
-  services they affect. The restart itself is started by the user.
+- `restart_required` lists the targets that need a restart because of this
+  save: `dashboard` or service keys. A change to `mqtt`, `paths` or
+  `dashboard.node_device_id` lists the dashboard and every service. The restart
+  itself is started by the user.
 - `reloaded` maps each service key that received `config/reload` to `"ok"`, or
   to the error string when the reload failed. A service that needs a restart
   and a reload is listed here as well as in `restart_required`.
