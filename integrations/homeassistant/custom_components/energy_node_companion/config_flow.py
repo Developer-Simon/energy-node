@@ -17,9 +17,9 @@ from homeassistant.helpers.selector import (
 
 from .client import AuthRequired, DashboardClient, ExchangeError
 from .const import (
-    CONF_FINGERPRINT, CONF_HISTORY, CONF_PAIRING_CODE, CONF_PANEL, CONF_PANEL_ICON, CONF_PANEL_TITLE, CONF_STATS,
-    CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL, COUNTER_PREFIX, DOMAIN, PANEL_ALL, PANEL_ICON, PANEL_MODES, PANEL_OFF,
-    PANEL_TITLE, PROTOCOL, STATS_ROLES, counter_key,
+    CONF_FINGERPRINT, CONF_HISTORY, CONF_NOTIFY_PERSISTENT, CONF_PAIRING_CODE, CONF_PANEL, CONF_PANEL_ICON,
+    CONF_PANEL_TITLE, CONF_STATS, CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL, COUNTER_PREFIX, DOMAIN, PANEL_ALL, PANEL_ICON,
+    PANEL_MODES, PANEL_OFF, PANEL_TITLE, PROTOCOL, STATS_ROLES, counter_key,
 )
 from .pairing import PairingFailed, async_fetch_fingerprint, async_pair, companion_base
 
@@ -125,6 +125,7 @@ class EnergyNodeConfigFlow(ConfigFlow, domain=DOMAIN):
 OPTIONS_SCHEMA = vol.Schema({
     vol.Required(CONF_HISTORY, default=True): bool,
     vol.Required(CONF_STATS, default=True): bool,
+    vol.Required(CONF_NOTIFY_PERSISTENT, default=True): bool,
     vol.Required(CONF_PANEL, default=PANEL_ALL): SelectSelector(SelectSelectorConfig(
         options=list(PANEL_MODES), translation_key="panel", mode=SelectSelectorMode.LIST,
     )),
@@ -173,7 +174,7 @@ class EnergyNodeOptionsFlow(OptionsFlowWithReload):
                 # Zaehler bleiben erhalten, falls die Statistik spaeter wieder an geht.
                 return self.async_create_entry(data={**_counters(self.config_entry.options), **user_input})
         current = {
-            CONF_HISTORY: True, CONF_STATS: True, CONF_PANEL: PANEL_ALL,
+            CONF_HISTORY: True, CONF_STATS: True, CONF_NOTIFY_PERSISTENT: True, CONF_PANEL: PANEL_ALL,
             CONF_PANEL_TITLE: PANEL_TITLE, CONF_PANEL_ICON: PANEL_ICON,
             **self.config_entry.options,
         }

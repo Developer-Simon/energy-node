@@ -6,11 +6,12 @@ from unittest.mock import Mock, patch
 import aiohttp
 import pytest
 from homeassistant.auth.const import GROUP_ID_USER
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
 
 from custom_components.energy_node_companion.const import (
-    CONF_FINGERPRINT, CONF_HISTORY, CONF_STATS, CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL, DOMAIN,
+    CONF_FINGERPRINT, CONF_HISTORY, CONF_STATS, CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL, DOMAIN, EVENT_NOTIFICATION,
 )
+from custom_components.energy_node_companion.notifications import NotificationRelay
 from custom_components.energy_node_companion.ha_users import async_check_login, async_username
 from custom_components.energy_node_companion.link import CompanionLink
 
@@ -131,3 +132,65 @@ async def test_setup_without_token_starts_no_link(hass):
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert entry.runtime_data.link is None
+
+
+@pytest.mark.enable_socket
+async def test_link_passes_notifications_to_relay(hass, tls_server):  # noqa: F811
+    base, fingerprint, state = tls_server
+    relay = Mock(last_at=None)
+    payload = {"id": "n1", "rule_id": "r1", "severity": "warning", "title": "Akku", "at": 10}
+    async with aiohttp.ClientSession() as session:
+        link = CompanionLink(hass, session, base, TOKEN, fingerprint, Mock(), relay=relay)
+        task = asyncio.create_task(link.run())
+        try:
+            state["events"].put_nowait(("notification", payload))
+            await _until(lambda: relay.handle.called)
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+    relay.handle.assert_called_once_with(payload)
+
+
+@pytest.mark.enable_socket
+async def test_link_drops_duplicate_notification_ids(hass, tls_server):  # noqa: F811
+    base, fingerprint, state = tls_server
+    events = async_capture_events(hass, EVENT_NOTIFICATION)
+    relay = NotificationRelay(hass, "e1", persistent=False)
+    relay.async_start()
+    first = {"id": "n1", "rule_id": "r1", "severity": "warning", "title": "Akku", "at": 10}
+    second = {**first, "id": "n2"}
+    async with aiohttp.ClientSession() as session:
+        link = CompanionLink(hass, session, base, TOKEN, fingerprint, Mock(), relay=relay)
+        task = asyncio.create_task(link.run())
+        try:
+            state["events"].put_nowait(("notification", first))
+            state["events"].put_nowait(("notification", first))
+            state["events"].put_nowait(("notification", second))
+            await _until(lambda: len(events) == 2)
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+    assert [event.data["id"] for event in events] == ["n1", "n2"]
+
+
+@pytest.mark.enable_socket
+async def test_link_sends_since_after_reconnect(hass, tls_server):  # noqa: F811
+    base, fingerprint, state = tls_server
+    relay = NotificationRelay(hass, "e1", persistent=False)
+    relay.async_start()
+    payload = {"id": "n1", "rule_id": "r1", "severity": "warning", "title": "Akku", "at": 50}
+    async with aiohttp.ClientSession() as session:
+        link = CompanionLink(hass, session, base, TOKEN, fingerprint, Mock(), relay=relay)
+        task = asyncio.create_task(link.run())
+        try:
+            state["events"].put_nowait(("notification", payload))
+            state["events"].put_nowait(None)
+            await _until(lambda: len(state["stream_queries"]) >= 2)
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+    assert state["stream_queries"][0] == {}
+    assert float(state["stream_queries"][-1]["since"]) == 50

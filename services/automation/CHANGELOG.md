@@ -4,16 +4,12 @@
 
 ### Features
 
-- **automations:** forward notifications to Home Assistant (#334)
+- **automations:** forward notifications to Home Assistant (#334) (f3b7731)
 
-## v0.8.0 (2026-12-13)
+## v0.8.0 (2026-12-02)
 
 ### Features
 
-- **automation:** add Home Assistant forwarding settings to the rules schema (9669401)
-- **automation:** publish fired notifications as events (e06e27d)
-- **automation:** forward notifications to Home Assistant by default (5e7937d)
-- **automation:** forward from severity info by default (235851c)
 - **automation:** react to measurement chains in automations (#226) (0066f15)
 - **storage:** Add an additional drive for running data and backups (#233) (015cc2c)
 - **automations:** flag rules that do not work and offer a fix (#278) (d369133)
@@ -21,6 +17,10 @@
 - **autolearn:** The node records minute values and keeps every regulator step as a base for learning (#293) (19e65e7)
 - **autolearn:** Automation suggestions for surplus and load shifts are checked against your data (#295) (6c255ad)
 - **automations:** Monitoring checks the results of adopted suggestions and rules report a season drift (#300) (d9e023b)
+- **automation:** add Home Assistant forwarding settings to the rules schema (9669401)
+- **automation:** publish fired notifications as events (e06e27d)
+- **automation:** forward notifications to Home Assistant by default (5e7937d)
+- **automation:** forward from severity info by default (235851c)
 - **automations:** mark rules that came from a learned suggestion (f85130f)
 - **automation:** compare a learned number in a condition (service) (9f690c9)
 - **automation:** publish every regulator step of a scenario (b82ff94)

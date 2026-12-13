@@ -5,7 +5,8 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.energy_node_companion.const import (
-    CONF_FINGERPRINT, CONF_HISTORY, CONF_PAIRING_CODE, CONF_PANEL, CONF_STATS, CONF_TOKEN, CONF_URL,
+    CONF_FINGERPRINT, CONF_HISTORY, CONF_NOTIFY_PERSISTENT, CONF_PAIRING_CODE, CONF_PANEL, CONF_STATS, CONF_TOKEN,
+    CONF_URL,
     CONF_VERIFY_SSL, DOMAIN, PANEL_ALL,
 )
 from custom_components.energy_node_companion.pairing import PairingFailed
@@ -107,3 +108,26 @@ async def test_options_without_code_do_not_pair(hass):
     fetch.assert_not_awaited()
     pair.assert_not_awaited()
     assert CONF_TOKEN not in entry.data
+
+
+async def _save_options(hass, entry, extra):
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    data = {CONF_HISTORY: True, CONF_STATS: False, CONF_PANEL: PANEL_ALL, **extra}
+    with patch(RUN, AsyncMock()):
+        result = await hass.config_entries.options.async_configure(result["flow_id"], data)
+        await hass.async_block_till_done()
+    return result
+
+
+async def test_options_default_notify_persistent_true(hass):
+    entry = await _setup(hass)
+    result = await _save_options(hass, entry, {})
+    assert result["type"] == "create_entry"
+    assert entry.options[CONF_NOTIFY_PERSISTENT] is True
+
+
+async def test_options_notify_persistent_off_saved(hass):
+    entry = await _setup(hass)
+    result = await _save_options(hass, entry, {CONF_NOTIFY_PERSISTENT: False})
+    assert result["type"] == "create_entry"
+    assert entry.options[CONF_NOTIFY_PERSISTENT] is False

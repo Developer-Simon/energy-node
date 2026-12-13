@@ -103,3 +103,9 @@ CUSTOM_UNIQUE_PREFIX = "energy_node_custom_"
 def counter_key(role: str) -> str:
     """Optionsschluessel des Zaehlers einer Rolle."""
     return f"{COUNTER_PREFIX}{role}"
+
+# Meldungen aus dem Dashboard (Plan Home-Assistant-Benachrichtigungen, PR B).
+# Ereignis je Meldung, Signal je Eintrag, Option fuer Persistent Notifications.
+EVENT_NOTIFICATION = "energy_node_notification"
+CONF_NOTIFY_PERSISTENT = "notify_persistent"
+SIGNAL_NOTIFICATION = "energy_node_companion_notification_{}"

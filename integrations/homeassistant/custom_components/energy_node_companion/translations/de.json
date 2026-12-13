@@ -40,7 +40,8 @@
           "panel": "Seitenleiste",
           "panel_title": "Name in der Seitenleiste",
           "panel_icon": "Symbol in der Seitenleiste",
-          "pairing_code": "Kopplungscode"
+          "pairing_code": "Kopplungscode",
+          "notify_persistent": "Persistente Benachrichtigungen anlegen"
         },
         "data_description": {
           "history": "Füllt Lücken in den Verlaufsdiagrammen des Dashboards aus dem Recorder.",
@@ -48,7 +49,8 @@
           "panel": "Zeigt das Dashboard in der Seitenleiste von Home Assistant, für alle Benutzer oder nur für Administratoren.",
           "panel_title": "Leer bedeutet Energy Node.",
           "panel_icon": "Leer bedeutet das Solar-Symbol.",
-          "pairing_code": "Den Code erzeugst du im Dashboard unter Einstellungen, Benutzer, Home Assistant. Danach können sich Home-Assistant-Benutzer im Dashboard anmelden."
+          "pairing_code": "Den Code erzeugst du im Dashboard unter Einstellungen, Benutzer, Home Assistant. Danach können sich Home-Assistant-Benutzer im Dashboard anmelden.",
+          "notify_persistent": "Meldungen der Automationen erscheinen in den Benachrichtigungen von Home Assistant. Das Ereignis energy_node_notification kommt immer."
         }
       },
       "stats": {
@@ -79,6 +81,13 @@
         "all": "Alle Benutzer",
         "admins": "Nur Administratoren",
         "off": "Aus"
+      }
+    }
+  },
+  "entity": {
+    "event": {
+      "notification": {
+        "name": "Automations-Meldung"
       }
     }
   }

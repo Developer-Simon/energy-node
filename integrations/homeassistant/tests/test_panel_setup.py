@@ -8,7 +8,8 @@ from homeassistant.components.frontend import DATA_PANELS
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.energy_node_companion.const import (
-    CONF_HISTORY, CONF_PANEL, CONF_PANEL_ICON, CONF_PANEL_TITLE, CONF_STATS, CONF_URL, CONF_VERIFY_SSL, DOMAIN,
+    CONF_HISTORY, CONF_NOTIFY_PERSISTENT, CONF_PANEL, CONF_PANEL_ICON, CONF_PANEL_TITLE, CONF_STATS, CONF_URL,
+    CONF_VERIFY_SSL, DOMAIN,
     PANEL_ADMINS, PANEL_ALL, PANEL_OFF, panel_url_path,
 )
 
@@ -88,7 +89,9 @@ async def test_options_flow_switches_visibility(hass):
     entry = await _setup(hass)
     result = await _options(hass, entry, {CONF_PANEL: PANEL_ADMINS})
     assert result["type"] == "create_entry"
-    assert entry.options == {CONF_HISTORY: True, CONF_STATS: True, CONF_PANEL: PANEL_ADMINS}
+    assert entry.options == {
+        CONF_HISTORY: True, CONF_STATS: True, CONF_NOTIFY_PERSISTENT: True, CONF_PANEL: PANEL_ADMINS,
+    }
     assert _panel(hass, entry).require_admin is True
 
 

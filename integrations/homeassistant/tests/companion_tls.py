@@ -66,6 +66,7 @@ async def tls_server(tmp_path):
         "stream_status": 200,
         "verified": [],
         "changes": [],
+        "stream_queries": [],
     }
 
     async def pair(request):
@@ -78,6 +79,7 @@ async def tls_server(tmp_path):
         return web.json_response({"token": token, "proof": proof})
 
     async def stream(request):
+        state["stream_queries"].append(dict(request.query))
         if state["stream_status"] != 200:
             return web.json_response({"code": "companion_unauthorized"}, status=state["stream_status"])
         response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})

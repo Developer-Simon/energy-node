@@ -10,6 +10,7 @@ import aiohttp
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
@@ -17,11 +18,13 @@ from homeassistant.helpers.typing import ConfigType
 
 from .client import DashboardClient
 from .const import (
-    CONF_FINGERPRINT, CONF_HISTORY, CONF_PANEL, CONF_PANEL_ICON, CONF_PANEL_TITLE, CONF_STATS, CONF_TOKEN, CONF_URL,
+    CONF_FINGERPRINT, CONF_HISTORY, CONF_NOTIFY_PERSISTENT, CONF_PANEL, CONF_PANEL_ICON, CONF_PANEL_TITLE, CONF_STATS,
+    CONF_TOKEN, CONF_URL,
     CONF_VERIFY_SSL, DOMAIN, PANEL_ADMINS, PANEL_ALL, PANEL_OFF, PANEL_ELEMENT, PANEL_ICON, PANEL_JS_VERSION,
     PANEL_TITLE, STATIC_URL, panel_url_path,
 )
 from .link import CompanionLink
+from .notifications import NotificationRelay
 from .panel_access import PanelSessions
 from .pairing import companion_base
 from .peer import HistoryPeer
@@ -33,6 +36,8 @@ from .views import DashboardProxyView, PanelSessionView
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _LOGGER = logging.getLogger(__name__)
+# Die Event-Entity gibt es nur bei gekoppelten Eintraegen, siehe async_setup_entry.
+PLATFORMS = [Platform.EVENT]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -61,6 +66,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     link = None
     if entry.data.get(CONF_TOKEN):
         link_session = async_create_clientsession(hass, verify_ssl=False, cookie_jar=aiohttp.DummyCookieJar())
+        relay = NotificationRelay(hass, entry.entry_id, persistent=entry.options.get(CONF_NOTIFY_PERSISTENT, True))
+        entry.async_on_unload(relay.async_start())
         link = CompanionLink(
             hass,
             link_session,
@@ -68,6 +75,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.data[CONF_TOKEN],
             entry.data[CONF_FINGERPRINT],
             on_unpaired=_on_unpaired(hass, entry),
+            relay=relay,
         )
     entry.runtime_data = EnergyNodeData(
         client=client,
@@ -78,6 +86,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         link=link,
     )
     if link is not None:
+        # Die Event-Entity muss stehen, bevor der Strom die Meldungen nachliefert,
+        # sonst verpasst sie die Wiedergabe.
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         entry.async_create_background_task(hass, link.run(), name=f"energy_node_companion link {entry.data[CONF_URL]}")
         # Benutzermeldungen gehen nur an gekoppelte Eintraege.
         listener = _user_listener(hass, entry, link)
@@ -139,4 +150,7 @@ def _user_listener(hass: HomeAssistant, entry: ConfigEntry, link: CompanionLink)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    return True
+    # Nur gekoppelte Eintraege haben die Plattform geladen.
+    if entry.runtime_data.link is None:
+        return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

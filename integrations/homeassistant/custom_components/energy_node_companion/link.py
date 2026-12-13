@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant
 
 from .client import CALL_TIMEOUT, STREAM_TIMEOUT, ExchangeError, iter_sse
 from .const import RECONNECT_MAX_S, RECONNECT_MIN_S
+from .notifications import NotificationRelay
 from .ha_users import async_check_login, async_identity
 from .pairing import pinned
 
@@ -64,6 +65,7 @@ class CompanionLink:
         token: str,
         fingerprint: str,
         on_unpaired: Callable[[], None],
+        relay: NotificationRelay | None = None,
     ) -> None:
         self._hass = hass
         self._session = session
@@ -72,6 +74,7 @@ class CompanionLink:
         self._fingerprint = fingerprint
         self._on_unpaired = on_unpaired
         self._unpaired = False
+        self._relay = relay
         self.user_sessions = UserSessions(self)
 
     @property
@@ -114,8 +117,15 @@ class CompanionLink:
             delay = min(delay * 2, RECONNECT_MAX_S)
 
     async def _stream(self) -> None:
+        params = {}
+        if self._relay is not None and self._relay.last_at is not None:
+            params["since"] = str(self._relay.last_at)
         async with self._session.get(
-            f"{self._base}/api/v1/companion/stream", headers=self.headers(), ssl=self.ssl, timeout=STREAM_TIMEOUT
+            f"{self._base}/api/v1/companion/stream",
+            headers=self.headers(),
+            ssl=self.ssl,
+            timeout=STREAM_TIMEOUT,
+            params=params or None,
         ) as response:
             if response.status == 401:
                 raise Unpaired()
@@ -124,6 +134,8 @@ class CompanionLink:
             async for name, payload in iter_sse(response):
                 if name == "verify":
                     self._hass.async_create_background_task(self._verify(payload), name="energy_node_companion verify")
+                elif name == "notification" and self._relay is not None:
+                    self._relay.handle(payload)
                 if self._unpaired:
                     raise Unpaired()
 
