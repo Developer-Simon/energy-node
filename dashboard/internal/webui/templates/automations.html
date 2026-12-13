@@ -184,7 +184,7 @@
 
 
       <div class="automations-advanced" id="automations-advanced">
-        <button type="button" class="automations-advanced-toggle" x-on:click="settingsOpen = !settingsOpen" x-bind:aria-expanded="settingsOpen ? 'true' : 'false'" aria-controls="automations-advanced-panel">
+        <button type="button" class="automations-advanced-toggle" data-tour="automations-settings" x-on:click="settingsOpen = !settingsOpen" x-bind:aria-expanded="settingsOpen ? 'true' : 'false'" aria-controls="automations-advanced-panel">
           <svg class="automation-icon rule-expand-chevron" x-bind:class="{ expanded: settingsOpen }" aria-hidden="true"><use href="#ico-chevron"></use></svg>
           <svg class="automation-icon"><use href="#ico-gear"></use></svg>
           <span>{{t "automations.settings.title"}}</span>
