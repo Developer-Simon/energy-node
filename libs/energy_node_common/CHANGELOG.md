@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.6.1-pre.5 (2026-12-12)
+## v0.6.1-pre.6 (2026-12-13)
 
 ### Features
 
@@ -19,6 +19,7 @@
 ### Fixes
 
 - **common:** keep the services starting after a Home Assistant port is deselected (#329) (c5e3399)
+- **ha:** show stopped Home Assistant ports in the status badge (#331)
 - **common:** do not let a deselected Home Assistant port stop the services (a20d318)
 - **common:** add the date sensor device class to the compat layer (e9796d5)
 - **ha:** avoid false missing names for shadowed or written aliases (1465a93)

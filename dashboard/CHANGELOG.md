@@ -12,9 +12,9 @@
 - **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
 - **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
 - **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
+- **dashboard:** discard all unsaved automation changes next to Save (#330) (0f2f90e)
 - **automations:** discard all unsaved changes with undo (6a8a97b)
 - **automations:** show the discard action next to the unsaved count (cf68d4a)
-- **dashboard:** discard all unsaved automation changes next to Save (#330)
 - **diag:** follow the sandboxed unit of HACS ports (75d6323)
 - **dashboard:** show HACS ports as experimental (67c69d9)
 - **dashboard:** mark expert-mode ports as not signed (312a903)
@@ -40,9 +40,9 @@
 ### Fixes
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **automations:** keep the operate save from leaving a phantom unsaved change (439a066)
 - **automations:** drop the discard undo after an operate save (d69bb1f)
-- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** implement the HACS backend methods as not supported (cf50142)
 - **dashboard:** implement the expert-mode methods of the web UI backend (04b32e2)
 - **dashboard:** show port sections in the system settings form (1856b7d)
