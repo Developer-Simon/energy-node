@@ -4811,7 +4811,7 @@ test('a loaded document without the HA settings gets the defaults', () => {
   const { component } = createAutomationsPanel();
   const shown = component.toDisplayDocument({ version: 1, rules: [], settings: {} });
   assert.equal(shown.settings.ha_forward_enabled, true);
-  assert.equal(shown.settings.ha_forward_min_severity, 'warning');
+  assert.equal(shown.settings.ha_forward_min_severity, 'info');
 });
 
 test('a loaded document with ha_forward_enabled false still shows false', () => {

@@ -92,7 +92,7 @@ commands and regulators:
 - **Forward to Home Assistant** (`ha_forward_enabled`, on by default) sends
   notifications of rules and scenarios to Home Assistant through the paired
   Energy Node Companion.
-- **Minimum severity** (`ha_forward_min_severity`, default `warning`) holds
+- **Minimum severity** (`ha_forward_min_severity`, default `info`) holds
   back notifications below this level. It is shown while forwarding is on.
 
 ## Saving

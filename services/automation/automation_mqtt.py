@@ -144,7 +144,7 @@ class Settings:
     history_limit: int = 10
     history_persist: bool = True
     ha_forward_enabled: bool = True
-    ha_forward_min_severity: str = "warning"
+    ha_forward_min_severity: str = "info"
     latitude: Optional[float] = None
     longitude: Optional[float] = None
 
@@ -659,10 +659,10 @@ def load_and_validate(path: str) -> RulesDocument:
     if not isinstance(ha_forward_enabled, bool):
         errors.append("settings.ha_forward_enabled must be a boolean")
         ha_forward_enabled = True
-    ha_forward_min_severity = settings_raw.get("ha_forward_min_severity", "warning")
+    ha_forward_min_severity = settings_raw.get("ha_forward_min_severity", "info")
     if ha_forward_min_severity not in ("info", "warning", "critical"):
         errors.append("settings.ha_forward_min_severity must be info/warning/critical")
-        ha_forward_min_severity = "warning"
+        ha_forward_min_severity = "info"
     settings = Settings(
         tick_interval_s=settings_raw.get("tick_interval_s", 10),
         settling_seconds=settings_raw.get("settling_seconds", 60),
