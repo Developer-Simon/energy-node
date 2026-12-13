@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.2-pre.10 (2026-12-07)
+## v0.12.2-pre.11 (2026-12-07)
 
 ### Features
 
@@ -13,6 +13,14 @@
 - **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
 - **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
 - **dashboard:** discard all unsaved automation changes next to Save (#330) (0f2f90e)
+- **automation:** add Home Assistant forwarding settings to the rules schema (9669401)
+- **companion:** buffer automation notifications for the companion stream (fbf09e9)
+- **dashboard:** relay automation notifications to the companion (21113db)
+- **automations:** add texts for Home Assistant forwarding (2bee65e)
+- **automations:** let rules forward notifications to Home Assistant (249206c)
+- **automation:** forward notifications to Home Assistant by default (5e7937d)
+- **automation:** forward from severity info by default (235851c)
+- **automations:** forward notifications to Home Assistant (#334)
 - **automations:** discard all unsaved changes with undo (6a8a97b)
 - **automations:** show the discard action next to the unsaved count (cf68d4a)
 - **diag:** follow the sandboxed unit of HACS ports (75d6323)
@@ -40,6 +48,7 @@
 ### Fixes
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
+- **automations:** keep the settings grid aligned below the severity choice (81958cf)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **automations:** keep the operate save from leaving a phantom unsaved change (439a066)
 - **automations:** drop the discard undo after an operate save (d69bb1f)
@@ -79,6 +88,8 @@
 
 ### Chores
 
+- **dashboard:** bump asset versions for the forwarding UI (575ea82)
+- **automations:** add a tour target on the service settings (320d9a3)
 - **dashboard:** bump cache marks for the discard action (7d9eb64)
 - **dashboard:** add a tour target on the automations save button (d13e185)
 - **dashboard:** bump the service log panel asset (2dba0e1)

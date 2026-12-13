@@ -22,9 +22,9 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **ha:** show stopped Home Assistant ports in the status badge (#331) (9a6c071)
-- **ha:** delete the retained topics of a removed port (5c85d61)
-- **ha:** Home Assistant ports stay reachable and leave no ghost devices behind when removed (#332)
+- **ha:** Home Assistant ports stay reachable and leave no ghost devices behind when removed (#332) (f6e4f86)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
+- **ha:** delete the retained topics of a removed port (5c85d61)
 - **bootstrap:** accept the local version of HACS ports (79b4ab3)
 - **bootstrap:** compare port versions without pip or packaging (7168aee)
 - **bootstrap:** stamp step 87 when no ports are selected (a6536f4)
