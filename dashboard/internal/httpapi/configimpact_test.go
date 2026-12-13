@@ -70,6 +70,13 @@ func TestConfigChanges(t *testing.T) {
 			restart: []string{"dashboard"},
 		},
 		{
+			name: "dashboard.companion_enabled",
+			mutate: func(d map[string]any) {
+				setConfigImpactPath(d, false, "dashboard", "companion_enabled")
+			},
+			restart: []string{"dashboard"},
+		},
+		{
 			name: "dashboard.bind_address",
 			mutate: func(d map[string]any) {
 				setConfigImpactPath(d, "127.0.0.1", "dashboard", "bind_address")

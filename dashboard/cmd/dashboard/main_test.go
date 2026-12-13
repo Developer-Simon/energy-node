@@ -255,3 +255,26 @@ func TestStartupMigratesAfterABackupApply(t *testing.T) {
 		t.Fatalf("mqtt-legacy.json enthält nicht den fremden Host: %s", legacy)
 	}
 }
+
+func TestCompanionPort(t *testing.T) {
+	off := false
+	cases := []struct {
+		name    string
+		env     string
+		enabled *bool
+		want    string
+	}{
+		{"ohne Umgebung und ohne Schalter", "", nil, "8081"},
+		{"Schalter aus", "", &off, "0"},
+		{"Umgebung gewinnt gegen Schalter aus", "18201", &off, "18201"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var cfg appconfig.Config
+			cfg.Dashboard.CompanionEnabled = tc.enabled
+			if got := companionPort(tc.env, cfg); got != tc.want {
+				t.Fatalf("companionPort(%q) = %q, want %q", tc.env, got, tc.want)
+			}
+		})
+	}
+}

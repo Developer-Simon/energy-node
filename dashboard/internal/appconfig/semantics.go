@@ -22,9 +22,10 @@ const DefaultWebhookPort = 8082
 func ValidateSemantics(data []byte) error {
 	var document struct {
 		Dashboard struct {
-			Port         *int       `json:"port"`
-			NodeDeviceID *string    `json:"node_device_id"`
-			TLS          TLSSection `json:"tls"`
+			Port             *int       `json:"port"`
+			NodeDeviceID     *string    `json:"node_device_id"`
+			TLS              TLSSection `json:"tls"`
+			CompanionEnabled *bool      `json:"companion_enabled"`
 		} `json:"dashboard"`
 		Services map[string]struct {
 			ServiceID      *string `json:"service_id"`
@@ -60,7 +61,9 @@ func ValidateSemantics(data []byte) error {
 	}
 
 	port := document.Dashboard.Port
-	if port != nil && *port == CompanionPort {
+	// Fehlt companion_enabled, ist der Companion an.
+	companionOn := document.Dashboard.CompanionEnabled == nil || *document.Dashboard.CompanionEnabled
+	if port != nil && *port == CompanionPort && companionOn {
 		return uierror.New("error.config_rejected.companion_port",
 			"Port 8081 gehört dem Home Assistant Companion", nil)
 	}

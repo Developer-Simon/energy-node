@@ -220,6 +220,8 @@
   "schema.system.dashboard.bind_address.title": "Bind-Adresse",
   "schema.system.dashboard.client_id.description": "Client-ID des Dashboards beim Broker, je Broker eindeutig.",
   "schema.system.dashboard.client_id.title": "MQTT-Client-ID",
+  "schema.system.dashboard.companion_enabled.description": "Schaltet den Port des Home Assistant Companions ein oder aus. Aus gibt den Port 8081 für andere Zwecke frei.",
+  "schema.system.dashboard.companion_enabled.title": "Companion-Port",
   "schema.system.dashboard.device_identifier.description": "Wird nicht mehr verwendet.",
   "schema.system.dashboard.device_identifier.title": "Eigener Gerätebezeichner",
   "schema.system.dashboard.log_level.description": "Wird nicht mehr verwendet.",

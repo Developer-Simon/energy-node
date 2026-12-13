@@ -49,6 +49,10 @@ func TestValidateSemantics(t *testing.T) {
 		{"dashboard.port belegt vom Companion", func(d map[string]any) {
 			dashboard(d)["port"] = 8081
 		}, "error.config_rejected.companion_port", nil},
+		{"dashboard.port 8081 bei eingeschaltetem Companion", func(d map[string]any) {
+			dashboard(d)["port"] = 8081
+			dashboard(d)["companion_enabled"] = true
+		}, "error.config_rejected.companion_port", nil},
 		{"Webhook auf dem Dashboard-Port", func(d map[string]any) {
 			shelly(d)["webhook_enabled"] = true
 			shelly(d)["webhook_port"] = 8080
@@ -86,6 +90,10 @@ func TestValidateSemantics(t *testing.T) {
 			dashboard(d)["tls"] = map[string]any{"cert_file": "/a.pem", "key_file": "/a.key"}
 		},
 		"Webhook aus auf 8081": func(d map[string]any) { shelly(d)["webhook_enabled"] = false; shelly(d)["webhook_port"] = 8081 },
+		"Companion aus, Port 8081": func(d map[string]any) {
+			dashboard(d)["port"] = 8081
+			dashboard(d)["companion_enabled"] = false
+		},
 		"ha_nina mit eigener ID": func(d map[string]any) {
 			d["services"].(map[string]any)["ha_nina"] = map[string]any{"service_id": "ha_nina"}
 		},
