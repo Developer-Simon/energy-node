@@ -32,6 +32,11 @@ class FakeSensor(CoordinatorEntity, SensorEntity):
         self._value_fn = value_fn
 
     @property
+    def available(self):
+        unavailable = self.coordinator.config_entry.data.get("unavailable", [])
+        return super().available and self.unique_id not in unavailable
+
+    @property
     def native_value(self):
         return self._value_fn(self.coordinator.data)
 

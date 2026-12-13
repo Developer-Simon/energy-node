@@ -52,6 +52,10 @@ class MqttWriter:
     One HA device (first ``identifiers`` entry of ``device_info``) becomes one
     discovery device ``<domain>_<identifier>``. State topics live below
     ``base_topic/<object_id>`` with ``object_id`` = slugified ``unique_id``.
+
+    Availability has two levels: ``base_topic/status/online`` says whether the
+    source of the record can be read, ``<state topic>/availability`` whether
+    the single entity has a value. An entity needs both.
     """
 
     def __init__(self, client, domain: str, fallback_id: str, base_topic: str, translations: dict):
@@ -62,6 +66,7 @@ class MqttWriter:
         self.translations = translations
         self._devices: set[str] = set()
         self._object_ids: set[str] = set()
+        self._sources: dict[int, bool] = {}
 
     def _object_id(self, entity) -> str:
         if entity.unique_id:
@@ -117,17 +122,34 @@ class MqttWriter:
         state_topic = f"{self.base_topic}/{object_id}"
         extra["json_attributes_topic"] = f"{state_topic}/attributes"
         config = entity_config(device_id, self.base_topic, object_id, self._name(entity),
-                               device, state_topic=state_topic, **extra)
+                               device, state_topic=state_topic,
+                               use_availability_topic=False, **extra)
+        config["availability"] = [
+            {"topic": topic, "payload_available": "1", "payload_not_available": "0"}
+            for topic in (f"{self.base_topic}/status/online", f"{state_topic}/availability")
+        ]
+        config["availability_mode"] = "all"
         config["object_id"] = object_id
         publish_discovery(self.client, device_id, component, object_id, config)
 
+    def _source_online(self, entity) -> bool:
+        """False only when every coordinator of this record failed its last
+        update. One entity without a value says nothing about the source."""
+        coordinator = getattr(entity, "coordinator", None)
+        if coordinator is not None:
+            self._sources[id(coordinator)] = coordinator.last_update_success
+        return not self._sources or any(self._sources.values())
+
     def write_state(self, entity) -> None:
+        online = self._source_online(entity)
         common_mqtt.publish_online_status(
-            self.client, self.base_topic, entity.available,
-            reason="" if entity.available else "update failed")
+            self.client, self.base_topic, online,
+            reason="" if online else "update failed")
+        topic = f"{self.base_topic}/{self._object_id(entity)}"
+        common_mqtt.publish(self.client, f"{topic}/availability",
+                            "1" if entity.available else "0")
         if not entity.available:
             return
-        topic = f"{self.base_topic}/{self._object_id(entity)}"
         common_mqtt.publish(self.client, topic, _format_state(entity.state))
         attrs = entity.extra_state_attributes
         if attrs:
