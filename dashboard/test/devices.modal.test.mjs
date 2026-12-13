@@ -1156,3 +1156,37 @@ test('Gaeste ohne Schreibrecht loesen keine Befehle aus', async () => {
   await panel.pressButton(button);
   assert.equal(calls.length, 0);
 });
+
+test('ein anderer Wert des Geraets gibt die optimistische Auswahl frei', async () => {
+  const panel = createDevicesPanel();
+  recordFetch(panel);
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden', 'Entladen'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  e.pending = true;
+  assert.equal(panel.controlStatus(e).tone, 'busy');
+  e.pending = false;
+  e.last_command_result = 'success';
+  e.value = 'Entladen';
+  assert.equal(panel.selectedOption(e), 'Entladen');
+  assert.equal(panel.controlFor(e).sel, null);
+  assert.equal(panel.controlStatus(e), null);
+});
+
+test('Fehlerstatus bleibt 5000 ms, Bestaetigung 3200 ms', async () => {
+  const panel = createDevicesPanel();
+  const delays = [];
+  panel.testWindow.setTimeout = (fn, ms) => { delays.push(ms); return 0; };
+  panel.testWindow.fetch = async () => ({ ok: false, status: 500, json: async () => ({ message: 'boom' }) });
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  assert.equal(panel.controlStatus(e).tone, 'error');
+  assert.deepEqual(delays, [5000]);
+
+  delays.length = 0;
+  recordFetch(panel);
+  await panel.chooseOption(e, 'Laden');
+  e.value = 'Laden';
+  e.pending = false;
+  assert.equal(panel.controlStatus(e).tone, 'ok');
+  assert.deepEqual(delays, [3200]);
+});

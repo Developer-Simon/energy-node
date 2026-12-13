@@ -27,6 +27,7 @@
   // Typen, die Energy Node nicht bedient (Spec 4.2): sie zeigen einen Hinweis statt einer Steuerung.
   const UNSUPPORTED_COMPONENTS = ['cover', 'light', 'climate', 'fan', 'lock', 'valve', 'vacuum', 'siren', 'humidifier', 'water_heater', 'alarm_control_panel', 'lawn_mower'];
   const STATUS_MS = 3200;
+  const ERROR_MS = 5000;
   const CONFIRM_MS = 5000;
   const ARM_MS = 400;
   const FLASH_MS = 1400;
@@ -592,7 +593,10 @@
         this.setControlStatus(entity, 'ok', t('devices.controls.accepted'), STATUS_MS);
       } else if (!entity.pending && entity.last_command_result === 'timeout' && (!ctl.staleTimeout || ctl.seenPending)) {
         ctl.sel = null;
-        this.setControlStatus(entity, 'error', t('devices.controls.no_answer'), STATUS_MS);
+        this.setControlStatus(entity, 'error', t('devices.controls.no_answer'), ERROR_MS);
+      } else if (ctl.seenPending && !entity.pending && entity.last_command_result === 'success') {
+        // Das Geraet hat den Befehl mit einem anderen Wert aufgeloest: die Auswahl gilt nicht mehr.
+        ctl.sel = null;
       }
     },
 
@@ -615,7 +619,7 @@
       } catch (error) {
         if (seq !== ctl.seq) return;
         ctl.sel = null;
-        this.setControlStatus(entity, 'error', error.message, STATUS_MS);
+        this.setControlStatus(entity, 'error', error.message, ERROR_MS);
       }
     },
 
@@ -662,7 +666,7 @@
         ctl.flash = true;
         scheduleControl(`${id}:flash`, FLASH_MS, () => { ctl.flash = false; });
       } catch (error) {
-        this.setControlStatus(entity, 'error', error.message, STATUS_MS);
+        this.setControlStatus(entity, 'error', error.message, ERROR_MS);
       }
     },
 
