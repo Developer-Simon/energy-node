@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Veraltete Builds von Home-Assistant-Integrationen werden nicht mehr installiert"
+  },
+  "en": {
+    "*": "Do not install outdated port builds"
+  }
+}

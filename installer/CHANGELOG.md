@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.2-pre.6 (2026-12-07)
+## v0.4.2-pre.7 (2026-12-13)
 
 ### Features
 
@@ -30,6 +30,8 @@
 ### Fixes
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
+- **installer:** refuse a port build of an older builder or layer (1795bb7)
+- **installer:** do not install outdated port builds (#333)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **installer:** install paho-mqtt in the expert-mode builder venv (e5d9a84)
 - **installer:** install the builder and layer wheels without resolving dependencies (8f28324)
