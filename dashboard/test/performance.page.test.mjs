@@ -308,6 +308,17 @@ test('measureGroups() formats RAM, round and message rate', async () => {
   assert.equal(base.rows.find((row) => row.id === 'energy-node-dashboard.service').ram, '', 'fixed units without RAM show nothing');
 });
 
+test('measureGroups() shows at most one decimal of the message rate', async () => {
+  const { page } = await loadedPage();
+  page.data.units = [
+    { id: 'shelly', cpu_pct: 2, ram_bytes: 0, round_s: 0, msg_per_min: 125.83333333333333, fixed: false },
+    { id: 'trucki', cpu_pct: 1, ram_bytes: 0, round_s: 0, msg_per_min: 11.999999, fixed: false },
+  ];
+  const [polls] = page.measureGroups();
+  assert.equal(polls.rows[0].msg, '125,8 Nachrichten/min');
+  assert.equal(polls.rows[1].msg, '12 Nachrichten/min');
+});
+
 test('measureGroups() names the units by their unit name, dropping .service', async () => {
   const units = [
     { id: 'energy-node-dashboard.service', cpu_pct: 3, ram_bytes: 0, round_s: 0, msg_per_min: 0, fixed: true },
