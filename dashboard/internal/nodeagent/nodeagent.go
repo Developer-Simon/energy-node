@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+// Standardwerte, wenn Poll-Intervall oder Multiplikator fehlen oder <= 0 sind.
+const (
+	defaultPollS      = 60
+	defaultMultiplier = 10
+)
+
 type Options struct {
 	NodeID                   string
 	NodeName                 string
@@ -40,10 +46,10 @@ func New(opts Options) *Agent {
 		opts.DiscoveryPrefix = "homeassistant"
 	}
 	if opts.PollIntervalS <= 0 {
-		opts.PollIntervalS = 60
+		opts.PollIntervalS = defaultPollS
 	}
 	if opts.DiagnosticPollMultiplier <= 0 {
-		opts.DiagnosticPollMultiplier = 10
+		opts.DiagnosticPollMultiplier = defaultMultiplier
 	}
 	return &Agent{
 		opts:       opts,
@@ -74,9 +80,17 @@ func (a *Agent) DiagnosticInterval() time.Duration {
 	return time.Duration(a.pollS * a.multiplier * float64(time.Second))
 }
 
-// SetRates uebernimmt Poll-Intervall und Diagnose-Multiplikator live. Das
-// Signal auf RatesChanged ist gepuffert; ohne Leser bleibt es einfach liegen.
+// SetRates uebernimmt Poll-Intervall und Diagnose-Multiplikator live. Werte
+// <= 0 (z. B. ein gespeicherter Stand ohne Feld) fallen auf die Standardwerte
+// zurueck, sonst wuerde time.Ticker.Reset(0) panikieren. Das Signal auf
+// RatesChanged ist gepuffert; ohne Leser bleibt es einfach liegen.
 func (a *Agent) SetRates(pollS, multiplier float64) {
+	if pollS <= 0 {
+		pollS = defaultPollS
+	}
+	if multiplier <= 0 {
+		multiplier = defaultMultiplier
+	}
 	a.mu.Lock()
 	a.pollS = pollS
 	a.multiplier = multiplier

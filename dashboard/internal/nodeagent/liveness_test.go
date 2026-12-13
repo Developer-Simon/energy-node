@@ -149,3 +149,18 @@ func TestSetServicePollsKeepsTheState(t *testing.T) {
 		t.Fatalf("shelly window = %v, want 90s", got)
 	}
 }
+
+func TestServicePollsReturnsTheNewValues(t *testing.T) {
+	now := time.Unix(10_000, 0)
+	a := livenessAgent(t, now)
+	a.SetServicePolls(map[string]appconfig.ServicePoll{
+		"shelly": {PollIntervalS: 10, DiagnosticPollMultiplier: 3},
+	})
+	got := a.ServicePolls()
+	if want := (appconfig.ServicePoll{PollIntervalS: 10, DiagnosticPollMultiplier: 3}); got["shelly"] != want {
+		t.Fatalf("ServicePolls()[shelly] = %+v, want %+v", got["shelly"], want)
+	}
+	if _, ok := got["apsystems"]; ok {
+		t.Fatal("ServicePolls() still holds the replaced map entries")
+	}
+}

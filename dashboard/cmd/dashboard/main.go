@@ -1180,9 +1180,12 @@ func main() {
 				}
 			}
 		}
+		// Die Dienst-Perioden kommen vom Agenten, damit sie nach dem Speichern
+		// der Systemkonfiguration aktuell sind und nicht vom Start stammen.
+		polls := nodeAgent.ServicePolls()
 		for id := range perfUnits {
 			rates.Services[id] = 10
-			if svc, ok := cfg.Services[id]; ok && svc.PollIntervalS > 0 {
+			if svc, ok := polls[id]; ok && svc.PollIntervalS > 0 {
 				rates.Services[id] = svc.PollIntervalS
 			}
 		}

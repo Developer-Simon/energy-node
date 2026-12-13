@@ -79,6 +79,14 @@ func (a *Agent) SetServicePolls(poll map[string]appconfig.ServicePoll) {
 	a.live.poll = poll
 }
 
+// ServicePolls liefert die zuletzt gesetzten Poll-Perioden. Der Aufrufer
+// liest nur, die Karte gehoert dem Agenten.
+func (a *Agent) ServicePolls() map[string]appconfig.ServicePoll {
+	a.live.mu.RLock()
+	defer a.live.mu.RUnlock()
+	return a.live.poll
+}
+
 // WatchTopicsFor liefert die Topics, die cmd/dashboard an
 // mqttclient.WatchTopics uebergibt.
 func (a *Agent) WatchTopicsFor() []string {
