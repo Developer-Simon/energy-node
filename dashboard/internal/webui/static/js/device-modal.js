@@ -24,6 +24,28 @@
   const ACTIVITY_LOG_LIMIT = 200;
   // Hoechstzahl der Favoriten je Geraet (maxFavoriteRefs in settings.go).
   const FAVORITE_LIMIT = 3;
+  // Typen, die Energy Node nicht bedient (Spec 4.2): sie zeigen einen Hinweis statt einer Steuerung.
+  const UNSUPPORTED_COMPONENTS = ['cover', 'light', 'climate', 'fan', 'lock', 'valve', 'vacuum', 'siren', 'humidifier', 'water_heater', 'alarm_control_panel', 'lawn_mower'];
+  const STATUS_MS = 3200;
+  const ERROR_MS = 5000;
+  const CONFIRM_MS = 5000;
+  const ARM_MS = 400;
+  const FLASH_MS = 1400;
+  // Halten eines Zahl-Schritts: erst nach HOLD_DELAY_MS, dann alle HOLD_REPEAT_MS.
+  const HOLD_DELAY_MS = 400;
+  const HOLD_REPEAT_MS = 70;
+  // Timer der Bedienelemente, je Entitaet und Zweck (Schluessel "<unique_id>:<zweck>").
+  const controlTimers = {};
+  // Eine Zahl aus Eingabe oder Geraetewert. Komma und Punkt sind erlaubt, Exponenten nicht.
+  const parseNumber = (raw) => {
+    const text = String(raw ?? '').trim().replace(',', '.');
+    return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+  };
+  const formatNum = (n) => (window.I18n?.formatNumber ? window.I18n.formatNumber(n) : String(n));
+  const scheduleControl = (key, ms, fn) => {
+    window.clearTimeout(controlTimers[key]);
+    controlTimers[key] = window.setTimeout(fn, ms);
+  };
 
   window.deviceModalMixin = () => ({
     deviceDetail: null,
@@ -480,6 +502,393 @@
       return {key: entry.key, at: entry.at, kind: entry.kind, text};
     },
 
+    // Zustand der Bedienelemente je Entitaet (unique_id): optimistische Auswahl (sel),
+    // Rueckmeldung (status) und Knopf-Rueckfrage (confirm, arming, flash).
+    controlState: {},
+
+    controlFor(entity) {
+      const id = entity.unique_id;
+      if (!this.controlState[id]) {
+        this.controlState[id] = {sel: null, text: null, status: null, confirm: false, confirmAt: 0, arming: false, flash: false, seq: 0, seenPending: false, staleTimeout: false};
+      }
+      return this.controlState[id];
+    },
+
+    // Welche Steuerung eine Entitaet bekommt. Nicht bedienbare Typen zeigen einen
+    // Hinweis; die anderen nur, wenn der Server die Entitaet als schaltbar meldet.
+    controlKind(entity) {
+      if (!entity) return '';
+      const component = String(entity.component || '').toLowerCase();
+      if (UNSUPPORTED_COMPONENTS.includes(component)) return 'unsupported';
+      if (!entity.commandable) return '';
+      if (component === 'select' && (entity.options || []).length) return 'select';
+      if (component === 'text') return 'text';
+      if (component === 'button') return 'button';
+      if (component === 'number' && entity.mode === 'box') return 'box';
+      return '';
+    },
+
+    controlStatus(entity) {
+      this.syncSelect(entity);
+      const ctl = this.controlFor(entity);
+      if (ctl.status) return ctl.status;
+      if (entity.pending) return {tone: 'busy', text: t('devices.controls.sending')};
+      return null;
+    },
+
+    controlStatusClass(entity) {
+      const status = this.controlStatus(entity);
+      return status ? `is-shown is-${status.tone}` : '';
+    },
+
+    controlStatusIcon(entity) {
+      const tone = this.controlStatus(entity)?.tone;
+      return {ok: '#ico-check', error: '#ico-warning', warn: '#ico-warning', busy: '#ico-refresh'}[tone] || '#ico-info';
+    },
+
+    setControlStatus(entity, tone, text, ms = 0) {
+      const ctl = this.controlFor(entity);
+      const key = `${entity.unique_id}:status`;
+      ctl.status = {tone, text};
+      if (ms) scheduleControl(key, ms, () => { if (ctl.status?.text === text) ctl.status = null; });
+      else window.clearTimeout(controlTimers[key]);
+    },
+
+    unsupportedHint(entity) {
+      return t(`devices.unsupported.hint.${entity.component}`);
+    },
+
+    // Geraetedaten: Herkunft mit Version und Geraeteseite als Host mit Pfad.
+    originLabel(detail) {
+      return [detail?.origin?.name, detail?.origin?.sw_version].filter(Boolean).join(' ');
+    },
+
+    urlHost(url) {
+      try {
+        const u = new URL(url);
+        return u.host + (u.pathname === '/' ? '' : u.pathname);
+      } catch {
+        return url;
+      }
+    },
+
+    // Auswahl: die optimistische Option (sel) gilt, bis das Geraet sie bestaetigt,
+    // ablehnt oder nicht antwortet.
+    selectSegmented(entity) {
+      return (entity.options || []).length <= 4;
+    },
+
+    segmentCols(entity) {
+      const options = entity.options || [];
+      const longest = Math.max(0, ...options.map(option => [...String(option)].length));
+      if (options.length <= 2) return options.length;
+      if (options.length === 3 && longest <= 8) return 3;
+      if (options.length === 4 && longest <= 4) return 4;
+      return 2;
+    },
+
+    segmentGridStyle(entity) {
+      const cols = Math.max(1, this.segmentCols(entity));
+      const rows = Math.ceil((entity.options || []).length / cols);
+      return `--cols:${cols};--rows:${rows}`;
+    },
+
+    segmentThumbStyle(entity) {
+      const cols = Math.max(1, this.segmentCols(entity));
+      const index = Math.max(0, (entity.options || []).indexOf(this.selectedOption(entity)));
+      return `transform: translate(${(index % cols) * 100}%, ${Math.floor(index / cols) * 100}%)`;
+    },
+
+    selectedOption(entity) {
+      this.syncSelect(entity);
+      return this.controlFor(entity).sel ?? entity.value;
+    },
+
+    // Loest eine optimistische Auswahl auf: bestaetigt (Wert gleich), abgelehnt
+    // (Befehl fehlgeschlagen) oder ohne Antwort (timeout). Ein alter timeout aus
+    // einem frueheren Befehl zaehlt nur, wenn dieser Befehl pending gemeldet wurde.
+    syncSelect(entity) {
+      const ctl = this.controlFor(entity);
+      if (ctl.sel === null) return;
+      if (entity.pending) ctl.seenPending = true;
+      if (this.sameValue(entity, entity.value, ctl.sel)) {
+        ctl.sel = null;
+        this.setControlStatus(entity, 'ok', t('devices.controls.accepted'), STATUS_MS);
+      } else if (!entity.pending && entity.last_command_result === 'timeout' && (!ctl.staleTimeout || ctl.seenPending)) {
+        ctl.sel = null;
+        this.setControlStatus(entity, 'error', t('devices.controls.no_answer'), ERROR_MS);
+      } else if (ctl.seenPending && !entity.pending && entity.last_command_result === 'success') {
+        // Das Geraet hat den Befehl mit einem anderen Wert aufgeloest: die Auswahl gilt nicht mehr.
+        ctl.sel = null;
+      }
+    },
+
+    // Vergleich der Geraetewerte: Zahlen numerisch, alles andere strikt.
+    sameValue(entity, a, b) {
+      if (entity.component === 'number') {
+        const na = parseNumber(a);
+        return !Number.isNaN(na) && na === parseNumber(b);
+      }
+      return a === b;
+    },
+
+    async chooseOption(entity, option) {
+      if (!entity.commandable) return;
+      if (option === this.selectedOption(entity)) return;
+      await this.sendValue(entity, {payload: option}, option);
+    },
+
+    // Knopf. restart und update fragen einmal nach; die Rueckfrage liegt im selben Feld.
+    isDangerous(entity) {
+      return ['restart', 'update'].includes(entity.device_class);
+    },
+
+    pressLabelKey(entity) {
+      if (entity.device_class === 'restart') return 'devices.controls.restart';
+      if (entity.device_class === 'update') return 'devices.controls.update';
+      return 'devices.controls.press';
+    },
+
+    cancelPress(entity) {
+      const ctl = this.controlFor(entity);
+      ctl.confirm = false;
+      window.clearTimeout(controlTimers[`${entity.unique_id}:confirm`]);
+      if (ctl.status?.tone === 'warn') ctl.status = null;
+    },
+
+    async pressButton(entity, confirmed = false) {
+      if (!entity.commandable) return;
+      const ctl = this.controlFor(entity);
+      const id = entity.unique_id;
+      if (confirmed && Date.now() - ctl.confirmAt < ARM_MS) return;
+      if (this.isDangerous(entity) && !confirmed) {
+        ctl.confirm = true;
+        ctl.confirmAt = Date.now();
+        ctl.arming = true;
+        scheduleControl(`${id}:arm`, ARM_MS, () => { ctl.arming = false; });
+        this.setControlStatus(entity, 'warn', t('devices.controls.restart_warning'), CONFIRM_MS);
+        scheduleControl(`${id}:confirm`, CONFIRM_MS, () => { ctl.confirm = false; });
+        return;
+      }
+      if (ctl.status?.tone === 'busy') return;
+      this.cancelPress(entity);
+      this.setControlStatus(entity, 'busy', t('devices.controls.sending'));
+      try {
+        // Ein Knopf hat keinen Zustand: kein pending, kein Warten auf ein Echo.
+        await requestJSON(`/api/v1/entities/${encodeURIComponent(id)}/command`, {method: 'POST'});
+        const time = window.I18n.formatTime(Date.now(), {hour: '2-digit', minute: '2-digit'});
+        this.setControlStatus(entity, 'ok', t('devices.controls.triggered_at', {time}));
+        ctl.flash = true;
+        scheduleControl(`${id}:flash`, FLASH_MS, () => { ctl.flash = false; });
+      } catch (error) {
+        this.setControlStatus(entity, 'error', error.message, ERROR_MS);
+      }
+    },
+
+    // Text und Zahl. Der Entwurf liegt in controlState.text (null = Geraetewert).
+    // Gueltigkeit und Aenderung werden bei jedem Aufruf neu geprueft.
+    isPassword(entity) {
+      return entity.component === 'text' && entity.mode === 'password';
+    },
+
+    // Was das Feld zeigt: der Entwurf, sonst der Geraetewert. Passwoerter starten leer.
+    controlValue(entity) {
+      this.syncSelect(entity);
+      const ctl = this.controlFor(entity);
+      if (ctl.text !== null) return ctl.text;
+      if (this.isPassword(entity)) return '';
+      const shown = ctl.sel ?? entity.value;
+      if (entity.component === 'text') return shown || '';
+      const n = parseNumber(shown);
+      return Number.isNaN(n) ? String(shown ?? '') : formatNum(n);
+    },
+
+    controlInput(entity, value) {
+      this.controlFor(entity).text = String(value);
+    },
+
+    controlReset(entity, el) {
+      this.controlFor(entity).text = null;
+      if (el) el.value = this.controlValue(entity);
+    },
+
+    // Escape im Feld verwirft nur einen offenen Entwurf; ohne Entwurf schliesst es das Modal.
+    controlEscape(entity, event) {
+      if (this.controlFor(entity).text === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.controlReset(entity, event.target);
+    },
+
+    controlError(entity) {
+      const text = this.controlFor(entity).text;
+      if (text === null) return '';
+      return entity.component === 'text' ? this.textError(entity, text) : this.boxError(entity, text);
+    },
+
+    textError(entity, value) {
+      const chars = [...value].length;
+      const min = entity.min_value ?? 0;
+      const max = entity.max_value ?? 255;
+      if (chars === 0 && min > 0) return t('devices.controls.err_empty');
+      if (chars < min) return t('devices.controls.err_min_chars', {min});
+      if (chars > max) return t('devices.controls.err_max_chars', {max});
+      if (entity.pattern) {
+        try {
+          if (!new RegExp(entity.pattern).test(value)) return t('devices.controls.err_pattern');
+        } catch {
+          // Ein ungueltiges Muster prueft das Geraet selbst.
+        }
+      }
+      return '';
+    },
+
+    boxError(entity, raw) {
+      const n = parseNumber(raw);
+      if (Number.isNaN(n)) return t('devices.controls.err_number');
+      const unit = entity.unit_of_measurement ? ` ${entity.unit_of_measurement}` : '';
+      if (entity.min_value != null && n < entity.min_value) return t('devices.controls.err_min', {min: formatNum(entity.min_value), unit});
+      if (entity.max_value != null && n > entity.max_value) return t('devices.controls.err_max', {max: formatNum(entity.max_value), unit});
+      if (entity.step) {
+        const steps = (n - (entity.min_value ?? 0)) / entity.step;
+        if (Math.abs(steps - Math.round(steps)) > 1e-9) return t('devices.controls.err_step', {step: formatNum(entity.step), unit});
+      }
+      return '';
+    },
+
+    controlReady(entity) {
+      const text = this.controlFor(entity).text;
+      if (text === null || this.controlError(entity)) return false;
+      if (this.isPassword(entity)) return text !== '';
+      const base = this.controlFor(entity).sel ?? entity.value;
+      if (entity.component === 'text') return text !== (base || '');
+      return parseNumber(text) !== parseNumber(base);
+    },
+
+    textHint(entity) {
+      const min = entity.min_value ?? 0;
+      const max = entity.max_value ?? 255;
+      return min > 0 ? t('devices.controls.text_range', {min, max}) : t('devices.controls.text_max', {max});
+    },
+
+    // Zeichenzaehler erst ab 75 % der Hoechstlaenge.
+    textCount(entity) {
+      const max = entity.max_value ?? 255;
+      const len = [...this.controlValue(entity)].length;
+      return len < max * 0.75 ? '' : `${len}/${max}`;
+    },
+
+    rangeHint(entity) {
+      const unit = entity.unit_of_measurement ? ` ${entity.unit_of_measurement}` : '';
+      const parts = [];
+      if (entity.min_value != null && entity.max_value != null) {
+        parts.push(t('devices.controls.range', {min: formatNum(entity.min_value), max: formatNum(entity.max_value), unit}));
+      }
+      if (entity.step) parts.push(t('devices.controls.step', {step: formatNum(entity.step)}));
+      return parts.join(', ');
+    },
+
+    // Gemeinsamer Sendeweg fuer Auswahl, Text und Zahl. sent ist der Wert, der
+    // bis zur Bestaetigung als optimistische Auswahl (sel) gilt. Gibt zurueck,
+    // ob die Anfrage angenommen wurde.
+    async sendValue(entity, body, sent) {
+      const ctl = this.controlFor(entity);
+      const seq = ++ctl.seq;
+      ctl.sel = sent;
+      ctl.seenPending = false;
+      ctl.staleTimeout = entity.last_command_result === 'timeout';
+      this.setControlStatus(entity, 'busy', t('devices.controls.sending'));
+      try {
+        await requestJSON(`/api/v1/entities/${encodeURIComponent(entity.unique_id)}/command`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(body),
+        });
+        if (seq === ctl.seq && ctl.status?.tone === 'busy') ctl.status = null;
+        return true;
+      } catch (error) {
+        if (seq === ctl.seq) {
+          ctl.sel = null;
+          this.setControlStatus(entity, 'error', error.message, ERROR_MS);
+        }
+        return false;
+      }
+    },
+
+    // Der Entwurf wird beim Senden geleert; schlaegt das Senden fehl, kommt er
+    // zurueck, sofern der Nutzer nicht inzwischen neu getippt hat.
+    async submitText(entity) {
+      if (!entity.commandable || !this.controlReady(entity)) return;
+      const ctl = this.controlFor(entity);
+      const text = ctl.text;
+      ctl.text = null;
+      const ok = await this.sendValue(entity, {payload: text}, text);
+      if (!ok && ctl.text === null) ctl.text = text;
+    },
+
+    async submitBox(entity) {
+      if (!entity.commandable || !this.controlReady(entity)) return;
+      const ctl = this.controlFor(entity);
+      const text = ctl.text;
+      const value = parseNumber(text);
+      ctl.text = null;
+      const ok = await this.sendValue(entity, {value}, String(value));
+      if (!ok && ctl.text === null) ctl.text = text;
+    },
+
+    boxValue(entity) {
+      const ctl = this.controlFor(entity);
+      return parseNumber(ctl.text ?? ctl.sel ?? entity.value);
+    },
+
+    atMin(entity) {
+      return entity.min_value != null && this.boxValue(entity) <= entity.min_value;
+    },
+
+    atMax(entity) {
+      return entity.max_value != null && this.boxValue(entity) >= entity.max_value;
+    },
+
+    // Ein Schritt in Richtung dir (+1 oder -1), begrenzt auf min und max.
+    nudge(entity, dir) {
+      if (!entity.commandable) return;
+      const step = entity.step || 1;
+      const current = this.boxValue(entity);
+      let v = (Number.isNaN(current) ? (entity.min_value ?? 0) : current) + dir * step;
+      if (entity.min_value != null) v = Math.max(entity.min_value, v);
+      if (entity.max_value != null) v = Math.min(entity.max_value, v);
+      this.controlFor(entity).text = String(Math.round(v * 1e6) / 1e6);
+    },
+
+    // Gedrueckt halten: ein Schritt sofort, dann nach HOLD_DELAY_MS wiederholt, bis der Zeiger loslaesst.
+    holdStep(entity, dir, event) {
+      if (!entity.commandable || event.button !== 0) return;
+      event.preventDefault();
+      const button = event.currentTarget;
+      button.setPointerCapture?.(event.pointerId);
+      this.nudge(entity, dir);
+      let active = true;
+      let timer = null;
+      const next = (ms) => {
+        timer = window.setTimeout(() => {
+          if (!active) return;
+          this.nudge(entity, dir);
+          next(HOLD_REPEAT_MS);
+        }, ms);
+      };
+      next(HOLD_DELAY_MS);
+      const stop = () => {
+        active = false;
+        window.clearTimeout(timer);
+        button.removeEventListener('pointerup', stop);
+        button.removeEventListener('pointercancel', stop);
+        button.removeEventListener('lostpointercapture', stop);
+      };
+      button.addEventListener('pointerup', stop);
+      button.addEventListener('pointercancel', stop);
+      button.addEventListener('lostpointercapture', stop);
+    },
+
     entityCategory(entity) {
       const category = String(entity.entity_category || '').toLowerCase();
       if (category === 'diagnostic') return 'diagnostics';
@@ -541,7 +950,10 @@
     get measurementsTeaser() {
       const first = this.measurementEntities[0];
       if (!first || !first.has_value) return '';
-      return `${first.value}${first.unit_of_measurement ? ` ${first.unit_of_measurement}` : ''}`;
+      const value = window.I18n?.formatValue
+        ? window.I18n.formatValue(first.value, first.unit_of_measurement, first.suggested_display_precision)
+        : first.value;
+      return `${value}${first.unit_of_measurement ? ` ${first.unit_of_measurement}` : ''}`;
     },
 
     get controlsTeaser() {

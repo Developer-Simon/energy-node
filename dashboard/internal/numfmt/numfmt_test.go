@@ -7,16 +7,17 @@ import (
 )
 
 type fixtureCase struct {
-	Name     string    `json:"name"`
-	Format   string    `json:"format"`
-	Grouping string    `json:"grouping"`
-	Catalog  [2]string `json:"catalog"`
-	Kind     string    `json:"kind"`
-	Raw      string    `json:"raw"`
-	Unit     string    `json:"unit"`
-	Number   float64   `json:"number"`
-	Decimals int       `json:"decimals"`
-	Want     string    `json:"want"`
+	Name      string    `json:"name"`
+	Format    string    `json:"format"`
+	Grouping  string    `json:"grouping"`
+	Catalog   [2]string `json:"catalog"`
+	Kind      string    `json:"kind"`
+	Raw       string    `json:"raw"`
+	Unit      string    `json:"unit"`
+	Number    float64   `json:"number"`
+	Decimals  int       `json:"decimals"`
+	Precision int       `json:"precision"`
+	Want      string    `json:"want"`
 }
 
 // The same file drives dashboard/test/i18n-format.test.mjs, so the server's
@@ -42,6 +43,8 @@ func TestSharedCases(t *testing.T) {
 				got = style.Value(c.Raw, c.Unit)
 			case "number":
 				got = style.Number(c.Number, c.Decimals)
+			case "precision":
+				got = style.ValuePrecision(c.Raw, c.Unit, c.Precision)
 			default:
 				t.Fatalf("unknown kind %q", c.Kind)
 			}

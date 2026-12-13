@@ -105,7 +105,40 @@ test('setDeviceTab waehlt exklusiv genau einen Tab', () => {
 test('measurementsTeaser zeigt den ersten Messwert', () => {
   const panel = createDevicesPanel();
   panel.deviceDetail = { name: 'x', entities: [entity({ unique_id: 'm1', component: 'sensor', has_value: true, value: '21.5', unit_of_measurement: '°C' })] };
+  assert.equal(panel.measurementsTeaser, '21,5 °C');
+});
+
+test('measurementsTeaser formatiert den Wert mit I18n und haengt die Einheit an', () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.I18n = { formatValue: (raw, unit, precision) => `F(${raw},${unit},${precision})` };
+  panel.deviceDetail = { name: 'x', entities: [entity({ unique_id: 'm2', component: 'sensor', has_value: true, value: '230.45678', unit_of_measurement: 'V', suggested_display_precision: 1 })] };
+  assert.equal(panel.measurementsTeaser, 'F(230.45678,V,1) V');
+});
+
+test('measurementsTeaser nimmt ohne I18n den Rohwert', () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.I18n = undefined;
+  panel.deviceDetail = { name: 'x', entities: [entity({ unique_id: 'm3', component: 'sensor', has_value: true, value: '21.5', unit_of_measurement: '°C' })] };
   assert.equal(panel.measurementsTeaser, '21.5 °C');
+});
+
+test('controlEscape setzt einen offenen Entwurf zurueck und faengt Escape ab, sonst nichts', () => {
+  const panel = createDevicesPanel();
+  const e = entity({ unique_id: 't1', component: 'text', value: 'alt', commandable: true });
+  panel.controlFor(e).text = 'neu';
+  const el = { value: 'neu' };
+  let prevented = false;
+  let stopped = false;
+  const event = { target: el, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } };
+  panel.controlEscape(e, event);
+  assert.equal(panel.controlFor(e).text, null);
+  assert.equal(el.value, 'alt');
+  assert.ok(prevented && stopped);
+  prevented = false;
+  stopped = false;
+  panel.controlEscape(e, event);
+  assert.equal(prevented, false);
+  assert.equal(stopped, false);
 });
 
 test('measurementsTeaser ist leer ohne Messwerte', () => {
@@ -153,6 +186,16 @@ test('hintIcon waehlt das Sprite-Icon nach Schwere', () => {
   assert.equal(panel.hintIcon('warning'), '#ico-warning');
   assert.equal(panel.hintIcon('info'), '#ico-info');
   assert.equal(panel.hintIcon('unbekannt'), '#ico-warning');
+});
+
+test('originLabel nennt Name und Version, urlHost Host und Pfad ohne Schema', () => {
+  const panel = createDevicesPanel();
+  assert.equal(panel.originLabel({ origin: { name: 'Shelly-Bridge', sw_version: '0.12.0' } }), 'Shelly-Bridge 0.12.0');
+  assert.equal(panel.originLabel({ origin: { name: 'Shelly-Bridge' } }), 'Shelly-Bridge');
+  assert.equal(panel.originLabel({}), '');
+  assert.equal(panel.urlHost('http://192.168.178.50/'), '192.168.178.50');
+  assert.equal(panel.urlHost('https://example.org/config/a'), 'example.org/config/a');
+  assert.equal(panel.urlHost('kein url'), 'kein url');
 });
 
 test('openHintsInAnalysis schliesst das Popover und wechselt in die Analyse, ohne Recht nichts', () => {
@@ -1059,4 +1102,280 @@ test('canViewAnalysis und canEditAppearance folgen der Session und sind ohne Ses
   await noSession.loadSession();
   assert.equal(noSession.canViewAnalysis, true);
   assert.equal(noSession.canEditAppearance, true);
+});
+
+function recordFetch(panel, status = 200) {
+  const calls = [];
+  panel.testWindow.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return { ok: status < 400, status, json: async () => ({}) };
+  };
+  return calls;
+}
+
+test('controlKind liefert die Steuerung je Entitaetstyp', () => {
+  const panel = createDevicesPanel();
+  assert.equal(panel.controlKind(entity({ component: 'select', commandable: true, options: ['A', 'B'] })), 'select');
+  assert.equal(panel.controlKind(entity({ component: 'number', commandable: true, mode: 'box' })), 'box');
+  assert.equal(panel.controlKind(entity({ component: 'number', commandable: true })), '');
+  assert.equal(panel.controlKind(entity({ component: 'cover', commandable: false })), 'unsupported');
+  assert.equal(panel.controlKind(entity({ component: 'select', commandable: false, options: ['A', 'B'] })), '');
+});
+
+test('segmentCols und selectSegmented teilen Auswahlen in Spalten ein', () => {
+  const panel = createDevicesPanel();
+  const select = options => entity({ component: 'select', commandable: true, options });
+  assert.equal(panel.segmentCols(select(['A', 'B'])), 2);
+  assert.equal(panel.segmentCols(select(['Automatik', 'Laden', 'Entladen', 'Aus'])), 2);
+  assert.equal(panel.segmentCols(select(['An', 'Aus', 'Eco', 'Max'])), 4);
+  assert.equal(panel.selectSegmented(select(['A', 'B', 'C', 'D', 'E'])), false);
+});
+
+test('segmentThumbStyle verschiebt den Daumen zur gewaehlten Option', () => {
+  const panel = createDevicesPanel();
+  const e = entity({ component: 'select', commandable: true, options: ['Automatik', 'Laden', 'Entladen', 'Aus'], value: 'Entladen' });
+  assert.equal(panel.segmentThumbStyle(e), 'transform: translate(0%, 100%)');
+});
+
+test('chooseOption sendet die Auswahl und haelt sie bis zur Bestaetigung', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden', 'Entladen', 'Aus'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/v1/entities/e1/command');
+  assert.equal(calls[0].options.body, '{"payload":"Laden"}');
+  assert.equal(panel.selectedOption(e), 'Laden');
+  e.value = 'Laden';
+  e.pending = false;
+  assert.equal(panel.selectedOption(e), 'Laden');
+  assert.equal(panel.controlStatus(e).tone, 'ok');
+});
+
+test('chooseOption meldet ausbleibende Antwort und setzt die Auswahl zurueck', async () => {
+  const panel = createDevicesPanel();
+  recordFetch(panel);
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  e.pending = false;
+  e.last_command_result = 'timeout';
+  assert.equal(panel.selectedOption(e), 'Automatik');
+  assert.equal(panel.controlStatus(e).tone, 'error');
+});
+
+test('chooseOption setzt die Auswahl bei einem Fehler der Anfrage zurueck', async () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.fetch = async () => ({ ok: false, status: 500, json: async () => ({ message: 'boom' }) });
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  assert.equal(panel.selectedOption(e), 'Automatik');
+  assert.equal(panel.controlStatus(e).tone, 'error');
+});
+
+test('ein Neustart-Knopf fragt erst nach und sendet nach der Bestaetigung ohne Body', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 'b1', component: 'button', commandable: true, device_class: 'restart' });
+  await panel.pressButton(e);
+  assert.equal(panel.controlState.b1.confirm, true);
+  assert.equal(calls.length, 0);
+  await panel.pressButton(e, true);
+  assert.equal(calls.length, 0, 'Bestaetigung innerhalb von 400 ms wird ignoriert');
+  await new Promise(resolve => setTimeout(resolve, 420));
+  await panel.pressButton(e, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/v1/entities/b1/command');
+  assert.equal(calls[0].options.body, undefined);
+  assert.equal(panel.controlStatus(e).tone, 'ok');
+  panel.cancelPress(e);
+});
+
+test('Gaeste ohne Schreibrecht loesen keine Befehle aus', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const select = entity({ unique_id: 'e2', component: 'select', commandable: false, options: ['A', 'B'], value: 'A' });
+  const button = entity({ unique_id: 'b2', component: 'button', commandable: false, device_class: 'restart' });
+  await panel.chooseOption(select, 'B');
+  await panel.pressButton(button);
+  assert.equal(calls.length, 0);
+});
+
+test('ein anderer Wert des Geraets gibt die optimistische Auswahl frei', async () => {
+  const panel = createDevicesPanel();
+  recordFetch(panel);
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden', 'Entladen'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  e.pending = true;
+  assert.equal(panel.controlStatus(e).tone, 'busy');
+  e.pending = false;
+  e.last_command_result = 'success';
+  e.value = 'Entladen';
+  assert.equal(panel.selectedOption(e), 'Entladen');
+  assert.equal(panel.controlFor(e).sel, null);
+  assert.equal(panel.controlStatus(e), null);
+});
+
+test('Fehlerstatus bleibt 5000 ms, Bestaetigung 3200 ms', async () => {
+  const panel = createDevicesPanel();
+  const delays = [];
+  panel.testWindow.setTimeout = (fn, ms) => { delays.push(ms); return 0; };
+  panel.testWindow.fetch = async () => ({ ok: false, status: 500, json: async () => ({ message: 'boom' }) });
+  const e = entity({ unique_id: 'e1', component: 'select', commandable: true, options: ['Automatik', 'Laden'], value: 'Automatik' });
+  await panel.chooseOption(e, 'Laden');
+  assert.equal(panel.controlStatus(e).tone, 'error');
+  assert.deepEqual(delays, [5000]);
+
+  delays.length = 0;
+  recordFetch(panel);
+  await panel.chooseOption(e, 'Laden');
+  e.value = 'Laden';
+  e.pending = false;
+  assert.equal(panel.controlStatus(e).tone, 'ok');
+  assert.deepEqual(delays, [3200]);
+});
+
+test('Text prueft Länge, Muster und Bereitschaft gegen den Gerätewert', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 't1', component: 'text', commandable: true, min_value: 1, max_value: 5, pattern: '^[a-z]+$', value: 'abc' });
+  panel.controlInput(e, '');
+  assert.notEqual(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), false);
+  panel.controlInput(e, 'ab');
+  assert.equal(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), true);
+  panel.controlInput(e, 'abc');
+  assert.equal(panel.controlReady(e), false, 'unveraendert ist nicht bereit');
+  panel.controlInput(e, 'abcdef');
+  assert.notEqual(panel.controlError(e), '');
+  panel.controlInput(e, 'abcd');
+  assert.equal(panel.textCount(e), '4/5');
+  panel.controlInput(e, 'ab');
+  assert.equal(panel.textCount(e), '');
+  assert.notEqual(panel.textHint(e), '');
+  await panel.submitText(e);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.body, '{"payload":"ab"}');
+  assert.equal(panel.controlFor(e).text, null);
+});
+
+test('Passwort-Text startet leer und verlangt nur eine gültige, nicht leere Eingabe', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 'p1', component: 'text', mode: 'password', commandable: true, min_value: 8, max_value: 63, value: 'geheim' });
+  assert.equal(panel.isPassword(e), true);
+  assert.equal(panel.controlValue(e), '');
+  assert.equal(panel.controlReady(e), false);
+  panel.controlInput(e, 'kurz');
+  assert.notEqual(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), false);
+  panel.controlInput(e, 'langgenug');
+  assert.equal(panel.controlReady(e), true);
+  await panel.submitText(e);
+  assert.equal(calls[0].options.body, '{"payload":"langgenug"}');
+  assert.equal(panel.controlValue(e), '', 'nach dem Senden wieder leer');
+});
+
+test('Zahl-Kasten rastet in Schritten ein und prueft Eingaben', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const e = entity({ unique_id: 'n1', component: 'number', mode: 'box', commandable: true, min_value: 0, max_value: 800, step: 10, unit_of_measurement: 'W', value: '790' });
+  panel.nudge(e, 1);
+  assert.equal(panel.atMax(e), true);
+  assert.equal(panel.controlReady(e), true);
+  panel.controlInput(e, '605');
+  assert.notEqual(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), false);
+  panel.controlInput(e, '6,1e2');
+  assert.notEqual(panel.controlError(e), '');
+  panel.controlInput(e, '610');
+  assert.equal(panel.controlError(e), '');
+  assert.equal(panel.controlReady(e), true);
+  await panel.submitBox(e);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.body, '{"value":610}');
+});
+
+test('Zahl-Kasten: Halten wiederholt den Schritt nach 400 ms und endet bei pointerup', () => {
+  const panel = createDevicesPanel();
+  const timers = [];
+  panel.testWindow.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  panel.testWindow.clearTimeout = () => {};
+  const e = entity({ unique_id: 'n2', component: 'number', mode: 'box', commandable: true, min_value: 0, max_value: 800, step: 10, value: '500' });
+  const button = panel.testWindow.document.createElement('button');
+  const event = { button: 0, pointerId: 1, currentTarget: button, preventDefault() {} };
+  panel.holdStep(e, 1, event);
+  assert.equal(panel.controlValue(e), '510');
+  assert.equal(timers[0].ms, 400);
+  timers[0].fn();
+  assert.equal(panel.controlValue(e), '520');
+  assert.equal(timers[1].ms, 70);
+  button.dispatchEvent(new panel.testWindow.Event('pointerup'));
+  timers[timers.length - 1].fn();
+  assert.equal(panel.controlValue(e), '520', 'nach pointerup kein weiterer Schritt');
+});
+
+test('controlReset setzt den Entwurf auf den Geraetewert zurück', () => {
+  const panel = createDevicesPanel();
+  const e = entity({ unique_id: 't2', component: 'text', commandable: true, min_value: 0, max_value: 20, value: 'Energy Node' });
+  const el = { value: '' };
+  panel.controlInput(e, 'Neu');
+  panel.controlReset(e, el);
+  assert.equal(panel.controlFor(e).text, null);
+  assert.equal(el.value, 'Energy Node');
+});
+
+test('Gaeste ohne Schreibrecht senden keine Text- oder Zahlwerte', async () => {
+  const panel = createDevicesPanel();
+  const calls = recordFetch(panel);
+  const text = entity({ unique_id: 't3', component: 'text', commandable: false, value: 'a' });
+  const box = entity({ unique_id: 'n3', component: 'number', mode: 'box', commandable: false, value: '10' });
+  panel.controlInput(text, 'b');
+  panel.controlInput(box, '20');
+  await panel.submitText(text);
+  await panel.submitBox(box);
+  assert.equal(calls.length, 0);
+});
+
+test('Text-Senden zeigt den gesendeten Wert und bestaetigt ihn, sobald das Geraet ihn meldet', async () => {
+  const panel = createDevicesPanel();
+  recordFetch(panel);
+  const e = entity({ unique_id: 't4', component: 'text', commandable: true, min_value: 0, max_value: 20, value: 'alt' });
+  panel.controlInput(e, 'neu');
+  await panel.submitText(e);
+  assert.equal(panel.controlValue(e), 'neu', 'das Feld zeigt den gesendeten Wert');
+  e.value = 'neu';
+  assert.equal(panel.controlStatus(e).tone, 'ok');
+  assert.equal(panel.controlValue(e), 'neu');
+});
+
+test('Zahl-Senden mit Zeitueberschreitung setzt das Feld auf den Geraetewert zurueck', async () => {
+  const panel = createDevicesPanel();
+  recordFetch(panel);
+  const e = entity({ unique_id: 'n4', component: 'number', mode: 'box', commandable: true, min_value: 0, max_value: 800, step: 10, value: '790' });
+  panel.controlInput(e, '610');
+  await panel.submitBox(e);
+  e.pending = false;
+  e.last_command_result = 'timeout';
+  assert.equal(panel.controlStatus(e).tone, 'error');
+  assert.equal(panel.controlValue(e), '790');
+});
+
+test('der gesendete Wert steht im Feld, solange die Anfrage laeuft', () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.fetch = () => new Promise(() => {});
+  const e = entity({ unique_id: 't5', component: 'text', commandable: true, min_value: 0, max_value: 20, value: 'alt' });
+  panel.controlInput(e, 'ab');
+  panel.submitText(e);
+  assert.equal(panel.controlValue(e), 'ab');
+});
+
+test('ein Fehler beim Senden stellt den eingetippten Entwurf wieder her', async () => {
+  const panel = createDevicesPanel();
+  panel.testWindow.fetch = async () => ({ ok: false, status: 500, json: async () => ({ message: 'boom' }) });
+  const e = entity({ unique_id: 't6', component: 'text', commandable: true, min_value: 0, max_value: 20, value: 'alt' });
+  panel.controlInput(e, 'zz');
+  await panel.submitText(e);
+  assert.equal(panel.controlStatus(e).tone, 'error');
+  assert.equal(panel.controlValue(e), 'zz');
 });

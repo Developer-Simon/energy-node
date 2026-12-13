@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.2-pre.12 (2026-12-07)
+## v0.12.2-pre.13 (2026-12-07)
 
 ### Features
 
@@ -14,6 +14,17 @@
 - **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
 - **dashboard:** discard all unsaved automation changes next to Save (#330) (0f2f90e)
 - **automations:** forward notifications to Home Assistant (#334) (f3b7731)
+- **discovery:** parse select, text, button and device detail fields (16ae3a6)
+- **registry:** support command templates with a single value placeholder (fb4b26b)
+- **registry:** derive commandability per component and expose control fields (90284e2)
+- **api:** validate and publish select, text and button commands (584a69c)
+- **dashboard:** add the texts for the device controls (261e374)
+- **dashboard:** add a precision parameter to number formatting (6e3d37a)
+- **dashboard:** round values to the suggested display precision (af6147f)
+- **dashboard:** add the control logic for select and button (a99fd8d)
+- **dashboard:** add the control logic for text and box inputs (3b96cda)
+- **dashboard:** render select, text, box and button controls in the device modal (042e318)
+- **dashboard:** Select, text and button entities from Home Assistant discovery can be operated in the device view (#337)
 - **dashboard:** derive restart and reload targets from a config change (2a0b18d)
 - **dashboard:** remember which parts still need a restart (f36f37a)
 - **dashboard:** let the system action helper restart single services (c19e01d)
@@ -52,6 +63,13 @@
 ### Fixes
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
+- **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
+- **dashboard:** keep select, text and button off the tile toggles (ab79ccb)
+- **dashboard:** release the selection when the device answers differently (325b8bd)
+- **dashboard:** confirm text and box writes like the selection (5054750)
+- **dashboard:** keep Escape in the control inputs and drop duplicate status (bbac0e6)
+- **discovery:** tolerate wrong JSON types in the new fields (e9993ed)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** reload changed service fields and include every service (799ab24)
 - **dashboard:** reload the services after saving the system configuration (40ff38a)
 - **dashboard:** keep the live poll rates valid and current after saving (3295bb9)
@@ -60,8 +78,6 @@
 - **dashboard:** keep the underscores of a port domain (ed707cd)
 - **dashboard:** name the parts that need a restart after saving (c53c472)
 - **dashboard:** reload a service even when it also needs a restart (f9c9a8d)
-- **dashboard:** apply saved system settings and report pending restarts (#336)
-- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **automations:** keep the settings grid aligned below the severity choice (81958cf)
 - **automations:** keep the operate save from leaving a phantom unsaved change (439a066)
 - **automations:** drop the discard undo after an operate save (d69bb1f)
@@ -89,6 +105,7 @@
 
 ### Tests
 
+- **demo:** add a device with select, text, box and button controls (8203279)
 - **dashboard:** check that the title row never truncates (28ca2c5)
 
 ### Style
@@ -103,6 +120,7 @@
 
 ### Chores
 
+- **dashboard:** bump cache busting for the device controls (e9c79db)
 - **webui:** bump the cache marker of the system config page (37487ab)
 - **dashboard:** bump asset versions for the forwarding UI (575ea82)
 - **automations:** add a tour target on the service settings (320d9a3)

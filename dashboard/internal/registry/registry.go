@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"hash"
 	"hash/fnv"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -22,12 +23,24 @@ import (
 // DeviceInfo is the discovery "device" block for one entity, as parsed from
 // a Home Assistant MQTT Discovery payload.
 type DeviceInfo struct {
-	ID           string // device.identifiers[0], falls back to the discovery topic's device_id segment
-	Name         string
-	Manufacturer string
-	Model        string
-	Firmware     string
-	ViaDevice    string
+	ID               string // device.identifiers[0], falls back to the discovery topic's device_id segment
+	Name             string
+	Manufacturer     string
+	Model            string
+	Firmware         string
+	ViaDevice        string
+	HWVersion        string
+	SerialNumber     string
+	ConfigurationURL string
+	Origin           OriginInfo
+}
+
+// OriginInfo is the discovery "origin" block: the software that announced
+// the entity (for example a bridge add-on).
+type OriginInfo struct {
+	Name       string
+	SWVersion  string
+	SupportURL string
 }
 
 const maxLastMessagePayload = 4096
@@ -57,29 +70,35 @@ type AvailabilityInfo struct {
 
 // EntityInfo is the entity-level discovery metadata for one unique_id.
 type EntityInfo struct {
-	UniqueID            string
-	Component           string // sensor, binary_sensor, switch, number, ...
-	ObjectID            string
-	Name                string
-	Icon                string
-	StateTopic          string
-	AvailabilityTopic   string
-	CommandTopic        string
-	PayloadOn           string
-	PayloadOff          string
-	PayloadAvailable    string
-	PayloadNotAvailable string
-	Availability        []AvailabilityInfo
-	AvailabilityMode    string
-	ValueTemplate       string
-	UnitOfMeasurement   string
-	DeviceClass         string
-	StateClass          string
-	MinValue            *float64
-	MaxValue            *float64
-	Step                *float64
-	DefaultHidden       bool
-	EntityCategory      string
+	UniqueID                  string
+	Component                 string // sensor, binary_sensor, switch, number, ...
+	ObjectID                  string
+	Name                      string
+	Icon                      string
+	StateTopic                string
+	AvailabilityTopic         string
+	CommandTopic              string
+	PayloadOn                 string
+	PayloadOff                string
+	PayloadAvailable          string
+	PayloadNotAvailable       string
+	Availability              []AvailabilityInfo
+	AvailabilityMode          string
+	ValueTemplate             string
+	UnitOfMeasurement         string
+	DeviceClass               string
+	StateClass                string
+	MinValue                  *float64
+	MaxValue                  *float64
+	Step                      *float64
+	DefaultHidden             bool
+	EntityCategory            string
+	SuggestedDisplayPrecision *int
+	Options                   []string
+	PayloadPress              string
+	Mode                      string
+	CommandTemplate           string
+	Pattern                   string
 }
 
 // Discovery bundles a device and one of its entities, as produced by the
@@ -869,7 +888,14 @@ type EntityView struct {
 	PayloadOff          string             `json:"payload_off,omitempty"`
 	PayloadAvailable    string             `json:"payload_available,omitempty"`
 	PayloadNotAvailable string             `json:"payload_not_available,omitempty"`
-	ValueTemplate       string             `json:"value_template,omitempty"`
+	Options             []string           `json:"options,omitempty"`
+	Mode                string             `json:"mode,omitempty"`
+	Pattern             string             `json:"pattern,omitempty"`
+	PayloadPress        string             `json:"payload_press,omitempty"`
+	// SuggestedDisplayPrecision ist die Nachkommastellenzahl aus Discovery,
+	// als Zeiger, damit "nicht angegeben" von 0 unterscheidbar bleibt.
+	SuggestedDisplayPrecision *int   `json:"suggested_display_precision,omitempty"`
+	ValueTemplate             string `json:"value_template,omitempty"`
 	// TemplateSupported sagt, ob der Automations-Dienst den Wert dieser
 	// Entitaet aus ihrem State-Topic ziehen kann. Die Entscheidung faellt
 	// hier und nur hier, damit die Template-Regex nicht ein drittes Mal
@@ -1028,6 +1054,12 @@ func StructureFingerprint(devices []DeviceView) string {
 			writeStructureField(sum, entity.DeviceClass)
 			writeStructureField(sum, entity.UnitOfMeasurement)
 			writeStructureField(sum, strconv.FormatBool(entity.Commandable))
+			for _, option := range entity.Options {
+				writeStructureField(sum, option)
+			}
+			writeStructureField(sum, entity.Mode)
+			writeStructureField(sum, entity.Pattern)
+			writeStructureField(sum, entity.PayloadPress)
 		}
 	}
 	return strconv.FormatUint(sum.Sum64(), 16)
@@ -1042,15 +1074,20 @@ func writeStructureField(sum hash.Hash64, value string) {
 
 // CommandInfo describes the safe operation exposed by a commandable entity.
 type CommandInfo struct {
-	Component  string
-	Topic      string
-	PayloadOn  string
-	PayloadOff string
-	Value      string
-	HasValue   bool
-	MinValue   *float64
-	MaxValue   *float64
-	Step       *float64
+	Component       string
+	Topic           string
+	PayloadOn       string
+	PayloadOff      string
+	Value           string
+	HasValue        bool
+	MinValue        *float64
+	MaxValue        *float64
+	Step            *float64
+	Options         []string
+	PayloadPress    string
+	Pattern         string
+	Mode            string
+	CommandTemplate string
 }
 
 // Command returns the command metadata for a commandable entity.
@@ -1063,15 +1100,20 @@ func (r *Registry) Command(uniqueID string) (CommandInfo, bool) {
 		return CommandInfo{}, false
 	}
 	return CommandInfo{
-		Component:  es.info.Component,
-		Topic:      es.info.CommandTopic,
-		PayloadOn:  es.info.PayloadOn,
-		PayloadOff: es.info.PayloadOff,
-		Value:      es.value,
-		HasValue:   es.hasValue,
-		MinValue:   es.info.MinValue,
-		MaxValue:   es.info.MaxValue,
-		Step:       es.info.Step,
+		Component:       es.info.Component,
+		Topic:           es.info.CommandTopic,
+		PayloadOn:       es.info.PayloadOn,
+		PayloadOff:      es.info.PayloadOff,
+		Value:           es.value,
+		HasValue:        es.hasValue,
+		MinValue:        es.info.MinValue,
+		MaxValue:        es.info.MaxValue,
+		Step:            es.info.Step,
+		Options:         append([]string(nil), es.info.Options...),
+		PayloadPress:    es.info.PayloadPress,
+		Pattern:         es.info.Pattern,
+		Mode:            es.info.Mode,
+		CommandTemplate: es.info.CommandTemplate,
 	}, true
 }
 
@@ -1117,16 +1159,20 @@ func (r *Registry) Values(uniqueIDs []string) []EntityValue {
 
 // DeviceView is a read-only snapshot of one device and its entities.
 type DeviceView struct {
-	ID            string           `json:"id"`
-	Name          string           `json:"name"`
-	Manufacturer  string           `json:"manufacturer,omitempty"`
-	Model         string           `json:"model,omitempty"`
-	Firmware      string           `json:"firmware,omitempty"`
-	ViaDevice     string           `json:"via_device,omitempty"`
-	Relations     []DeviceRelation `json:"relations,omitempty"`
-	LastUpdated   time.Time        `json:"last_updated,omitempty"`
-	DiscoveryJSON []string         `json:"discovery_json,omitempty"`
-	Entities      []EntityView     `json:"entities"`
+	ID               string           `json:"id"`
+	Name             string           `json:"name"`
+	Manufacturer     string           `json:"manufacturer,omitempty"`
+	Model            string           `json:"model,omitempty"`
+	Firmware         string           `json:"firmware,omitempty"`
+	HWVersion        string           `json:"hw_version,omitempty"`
+	SerialNumber     string           `json:"serial_number,omitempty"`
+	ConfigurationURL string           `json:"configuration_url,omitempty"`
+	Origin           *OriginView      `json:"origin,omitempty"`
+	ViaDevice        string           `json:"via_device,omitempty"`
+	Relations        []DeviceRelation `json:"relations,omitempty"`
+	LastUpdated      time.Time        `json:"last_updated,omitempty"`
+	DiscoveryJSON    []string         `json:"discovery_json,omitempty"`
+	Entities         []EntityView     `json:"entities"`
 	// Anzeige-Praeferenzen aus device-prefs.json. Die Registry fuellt sie
 	// nie - das tut die Praesentationsschicht (webui.ApplyDevicePrefs),
 	// direkt nachdem sie einen Snapshot gezogen hat. Sie stehen hier und
@@ -1140,6 +1186,28 @@ type DeviceView struct {
 	// SuggestedIcon ist das Icon, das aus Hersteller und Modell folgt
 	// (webui.suggestedDeviceIcon). Es greift nur, solange IconName leer ist.
 	SuggestedIcon string `json:"suggested_icon,omitempty"`
+}
+
+// OriginView is the read view of the discovery "origin" block. It is nil on
+// a DeviceView when the origin has no name.
+type OriginView struct {
+	Name       string `json:"name"`
+	SWVersion  string `json:"sw_version,omitempty"`
+	SupportURL string `json:"support_url,omitempty"`
+}
+
+// safeLink returns raw only when it parses as an http or https URL. Any other
+// scheme (javascript:, data:, ...) or an unparsable value yields "", so the
+// web UI never renders an attacker-chosen link.
+func safeLink(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return ""
+	}
+	return raw
 }
 
 type DiagnosticsSnapshot struct {
@@ -1500,14 +1568,24 @@ func (r *Registry) DuplicateUniqueIDs() map[string][]string {
 
 func toView(id string, dev *device) DeviceView {
 	dv := DeviceView{
-		ID:            id,
-		Name:          dev.info.Name,
-		Manufacturer:  dev.info.Manufacturer,
-		Model:         dev.info.Model,
-		Firmware:      dev.info.Firmware,
-		ViaDevice:     dev.info.ViaDevice,
-		DiscoveryJSON: make([]string, 0, len(dev.entities)),
-		Entities:      make([]EntityView, 0, len(dev.entities)),
+		ID:               id,
+		Name:             dev.info.Name,
+		Manufacturer:     dev.info.Manufacturer,
+		Model:            dev.info.Model,
+		Firmware:         dev.info.Firmware,
+		HWVersion:        dev.info.HWVersion,
+		SerialNumber:     dev.info.SerialNumber,
+		ConfigurationURL: safeLink(dev.info.ConfigurationURL),
+		ViaDevice:        dev.info.ViaDevice,
+		DiscoveryJSON:    make([]string, 0, len(dev.entities)),
+		Entities:         make([]EntityView, 0, len(dev.entities)),
+	}
+	if dev.info.Origin.Name != "" {
+		dv.Origin = &OriginView{
+			Name:       dev.info.Origin.Name,
+			SWVersion:  dev.info.Origin.SWVersion,
+			SupportURL: safeLink(dev.info.Origin.SupportURL),
+		}
 	}
 	for _, es := range dev.entities {
 		if es.discoveryJSON != "" {
@@ -1536,56 +1614,61 @@ func toView(id string, dev *device) DeviceView {
 		// after the deadline never reports a stale "still pending" view.
 		pending := es.pending && time.Now().Before(es.pendingDeadline)
 		dv.Entities = append(dv.Entities, EntityView{
-			UniqueID:            es.info.UniqueID,
-			Component:           es.info.Component,
-			ObjectID:            es.info.ObjectID,
-			Name:                es.info.Name,
-			DiscoveryJSON:       es.discoveryJSON,
-			Icon:                es.info.Icon,
-			StateTopic:          es.info.StateTopic,
-			AvailabilityTopic:   es.info.AvailabilityTopic,
-			Availability:        append([]AvailabilityInfo(nil), es.info.Availability...),
-			AvailabilityMode:    es.info.AvailabilityMode,
-			Commandable:         isCommandable(es.info),
-			PayloadOn:           es.info.PayloadOn,
-			PayloadOff:          es.info.PayloadOff,
-			PayloadAvailable:    es.info.PayloadAvailable,
-			PayloadNotAvailable: es.info.PayloadNotAvailable,
-			ValueTemplate:       es.info.ValueTemplate,
-			TemplateSupported:   es.info.ValueTemplate == "" || compileValueTemplate(es.info.ValueTemplate) != nil,
-			UnitOfMeasurement:   es.info.UnitOfMeasurement,
-			DeviceClass:         es.info.DeviceClass,
-			StateClass:          es.info.StateClass,
-			MinValue:            es.info.MinValue,
-			MaxValue:            es.info.MaxValue,
-			Step:                es.info.Step,
-			DefaultHidden:       es.info.DefaultHidden,
-			EntityCategory:      es.info.EntityCategory,
-			Value:               es.value,
-			HasValue:            es.hasValue,
-			Available:           es.available,
-			HasAvailability:     es.hasAvailability,
-			LastSeen:            es.lastSeen,
-			LastTopicAt:         es.lastTopicAt,
-			AgeSeconds:          ageSeconds,
-			Source:              source,
-			Freshness:           freshness,
-			CommandTopic:        es.info.CommandTopic,
-			DiscoveryTopic:      es.discoveryTopic,
-			DiscoveryRetained:   es.discoveryRetained,
-			DiscoveryQoS:        es.discoveryQoS,
-			DiscoverySource:     es.discoverySource,
-			LastMessage:         cloneMQTTMessage(es.lastMessage),
-			LastStatePayload:    statePayloadOf(es.lastStateMessage),
-			PayloadValid:        es.payloadValid,
-			PayloadError:        es.payloadError,
-			Stale:               es.lastRetained,
-			Pending:             pending,
-			PendingValue:        es.pendingValue,
-			PendingSince:        es.pendingSince,
-			PendingDeadline:     es.pendingDeadline,
-			LastCommandResult:   es.lastCommandResult,
-			LastCommandAt:       es.lastCommandAt,
+			UniqueID:                  es.info.UniqueID,
+			Component:                 es.info.Component,
+			ObjectID:                  es.info.ObjectID,
+			Name:                      es.info.Name,
+			DiscoveryJSON:             es.discoveryJSON,
+			Icon:                      es.info.Icon,
+			StateTopic:                es.info.StateTopic,
+			AvailabilityTopic:         es.info.AvailabilityTopic,
+			Availability:              append([]AvailabilityInfo(nil), es.info.Availability...),
+			AvailabilityMode:          es.info.AvailabilityMode,
+			Commandable:               isCommandable(es.info),
+			PayloadOn:                 es.info.PayloadOn,
+			PayloadOff:                es.info.PayloadOff,
+			PayloadAvailable:          es.info.PayloadAvailable,
+			PayloadNotAvailable:       es.info.PayloadNotAvailable,
+			Options:                   append([]string(nil), es.info.Options...),
+			Mode:                      es.info.Mode,
+			Pattern:                   es.info.Pattern,
+			PayloadPress:              es.info.PayloadPress,
+			ValueTemplate:             es.info.ValueTemplate,
+			SuggestedDisplayPrecision: es.info.SuggestedDisplayPrecision,
+			TemplateSupported:         es.info.ValueTemplate == "" || compileValueTemplate(es.info.ValueTemplate) != nil,
+			UnitOfMeasurement:         es.info.UnitOfMeasurement,
+			DeviceClass:               es.info.DeviceClass,
+			StateClass:                es.info.StateClass,
+			MinValue:                  es.info.MinValue,
+			MaxValue:                  es.info.MaxValue,
+			Step:                      es.info.Step,
+			DefaultHidden:             es.info.DefaultHidden,
+			EntityCategory:            es.info.EntityCategory,
+			Value:                     es.value,
+			HasValue:                  es.hasValue,
+			Available:                 es.available,
+			HasAvailability:           es.hasAvailability,
+			LastSeen:                  es.lastSeen,
+			LastTopicAt:               es.lastTopicAt,
+			AgeSeconds:                ageSeconds,
+			Source:                    source,
+			Freshness:                 freshness,
+			CommandTopic:              es.info.CommandTopic,
+			DiscoveryTopic:            es.discoveryTopic,
+			DiscoveryRetained:         es.discoveryRetained,
+			DiscoveryQoS:              es.discoveryQoS,
+			DiscoverySource:           es.discoverySource,
+			LastMessage:               cloneMQTTMessage(es.lastMessage),
+			LastStatePayload:          statePayloadOf(es.lastStateMessage),
+			PayloadValid:              es.payloadValid,
+			PayloadError:              es.payloadError,
+			Stale:                     es.lastRetained,
+			Pending:                   pending,
+			PendingValue:              es.pendingValue,
+			PendingSince:              es.pendingSince,
+			PendingDeadline:           es.pendingDeadline,
+			LastCommandResult:         es.lastCommandResult,
+			LastCommandAt:             es.lastCommandAt,
 		})
 		if es.lastTopicAt.After(dv.LastUpdated) {
 			dv.LastUpdated = es.lastTopicAt
@@ -1648,14 +1731,23 @@ func primaryDevice(devices map[string]bool) string {
 	return ids[0]
 }
 
+// isCommandable decides, per component, whether the dashboard may send a
+// command to an entity (Spec 3.2). The command template must be one this
+// package can render.
 func isCommandable(info EntityInfo) bool {
-	if info.CommandTopic == "" {
+	if info.CommandTopic == "" || !commandTemplateSupported(info.CommandTemplate) {
 		return false
 	}
-	if info.Component == "switch" {
+	switch info.Component {
+	case "switch":
 		return info.PayloadOn != "" && info.PayloadOff != ""
+	case "number", "text", "button":
+		return true
+	case "select":
+		return len(info.Options) > 0
+	default:
+		return false
 	}
-	return info.Component == "number"
 }
 
 func validatePayload(payload []byte, valueTemplate string) (bool, string) {

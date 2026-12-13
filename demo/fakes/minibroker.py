@@ -285,16 +285,20 @@ def relay(messages, connections, topic, payload, retain):
                 conn.sendall(publish_packet(topic, payload, retain=False))
         except OSError:
             connections.pop(conn, None)
-    echo_switch(messages, connections, topic, payload)
+    echo_command(messages, connections, topic, payload)
 
 
-def echo_switch(messages, connections, topic, payload):
-    """Spielt das Geraet hinter einem Discovery-Schalter der Fixture: ein
-    Befehl auf dessen command_topic kommt als neuer Zustand retained auf dem
-    state_topic zurueck. Ohne das bliebe ein Schaltbefehl aus dem Dashboard
-    folgenlos, die Geraetekarte zeigte die Steckdose nie eingeschaltet."""
+def echo_command(messages, connections, topic, payload):
+    """Spielt das Geraet hinter einer Discovery-Steuerung der Fixture. Ein
+    Befehl auf dessen command_topic kommt als neuer Zustand auf dem
+    state_topic zurueck: Schalter als ON/OFF, retained. Select, text und
+    number melden den Wert unveraendert, als Live-Nachricht ohne Retain-Flag.
+    Button und andere senden nichts zurueck. Ohne das bliebe ein Befehl aus
+    dem Dashboard folgenlos, die Geraetekarte zeigte nie den neuen Wert."""
     for config_topic, raw in list(messages.items()):
-        if not (config_topic.startswith("homeassistant/switch/") and config_topic.endswith("/config")):
+        if not (config_topic.startswith("homeassistant/") and config_topic.endswith("/config")):
+            continue
+        if config_topic.split("/")[1] not in ("switch", "select", "text", "number"):
             continue
         try:
             config = json.loads(raw)
@@ -302,16 +306,20 @@ def echo_switch(messages, connections, topic, payload):
             continue
         if config.get("command_topic") != topic or not config.get("state_topic"):
             continue
-        states = {
-            config.get("payload_on", "ON"): config.get("state_on", config.get("payload_on", "ON")),
-            config.get("payload_off", "OFF"): config.get("state_off", config.get("payload_off", "OFF")),
-        }
-        state = states.get(payload.decode("utf-8", "replace"))
-        if state is not None:
+        if config_topic.startswith("homeassistant/switch/"):
+            states = {
+                config.get("payload_on", "ON"): config.get("state_on", config.get("payload_on", "ON")),
+                config.get("payload_off", "OFF"): config.get("state_off", config.get("payload_off", "OFF")),
+            }
+            state = states.get(payload.decode("utf-8", "replace"))
+            if state is None:
+                continue
             # broadcast() legt retained ab, sendet aber mit Retain-Flag 0 wie
             # ein echter Broker an schon verbundene Clients. Nur eine solche
             # Live-Nachricht bestaetigt im Dashboard den offenen Befehl.
             broadcast(messages, connections, config["state_topic"], state.encode("utf-8"), False)
+        else:
+            broadcast(messages, connections, config["state_topic"], payload, False)
 
 
 def parse_connect_login(body):

@@ -114,6 +114,29 @@ func TestDeviceModalAssetCarriesTheModal(t *testing.T) {
 	}
 }
 
+func TestDeviceModalRendersControlFragments(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	Overview(registry.New(), nil, nil).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("got status %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+	for _, marker := range []string{
+		`x-bind:data-kind="controlKind(entity)"`,
+		`data-tour="device-control"`,
+		`class="dc-seg"`,
+		`class="dc-stepper"`,
+		`class="dc-press"`,
+		`deviceDetail?.serial_number`,
+		`x-on:keydown.escape="controlEscape(entity, $event)"`,
+		`x-show="commandStatusText(entity) && !['select', 'text', 'box', 'button'].includes(controlKind(entity))"`,
+	} {
+		if !strings.Contains(body, marker) {
+			t.Fatalf("device modal does not contain %q", marker)
+		}
+	}
+}
+
 func TestManagerAssetsLoadIndependently(t *testing.T) {
 	assets := map[string][]string{
 		"/static/js/config.page.js":    {"configPanel", "/api/v1/configurations", "/api/v1/topics", "/api/v1/shelly/presets", "applyShellyPreset", "shelly_devices", "confirmSave", "initActionBar", "editorDirty"},
@@ -1142,7 +1165,7 @@ func TestOverviewPrefixesEveryURLBehindAForwardedPrefix(t *testing.T) {
 	body := renderWithBasePath(t, Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())), "/node/")
 	for _, marker := range []string{
 		`<html lang="de" data-base-path="/node" data-theme="mint">`,
-		`href="/node/static/css/base.css?v=57"`,
+		`href="/node/static/css/base.css?v=58"`,
 		`href="/node/static/img/favicon.svg"`,
 		`<script src="/node/static/js/dashboard.js`,
 		`<script src="/node/static/js-deps/alpine.min.js"`,
@@ -1903,6 +1926,103 @@ func TestNonCommandableGroupChipIsAddressable(t *testing.T) {
 	}
 	if !strings.Contains(group.String(), `<article class="entity-group-chip" data-entity-id="sensor.temp"`) {
 		t.Errorf("nicht schaltbarer Chip ohne data-entity-id:\n%s", group.String())
+	}
+}
+
+// Kacheln und Übersicht schalten nur Schalter. select, text und button sind
+// zwar commandable, zeigen dort aber nur ihren Wert; bedient werden sie im
+// Modal. Gegenprobe: ein Schalter rendert weiter den Knopf.
+func TestSelectTextButtonAreNotTogglesOnTilesAndOverview(t *testing.T) {
+	for _, component := range []string{"select", "text", "button"} {
+		t.Run(component, func(t *testing.T) {
+			entity := registry.EntityView{UniqueID: "x." + component, Name: "Eintrag", Component: component, Commandable: true, HasValue: true, Value: "a"}
+
+			var group bytes.Buffer
+			if err := overviewTmpl.ExecuteTemplate(&group, "entity-group-card", entityGroupView{Title: "Test", Entities: []registry.EntityView{entity}}); err != nil {
+				t.Fatalf("entity-group-card: %v", err)
+			}
+			if !strings.Contains(group.String(), `<article class="entity-group-chip"`) {
+				t.Errorf("entity-group-chip ist kein Nur-Wert-Artikel:\n%s", group.String())
+			}
+			if strings.Contains(group.String(), `<button type="button" class="entity-group-chip`) {
+				t.Errorf("entity-group-chip ist ein Umschalter-Knopf:\n%s", group.String())
+			}
+
+			var value bytes.Buffer
+			if err := overviewTmpl.ExecuteTemplate(&value, "entity-value-card", entity); err != nil {
+				t.Fatalf("entity-value-card: %v", err)
+			}
+			if strings.Contains(value.String(), `<button type="button" class="entity-value-card`) {
+				t.Errorf("entity-value-card ist ein Umschalter-Knopf:\n%s", value.String())
+			}
+		})
+	}
+
+	// Kachel im Steuerungs-Fragment: ein Eintrag je Komponente, dazu ein Schalter
+	// als Gegenprobe. Die Kachel muss vorhanden und der Eintrag schaltbar sein,
+	// sonst waere der Ausschluss leer.
+	reg := registry.New()
+	reg.UpsertEntity(registry.Discovery{
+		Device: registry.DeviceInfo{ID: "node", Name: "Node"},
+		Entity: registry.EntityInfo{UniqueID: "node_select", ObjectID: "select", Component: "select", Name: "Modus", StateTopic: "node/select", CommandTopic: "node/select/set", Options: []string{"a", "b"}},
+	})
+	reg.UpsertEntity(registry.Discovery{
+		Device: registry.DeviceInfo{ID: "node", Name: "Node"},
+		Entity: registry.EntityInfo{UniqueID: "node_text", ObjectID: "text", Component: "text", Name: "Notiz", StateTopic: "node/text", CommandTopic: "node/text/set"},
+	})
+	reg.UpsertEntity(registry.Discovery{
+		Device: registry.DeviceInfo{ID: "node", Name: "Node"},
+		Entity: registry.EntityInfo{UniqueID: "node_button", ObjectID: "button", Component: "button", Name: "Start", CommandTopic: "node/button/set", PayloadPress: "PRESS"},
+	})
+	reg.UpsertEntity(registry.Discovery{
+		Device: registry.DeviceInfo{ID: "node", Name: "Node"},
+		Entity: registry.EntityInfo{UniqueID: "node_switch", ObjectID: "switch", Component: "switch", Name: "Relais", StateTopic: "node/switch", CommandTopic: "node/switch/set", PayloadOn: "ON", PayloadOff: "OFF"},
+	})
+	for _, view := range reg.Snapshot() {
+		for _, entity := range view.Entities {
+			if !entity.Commandable {
+				t.Fatalf("Eintrag %s ist nicht schaltbar, der Test waere leer", entity.UniqueID)
+			}
+		}
+	}
+
+	recorder := httptest.NewRecorder()
+	Overview(reg, nil, nil).ServeHTTP(recorder, httptest.NewRequest("GET", "/?fragment=devices-live&view_mode=control", nil))
+	if recorder.Code != 200 {
+		t.Fatalf("got status %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+
+	// Schneidet die Zeile eines Eintrags aus dem Fragment: vom Öffnen des
+	// device-tile-entity-Divs bis zu seinem schliessenden Div. Das Ende ist
+	// hinter dem Status-<small> der Zeile, nicht das erste </div> (das
+	// schliesst nur den Kopf).
+	deviceTileFragment := func(t *testing.T, body, id string) string {
+		t.Helper()
+		idx := strings.Index(body, `data-entity-id="`+id+`"`)
+		if idx < 0 {
+			t.Fatalf("Kachelzeile %s fehlt im Fragment:\n%s", id, body)
+		}
+		start := strings.LastIndex(body[:idx], `<div class="device-tile-entity`)
+		status := strings.Index(body[idx:], `class="entity-command-status"`)
+		if start < 0 || status < 0 {
+			t.Fatalf("Kachelzeile %s nicht abgrenzbar:\n%s", id, body)
+		}
+		end := strings.Index(body[idx+status:], "</div>")
+		if end < 0 {
+			t.Fatalf("Kachelzeile %s ohne schliessendes Div:\n%s", id, body)
+		}
+		return body[start : idx+status+end]
+	}
+
+	for _, id := range []string{"node_select", "node_text", "node_button"} {
+		tile := deviceTileFragment(t, body, id)
+		if strings.Contains(tile, `class="entity-command-button"`) {
+			t.Errorf("Kachel %s rendert einen Umschalter-Knopf:\n%s", id, tile)
+		}
+	}
+	if tile := deviceTileFragment(t, body, "node_switch"); !strings.Contains(tile, `class="entity-command-button"`) {
+		t.Errorf("Gegenprobe: Schalter ohne Umschalter-Knopf:\n%s", tile)
 	}
 }
 

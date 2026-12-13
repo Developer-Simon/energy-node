@@ -254,3 +254,11 @@ test('Gruppen-Chips mit Einheit folgen dem Zahlenformat', () => {
   });
   assert.ok(window.document.querySelector('.entity-group-chip-val').textContent.startsWith('12.345,6'));
 });
+
+test('rundet die Kartenzahl auf data-precision', () => {
+  const window = load(valueCard('e1', ' data-precision="1"').replace('data-unit="W"', 'data-unit="V"'));
+  window.overviewValues.applyEntityValues(window.document.body, {
+    e1: { value: '230.45678', has_value: true, available: true, has_availability: true },
+  });
+  assert.equal(window.document.querySelector('.entity-value-num strong').textContent, '230,5');
+});

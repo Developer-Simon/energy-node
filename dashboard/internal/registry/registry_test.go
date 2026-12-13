@@ -1037,3 +1037,116 @@ func TestUpsertDropsRetainedConfirmationOnTopicChange(t *testing.T) {
 		t.Fatal("confirmation of the old topic carried over to the new one")
 	}
 }
+
+func TestIsCommandableByComponent(t *testing.T) {
+	cases := []struct {
+		name string
+		info EntityInfo
+		want bool
+	}{
+		{"switch ohne payloads", EntityInfo{Component: "switch", CommandTopic: "t"}, false},
+		{"switch", EntityInfo{Component: "switch", CommandTopic: "t", PayloadOn: "ON", PayloadOff: "OFF"}, true},
+		{"number", EntityInfo{Component: "number", CommandTopic: "t"}, true},
+		{"select ohne options", EntityInfo{Component: "select", CommandTopic: "t"}, false},
+		{"select", EntityInfo{Component: "select", CommandTopic: "t", Options: []string{"a"}}, true},
+		{"text", EntityInfo{Component: "text", CommandTopic: "t"}, true},
+		{"button", EntityInfo{Component: "button", CommandTopic: "t", PayloadPress: "PRESS"}, true},
+		{"ohne topic", EntityInfo{Component: "button"}, false},
+		{"cover", EntityInfo{Component: "cover", CommandTopic: "t"}, false},
+		{"light", EntityInfo{Component: "light", CommandTopic: "t"}, false},
+		{"template unterstuetzt", EntityInfo{Component: "text", CommandTopic: "t", CommandTemplate: `{"v": "{{ value }}"}`}, true},
+		{"template mit filter", EntityInfo{Component: "text", CommandTopic: "t", CommandTemplate: "{{ value | upper }}"}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := isCommandable(c.info); got != c.want {
+				t.Fatalf("isCommandable(%+v) = %v, want %v", c.info, got, c.want)
+			}
+		})
+	}
+}
+
+func TestSnapshotCarriesControlFieldsAndSafeLinks(t *testing.T) {
+	precision := 1
+	t.Run("javascript-link wird verworfen, support-link bleibt", func(t *testing.T) {
+		reg := New()
+		reg.UpsertEntity(Discovery{
+			Device: DeviceInfo{
+				ID:               "dev",
+				Name:             "Dev",
+				ConfigurationURL: "javascript:alert(1)",
+				Origin:           OriginInfo{Name: "B", SupportURL: "https://ok"},
+			},
+			Entity: EntityInfo{
+				UniqueID:                  "e1",
+				ObjectID:                  "o1",
+				Component:                 "select",
+				CommandTopic:              "t",
+				Options:                   []string{"a", "b"},
+				Mode:                      "box",
+				SuggestedDisplayPrecision: &precision,
+			},
+		})
+
+		views := reg.Snapshot()
+		if len(views) != 1 || len(views[0].Entities) != 1 {
+			t.Fatalf("unexpected snapshot: %#v", views)
+		}
+		dev := views[0]
+		if dev.ConfigurationURL != "" {
+			t.Fatalf("ConfigurationURL = %q, want empty", dev.ConfigurationURL)
+		}
+		if dev.Origin == nil || dev.Origin.SupportURL != "https://ok" {
+			t.Fatalf("Origin = %#v, want SupportURL https://ok", dev.Origin)
+		}
+		entity := dev.Entities[0]
+		if !entity.Commandable {
+			t.Fatalf("select with options should be commandable")
+		}
+		if len(entity.Options) != 2 || entity.Options[0] != "a" || entity.Options[1] != "b" {
+			t.Fatalf("Options = %#v, want [a b]", entity.Options)
+		}
+		if entity.Mode != "box" {
+			t.Fatalf("Mode = %q, want box", entity.Mode)
+		}
+		if entity.SuggestedDisplayPrecision == nil || *entity.SuggestedDisplayPrecision != 1 {
+			t.Fatalf("SuggestedDisplayPrecision = %v, want 1", entity.SuggestedDisplayPrecision)
+		}
+	})
+
+	t.Run("http-link bleibt erhalten", func(t *testing.T) {
+		reg := New()
+		reg.UpsertEntity(Discovery{
+			Device: DeviceInfo{ID: "dev", Name: "Dev", ConfigurationURL: "http://192.168.178.50/"},
+			Entity: EntityInfo{UniqueID: "e1", ObjectID: "o1", Component: "sensor"},
+		})
+
+		views := reg.Snapshot()
+		if len(views) != 1 {
+			t.Fatalf("unexpected snapshot: %#v", views)
+		}
+		if got := views[0].ConfigurationURL; got != "http://192.168.178.50/" {
+			t.Fatalf("ConfigurationURL = %q, want http://192.168.178.50/", got)
+		}
+		if views[0].Origin != nil {
+			t.Fatalf("Origin = %#v, want nil without origin name", views[0].Origin)
+		}
+	})
+}
+
+func TestSafeLink(t *testing.T) {
+	cases := map[string]string{
+		"https://ok/path":     "https://ok/path",
+		"http://192.168.0.1/": "http://192.168.0.1/",
+		"javascript:alert(1)": "",
+		"data:text/html,x":    "",
+		"ftp://example.org/":  "",
+		"://kaputt":           "",
+		"":                    "",
+	}
+	for raw, want := range cases {
+		if got := safeLink(raw); got != want {
+			t.Errorf("safeLink(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}

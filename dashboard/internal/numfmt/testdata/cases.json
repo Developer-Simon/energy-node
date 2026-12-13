@@ -23,5 +23,10 @@
   {"name": "number never shows minus zero", "format": "comma", "grouping": "match", "catalog": [".", ","], "kind": "number", "number": -0.04, "decimals": 1, "want": "0,0"},
   {"name": "number with thin groups", "format": "point", "grouping": "thin", "catalog": [",", "."], "kind": "number", "number": 1234567, "decimals": 0, "want": "1 234 567"},
   {"name": "number with three decimals", "format": "comma", "grouping": "match", "catalog": [".", ","], "kind": "number", "number": 3.4567, "decimals": 3, "want": "3,457"},
-  {"name": "negative number", "format": "point", "grouping": "match", "catalog": [",", "."], "kind": "number", "number": -98765.4, "decimals": 1, "want": "-98,765.4"}
+  {"name": "negative number", "format": "point", "grouping": "match", "catalog": [",", "."], "kind": "number", "number": -98765.4, "decimals": 1, "want": "-98,765.4"},
+  {"name": "precision rounds a value with a unit", "format": "comma", "grouping": "match", "catalog": [".", ","], "kind": "precision", "raw": "230.45678", "unit": "V", "precision": 1, "want": "230,5"},
+  {"name": "precision groups from five digits", "format": "comma", "grouping": "match", "catalog": [".", ","], "kind": "precision", "raw": "12345.6", "unit": "W", "precision": 0, "want": "12.346"},
+  {"name": "precision applies without a unit", "format": "comma", "grouping": "match", "catalog": [".", ","], "kind": "precision", "raw": "7", "unit": "", "precision": 2, "want": "7,00"},
+  {"name": "precision keeps a text state", "format": "comma", "grouping": "match", "catalog": [".", ","], "kind": "precision", "raw": "on", "unit": "", "precision": 1, "want": "on"},
+  {"name": "negative precision keeps the raw value", "format": "comma", "grouping": "match", "catalog": [".", ","], "kind": "precision", "raw": "21.5", "unit": "°C", "precision": -1, "want": "21,5"}
 ]

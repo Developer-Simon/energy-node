@@ -1839,7 +1839,8 @@
           return;
         }
         const from = displayed === null ? committed : displayed;
-        const decimals = (String(raw).split('.')[1] || '').length;
+        const precision = el.dataset.rollPrecision;
+        const decimals = precision ? Number(precision) : (String(raw).split('.')[1] || '').length;
         const unit = el.dataset.rollUnit || '';
         const startedAt = performance.now();
         const duration = 300;
@@ -1856,7 +1857,7 @@
             const value = from + (target - from) * eased;
             displayed = value;
             const format = (window.RollFormats || {})[el.dataset.rollFormat];
-            write(format ? format(value) : window.I18n.formatValue(value.toFixed(decimals), unit));
+            write(format ? format(value) : window.I18n.formatValue(value.toFixed(decimals), unit, precision));
             frame = requestAnimationFrame(step);
           } else {
             write(text);

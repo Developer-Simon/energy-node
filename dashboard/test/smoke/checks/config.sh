@@ -26,6 +26,9 @@ checks_topics() {
   check "Proben sind nach Topic sortiert" \
     "[s['topic'] for s in data] == sorted(s['topic'] for s in data)" \
     "$BASE/api/v1/topics/samples"
+  check "Discovery-Steuerfelder kommen in der Geraete-API an" \
+    "any(e.get('component') == 'select' and e.get('options') and e.get('commandable') for d in (data if isinstance(data, list) else data.get('devices', [])) for e in d.get('entities', []))" \
+    "$BASE/api/v1/devices"
 }
 
 checks_battery_config() {
