@@ -22,7 +22,7 @@ directory have to know about it. The best template is the
 | Decision | Example | Where it shows up |
 |---|---|---|
 | Service ID | `apsystems` | `outstation/<service_id>/...` topics, `services.<service_id>` in `config.json`, the name of the devices file |
-| Directory | `services/apsystems_ez1/` | the unit, the bundle, the version component `service:apsystems_ez1` |
+| Directory | `services/<service_id>/` for a new service, `services/apsystems_ez1/` here | the unit, the bundle, the version component `service:apsystems_ez1` |
 | Step number | `81` | the installer step `scripts/bootstrap/81-apsystems.sh`. Services use 81 to 88, each number once |
 | Kind | `device` or `service` | `device` is listed under device services, `service` gets its own row |
 
@@ -34,8 +34,8 @@ which service the dashboard asks to reload after a save, see
 
 | File | Purpose |
 |---|---|
-| `<name>_mqtt.py` | the service. Contains only the device logic |
-| `<name>.service` | the systemd unit. It starts the script with `--config /etc/energy-node/config.json` |
+| `<service_id>_mqtt.py` | the service. Contains only the device logic |
+| `<service_id>.service` | the systemd unit. It starts the script with `--config /etc/energy-node/config.json` |
 | `manifest.json` | `service_id`, `version`, `unit`, `schema`, `bootstrap_step`, `required`, `kind` |
 | `config.schema.json` | schema of the service's block `services.<service_id>` in `config.json` |
 | `<service_id>_devices.json` | the devices as shipped. Operator data, written only if missing |
@@ -48,6 +48,34 @@ the fields every installation has to set in its `services.<service_id>` block,
 the first entry is `service_id`. The block always carries `poll_interval_s` and
 `diagnostic_poll_multiplier`, a service can add its own such as
 `http_timeout_s`.
+
+## Names
+
+A new service follows one rule. The directory is the service ID, the entry
+script is `<service_id>_mqtt.py`, and the unit is `<service_id>.service`.
+
+Other modules sit flat next to the entry script and start with the prefix
+`<service_id>_`, for example `shelly_simulation.py`. The first reason is that
+`scripts/build/make_bundle.sh` copies only the `*.py` files at the top level,
+so a subpackage is missing from the bundle without any error message. The
+second reason is that the tests put each service directory first in
+`sys.path`, so two modules with the same name from different services hide
+each other in one pytest run.
+
+The existing services do not follow this scheme, and renaming them would force
+a migration on every installed node, so their names stay as they are.
+
+| Service ID | Directory | Entry script | Unit |
+|---|---|---|---|
+| `apsystems` | `services/apsystems_ez1/` | `apsystems_ez1_mqtt.py` | `apsystems-ez1.service` |
+| `automation` | `services/automation/` | `automation_mqtt.py` | `automation.service` |
+| `battery_soc` | `services/battery_soc/` | `battery_soc_mqtt.py` | `battery-soc.service` |
+| `shelly` | `services/shelly/` | `shelly_rpc_mqtt.py` | `shelly-rpc.service` |
+| `trucki` | `services/trucki/` | `trucki_http_mqtt.py` | `trucki-http.service` |
+| `tuya` | `services/tuya_mqtt/` | `tuya_mqtt.py` | `tuya.service` |
+
+`battery_soc` and `automation` already have extra modules without the prefix
+(`mqtt_discovery.py`, `sun.py`, and so on). New modules get the prefix.
 
 ## The program
 

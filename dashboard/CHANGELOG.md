@@ -5,7 +5,7 @@
 ### Fixes
 
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
-- **dashboard:** show at most one decimal for the message rate (#339)
+- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **automations:** keep warmup days in the forecast check (09a5fae)
 - **automations:** count the days before the first forecast (e0e034f)
 - **dashboard:** report the open forecast of today (06aecb0)

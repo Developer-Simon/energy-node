@@ -5,9 +5,14 @@ import ast
 import sys
 from pathlib import Path
 
-PKG = Path(__file__).resolve().parents[1] / "battery_soc_core"
+PKG = Path(__file__).resolve().parents[1] / "src" / "battery_soc_core"
 STDLIB = set(sys.stdlib_module_names)
 ALLOWED_LOCAL = {"battery_soc_core"}
+
+
+def test_package_dir_exists():
+    assert PKG.is_dir(), PKG
+    assert len(list(PKG.glob("*.py"))) >= 10
 
 
 def _imported_roots(path):
