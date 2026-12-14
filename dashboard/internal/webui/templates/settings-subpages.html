@@ -832,7 +832,7 @@
                         <button type="button" class="sy-path" x-on:click="copy(r)" x-bind:aria-label="label('system.paths.copy_label', { label: label(r.labelKey) })">
                           <span class="sy-path-label" x-text="label(r.labelKey)"></span>
                           <span class="sy-path-value sy-mono-text" x-text="rowValue(r)"></span>
-                          <span class="sy-path-state" aria-hidden="true"><span>{{t "settings.system.paths.copy"}}</span><span>{{t "settings.system.paths.copied"}}</span></span>
+                          <span class="sy-path-state" aria-hidden="true" x-bind:data-done="copied === r.labelKey"><span>{{t "settings.system.paths.copy"}}</span><span>{{t "settings.system.paths.copied"}}</span></span>
                         </button>
                       </template>
                       <template x-if="!(canCopy && r.copy && r.value)">
@@ -864,7 +864,7 @@
                         <button type="button" class="sy-path" x-on:click="copy(r)" x-bind:aria-label="label('system.paths.copy_label', { label: label(r.labelKey) })">
                           <span class="sy-path-label" x-text="label(r.labelKey)"></span>
                           <span class="sy-path-value sy-mono-text" x-text="rowValue(r)"></span>
-                          <span class="sy-path-state" aria-hidden="true"><span>{{t "settings.system.paths.copy"}}</span><span>{{t "settings.system.paths.copied"}}</span></span>
+                          <span class="sy-path-state" aria-hidden="true" x-bind:data-done="copied === r.labelKey"><span>{{t "settings.system.paths.copy"}}</span><span>{{t "settings.system.paths.copied"}}</span></span>
                         </button>
                       </template>
                       <template x-if="!(canCopy && r.copy && r.value)">
