@@ -249,4 +249,30 @@ checks_settings_subpages() {
   html_has "Netzwerk-Unterseite liefert die Seite" \
     'x-data="networkPage()"' "$BASE/?fragment=settings-page&page=network"
   check_status "Unbekannte Unterseite ist 404" 404 "$COOKIES" "$BASE/?fragment=settings-page&page=evil"
+  # Systemseite: gehoert zur Gruppe settings_subpages, damit kein Lauf dazukommt.
+  checks_system_page
+}
+
+checks_system_page() {
+  # Lesende Pruefung der Systemseite: Seite, Skript und Stylesheet, und die
+  # Routen, die die Seite beim Oeffnen liest. Speichern wird nicht geprueft,
+  # weil die Sandbox-Pfade der Geheimdateien ausserhalb der Allowlist liegen.
+  html_has "Systemseite liefert die Seite" \
+    'x-data="systemPage()"' "$BASE/?fragment=settings-page&page=system"
+  html_has "Settings-Panel laedt das Skript der Systemseite" \
+    'static/js/system.page.js' "$BASE/?fragment=panel&panel=settings"
+  html_has "Settings-Panel laedt das Stylesheet der Systemseite" \
+    'static/css/system.css' "$BASE/?fragment=panel&panel=settings"
+  check "Konfiguration liefert Dienste und eine Revisionsliste" \
+    "'services' in data['config'] and isinstance(data['revisions'], list)" \
+    "$BASE/api/v1/system/config"
+  check "Konfigurationsschema ist lesbar" \
+    "isinstance(data, dict) and len(data) > 0" \
+    "$BASE/api/v1/system/config/schema"
+  check "Dienststatus liefert battery_soc mit Zeitpunkt" \
+    "data.get('battery_soc', {}).get('received_at', '') != ''" \
+    "$BASE/api/v1/system/services/status"
+  check "Zeitzone wird ueber /api/v1/system/timezone gelesen" \
+    "isinstance(data.get('timezone'), str) and data['timezone'] != ''" \
+    "$BASE/api/v1/system/timezone"
 }
