@@ -624,6 +624,29 @@ test('leaving the page stops the status poll', async () => {
   assert.equal(clock.count, 0);
 });
 
+test('a second save keeps polling the service of the first save that still runs', async () => {
+  const { component, clock, state } = createPanel({
+    fakeTimers: true,
+    status: { shelly: status('ok', BEFORE) },
+    reloaded: { shelly: 'ok' },
+  });
+  await startPage(component);
+  await component.load();
+  await saveShellyPoll(component);
+  assert.equal(component.serviceState.shelly, 'run');
+
+  state.reloaded = { battery_soc: 'ok' };
+  component.form['battery_soc.save'] = 600;
+  await component.save();
+  assert.equal(component.serviceState.battery_soc, 'run');
+
+  state.status = { shelly: status('ok', AFTER), battery_soc: status('ok', AFTER) };
+  await clock.advance(1000);
+  assert.equal(component.serviceState.shelly, 'ok', 'the first save is still polled');
+  assert.equal(component.serviceState.battery_soc, 'ok');
+  assert.equal(clock.count, 0);
+});
+
 test('restartService() posts the one service, shows Läuft wieder and drops it from pending', async () => {
   const { component, calls, t } = createPanel({ pending: ['shelly', 'battery_soc', 'dashboard'] });
   await component.load();
@@ -729,6 +752,17 @@ test('without a changed port the dashboard restart polls /api/v1/health every 2 
   assert.deepEqual(plain(component.pending), []);
   await clock.advance(6000);
   assert.equal(calls.filter((call) => call.url === '/api/v1/health').length, 3, 'polling stops once the dashboard answers');
+});
+
+test('behind a reverse proxy without a changed port the restart polls the health check and shows no link', async () => {
+  const { component, calls, clock } = createPanel({ fakeTimers: true, url: 'https://dashboard.local/' });
+  await startPage(component);
+  await component.load();
+  await component.run('restart-dashboard');
+
+  assert.equal(component.restartLink, '');
+  await clock.advance(2000);
+  assert.equal(calls.filter((call) => call.url === '/api/v1/health').length, 1);
 });
 
 test('restartServices() asks first, posts an empty body and marks the restartable services up', async () => {

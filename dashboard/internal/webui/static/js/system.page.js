@@ -76,6 +76,12 @@
       waitingDashboard: false,
       pollTimer: null,
       pollToken: 0,
+      // The dashboard port of the first load, a later save does not change it.
+      loadedPort: undefined,
+      // Services still waiting for a status: id to { baseline, tries }.
+      watched: {},
+      statusTimer: null,
+      statusLoop: false,
 
       // Only with the right system_actions and over HTTPS (trusted), as the MQTT page decides it.
       get may() {
@@ -163,6 +169,7 @@
           this.services = window.SystemModel.services(document.config, document.poll_floors || {});
           this.repair = repairFor(schema, document.config);
           this.adopt(document.config, zone ? zone.timezone : undefined);
+          if (this.loadedPort === undefined) this.loadedPort = this.saved['dashboard.port'];
           this.text = JSON.stringify(document.config, null, 2);
           this.taktOpen = '';
         } catch (err) {
@@ -485,32 +492,39 @@
         return null;
       },
 
-      // Reads the statuses every second, for 10 s at most, and settles the
-      // waiting services. Stops with the last answer or when the page is left.
+      // Adds the services of a save to the watch. Each keeps its own baseline
+      // and its own 10 s limit, so an earlier save that still runs is polled too.
       watchStatus(ids, baseline) {
-        this.stopPolls();
+        ids.forEach((id) => { this.watched[id] = { baseline: baseline[id], tries: 0 }; });
+        if (this.statusLoop) return;
+        this.statusLoop = true;
         const token = this.pollToken;
-        let waiting = [...ids];
-        let tries = 0;
-        const check = async () => {
-          if (token !== this.pollToken || this.leftPage()) return;
-          tries += 1;
-          const statuses = await requestJSON('/api/v1/system/services/status').catch(() => ({}));
-          if (token !== this.pollToken) return;
-          waiting = waiting.filter((id) => {
-            const result = this.settledResult(statuses[id], baseline[id]);
-            if (!result) return true;
+        this.statusTimer = setTimeout(() => this.readStatus(token), 1000);
+      },
+
+      // Reads the statuses of every watched service once, settles the answered
+      // ones and the ones past 10 s, and schedules the next read while some wait.
+      async readStatus(token) {
+        if (token !== this.pollToken || this.leftPage()) return;
+        const statuses = await requestJSON('/api/v1/system/services/status').catch(() => ({}));
+        if (token !== this.pollToken) return;
+        for (const [id, entry] of Object.entries(this.watched)) {
+          entry.tries += 1;
+          const result = this.settledResult(statuses[id], entry.baseline);
+          if (result) {
             this.serviceState[id] = result;
-            return false;
-          });
-          if (waiting.length === 0) return;
-          if (tries >= 10) {
-            waiting.forEach((id) => { this.serviceState[id] = 'silent'; });
-            return;
+            delete this.watched[id];
+          } else if (entry.tries >= 10) {
+            this.serviceState[id] = 'silent';
+            delete this.watched[id];
           }
-          this.pollTimer = setTimeout(check, 1000);
-        };
-        this.pollTimer = setTimeout(check, 1000);
+        }
+        if (Object.keys(this.watched).length === 0) {
+          this.statusLoop = false;
+          this.statusTimer = null;
+          return;
+        }
+        this.statusTimer = setTimeout(() => this.readStatus(token), 1000);
       },
 
       // Reads /api/v1/health every 2 s while the dashboard restarts, then
@@ -538,17 +552,15 @@
       stopPolls() {
         this.pollToken += 1;
         clearTimeout(this.pollTimer);
+        clearTimeout(this.statusTimer);
+        this.statusTimer = null;
+        this.statusLoop = false;
+        this.watched = {};
       },
 
       // The page is gone from the document, the polls stop.
       leftPage() {
         return Boolean(this.$el && !this.$el.isConnected);
-      },
-
-      // The port the page itself is served on, which is the running dashboard.
-      pagePort() {
-        const { port, protocol } = window.location;
-        return port || (protocol === 'https:' ? '443' : '80');
       },
 
       postRestart(body) {
@@ -611,8 +623,9 @@
         if (this.pending.includes('dashboard')) await this.restartDashboard();
       },
 
-      // Restarts the dashboard. After a changed port the page links to the new
-      // address, otherwise it waits for the health check.
+      // Restarts the dashboard. After a port change, or when the page is opened
+      // on another port than the saved one, it links to the new address.
+      // Otherwise it waits for the health check.
       async restartDashboard() {
         try {
           await sendRaw(SYSTEM_ACTIONS['restart-dashboard'].path, 'POST', '{}', await csrfToken(), 'settings.system.error.action_failed');
@@ -621,7 +634,9 @@
           return;
         }
         const port = this.saved['dashboard.port'];
-        if (port !== undefined && String(port) !== this.pagePort()) {
+        const changed = port !== undefined && String(port) !== String(this.loadedPort);
+        const direct = port !== undefined && window.location.port !== '' && String(port) !== window.location.port;
+        if (changed || direct) {
           const { protocol, hostname } = window.location;
           this.restartLink = `${protocol}//${hostname}:${port}/`;
           return;
