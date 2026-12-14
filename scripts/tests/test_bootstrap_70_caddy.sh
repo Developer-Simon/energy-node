@@ -279,7 +279,7 @@ grep -q '^##STEP 70 fail CADDY_BINARY_MISSING$' <<<"$out" || fail "fehlende Vorl
 
 # --- Hotspot-Startseite und Matcher im Caddyfile --------------------------
 # Mit der echten Caddyfile und Startseite aus dem Repo.
-repo_dash="$here/../../dashboard"
+repo_dash="$here/../../dashboard/system"
 setup 2.11.9 apt ja
 cp "$repo_dash/Caddyfile" "$bundle/dashboard/Caddyfile"
 cp "$repo_dash/hotspot/index.html" "$bundle/dashboard/hotspot/index.html"

@@ -178,24 +178,24 @@ else
       go build -trimpath -ldflags "-X main.buildVersion=${dashboard_version}" \
       -o "${STAGE}/dashboard/${BINARY_NAME}" ./cmd/dashboard )
 fi
-for file in "${BINARY_NAME}.service" "${BINARY_NAME}-system-action" \
-            "${BINARY_NAME}-system-action.sudoers" energy-node-storage-helper \
-            energy-node-updater.service energy-node-updater.path; do
-  stage_template "${REPO_ROOT}/dashboard/${file}" "${STAGE}/dashboard/${file}"
+for rel in "system/${BINARY_NAME}.service" "system/bin/${BINARY_NAME}-system-action" \
+           "system/${BINARY_NAME}-system-action.sudoers" system/bin/energy-node-storage-helper \
+           system/energy-node-updater.service system/energy-node-updater.path; do
+  stage_template "${REPO_ROOT}/dashboard/${rel}" "${STAGE}/dashboard/$(basename "${rel}")"
 done
-cp "${REPO_ROOT}/dashboard/Caddyfile" "${STAGE}/dashboard/Caddyfile"
+cp "${REPO_ROOT}/dashboard/system/Caddyfile" "${STAGE}/dashboard/Caddyfile"
 # Startseite fuer Notfall-Hotspot-Clients (Schritt 70).
 mkdir -p "${STAGE}/dashboard/hotspot"
-cp "${REPO_ROOT}/dashboard/hotspot/index.html" "${STAGE}/dashboard/hotspot/index.html"
-install -m 0755 "${REPO_ROOT}/dashboard/energy-node-updater.sh" \
+cp "${REPO_ROOT}/dashboard/system/hotspot/index.html" "${STAGE}/dashboard/hotspot/index.html"
+install -m 0755 "${REPO_ROOT}/dashboard/system/bin/energy-node-updater.sh" \
   "${STAGE}/dashboard/energy-node-updater"
 chmod 0755 "${STAGE}/dashboard/energy-node-storage-helper"
 # Notfall-Hotspot und WLAN-Waechter (Schritt 67): der Waechter und seine
 # Units liegen unveraendert im Bundle.
-install -m 0755 "${REPO_ROOT}/dashboard/energy-node-network-watch" \
+install -m 0755 "${REPO_ROOT}/dashboard/system/bin/energy-node-network-watch" \
   "${STAGE}/dashboard/energy-node-network-watch"
-cp "${REPO_ROOT}/dashboard/energy-node-network-watch.service" \
-  "${REPO_ROOT}/dashboard/energy-node-network-watch.timer" "${STAGE}/dashboard/"
+cp "${REPO_ROOT}/dashboard/system/energy-node-network-watch.service" \
+  "${REPO_ROOT}/dashboard/system/energy-node-network-watch.timer" "${STAGE}/dashboard/"
 cp "${REPO_ROOT}/installer/internal/bundle/signing_key.pub.pem" \
   "${STAGE}/dashboard/signing_key.pub.pem"
 

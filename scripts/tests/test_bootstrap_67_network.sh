@@ -6,7 +6,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/../bootstrap/67-network.sh"
-dash="$here/../../dashboard"
+dash="$here/../../dashboard/system"
 
 tmp="$(mktemp -d)"
 trap 'chmod -R u+w "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
@@ -15,7 +15,7 @@ fail() { echo "FAIL: $1"; [ -n "${2:-}" ] && printf '%s\n' "$2"; exit 1; }
 # --- Bundle mit Waechter und Units -----------------------------------------
 bundle="$tmp/bundle"
 mkdir -p "$bundle/dashboard"
-cp "$dash/energy-node-network-watch" "$dash/energy-node-network-watch.service" \
+cp "$dash/bin/energy-node-network-watch" "$dash/energy-node-network-watch.service" \
   "$dash/energy-node-network-watch.timer" "$bundle/dashboard/"
 
 # --- Attrappen -------------------------------------------------------------

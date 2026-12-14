@@ -1704,7 +1704,7 @@ func handleAutomationDocument(reg *registry.Registry, objectID, requiredKey, mis
 
 // handleDevice returns a single device by ID (device.identifiers[0], or the
 // discovery topic's device_id segment as fallback - see
-// dashboard/mqtt-topics-und-discovery-format.md).
+// docs/_internal/mqtt-topics-und-discovery-format.md).
 func handleIgnoredDevices(store *devicefilter.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

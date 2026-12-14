@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Test for dashboard/energy-node-network-watch: the WLAN fallback (standby and
+# Test for dashboard/system/bin/energy-node-network-watch: the WLAN fallback (standby and
 # parallel) and the emergency hotspot. nmcli, ip, iw and systemctl are stubs on
 # PATH, the sysfs is faked and the clock is set with NOW.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-watch_src="$here/../../dashboard/energy-node-network-watch"
+watch_src="$here/../../dashboard/system/bin/energy-node-network-watch"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
