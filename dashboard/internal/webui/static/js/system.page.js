@@ -33,6 +33,13 @@
     .then((session) => (session && session.csrf_token) || '')
     .catch(() => '');
 
+  // The system actions of the page: route, confirmation, and whether it is danger.
+  const SYSTEM_ACTIONS = {
+    'restart-dashboard': { path: '/api/v1/system/restart-dashboard', title: 'settings.system.confirm.dashboard.title', body: 'settings.system.confirm.dashboard.body', label: 'settings.system.confirm.dashboard.label', danger: false },
+    reboot: { path: '/api/v1/system/reboot', title: 'settings.system.confirm.reboot.title', body: 'settings.system.confirm.reboot.body', label: 'settings.system.confirm.reboot.label', danger: true },
+    poweroff: { path: '/api/v1/system/poweroff', title: 'settings.system.confirm.poweroff.title', body: 'settings.system.confirm.poweroff.body', label: 'settings.system.confirm.poweroff.label', danger: true },
+  };
+
   // Repair mode when the schema is missing or the file has fields it does not know.
   const repairFor = (schema, config) => {
     if (!schema) return { reason: 'schema', keys: [] };
@@ -63,6 +70,12 @@
       busy: false,
       loading: false,
       copyTimer: null,
+      // Per service: run, ok, bad, silent after a save; restart, up around a restart.
+      serviceState: {},
+      restartLink: '',
+      waitingDashboard: false,
+      pollTimer: null,
+      pollToken: 0,
 
       // Only with the right system_actions and over HTTPS (trusted), as the MQTT page decides it.
       get may() {
@@ -130,6 +143,7 @@
           if (list.length) this.shown = list;
           else this.listOpen = false;
         });
+        window.addEventListener('pagehide', () => this.stopPolls());
         await this.load();
       },
 
@@ -208,10 +222,13 @@
         if (configChanged) {
           const fresh = await requestJSON('/api/v1/system/config');
           const next = window.SystemModel.applyChanges(fresh.config, this.saved, this.form);
+          // The statuses just before the save: only a newer one answers this save.
+          const baseline = await requestJSON('/api/v1/system/services/status').catch(() => ({}));
           const data = await sendRaw('/api/v1/system/config', 'PUT', JSON.stringify(next), csrf);
           this.adopt(data.config, this.saved['system.timezone']);
           if (zone !== undefined) this.form['system.timezone'] = zone;
           this.pending = data.restart_pending || this.pending;
+          this.showReload(data.reloaded || {}, baseline);
         }
         if (zoneChanged) {
           const data = await sendRaw('/api/v1/system/timezone', 'PUT', JSON.stringify({ timezone: zone }), csrf, 'settings.system.error.timezone_failed');
@@ -434,6 +451,207 @@
       // The names of the services that wait for a restart, for the restart band.
       pendingNames() {
         return this.pending.map((id) => this.serviceName(id)).join(', ');
+      },
+
+      // The catalog text of a service's state, empty without one.
+      stateText(id) {
+        const state = this.serviceState[id];
+        return state ? t(`settings.system.state.${state}`) : '';
+      },
+
+      // Shows what the live reload of each service did. A failed reload is
+      // silent at once, its text is the warning. The others wait for a status.
+      showReload(reloaded, baseline) {
+        const waiting = [];
+        for (const [id, result] of Object.entries(reloaded)) {
+          if (result === 'ok') {
+            this.serviceState[id] = 'run';
+            waiting.push(id);
+          } else {
+            this.serviceState[id] = 'silent';
+            this.$store.toasts.push(result, 'warning');
+          }
+        }
+        if (waiting.length) this.watchStatus(waiting, baseline);
+      },
+
+      // The answer of a status that is newer than the one read before the
+      // save: ok, bad, or null while the service has not answered.
+      settledResult(status, before) {
+        if (!status || !status.received_at) return null;
+        if (before && before.received_at && !(Date.parse(status.received_at) > Date.parse(before.received_at))) return null;
+        if (status.runtime_status === 'ok') return 'ok';
+        if (status.runtime_status === 'rejected') return 'bad';
+        return null;
+      },
+
+      // Reads the statuses every second, for 10 s at most, and settles the
+      // waiting services. Stops with the last answer or when the page is left.
+      watchStatus(ids, baseline) {
+        this.stopPolls();
+        const token = this.pollToken;
+        let waiting = [...ids];
+        let tries = 0;
+        const check = async () => {
+          if (token !== this.pollToken || this.leftPage()) return;
+          tries += 1;
+          const statuses = await requestJSON('/api/v1/system/services/status').catch(() => ({}));
+          if (token !== this.pollToken) return;
+          waiting = waiting.filter((id) => {
+            const result = this.settledResult(statuses[id], baseline[id]);
+            if (!result) return true;
+            this.serviceState[id] = result;
+            return false;
+          });
+          if (waiting.length === 0) return;
+          if (tries >= 10) {
+            waiting.forEach((id) => { this.serviceState[id] = 'silent'; });
+            return;
+          }
+          this.pollTimer = setTimeout(check, 1000);
+        };
+        this.pollTimer = setTimeout(check, 1000);
+      },
+
+      // Reads /api/v1/health every 2 s while the dashboard restarts, then
+      // reloads the pending list.
+      waitForDashboard() {
+        this.stopPolls();
+        const token = this.pollToken;
+        this.waitingDashboard = true;
+        const check = async () => {
+          if (token !== this.pollToken || this.leftPage()) return;
+          const up = await fetch(withBase('/api/v1/health')).then((response) => response.ok).catch(() => false);
+          if (token !== this.pollToken) return;
+          if (!up) {
+            this.pollTimer = setTimeout(check, 2000);
+            return;
+          }
+          this.waitingDashboard = false;
+          const fresh = await requestJSON('/api/v1/system/config').catch(() => null);
+          if (fresh) this.pending = fresh.restart_pending || [];
+          this.$store.toasts.push(t('settings.system.restart.done'));
+        };
+        this.pollTimer = setTimeout(check, 2000);
+      },
+
+      stopPolls() {
+        this.pollToken += 1;
+        clearTimeout(this.pollTimer);
+      },
+
+      // The page is gone from the document, the polls stop.
+      leftPage() {
+        return Boolean(this.$el && !this.$el.isConnected);
+      },
+
+      // The port the page itself is served on, which is the running dashboard.
+      pagePort() {
+        const { port, protocol } = window.location;
+        return port || (protocol === 'https:' ? '443' : '80');
+      },
+
+      postRestart(body) {
+        return csrfToken().then((csrf) => sendRaw('/api/v1/system/services/restart', 'POST', JSON.stringify(body), csrf, 'settings.system.error.action_failed'));
+      },
+
+      // Shows the state for a short time after a restart, then clears it.
+      markUp(ids) {
+        ids.forEach((id) => { this.serviceState[id] = 'up'; });
+        setTimeout(() => {
+          ids.forEach((id) => { if (this.serviceState[id] === 'up') delete this.serviceState[id]; });
+        }, 2600);
+      },
+
+      // Restarts one service. A failure keeps it pending.
+      async restartService(id) {
+        if (!this.may) return false;
+        this.serviceState[id] = 'restart';
+        try {
+          const data = await this.postRestart({ service: id });
+          this.pending = data.restart_pending || this.pending;
+          this.markUp([id]);
+          return true;
+        } catch (err) {
+          delete this.serviceState[id];
+          this.$store.toasts.push(err.message, 'critical');
+          return false;
+        }
+      },
+
+      // Restarts every service of the installation, the dashboard keeps running.
+      async restartServices() {
+        if (!this.may) return;
+        const confirmed = await this.$store.modal.confirm({
+          title: t('settings.system.confirm.services.title'),
+          body: t('settings.system.confirm.services.body'),
+          confirmLabel: t('settings.system.confirm.services.label'),
+        });
+        if (!confirmed) return;
+        const ids = this.services.filter((svc) => svc.restart && this.serviceIds.includes(svc.id)).map((svc) => svc.id);
+        ids.forEach((id) => { this.serviceState[id] = 'restart'; });
+        try {
+          const data = await this.postRestart({});
+          this.pending = data.restart_pending || this.pending;
+          this.markUp(ids);
+        } catch (err) {
+          ids.forEach((id) => { delete this.serviceState[id]; });
+          this.$store.toasts.push(err.message, 'critical');
+        }
+      },
+
+      // The services that wait for a restart go first, the dashboard last. A
+      // failed service stops the chain, so the dashboard keeps running.
+      async restartPending() {
+        if (!this.may) return;
+        const ids = this.pending.filter((id) => id !== 'dashboard');
+        for (const id of ids) {
+          if (!(await this.restartService(id))) return;
+        }
+        if (this.pending.includes('dashboard')) await this.restartDashboard();
+      },
+
+      // Restarts the dashboard. After a changed port the page links to the new
+      // address, otherwise it waits for the health check.
+      async restartDashboard() {
+        try {
+          await sendRaw(SYSTEM_ACTIONS['restart-dashboard'].path, 'POST', '{}', await csrfToken(), 'settings.system.error.action_failed');
+        } catch (err) {
+          this.$store.toasts.push(err.message, 'critical');
+          return;
+        }
+        const port = this.saved['dashboard.port'];
+        if (port !== undefined && String(port) !== this.pagePort()) {
+          const { protocol, hostname } = window.location;
+          this.restartLink = `${protocol}//${hostname}:${port}/`;
+          return;
+        }
+        this.waitForDashboard();
+      },
+
+      // A system action after its confirmation: the dashboard, the device reboot or power off.
+      async run(action) {
+        const spec = SYSTEM_ACTIONS[action];
+        if (!spec || !this.may) return;
+        const confirmed = await this.$store.modal.confirm({
+          title: t(spec.title),
+          body: t(spec.body),
+          confirmLabel: t(spec.label),
+          danger: spec.danger,
+        });
+        if (!confirmed) return;
+        if (action === 'restart-dashboard') {
+          await this.restartDashboard();
+          return;
+        }
+        try {
+          await sendRaw(spec.path, 'POST', '{}', await csrfToken(), 'settings.system.error.action_failed');
+        } catch (err) {
+          this.$store.toasts.push(err.message, 'critical');
+          return;
+        }
+        if (action === 'reboot') this.waitForDashboard();
+        else this.$store.toasts.push(t('settings.system.restart.power_done'));
       },
 
       toggle(id) {

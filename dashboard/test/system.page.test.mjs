@@ -76,19 +76,37 @@ function createPanel(options = {}) {
     session: options.session ?? SESSION,
     schema: options.schema === undefined ? SCHEMA : options.schema,
     revision: options.revision ?? clone(CONFIG),
+    pending: [...(options.pending ?? [])],
+    status: options.status ?? {},
+    reloaded: options.reloaded ?? {},
+    healthy: options.healthy ?? true,
   };
   const calls = [];
   const routes = {
     'GET /api/v1/system/config': () => ok({
       config: state.config,
       revisions: [REVISION_NAME],
-      restart_pending: [],
+      restart_pending: [...state.pending],
       poll_floors: { shelly: 2 },
     }),
     'PUT /api/v1/system/config': (body) => {
       state.config = body;
-      return ok({ config: body, restart_required: [], reloaded: {}, restart_pending: [] });
+      return ok({ config: body, restart_required: [], reloaded: state.reloaded, restart_pending: [...state.pending] });
     },
+    'GET /api/v1/system/services/status': () => ok(state.status),
+    'GET /api/v1/health': () => (state.healthy ? ok({ status: 'ok' }) : bad(503, {})),
+    'POST /api/v1/system/services/restart': (body) => {
+      if (options.failService && body.service === options.failService) {
+        return bad(500, { code: 'system_action_failed', message: 'Systemaktion konnte nicht gestartet werden' });
+      }
+      state.pending = body.service
+        ? state.pending.filter((id) => id !== body.service)
+        : state.pending.filter((id) => id === 'dashboard');
+      return ok({ restart_pending: [...state.pending] });
+    },
+    'POST /api/v1/system/restart-dashboard': () => ok({}),
+    'POST /api/v1/system/reboot': () => ok({}),
+    'POST /api/v1/system/poweroff': () => ok({}),
     'GET /api/v1/system/config/schema': () => ok(state.schema),
     'GET /api/v1/auth/session': () => ok(state.session),
     'GET /api/v1/system/timezone': () => ok({ timezone: state.timezone }),
@@ -107,12 +125,18 @@ function createPanel(options = {}) {
 
   const dom = new JSDOM('<!doctype html><html><body></body></html>', {
     runScripts: 'outside-only',
-    url: 'https://dashboard.local/',
+    url: options.url ?? 'https://dashboard.local:8080/',
   });
   const context = dom.getInternalVMContext();
   const factories = {};
   dom.window.Alpine = { data: (name, fn) => { factories[name] = fn; } };
   dom.window.fetch = fetchImpl;
+  // The page's own timers run on a fake clock when a test asks for it.
+  const clock = options.fakeTimers ? createClock() : null;
+  if (clock) {
+    dom.window.setTimeout = clock.setTimeout;
+    dom.window.clearTimeout = clock.clearTimeout;
+  }
   if (options.clipboard !== undefined) {
     Object.defineProperty(dom.window.navigator, 'clipboard', { value: options.clipboard, configurable: true });
   }
@@ -124,10 +148,53 @@ function createPanel(options = {}) {
   const component = factories.systemPage();
   const { toasts } = attachStores(component);
   const t = (key, params) => dom.window.I18n.t(key, params);
-  return { component, toasts, state, calls, t };
+  return { component, toasts, state, calls, t, clock, window: dom.window };
 }
 
 const writesOf = (calls) => calls.filter((call) => call.method !== 'GET');
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+// Timers of the page on a clock the test moves by hand. advance(ms) runs every
+// timer that comes due and lets its promises settle before the next one.
+function createClock() {
+  let now = 0;
+  let nextId = 1;
+  const timers = new Map();
+  return {
+    setTimeout(fn, ms = 0) {
+      const id = nextId;
+      nextId += 1;
+      timers.set(id, { at: now + ms, fn });
+      return id;
+    },
+    clearTimeout(id) {
+      timers.delete(id);
+    },
+    async advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        const due = [...timers.entries()]
+          .filter(([, timer]) => timer.at <= end)
+          .sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        const [id, timer] = due;
+        timers.delete(id);
+        now = timer.at;
+        timer.fn();
+        await flush();
+      }
+      now = end;
+    },
+    get count() {
+      return timers.size;
+    },
+  };
+}
+
+const status = (runtime, receivedAt) => ({ online: true, runtime_status: runtime, error_code: '', received_at: receivedAt });
+const BEFORE = '2026-12-13T10:00:00.000Z';
+const AFTER = '2026-12-13T10:00:05.000Z';
 
 test('load() reads the config, schema, revisions, restart state and time zone with the takt collapsed', async () => {
   const { component, calls, state } = createPanel();
@@ -459,4 +526,253 @@ test('switching HTTPS off empties the certificate paths and on restores them', a
   assert.equal(component.form['dashboard.tls.cert_file'], '');
   component.setHttps(true);
   assert.equal(component.form['dashboard.tls.cert_file'], '/etc/cert.pem');
+});
+
+// Saves a poll change on shelly, which the service reloads live.
+async function saveShellyPoll(component) {
+  component.form['shelly.poll'] = 10;
+  assert.equal(component.changes.length, 1);
+  await component.save();
+}
+
+test('a live reload shows Wird übernommen until a status newer than the one before the save arrives', async () => {
+  const { component, clock, state, calls, t } = createPanel({
+    fakeTimers: true,
+    status: { shelly: status('ok', BEFORE) },
+    reloaded: { shelly: 'ok' },
+  });
+  await startPage(component);
+  await component.load();
+  await saveShellyPoll(component);
+
+  assert.equal(component.serviceState.shelly, 'run');
+  assert.equal(component.stateText('shelly'), t('settings.system.state.run'));
+  assert.ok(calls.some((call) => call.url === '/api/v1/system/services/status'), 'the status is read before the save');
+
+  state.status = { shelly: status('ok', AFTER) };
+  await clock.advance(1000);
+  assert.equal(component.serviceState.shelly, 'ok');
+  assert.equal(component.stateText('shelly'), t('settings.system.state.ok'));
+  assert.equal(clock.count, 0, 'polling stops with the result');
+});
+
+test('a rejected status shows Abgelehnt and the old value stays', async () => {
+  const { component, clock, state, t } = createPanel({
+    fakeTimers: true,
+    status: { shelly: status('ok', BEFORE) },
+    reloaded: { shelly: 'ok' },
+  });
+  await startPage(component);
+  await component.load();
+  await saveShellyPoll(component);
+
+  state.status = { shelly: status('rejected', AFTER) };
+  await clock.advance(2000);
+  assert.equal(component.serviceState.shelly, 'bad');
+  assert.equal(component.stateText('shelly'), t('settings.system.state.bad'));
+  assert.equal(clock.count, 0);
+});
+
+test('a status with the same received_at as before the save does not count', async () => {
+  const { component, clock, state, t } = createPanel({
+    fakeTimers: true,
+    status: { shelly: status('ok', BEFORE) },
+    reloaded: { shelly: 'ok' },
+  });
+  await startPage(component);
+  await component.load();
+  await saveShellyPoll(component);
+
+  await clock.advance(9000);
+  assert.equal(component.serviceState.shelly, 'run', 'still waiting after 9 s');
+  await clock.advance(1000);
+  assert.equal(component.serviceState.shelly, 'silent');
+  assert.equal(component.stateText('shelly'), t('settings.system.state.silent'));
+  assert.equal(clock.count, 0, 'polling stops after 10 s');
+  assert.equal(state.status.shelly.received_at, BEFORE);
+});
+
+test('a reloaded error is Keine Rückmeldung at once, with the text as warning', async () => {
+  const { component, clock, toasts, t } = createPanel({
+    fakeTimers: true,
+    reloaded: { shelly: 'Verbindung abgelehnt' },
+  });
+  await startPage(component);
+  await component.load();
+  await saveShellyPoll(component);
+
+  assert.equal(component.serviceState.shelly, 'silent');
+  assert.equal(component.stateText('shelly'), t('settings.system.state.silent'));
+  assert.equal(toasts.last('warning'), 'Verbindung abgelehnt');
+  assert.equal(clock.count, 0, 'no status is polled for a failed reload');
+});
+
+test('leaving the page stops the status poll', async () => {
+  const { component, clock, state, window } = createPanel({
+    fakeTimers: true,
+    status: { shelly: status('ok', BEFORE) },
+    reloaded: { shelly: 'ok' },
+  });
+  await startPage(component);
+  await component.load();
+  await saveShellyPoll(component);
+
+  window.dispatchEvent(new window.Event('pagehide'));
+  state.status = { shelly: status('ok', AFTER) };
+  await clock.advance(5000);
+  assert.equal(component.serviceState.shelly, 'run', 'no result is read after leaving');
+  assert.equal(clock.count, 0);
+});
+
+test('restartService() posts the one service, shows Läuft wieder and drops it from pending', async () => {
+  const { component, calls, t } = createPanel({ pending: ['shelly', 'battery_soc', 'dashboard'] });
+  await component.load();
+  const result = await component.restartService('shelly');
+
+  assert.equal(result, true);
+  const post = calls.find((call) => call.method === 'POST' && call.url === '/api/v1/system/services/restart');
+  assert.deepEqual(post.body, { service: 'shelly' });
+  assert.equal(post.headers['X-CSRF-Token'], 'tok-1');
+  assert.equal(component.stateText('shelly'), t('settings.system.state.up'));
+  assert.deepEqual(plain(component.pending), ['battery_soc', 'dashboard']);
+});
+
+test('a failed restartService() keeps the service pending and shows a critical toast', async () => {
+  const { component, toasts } = createPanel({ pending: ['shelly'], failService: 'shelly' });
+  await component.load();
+  const result = await component.restartService('shelly');
+
+  assert.equal(result, false);
+  assert.deepEqual(plain(component.pending), ['shelly']);
+  assert.equal(component.serviceState.shelly, undefined);
+  assert.equal(toasts.last('critical'), 'Systemaktion konnte nicht gestartet werden');
+});
+
+test('restartPending() restarts the services first, then the dashboard, which waits for the health check', async () => {
+  const { component, calls, clock, state } = createPanel({
+    fakeTimers: true,
+    pending: ['shelly', 'battery_soc', 'dashboard'],
+    healthy: false,
+  });
+  await component.load();
+  await component.restartPending();
+
+  const order = writesOf(calls).map((call) => call.url);
+  assert.deepEqual(order, [
+    '/api/v1/system/services/restart',
+    '/api/v1/system/services/restart',
+    '/api/v1/system/restart-dashboard',
+  ]);
+  assert.deepEqual(writesOf(calls).slice(0, 2).map((call) => call.body), [{ service: 'shelly' }, { service: 'battery_soc' }]);
+
+  state.healthy = true;
+  state.pending = [];
+  await clock.advance(2000);
+  assert.deepEqual(plain(component.pending), []);
+});
+
+test('restartPending() with services only does not restart the dashboard', async () => {
+  const { component, calls } = createPanel({ pending: ['shelly'] });
+  await component.load();
+  await component.restartPending();
+
+  assert.deepEqual(writesOf(calls).map((call) => call.url), ['/api/v1/system/services/restart']);
+  assert.deepEqual(plain(component.pending), []);
+});
+
+test('a failing service stops restartPending(): it stays pending and the dashboard is not restarted', async () => {
+  const { component, calls, toasts } = createPanel({
+    pending: ['shelly', 'battery_soc', 'dashboard'],
+    failService: 'shelly',
+  });
+  await component.load();
+  await component.restartPending();
+
+  assert.deepEqual(writesOf(calls).map((call) => call.url), ['/api/v1/system/services/restart']);
+  assert.deepEqual(plain(component.pending), ['shelly', 'battery_soc', 'dashboard']);
+  assert.equal(toasts.last('critical'), 'Systemaktion konnte nicht gestartet werden');
+});
+
+test('after a changed port the dashboard restart shows a link to the new address and does not poll', async () => {
+  const { component, calls, clock } = createPanel({ fakeTimers: true });
+  await startPage(component);
+  await component.load();
+  component.form['dashboard.port'] = '8090';
+  await component.save();
+  await component.run('restart-dashboard');
+
+  assert.equal(component.restartLink, 'https://dashboard.local:8090/');
+  await clock.advance(10000);
+  assert.equal(calls.filter((call) => call.url === '/api/v1/health').length, 0);
+});
+
+test('without a changed port the dashboard restart polls /api/v1/health every 2 s and reloads pending', async () => {
+  const { component, calls, clock, state } = createPanel({
+    fakeTimers: true,
+    pending: ['dashboard'],
+    healthy: false,
+  });
+  await startPage(component);
+  await component.load();
+  await component.run('restart-dashboard');
+
+  assert.equal(component.restartLink, '');
+  await clock.advance(2000);
+  assert.equal(calls.filter((call) => call.url === '/api/v1/health').length, 1);
+  await clock.advance(2000);
+  assert.equal(calls.filter((call) => call.url === '/api/v1/health').length, 2);
+
+  state.healthy = true;
+  state.pending = [];
+  await clock.advance(2000);
+  assert.equal(calls.filter((call) => call.url === '/api/v1/health').length, 3);
+  assert.deepEqual(plain(component.pending), []);
+  await clock.advance(6000);
+  assert.equal(calls.filter((call) => call.url === '/api/v1/health').length, 3, 'polling stops once the dashboard answers');
+});
+
+test('restartServices() asks first, posts an empty body and marks the restartable services up', async () => {
+  const { component, calls, window } = createPanel({ pending: ['shelly', 'dashboard'] });
+  await component.load();
+  const modal = component.$store.modal;
+  await component.restartServices();
+
+  assert.equal(modal.calls.length, 1);
+  const post = writesOf(calls).find((call) => call.url === '/api/v1/system/services/restart');
+  assert.deepEqual(post.body, {});
+  assert.equal(component.stateText('shelly'), window.I18n.t('settings.system.state.up'));
+  assert.deepEqual(plain(component.pending), ['dashboard']);
+});
+
+test('all four actions ask for confirmation, and only power off and reboot are danger', async () => {
+  const { component, calls } = createPanel();
+  await component.load();
+  const modal = component.$store.modal;
+  modal.answer = false;
+
+  await component.run('restart-dashboard');
+  await component.restartServices();
+  await component.run('reboot');
+  await component.run('poweroff');
+
+  assert.deepEqual(modal.calls.map((call) => Boolean(call.danger)), [false, false, true, true]);
+  for (const call of modal.calls) {
+    assert.ok(call.title, 'every confirmation has a title');
+    assert.ok(call.confirmLabel, 'every confirmation has a label');
+  }
+  assert.deepEqual(writesOf(calls), [], 'declined actions send nothing');
+});
+
+test('reboot and poweroff post to their own routes once confirmed', async () => {
+  const { component, calls } = createPanel({ fakeTimers: true, healthy: true });
+  await component.load();
+  await component.run('poweroff');
+  assert.deepEqual(writesOf(calls).map((call) => call.url), ['/api/v1/system/poweroff']);
+});
+
+test('after a reload the restart notice comes from restart_pending', async () => {
+  const { component } = createPanel({ pending: ['shelly', 'dashboard'] });
+  await component.load();
+  assert.deepEqual(plain(component.pending), ['shelly', 'dashboard']);
+  assert.equal(component.pendingNames(), 'Shelly, Dashboard');
 });

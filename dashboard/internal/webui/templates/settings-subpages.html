@@ -634,6 +634,8 @@
             <button type="button" class="sy-btn sy-danger" aria-label="{{t "settings.system.action.power_label"}}" x-on:click="run('poweroff')" x-bind:disabled="!may">{{t "settings.system.action.power_button"}}</button>
           </div>
         </div>
+        <p class="setting-note" role="status" x-show="waitingDashboard">{{t "settings.system.restart.wait"}}</p>
+        <p class="setting-note" role="status" x-show="restartLink">{{t "settings.system.restart.link"}} <a x-bind:href="restartLink" x-text="restartLink"></a></p>
       </section>
 
       <!-- Repair: der Rohtext ersetzt die Karten 2 bis 6 -->
@@ -746,6 +748,7 @@
                     <div class="setting-row">
                       <span class="setting-row-label">{{t "settings.system.restart.button"}}<span class="setting-row-unit">{{t "settings.system.restart.hint"}}</span></span>
                       <button type="button" class="sy-btn" x-bind:aria-label="label('system.restart.service_label', { name: serviceName(svc.id) })" x-on:click="restartService(svc.id)" x-bind:disabled="!may">{{t "settings.system.restart.button"}}</button>
+                      <span class="setting-note" role="status" x-show="serviceState[svc.id]" x-text="stateText(svc.id)"></span>
                     </div>
                   </template>
                   <template x-if="svc.takt">
