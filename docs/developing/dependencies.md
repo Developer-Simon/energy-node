@@ -31,7 +31,7 @@ MQTT connection. Beyond that:
 
 ### Adding a finding message
 
-The calibration findings of `battery_soc_core` (`libs/battery_soc_core/battery_soc_core/tuning.py`)
+The calibration findings of `battery_soc_core` (`libs/battery_soc_core/src/battery_soc_core/tuning.py`)
 get their text from a catalog in `messages.py`, not from a string in the code.
 To add a finding:
 
