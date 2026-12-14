@@ -336,3 +336,127 @@ test('step() moves to the next step in the direction and keeps the ends', async 
   assert.equal(component.form['node.poll'], 120);
   assert.equal(component.atEnd(field, 1), true);
 });
+
+// Stubs Alpine's $watch for the component: init() registers the changes
+// watcher, and the returned sync() fires it when the change set moved.
+async function startPage(component) {
+  const watch = { callback: null, last: '[]' };
+  component.$watch = (name, callback) => { if (name === 'changes') watch.callback = callback; };
+  await component.init();
+  return () => {
+    const key = JSON.stringify(plain(component.changes));
+    if (key !== watch.last) {
+      watch.last = key;
+      watch.callback(component.changes);
+    }
+  };
+}
+
+const templateSource = fs.readFileSync(
+  path.join(here, '..', 'internal', 'webui', 'templates', 'settings-subpages.html'),
+  'utf8',
+);
+
+test('the cards follow the spec order, from the actions to the technical details', () => {
+  const start = templateSource.indexOf('{{define "settings-system"}}');
+  const block = templateSource.slice(start, templateSource.indexOf('{{end}}', start));
+  const headings = [...block.matchAll(/<h3 class="setting-card-title"[^>]*>\{\{t "([^"]+)"\}\}<\/h3>/g)].map((m) => m[1]);
+  assert.deepEqual(headings, [
+    'settings.system.card.actions',
+    'settings.system.card.access',
+    'settings.system.card.log',
+    'settings.system.card.name',
+    'settings.system.card.timezone',
+    'settings.system.card.services',
+    'settings.system.card.details',
+  ]);
+});
+
+test('init() shows the first change with its effect and keeps the text after discard', async () => {
+  const { component } = createPanel();
+  const sync = await startPage(component);
+
+  component.form['logging.level'] = 'DEBUG';
+  sync();
+  assert.equal(component.shown.length, 1);
+  assert.equal(component.effectText(), 'Wirkt sofort');
+
+  component.form['dashboard.port'] = '8090';
+  sync();
+  assert.equal(component.effectText(), 'Neustart nötig: Dashboard');
+
+  component.discard();
+  sync();
+  assert.deepEqual(plain(component.changes), [], 'the save bar is gone after discard');
+  assert.equal(component.shown.length, 2, 'the last change set stays for the fade out');
+});
+
+test('a bad port locks the save bar until it is fixed or discarded', async () => {
+  const { component, calls, t } = createPanel();
+  const sync = await startPage(component);
+
+  component.form['dashboard.port'] = '0';
+  sync();
+  assert.equal(component.hasErrors, true);
+  assert.equal(component.effectText(), t('settings.system.error.port_range'));
+  await component.save();
+  assert.deepEqual(writesOf(calls), [], 'a locked save bar writes nothing');
+
+  component.discard();
+  sync();
+  assert.equal(component.hasErrors, false);
+  assert.deepEqual(plain(component.changes), []);
+});
+
+test('a service that is not installed counts out of the total and carries its tag', async () => {
+  const config = clone(CONFIG);
+  config.services = {
+    shelly: { poll_interval_s: 5 },
+    apsystems: { poll_interval_s: 12 },
+    trucki: { poll_interval_s: 2 },
+    tuya: { poll_interval_s: 10 },
+    battery_soc: { poll_interval_s: 10 },
+    automation: {},
+  };
+  config.installed_services = { shelly: true, apsystems: true, trucki: false, tuya: true, battery_soc: true, automation: true, tailscale: true };
+  const { component, t } = createPanel({ config });
+  await component.load();
+
+  assert.equal(component.instSummary(), '6 von 7 Diensten');
+  assert.equal(component.installTag({ id: 'trucki', on: false }), 'Nicht installiert');
+  assert.equal(component.installTag({ id: 'shelly', on: true }), '');
+  assert.equal(t('settings.system.inst.not_installed'), 'Nicht installiert');
+});
+
+test('without installed_services every service counts as installed and the page says so', async () => {
+  const config = clone(CONFIG);
+  delete config.installed_services;
+  const { component } = createPanel({ config });
+  await component.load();
+
+  assert.equal(component.installation.recorded, false);
+  assert.equal(component.installNote(), 'Nicht erfasst, alles gilt als installiert');
+  assert.equal(component.instSummary(), '2 Dienste');
+});
+
+test('an address other than the two presets adds the own address choice', async () => {
+  const { component } = createPanel();
+  await component.load();
+
+  assert.equal(component.customBind(), false);
+  component.form['dashboard.bind_address'] = '192.168.178.20';
+  assert.equal(component.customBind(), true);
+});
+
+test('switching HTTPS off empties the certificate paths and on restores them', async () => {
+  const config = clone(CONFIG);
+  config.dashboard.tls = { cert_file: '/etc/cert.pem', key_file: '/etc/key.pem' };
+  const { component } = createPanel({ config });
+  await component.load();
+
+  component.setHttps(false);
+  assert.equal(component.form['dashboard.https'], false);
+  assert.equal(component.form['dashboard.tls.cert_file'], '');
+  component.setHttps(true);
+  assert.equal(component.form['dashboard.tls.cert_file'], '/etc/cert.pem');
+});

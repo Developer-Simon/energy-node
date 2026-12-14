@@ -593,73 +593,330 @@
   </div>
 {{end}}
 {{define "settings-system"}}
-  <section id="settings-system" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'system'" x-data="systemPanel()" x-init="load()">
-    <section class="setting-card system-access-card" aria-labelledby="system-access-heading">
-      <h3 class="setting-card-title" id="system-access-heading">{{t "settings.system.title"}}</h3>
-      <div class="setting-row">
-        <span class="setting-row-label">{{t "settings.system.access.rights"}}</span>
-        <span class="system-access-badge" x-bind:class="canSystemActions ? 'system-access-granted' : 'system-access-guest'" x-text="canSystemActions ? $t('settings.system.access_badge.granted') : $t('settings.system.access_badge.guest')">{{t "settings.system.access_badge.checking"}}</span>
+  <section id="settings-system" role="tabpanel" class="settings-cards sy-page" x-show="activeSettingsPage === 'system'" x-data="systemPage()" x-init="init()">
+
+    <!-- Neustart ausstehend: bleibt stehen, bis der Neustart gelaufen ist -->
+    <div class="sy-fold sy-pending-fold" x-bind:data-open="pending.length > 0" x-bind:inert="pending.length === 0">
+      <div class="sy-fold-in">
+        <div class="sy-pending" role="status">
+          <span class="sy-mark" aria-hidden="true"><svg class="automation-icon"><use href="#ico-refresh"></use></svg></span>
+          <div class="sy-pending-text">
+            <strong>{{t "settings.system.pending.title"}}</strong>
+            <span x-text="label('system.pending.what', { names: pendingNames() })"></span>
+          </div>
+          <button type="button" class="sy-btn sy-primary" x-on:click="restartPending()" x-bind:disabled="!may">{{t "settings.system.pending.button"}}</button>
+        </div>
       </div>
-      <p class="setting-note">{{t "settings.system.access.note"}}</p>
+    </div>
+
+    <p class="setting-note sy-locked" x-show="!may">{{t "settings.system.locked"}}</p>
+
+    <section class="settings-cards sy-cards">
+
+      <!-- Neustart und Ausschalten: die Aktionen wie bisher -->
+      <section class="setting-card setting-card--wide" aria-labelledby="sy-act-title" data-tour="system-actions">
+        <h3 class="setting-card-title" id="sy-act-title">{{t "settings.system.card.actions"}}</h3>
+        <div class="sy-actions">
+          <div class="sy-action">
+            <span class="setting-row-label">{{t "settings.system.action.dashboard"}}<span class="setting-row-unit">{{t "settings.system.action.dashboard_sub"}}</span></span>
+            <button type="button" class="sy-btn" aria-label="{{t "settings.system.action.dashboard_label"}}" x-on:click="run('restart-dashboard')" x-bind:disabled="!may">{{t "settings.system.action.restart_button"}}</button>
+          </div>
+          <div class="sy-action">
+            <span class="setting-row-label">{{t "settings.system.action.services"}}<span class="setting-row-unit">{{t "settings.system.action.services_sub"}}</span></span>
+            <button type="button" class="sy-btn" aria-label="{{t "settings.system.action.services_label"}}" x-on:click="restartServices()" x-bind:disabled="!may">{{t "settings.system.action.restart_button"}}</button>
+          </div>
+          <div class="sy-action">
+            <span class="setting-row-label">{{t "settings.system.action.device"}}<span class="setting-row-unit">{{t "settings.system.action.device_sub"}}</span></span>
+            <button type="button" class="sy-btn" aria-label="{{t "settings.system.action.device_label"}}" x-on:click="run('reboot')" x-bind:disabled="!may">{{t "settings.system.action.restart_button"}}</button>
+          </div>
+          <div class="sy-action">
+            <span class="setting-row-label">{{t "settings.system.action.power"}}<span class="setting-row-unit">{{t "settings.system.action.power_sub"}}</span></span>
+            <button type="button" class="sy-btn sy-danger" aria-label="{{t "settings.system.action.power_label"}}" x-on:click="run('poweroff')" x-bind:disabled="!may">{{t "settings.system.action.power_button"}}</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Repair: der Rohtext ersetzt die Karten 2 bis 6 -->
+      <section class="setting-card setting-card--wide" x-show="repair" aria-labelledby="sy-raw-title">
+        <h4 class="sy-raw-title" id="sy-raw-title">{{t "settings.system.config.title"}}</h4>
+        <p class="setting-note" x-text="repairLead()"></p>
+        <textarea class="sy-input sy-json sy-json-edit" spellcheck="false" aria-label="{{t "settings.system.config.title"}}" x-model="text" x-bind:disabled="!may"></textarea>
+        <p class="setting-note">{{t "settings.system.repair.help"}}</p>
+      </section>
+
+      <!-- Zugriff -->
+      <section class="setting-card" aria-labelledby="sy-acc-title" data-tour="system-access" x-show="!repair">
+        <div class="sy-head">
+          <h3 class="setting-card-title" id="sy-acc-title">{{t "settings.system.card.access"}}</h3>
+        </div>
+        <div class="segmented segmented--3" role="radiogroup" aria-label="{{t "settings.system.access.segment"}}">
+          <span class="segmented-thumb" aria-hidden="true"></span>
+          <label class="segmented-option"><input type="radio" name="sy-bind" value="0.0.0.0" x-model="form['dashboard.bind_address']" x-bind:disabled="!may"><span>{{t "settings.system.access.bind.all"}}</span></label>
+          <label class="segmented-option"><input type="radio" name="sy-bind" value="127.0.0.1" x-model="form['dashboard.bind_address']" x-bind:disabled="!may"><span>{{t "settings.system.access.bind.local"}}</span></label>
+          <label class="segmented-option" x-show="customBind()"><input type="radio" name="sy-bind" x-bind:value="form['dashboard.bind_address']" x-model="form['dashboard.bind_address']" x-bind:disabled="!may"><span>{{t "settings.system.access.bind.custom"}}</span></label>
+        </div>
+        <p class="setting-note" x-text="accessNote()"></p>
+        <div class="setting-row">
+          <label class="setting-row-label" for="sy-port">{{t "settings.system.access.port"}}<span class="setting-row-unit" x-show="form['dashboard.port'] !== '8080'">{{t "settings.system.access.port_hint"}}</span></label>
+          <input id="sy-port" class="sy-input sy-input-port" type="text" inputmode="numeric" maxlength="5" x-model="form['dashboard.port']" x-bind:disabled="!may" x-bind:aria-invalid="!!errors['dashboard.port']">
+        </div>
+        <div class="setting-row">
+          <span class="setting-row-label">{{t "settings.system.access.companion"}}<span class="setting-row-unit">{{t "settings.system.access.companion_hint"}}</span></span>
+          <label class="settings-toggle"><input type="checkbox" role="switch" aria-label="{{t "settings.system.access.companion_label"}}" x-model="form['dashboard.companion_enabled']" x-bind:disabled="!may"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
+        </div>
+        <div class="setting-row">
+          <span class="setting-row-label">{{t "settings.system.access.https"}}<span class="setting-row-unit" x-text="label(form['dashboard.https'] ? 'system.access.https_on' : 'system.access.https_off')"></span></span>
+          <label class="settings-toggle"><input type="checkbox" role="switch" aria-label="{{t "settings.system.access.https_label"}}" x-bind:checked="form['dashboard.https']" x-on:change="setHttps($event.target.checked)" x-bind:disabled="!may"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
+        </div>
+        <div class="sy-fold" x-bind:data-open="form['dashboard.https']" x-bind:inert="!form['dashboard.https']"><div class="sy-fold-in"><div class="sy-form">
+          <label class="sy-field">{{t "settings.system.access.cert"}}<input class="sy-input sy-mono" type="text" spellcheck="false" x-model.trim="form['dashboard.tls.cert_file']" x-bind:disabled="!may" x-bind:aria-invalid="!!errors['dashboard.tls']"></label>
+          <label class="sy-field">{{t "settings.system.access.key"}}<input class="sy-input sy-mono" type="text" spellcheck="false" x-model.trim="form['dashboard.tls.key_file']" x-bind:disabled="!may" x-bind:aria-invalid="!!errors['dashboard.tls']"></label>
+        </div></div></div>
+        <p class="sy-error" x-show="accessError()" x-text="accessError()"></p>
+      </section>
+
+      <!-- Protokoll -->
+      <section class="setting-card" aria-labelledby="sy-log-title" x-show="!repair">
+        <h3 class="setting-card-title" id="sy-log-title">{{t "settings.system.card.log"}}</h3>
+        <div class="segmented segmented--4" role="radiogroup" aria-labelledby="sy-log-title">
+          <span class="segmented-thumb" aria-hidden="true"></span>
+          <template x-for="l in levels" x-bind:key="l.id">
+            <label class="segmented-option"><input type="radio" name="sy-log" x-bind:value="l.id" x-model="form['logging.level']" x-bind:disabled="!may"><span x-text="l.name"></span></label>
+          </template>
+        </div>
+        <p class="setting-note" x-text="levels.find((l) => l.id === form['logging.level'])?.text"></p>
+      </section>
+
+      <!-- Name in Home Assistant -->
+      <section class="setting-card" aria-labelledby="sy-node-title" x-show="!repair">
+        <h3 class="setting-card-title" id="sy-node-title">{{t "settings.system.card.name"}}</h3>
+        <p class="setting-note">{{t "settings.system.name.note"}}</p>
+        <input class="sy-input sy-node-name" type="text" aria-labelledby="sy-node-title" x-model="form['dashboard.node_device_name']" x-bind:disabled="!may" x-bind:aria-invalid="!!errors['dashboard.node_device_name']">
+        <p class="sy-error" x-show="errors['dashboard.node_device_name']" x-text="errorText(errors['dashboard.node_device_name'])"></p>
+      </section>
+
+      <!-- Zeitzone -->
+      <section class="setting-card" aria-labelledby="sy-tz-title" data-tour="system-timezone" x-show="!repair">
+        <div class="sy-head">
+          <h3 class="setting-card-title" id="sy-tz-title">{{t "settings.system.card.timezone"}}</h3>
+          <span class="sy-clock" x-text="clock()"></span>
+        </div>
+        <p class="setting-note">{{t "settings.system.timezone.note"}}</p>
+        <select class="sy-input sy-node-name" aria-labelledby="sy-tz-title" x-model="form['system.timezone']" x-bind:disabled="!may">
+          <template x-for="z in zones" x-bind:key="z"><option x-bind:value="z" x-text="z.replaceAll('_', ' ')"></option></template>
+        </select>
+      </section>
+
+      <!-- Dienste: der Takt ist eingeklappt darunter -->
+      <section class="setting-card setting-card--wide" aria-labelledby="sy-svc-title" data-tour="system-services" x-show="!repair">
+        <h3 class="setting-card-title" id="sy-svc-title">{{t "settings.system.card.services"}}</h3>
+        <p class="setting-note">{{t "settings.system.services.note"}}</p>
+        <ul class="sy-list">
+          <template x-for="svc in services" x-bind:key="svc.id">
+            <li class="sy-item">
+              <button type="button" class="sy-item-row" x-on:click="toggle(svc.id)" x-bind:aria-expanded="open === svc.id" x-bind:aria-controls="'sy-svc-' + svc.id">
+                <span class="sy-item-name">
+                  <span class="sy-item-title"><span x-text="serviceName(svc.id)"></span><i class="sy-dot" x-show="changedIn(svc.id)" title="{{t "settings.system.unsaved"}}"></i></span>
+                  <span class="sy-item-sub" x-text="serviceSub(svc.id)"></span>
+                </span>
+                <svg class="automation-icon sy-chev" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+              </button>
+              <div class="sy-fold" x-bind:id="'sy-svc-' + svc.id" x-bind:data-open="open === svc.id" x-bind:inert="open !== svc.id">
+                <div class="sy-fold-in"><div class="sy-item-body">
+                  <template x-for="f in svc.fields" x-bind:key="f.key">
+                    <div class="setting-row">
+                      <span class="setting-row-label"><span x-text="fieldName(f.key)"></span><span class="setting-row-unit" x-text="hint(f)"></span></span>
+                      <template x-if="f.kind === 'step'">
+                        <span class="stepper" role="group" x-bind:aria-label="fieldName(f.key)">
+                          <button type="button" class="stepper-btn" aria-label="{{t "settings.system.step.less"}}" x-bind:disabled="!may || atEnd(f, -1)" x-on:click="step(f, -1)">&minus;</button>
+                          <output class="stepper-input sy-out" x-text="stepText(f)"></output>
+                          <button type="button" class="stepper-btn" aria-label="{{t "settings.system.step.more"}}" x-bind:disabled="!may || atEnd(f, 1)" x-on:click="step(f, 1)">+</button>
+                        </span>
+                      </template>
+                      <template x-if="f.kind === 'switch'">
+                        <label class="settings-toggle"><input type="checkbox" role="switch" x-bind:aria-label="fieldName(f.key)" x-model="form[f.key]" x-bind:disabled="!may"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
+                      </template>
+                      <template x-if="f.kind === 'port'">
+                        <input class="sy-input sy-input-port" type="text" inputmode="numeric" maxlength="5" x-bind:aria-label="fieldName(f.key)" x-model="form[f.key]" x-bind:disabled="!may || (f.needs && !form[f.needs])" x-bind:aria-invalid="!!errors[f.key]">
+                      </template>
+                    </div>
+                  </template>
+                  <p class="sy-error" x-show="svcError(svc)" x-text="svcError(svc)"></p>
+                  <template x-if="svc.restart">
+                    <div class="setting-row">
+                      <span class="setting-row-label">{{t "settings.system.restart.button"}}<span class="setting-row-unit">{{t "settings.system.restart.hint"}}</span></span>
+                      <button type="button" class="sy-btn" x-bind:aria-label="label('system.restart.service_label', { name: serviceName(svc.id) })" x-on:click="restartService(svc.id)" x-bind:disabled="!may">{{t "settings.system.restart.button"}}</button>
+                    </div>
+                  </template>
+                  <template x-if="svc.takt">
+                    <div class="sy-more">
+                      <button type="button" class="sy-more-row" x-on:click="toggleTakt(svc.id)" x-bind:aria-expanded="taktOpen === svc.id">
+                        <span>{{t "settings.system.takt"}}</span><span class="sy-value" x-text="label('system.takt.every', { time: stepText(svc.takt) })"></span>
+                        <svg class="automation-icon sy-chev" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+                      </button>
+                      <div class="sy-fold" x-bind:data-open="taktOpen === svc.id" x-bind:inert="taktOpen !== svc.id"><div class="sy-fold-in">
+                        <div class="setting-row">
+                          <span class="setting-row-label"><span x-text="hint(svc.takt)"></span><span class="setting-row-unit">{{t "settings.system.takt.same_as"}} <button type="button" class="sy-link sy-link-in" x-on:click="activeSettingsPage = 'performance'">{{t "settings.system.link.performance"}}</button>{{t "settings.system.takt.same_as_after"}}</span></span>
+                          <span class="stepper" role="group" aria-label="{{t "settings.system.takt"}}">
+                            <button type="button" class="stepper-btn" aria-label="{{t "settings.system.step.sooner"}}" x-bind:disabled="!may || atEnd(svc.takt, -1)" x-on:click="step(svc.takt, -1)">&minus;</button>
+                            <output class="stepper-input sy-out" x-text="stepText(svc.takt)"></output>
+                            <button type="button" class="stepper-btn" aria-label="{{t "settings.system.step.later"}}" x-bind:disabled="!may || atEnd(svc.takt, 1)" x-on:click="step(svc.takt, 1)">+</button>
+                          </span>
+                        </div>
+                      </div></div>
+                    </div>
+                  </template>
+                </div></div>
+              </div>
+            </li>
+          </template>
+        </ul>
+      </section>
+
+      <!-- Technische Details: eine Zeile je Frage, die Antwort steht schon rechts -->
+      <section class="setting-card setting-card--wide" aria-labelledby="sy-tech-title" data-tour="system-details" x-show="!repair">
+        <h3 class="setting-card-title" id="sy-tech-title">{{t "settings.system.card.details"}}</h3>
+        <p class="setting-note">{{t "settings.system.details.note"}}</p>
+        <ul class="sy-list">
+          <li class="sy-item">
+            <button type="button" class="sy-item-row" x-on:click="toggleTech('inst')" x-bind:aria-expanded="techOpen === 'inst'" aria-controls="sy-tech-inst">
+              <span class="sy-item-name"><span class="sy-item-title">{{t "settings.system.details.installation"}}</span><span class="sy-item-sub">{{t "settings.system.details.installation_sub"}}</span></span>
+              <span class="sy-value" x-text="instSummary()"></span>
+              <svg class="automation-icon sy-chev" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+            </button>
+            <div class="sy-fold" id="sy-tech-inst" x-bind:data-open="techOpen === 'inst'" x-bind:inert="techOpen !== 'inst'"><div class="sy-fold-in"><div class="sy-item-body">
+              <ul class="sy-inst">
+                <template x-for="s in (installation ? installation.services : [])" x-bind:key="s.id">
+                  <li x-bind:data-on="s.on"><svg class="automation-icon" aria-hidden="true"><use x-bind:href="s.on ? '#ico-check' : '#ico-close'"></use></svg><span x-text="serviceName(s.id)"></span><span class="sy-inst-tag" x-show="!s.on" x-text="installTag(s)"></span><span class="sy-inst-tag" x-show="s.ha" x-text="serviceSub(s.id)"></span></li>
+                </template>
+              </ul>
+              <p class="setting-note" x-show="installNote()" x-text="installNote()"></p>
+              <dl class="sy-pairs">
+                <div><dt>{{t "settings.system.details.broker"}}</dt><dd><span x-text="brokerText()"></span> <button type="button" class="sy-link sy-link-in" x-on:click="activeSettingsPage = 'mqtt'">{{t "settings.system.details.change"}}</button></dd></div>
+                <div><dt>{{t "settings.system.details.admin"}}</dt><dd x-text="installation ? installation.admin : ''"></dd></div>
+              </dl>
+              <p class="setting-note">{{t "settings.system.details.services_hint"}}</p>
+            </div></div></div>
+          </li>
+          <li class="sy-item">
+            <button type="button" class="sy-item-row" x-on:click="toggleTech('revs')" x-bind:aria-expanded="techOpen === 'revs'" aria-controls="sy-tech-revs">
+              <span class="sy-item-name"><span class="sy-item-title">{{t "settings.system.details.revisions"}}</span><span class="sy-item-sub">{{t "settings.system.details.revisions_sub"}}</span></span>
+              <span class="sy-value" x-text="revSummary()"></span>
+              <svg class="automation-icon sy-chev" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+            </button>
+            <div class="sy-fold" id="sy-tech-revs" x-bind:data-open="techOpen === 'revs'" x-bind:inert="techOpen !== 'revs'"><div class="sy-fold-in"><div class="sy-item-body">
+              <p class="setting-note" x-show="!revisions.length">{{t "settings.system.revisions.empty"}}</p>
+              <ul class="sy-revs">
+                <template x-for="name in revisions" x-bind:key="name">
+                  <li><span><strong x-text="revisionLabel(name)"></strong></span>
+                  <button type="button" class="sy-btn" x-on:click="bringBack(name)" x-bind:disabled="!may">{{t "settings.system.revisions.bring_back"}}</button></li>
+                </template>
+              </ul>
+              <p class="setting-note" x-show="revisions.length">{{t "settings.system.revisions.note"}}</p>
+            </div></div></div>
+          </li>
+          <li class="sy-item">
+            <button type="button" class="sy-item-row" x-on:click="toggleTech('places')" x-bind:aria-expanded="techOpen === 'places'" aria-controls="sy-tech-places">
+              <span class="sy-item-name"><span class="sy-item-title">{{t "settings.system.details.places"}}</span><span class="sy-item-sub">{{t "settings.system.details.places_sub"}}</span></span>
+              <span class="sy-value" x-text="label('system.details.places_count', { count: placesCount() })"></span>
+              <svg class="automation-icon sy-chev" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+            </button>
+            <div class="sy-fold" id="sy-tech-places" x-bind:data-open="techOpen === 'places'" x-bind:inert="techOpen !== 'places'"><div class="sy-fold-in"><div class="sy-item-body">
+              <p class="setting-note" x-show="canCopy">{{t "settings.system.paths.note"}}</p>
+              <template x-for="g in places" x-bind:key="g.key">
+                <div class="sy-paths">
+                  <h4 x-text="groupName(g.key)"></h4>
+                  <template x-for="r in g.rows" x-bind:key="r.labelKey">
+                    <div>
+                      <template x-if="canCopy && r.copy && r.value">
+                        <button type="button" class="sy-path" x-on:click="copy(r)" x-bind:aria-label="label('system.paths.copy_label', { label: label(r.labelKey) })">
+                          <span class="sy-path-label" x-text="label(r.labelKey)"></span>
+                          <span class="sy-path-value sy-mono-text" x-text="rowValue(r)"></span>
+                          <span class="sy-path-state" aria-hidden="true"><span>{{t "settings.system.paths.copy"}}</span><span>{{t "settings.system.paths.copied"}}</span></span>
+                        </button>
+                      </template>
+                      <template x-if="!(canCopy && r.copy && r.value)">
+                        <div class="sy-path sy-path-plain">
+                          <span class="sy-path-label" x-text="label(r.labelKey)"></span>
+                          <span class="sy-path-value" x-bind:class="{ 'sy-mono-text': r.copy }" x-text="rowValue(r)"></span>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div></div></div>
+          </li>
+          <li class="sy-item">
+            <button type="button" class="sy-item-row" x-on:click="toggleTech('programs')" x-bind:aria-expanded="techOpen === 'programs'" aria-controls="sy-tech-programs">
+              <span class="sy-item-name"><span class="sy-item-title">{{t "settings.system.details.programs"}}</span><span class="sy-item-sub">{{t "settings.system.details.programs_sub"}}</span></span>
+              <span class="sy-value" x-text="label('system.details.programs_count', { count: programsCount() })"></span>
+              <svg class="automation-icon sy-chev" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+            </button>
+            <div class="sy-fold" id="sy-tech-programs" x-bind:data-open="techOpen === 'programs'" x-bind:inert="techOpen !== 'programs'"><div class="sy-fold-in"><div class="sy-item-body">
+              <p class="setting-note" x-show="canCopy">{{t "settings.system.paths.note"}}</p>
+              <template x-for="g in programs" x-bind:key="g.key">
+                <div class="sy-paths">
+                  <h4 x-text="groupName(g.key)"></h4>
+                  <template x-for="r in g.rows" x-bind:key="r.labelKey">
+                    <div>
+                      <template x-if="canCopy && r.copy && r.value">
+                        <button type="button" class="sy-path" x-on:click="copy(r)" x-bind:aria-label="label('system.paths.copy_label', { label: label(r.labelKey) })">
+                          <span class="sy-path-label" x-text="label(r.labelKey)"></span>
+                          <span class="sy-path-value sy-mono-text" x-text="rowValue(r)"></span>
+                          <span class="sy-path-state" aria-hidden="true"><span>{{t "settings.system.paths.copy"}}</span><span>{{t "settings.system.paths.copied"}}</span></span>
+                        </button>
+                      </template>
+                      <template x-if="!(canCopy && r.copy && r.value)">
+                        <div class="sy-path sy-path-plain">
+                          <span class="sy-path-label" x-text="label(r.labelKey)"></span>
+                          <span class="sy-path-value" x-bind:class="{ 'sy-mono-text': r.copy }" x-text="rowValue(r)"></span>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div></div></div>
+          </li>
+          <li class="sy-item">
+            <button type="button" class="sy-item-row" x-on:click="toggleTech('json')" x-bind:aria-expanded="techOpen === 'json'" aria-controls="sy-tech-json">
+              <span class="sy-item-name"><span class="sy-item-title">{{t "settings.system.details.json"}}</span><span class="sy-item-sub">{{t "settings.system.details.json_sub"}}</span></span>
+              <span class="sy-value" x-text="label('system.details.version', { version: config ? config.schema_version : '' })"></span>
+              <svg class="automation-icon sy-chev" aria-hidden="true"><use href="#ico-chevron"></use></svg>
+            </button>
+            <div class="sy-fold" id="sy-tech-json" x-bind:data-open="techOpen === 'json'" x-bind:inert="techOpen !== 'json'"><div class="sy-fold-in"><div class="sy-item-body">
+              <div class="sy-json-wrap">
+                <button type="button" class="sy-btn sy-json-copy" x-show="canCopy" x-on:click="copyJson()" x-text="copied === 'json' ? label('system.paths.copied') : label('system.paths.copy')"></button>
+                <pre class="sy-json" tabindex="0" aria-label="{{t "settings.system.details.json_label"}}" x-text="json"></pre>
+              </div>
+              <p class="setting-note">{{t "settings.system.details.json_note"}}</p>
+            </div></div></div>
+          </li>
+        </ul>
+      </section>
     </section>
-    <section class="setting-card system-actions-card" aria-labelledby="system-actions-heading">
-      <h3 class="setting-card-title" id="system-actions-heading">{{t "settings.system.actions.title"}}</h3>
-      <p class="setting-note">{{t "settings.system.actions.warning"}}</p>
-      <div class="system-action-list">
-        <button class="system-action-danger" type="button" x-on:click="run('restart-dashboard', $t('settings.system.actions.restart_dashboard'))" x-bind:disabled="!canSystemActions || busy">
-          <svg class="automation-icon"><use href="#ico-history"></use></svg>
-          <span>{{t "settings.system.actions.restart_dashboard"}}</span>
-        </button>
-        <button class="system-action-danger" type="button" x-on:click="run('reboot', $t('settings.system.actions.reboot'))" x-bind:disabled="!canSystemActions || busy">
-          <svg class="automation-icon"><use href="#ico-power-on"></use></svg>
-          <span>{{t "settings.system.actions.reboot"}}</span>
-        </button>
-        <button class="system-action-danger" type="button" x-on:click="run('poweroff', $t('settings.system.actions.poweroff'))" x-bind:disabled="!canSystemActions || busy">
-          <svg class="automation-icon"><use href="#ico-power-off"></use></svg>
-          <span>{{t "settings.system.actions.poweroff"}}</span>
-        </button>
-      </div>
-    </section>
-    <section class="setting-card setting-card--wide system-config-card" aria-labelledby="system-config-heading" x-data="systemConfigPanel()" x-init="load()">
-      <h3 class="setting-card-title" id="system-config-heading">{{t "settings.system.config.title"}}</h3>
-      <p class="setting-note">{{t "settings.system.config.file_info"}} {{t "settings.system.config.file_note"}}</p>
-      <div class="settings-warning" x-cloak x-show="recoverMode && unknownKeys.length">
-        {{t "settings.system.config.unknown_fields_warning"}}
-        (<span x-text="unknownKeys.join(', ')"></span>). {{t "settings.system.config.unknown_fields_help"}}
-      </div>
-      <p class="setting-note" x-cloak x-show="recoverMode && !unknownKeys.length">{{t "settings.system.config.schema_error"}}</p>
-      <textarea class="system-config-editor" rows="24" spellcheck="false" x-model="text" x-bind:disabled="busy" x-cloak x-show="recoverMode"></textarea>
-      <form x-ref="form" class="schema-form" novalidate x-show="!recoverMode" x-on:input="dirtyTick++" x-on:change="dirtyTick++" x-on:submit.prevent="save()"></form>
-      <div class="system-config-actions">
-        <button class="icon-button labeled primary" type="button" x-on:click="save()" x-bind:disabled="!dirty || busy" title="{{t "common.save"}}" aria-label="{{t "common.save"}}">
-          <svg class="automation-icon"><use href="#ico-save"></use></svg>
-          <span>{{t "common.save"}}</span>
-        </button>
-        <button class="icon-button labeled" type="button" x-on:click="discard()" x-bind:disabled="busy" title="{{t "settings.system.config.discard_button"}}" aria-label="{{t "settings.system.config.discard_button"}}">
-          <svg class="automation-icon"><use href="#ico-close"></use></svg>
-          <span>{{t "settings.system.config.discard_button"}}</span>
-        </button>
-      </div>
-      <!-- Nur-Lese-Liste: die Systemkonfiguration hat serverseitig keine
-           /revisions-, /revisions/{name}- und /restore-Routen wie die anderen
-           Konfigurationsabschnitte, nur die inline in GET /api/v1/system/config
-           mitgelieferte Namensliste. Vergleichen und Wiederherstellen bleiben
-           zurueckgestellt - siehe P1.8 der Dashboard-Ideenliste. -->
-      <details class="revision-panel">
-        <summary>{{t "settings.system.config.revisions.title"}}</summary>
-        <div class="revision-panel-body">
-          <p class="settings-help">
-            {{t "settings.system.config.revisions.note"}}
-          </p>
-          <ul class="revision-list" x-show="revisions.length">
-            <template x-for="name in revisions" x-bind:key="name">
-              <li x-text="revisionLabel(name)"></li>
+
+    <!-- Speicherleiste: erscheint mit der ersten Änderung -->
+    <div class="sy-dock" x-bind:data-open="dirty" x-bind:inert="!dirty">
+      <div class="sy-bar">
+        <div class="sy-fold" x-bind:data-open="listOpen && dirty && !repair" x-bind:inert="!listOpen || repair"><div class="sy-fold-in">
+          <ul class="sy-changes">
+            <template x-for="c in shown" x-bind:key="c.key">
+              <li><span class="sy-ch-name" x-text="changeLabel(c)"></span><span class="sy-ch-val"><s x-text="valueText(c, c.from)"></s> <span x-text="valueText(c, c.to)"></span></span></li>
             </template>
           </ul>
-          <span class="revision-panel-empty" x-show="revisions.length === 0" x-cloak>{{t "settings.system.config.revisions.empty"}}</span>
+        </div></div>
+        <div class="sy-bar-row">
+          <button type="button" class="sy-bar-info" x-on:click="listOpen = !listOpen" x-bind:aria-expanded="listOpen">
+            <strong x-text="barTitle()"></strong>
+            <span x-show="!repair" x-text="effectText()" x-bind:data-tone="hasErrors ? 'bad' : ''"></span>
+          </button>
+          <button type="button" class="sy-btn" x-on:click="discard()" x-bind:disabled="busy">{{t "settings.system.bar.discard"}}</button>
+          <button type="button" class="sy-btn sy-primary" x-on:click="save()" x-bind:disabled="busy || hasErrors">{{t "settings.system.bar.save"}}</button>
         </div>
-      </details>
-    </section>
+      </div>
+    </div>
   </section>
 {{end}}
 {{define "settings-storage"}}

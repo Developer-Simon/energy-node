@@ -1,5 +1,7 @@
 (() => {
   const t = (key, params) => (window.I18n ? window.I18n.t(key, params) : key);
+  // Plural keys end in .one for one and .other for everything else.
+  const tn = (key, count, params) => (window.I18n ? window.I18n.tn(key, count, params) : t(key, params));
   const apiError = (body, fallbackKey) => (window.I18n ? window.I18n.error(body, fallbackKey) : (body && body.message) || fallbackKey || 'common.request_failed');
 
   const withBase = (url) => `${window.__DASHBOARD_BASE_PATH__ || ''}${url}`;
@@ -52,7 +54,8 @@
       session: null,
       repair: null,
       text: '',
-      lastShown: [],
+      shown: [],
+      listOpen: false,
       open: '',
       taktOpen: '',
       techOpen: '',
@@ -80,11 +83,20 @@
         return this.config ? window.SystemModel.changes(this.saved, this.form, this.serviceIds) : [];
       },
 
-      // The last non empty change set, so the change text stays while it fades out.
-      get shown() {
-        const list = this.changes;
-        if (list.length) this.lastShown = list;
-        return this.lastShown;
+      // The save bar shows with a change, or with edits in the raw editor.
+      get dirty() {
+        return this.repair ? this.text !== this.json : this.changes.length > 0;
+      },
+
+      get levels() {
+        return ['ERROR', 'WARNING', 'INFO', 'DEBUG'].map((id) => {
+          const key = id.toLowerCase();
+          return { id, name: t(`settings.system.log.${key}.name`), text: t(`settings.system.log.${key}.text`) };
+        });
+      },
+
+      get zones() {
+        return typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
       },
 
       get errors() {
@@ -109,6 +121,16 @@
 
       get json() {
         return JSON.stringify(this.config, null, 2);
+      },
+
+      // Starts the page: the save bar follows the first change, and the text
+      // of the last change set stays while the bar fades out.
+      async init() {
+        this.$watch('changes', (list) => {
+          if (list.length) this.shown = list;
+          else this.listOpen = false;
+        });
+        await this.load();
       },
 
       async load() {
@@ -215,10 +237,203 @@
         }
       },
 
+      // Sets HTTPS, switching it off empties the certificate paths.
+      setHttps(on) {
+        this.form = window.SystemModel.withHttps(this.form, this.saved, on);
+      },
+
+      // A bind address other than the two presets gets its own choice.
+      customBind() {
+        const address = this.form['dashboard.bind_address'];
+        return address !== undefined && address !== '0.0.0.0' && address !== '127.0.0.1';
+      },
+
+      accessNote() {
+        const address = this.form['dashboard.bind_address'];
+        if (address === '127.0.0.1') return t('settings.system.access.bind.local_note');
+        if (address === '0.0.0.0') return t('settings.system.access.bind.all_note');
+        return t('settings.system.access.bind.custom_note');
+      },
+
+      // The catalog text of an error key from the model, empty without one.
+      errorText(key) {
+        return key ? t(key) : '';
+      },
+
+      accessError() {
+        const e = this.errors;
+        return this.errorText(e['dashboard.port'] || e['dashboard.tls']);
+      },
+
+      svcError(svc) {
+        return this.errorText(svc.fields.map((f) => this.errors[f.key]).find(Boolean));
+      },
+
+      // What the save bar says: the first error, else the restart need, else "Wirkt sofort".
+      effectText() {
+        if (this.hasErrors) return this.errorText(Object.values(this.errors)[0]);
+        const ids = [...new Set(this.shown.flatMap((change) => change.restart))];
+        if (ids.length) return t('settings.system.effect.restart', { names: ids.map((id) => this.serviceName(id)).join(', ') });
+        return t('settings.system.effect.now');
+      },
+
+      barTitle() {
+        if (this.repair) return t('settings.system.bar.raw');
+        return tn('settings.system.bar', this.shown.length, { count: this.shown.length });
+      },
+
+      changeLabel(change) {
+        if (change.service) return `${this.serviceName(change.service)}, ${this.fieldName(change.key)}`;
+        return t(`settings.system.change.${change.key.replace(/\./g, '_')}`);
+      },
+
+      // A value of a change as text: times, counts, switches and presets.
+      valueText(change, value) {
+        if (value === undefined || value === null || value === '') return t('settings.system.value.empty');
+        if (change.key === 'system.timezone') return String(value).replaceAll('_', ' ');
+        if (change.key === 'logging.level') return this.levels.find((l) => l.id === value)?.name || String(value);
+        if (change.key === 'dashboard.bind_address') {
+          if (value === '127.0.0.1') return t('settings.system.access.bind.local');
+          if (value === '0.0.0.0') return t('settings.system.access.bind.all');
+          return String(value);
+        }
+        if (typeof value === 'boolean') return value ? t('settings.system.value.on') : t('settings.system.value.off');
+        if (change.key.endsWith('.diag')) return `${value}×`;
+        if (/\.(poll|timeout|save)$/.test(change.key)) return this.durationText(value);
+        return String(value);
+      },
+
+      // The name of a service or the dashboard. Home Assistant ports carry their id.
+      serviceName(id) {
+        if (id.startsWith('ha_')) return id.slice(3).replace(/_/g, ' ');
+        return t(`settings.system.service.${id}`);
+      },
+
+      serviceSub(id) {
+        if (id.startsWith('ha_')) return t('settings.system.inst.from_ha');
+        return t(`settings.system.sub.${id}`);
+      },
+
+      // The name of a field, by the part of its key after the service id.
+      fieldName(key) {
+        const suffix = key.slice(key.indexOf('.') + 1);
+        if (suffix === 'poll') return t('settings.system.takt');
+        return t(`settings.system.field.${suffix}`);
+      },
+
+      changedIn(id) {
+        return this.changes.some((change) => change.service === id);
+      },
+
+      // Seconds as "2 min 30 s", the model gives the parts.
+      durationText(seconds) {
+        return window.SystemModel.duration(seconds).map((part) => `${part.value} ${t(`settings.system.unit.${part.unit}`)}`).join(' ');
+      },
+
+      stepText(field) {
+        if (field.key.endsWith('.diag')) return `${this.form[field.key]}×`;
+        return this.durationText(this.form[field.key]);
+      },
+
+      // The line under a field. The takt starts at its lowest step.
+      hint(field) {
+        const key = field.key;
+        if (key.endsWith('.poll')) return t('settings.system.hint.takt_min', { time: this.durationText(field.steps[0]) });
+        if (key.endsWith('.diag')) {
+          const count = this.form[key];
+          if (count === 1) return t('settings.system.hint.diag_each');
+          const poll = Number(this.form[`${key.split('.')[0]}.poll`]) || 0;
+          return t('settings.system.hint.diag_every', { count, time: this.durationText(count * poll) });
+        }
+        const hints = {
+          'shelly.webhook': 'settings.system.hint.webhook',
+          'shelly.webhook_port': 'settings.system.hint.webhook_port',
+          'battery_soc.save': 'settings.system.hint.save',
+        };
+        if (hints[key]) return t(hints[key]);
+        if (key.endsWith('.timeout')) return t('settings.system.hint.timeout');
+        return '';
+      },
+
+      // Rows of the installation. A service without a record counts as installed.
+      installTag(service) {
+        return service.on ? '' : t('settings.system.inst.not_installed');
+      },
+
+      installNote() {
+        return this.installation && !this.installation.recorded ? t('settings.system.inst.unrecorded') : '';
+      },
+
+      instSummary() {
+        if (!this.installation) return '';
+        const list = this.installation.services;
+        const on = list.filter((service) => service.on).length;
+        if (on === list.length) return t('settings.system.inst.all', { count: on });
+        return t('settings.system.inst.summary', { on, total: list.length });
+      },
+
+      brokerText() {
+        if (!this.installation) return '';
+        const broker = this.installation.broker;
+        const user = broker.username ? t('settings.system.inst.broker_user', { user: broker.username }) : '';
+        return `${broker.host}:${broker.port}${user}`;
+      },
+
+      revSummary() {
+        const count = this.revisions.length;
+        if (count === 0) return t('settings.system.revisions.none');
+        return tn('settings.system.revisions', count, { count });
+      },
+
+      // A revision name is the time of the save, shown in the browser's format.
+      revisionLabel(name) {
+        const when = new Date(name.replace(/\.json$/, ''));
+        return Number.isNaN(when.getTime()) ? name : window.I18n.formatDateTime(when, { dateStyle: 'medium', timeStyle: 'short' });
+      },
+
+      groupName(key) {
+        return t(`settings.system.group.${key}`);
+      },
+
+      placesCount() {
+        return this.places.reduce((sum, group) => sum + group.rows.length, 0);
+      },
+
+      programsCount() {
+        return this.programs.reduce((sum, group) => sum + group.rows.length, 0);
+      },
+
+      // A path row shows its value, a wait shows its duration, a row without a value its fallback text.
+      rowValue(row) {
+        if (row.seconds !== undefined) return this.durationText(row.seconds);
+        if (row.valueKey) return this.label(row.valueKey);
+        return row.value || t('settings.system.value.empty');
+      },
+
+      // The lead of the raw editor, which replaces the cards.
+      repairLead() {
+        if (!this.repair) return '';
+        if (this.repair.reason === 'schema') return t('settings.system.repair.schema');
+        return t('settings.system.repair.unknown', { keys: this.repair.keys.join(', ') });
+      },
+
+      // A short clock of the node's time zone, empty when the zone is unknown.
+      clock() {
+        try {
+          return window.I18n.formatTime(new Date(), { timeZone: this.form['system.timezone'], hour: '2-digit', minute: '2-digit' });
+        } catch (err) {
+          return '';
+        }
+      },
+
       discard() {
         if (this.repair) this.text = JSON.stringify(this.config, null, 2);
         else this.form = { ...this.saved };
-        this.$store.toasts.push(t('settings.system.discarded'));
+      },
+
+      // The names of the services that wait for a restart, for the restart band.
+      pendingNames() {
+        return this.pending.map((id) => this.serviceName(id)).join(', ');
       },
 
       toggle(id) {
@@ -248,8 +463,12 @@
       },
 
       // The catalog text of a row label, the model gives keys without the settings. prefix.
-      label(key) {
-        return t(`settings.${key}`);
+      label(key, params) {
+        return t(`settings.${key}`, params);
+      },
+
+      copyJson() {
+        return this.copy({ labelKey: 'json', value: this.json });
       },
 
       async copy(row) {
