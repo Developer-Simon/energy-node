@@ -205,9 +205,31 @@ gone after a restart.
 | GET | `/api/v1/system/config` | – | Central configuration file (`config.json`) + revision list |
 | PUT | `/api/v1/system/config` | `system_actions` + HTTPS + CSRF | Validate and save configuration |
 | GET | `/api/v1/system/config/schema` | – | The embedded `config.schema.json`, composed by `dashboard/cmd/schemagen` from the per-service fragments (the settings form is built from it) |
+| GET | `/api/v1/system/config/revisions/<name>` | `system_actions` + HTTPS | One saved revision of `config.json`, `{"config": {…}}` |
+| GET | `/api/v1/system/services/status` | – | The last status of each service that has reported, with `online`, `runtime_status`, `error_code` and `received_at` |
+| GET | `/api/v1/system/timezone` | – | The system time zone, `{"timezone": "Europe/Berlin"}`, empty when none is set |
+| PUT | `/api/v1/system/timezone` | `system_actions` + HTTPS + CSRF | Body `{"timezone": "<name>"}`, sets the zone through the system helper |
 
-The central config has no `/revisions` or `/restore` routes. `GET` returns the
-revision list inline, and there is no restore endpoint yet.
+The revisions are not restored by the server. The page "Bring back" only fills
+the form with the old revision as an unsaved change, and the save then goes
+through `PUT /api/v1/system/config`.
+
+**`GET /api/v1/system/config/revisions/<name>`** answers `invalid_revision`
+(400) for a name that does not match the revision pattern, and
+`revision_not_found` (404) when the file does not exist.
+
+**`GET /api/v1/system/services/status`** keys the answer by service ID. A
+service appears only after its first status message. `received_at` is the time
+the dashboard received the message. The page takes a status as the answer to a
+save only when its `received_at` is later than the one it read before the save.
+
+**`PUT /api/v1/system/timezone`** (body limit 1 KiB) answers
+`timezone_unknown` (400) for a name the system does not know, and
+`system_action_busy` (409) while another system action runs. Success returns
+`{"timezone": "<name>", "restart_pending": [...]}`. The dashboard and every
+enabled service go to `restart_pending`, because they read the zone when they
+start. Setting the zone that is already set changes nothing and returns the
+current `restart_pending`.
 
 **`GET /api/v1/system/config`** returns
 `{"config": {…}, "revisions": ["<UTC timestamp>.json", …], "restart_pending": [...]}`.
