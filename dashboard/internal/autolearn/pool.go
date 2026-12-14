@@ -14,6 +14,9 @@ type Task struct {
 	Detector string
 	Device   string
 	Run      func(ctx context.Context) []Candidate
+	// Ran is the time the task ran before the budget ended it. It is set on
+	// the unfinished tasks only, 0 when the task never started.
+	Ran time.Duration
 }
 
 // RunPool runs the tasks on the given number of workers within the time
@@ -57,6 +60,7 @@ func RunPool(ctx context.Context, workers int, budget time.Duration, tasks []Tas
 					return
 				}
 				if ctx.Err() != nil {
+					t.Ran = 0
 					mu.Lock()
 					left = append(left, indexedTask{i, t})
 					mu.Unlock()
@@ -92,6 +96,7 @@ func RunPool(ctx context.Context, workers int, budget time.Duration, tasks []Tas
 				if finished {
 					done = append(done, out...)
 				} else {
+					t.Ran = elapsed
 					left = append(left, indexedTask{i, t})
 				}
 				mu.Unlock()

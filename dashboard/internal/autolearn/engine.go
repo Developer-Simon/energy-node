@@ -239,6 +239,7 @@ func (e *Engine) Tick(now time.Time, groups map[string]bool) {
 	// for the finished tasks, a late task writes its own slot and is ignored.
 	outs := make([][]Candidate, len(work))
 	tasks := make([]Task, len(work))
+	var lightIdx, dailyIdx []int
 	for i, p := range work {
 		i, p := i, p
 		tasks[i] = Task{Detector: p.det.Name, Device: p.device, Run: func(ctx context.Context) []Candidate {
@@ -249,8 +250,27 @@ func (e *Engine) Tick(now time.Time, groups map[string]bool) {
 			outs[i] = out
 			return out
 		}}
+		if p.det.Light {
+			lightIdx = append(lightIdx, i)
+		} else {
+			dailyIdx = append(dailyIdx, i)
+		}
 	}
-	_, unfinished, took := RunPool(context.Background(), limits.Workers, limits.Budget, tasks)
+	// The light work runs in its own pool before the daily work, each with the
+	// full budget, so a slow daily detector cannot starve the light ones.
+	var unfinished []Task
+	took := map[string]time.Duration{}
+	for _, idx := range [][]int{lightIdx, dailyIdx} {
+		pool := make([]Task, len(idx))
+		for j, i := range idx {
+			pool[j] = tasks[i]
+		}
+		_, unf, tookPart := RunPool(context.Background(), limits.Workers, limits.Budget, pool)
+		unfinished = append(unfinished, unf...)
+		for name, d := range tookPart {
+			took[name] += d
+		}
+	}
 	lost := map[string]bool{}
 	for _, t := range unfinished {
 		lost[t.Detector+"\x00"+t.Device] = true
@@ -277,11 +297,19 @@ func (e *Engine) record(now time.Time, limits learnrec.Limits, devices map[strin
 		ran[p.det.Name] = true
 	}
 	late := map[string]bool{}
-	var carry []pending
+	// Work that never started goes first, the cancelled work behind it, so a
+	// detector that ran out the budget does not block the others.
+	var carry, cancelled []pending
 	for _, t := range unfinished {
 		late[t.Detector] = true
-		carry = append(carry, byKey[t.Detector+"\x00"+t.Device])
+		p := byKey[t.Detector+"\x00"+t.Device]
+		if t.Ran == 0 {
+			carry = append(carry, p)
+		} else {
+			cancelled = append(cancelled, p)
+		}
 	}
+	carry = append(carry, cancelled...)
 
 	e.mu.Lock()
 	defer e.mu.Unlock()

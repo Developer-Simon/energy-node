@@ -486,3 +486,75 @@ func TestEngineRequestDailyRunsAgainOnNextDueTick(t *testing.T) {
 		t.Fatalf("runs after RequestDaily = %d, want 2", got)
 	}
 }
+
+// TestEngineSlowDailyDoesNotBlockLight reproduces the Pi failure: a slow daily
+// detector registered before the others must not stop the light detector or
+// the daily detector behind it.
+func TestEngineSlowDailyDoesNotBlockLight(t *testing.T) {
+	limits := learnrec.LimitsFor(learnrec.LevelBalanced, 4)
+	limits.Workers = 1
+	limits.Budget = 20 * time.Millisecond
+	limits.LightEvery = 15 * time.Minute
+	e := newTestEngine(t, limits)
+	var lightRuns, afterRuns atomic.Int32
+	e.Register(Detector{Name: "slow", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		<-ctx.Done()
+		return nil
+	}})
+	e.Register(Detector{Name: "light", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		lightRuns.Add(1)
+		return nil
+	}})
+	e.Register(Detector{Name: "after", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		afterRuns.Add(1)
+		return nil
+	}})
+
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly)
+
+	if got := lightRuns.Load(); got != 4 {
+		t.Fatalf("light runs = %d, want 4", got)
+	}
+	if got := afterRuns.Load(); got != 1 {
+		t.Fatalf("after runs = %d, want 1", got)
+	}
+}
+
+// TestEngineCancelledWorkGoesLast checks that work which was cancelled by the
+// budget waits behind work that never started, so each daily detector gets its
+// turn across the rounds.
+func TestEngineCancelledWorkGoesLast(t *testing.T) {
+	limits := learnrec.LimitsFor(learnrec.LevelBalanced, 4)
+	limits.Workers = 1
+	limits.Budget = 20 * time.Millisecond
+	limits.LightEvery = 15 * time.Minute
+	e := newTestEngine(t, limits)
+	var okRuns atomic.Int32
+	e.Register(Detector{Name: "slowA", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		<-ctx.Done()
+		return nil
+	}})
+	e.Register(Detector{Name: "slowB", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		<-ctx.Done()
+		return nil
+	}})
+	e.Register(Detector{Name: "ok", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		okRuns.Add(1)
+		return nil
+	}})
+	e.Register(Detector{Name: "tick", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		return nil
+	}})
+
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly) // start, only the light detector is due
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly) // slowA runs out the budget
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly) // slowB is next
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly) // ok is next
+
+	if got := okRuns.Load(); got != 1 {
+		t.Fatalf("ok runs after 04:00 = %d, want 1", got)
+	}
+}
