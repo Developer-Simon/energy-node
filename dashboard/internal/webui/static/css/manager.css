@@ -941,20 +941,7 @@ select.schema-control {
 #settings-system button, #settings-system input, #settings-system select, #settings-system textarea {
   border-radius: var(--radius-sm);
 }
-/* Der System-Tab steht im selben .settings-cards-Raster wie Allgemein und
-   Darstellung (settings-controls.css). Hier nur, was die generischen
-   Karten nicht schon koennen: Anmeldezeile mit Badge, die bei schmaler
-   Karte unter den Namen umbricht statt ihn zu quetschen. */
-.system-access-card .setting-row { flex-wrap: wrap; row-gap: .5rem; }
 .system-access-user { color: var(--text-strong); font-size: 1rem; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
-/* Badge-Aufbau (Punkt + Farbwechsel als Transition) 1:1 von
-   .runtime-status-badge uebernommen statt neu erfunden - gleiche Idiomatik,
-   gleiche Stelle in base.css als Vorbild. */
-.system-access-badge { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .6rem; border-radius: 999px; font-size: .82rem; font-weight: 600; white-space: nowrap; transition: color .2s ease, background-color .2s ease; }
-.system-access-badge::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; transition: box-shadow .25s ease; }
-.system-access-granted { color: var(--ok); background: var(--ok-bg); }
-.system-access-guest { color: var(--warn); background: var(--warn-bg); }
-.system-access-guest::before { box-shadow: 0 0 0 4px var(--warn-bg); }
 /* Ergebnis von "Nach Updates suchen": eine eigene Zeile unter dem Suchknopf
    statt einer Pille, damit Status, Hauptaktion und Nebenlink nicht
    gleichrangig nebeneinander stehen. Links der Stand, rechts genau ein
@@ -997,13 +984,8 @@ select.schema-control {
 /* Feedback auf dem Press, nicht erst auf dem Release - apple-design Abschnitt 1. */
 .system-action-danger:active:not(:disabled) { transform: scale(.98); }
 .system-action-danger:disabled { cursor: not-allowed; opacity: .45; }
-.system-config-card .schema-form, .system-config-card .system-config-editor, .system-config-card .settings-warning { margin-top: .9rem; }
-.system-config-card .revision-panel { border-top-color: var(--border-soft); }
-.system-config-editor { font-family: ui-monospace, monospace; }
-.system-config-actions { display: flex; gap: .6rem; margin-top: 1rem; }
-.system-config-reload-list { display: grid; gap: .3rem; margin: .75rem 0 0; padding-left: 1.2rem; color: var(--text-subtle); font-size: .85rem; }
 @media (prefers-reduced-motion: reduce) {
-  .system-access-badge, .system-access-badge::before, .system-action-danger { transition-duration: .01ms; }
+  .system-action-danger { transition-duration: .01ms; }
 }
 .tiny-tuya-diagnostics { margin: .8rem 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); overflow: hidden; }
 .tiny-tuya-diagnostics summary { cursor: pointer; padding: .6rem .8rem; color: var(--warn); }
