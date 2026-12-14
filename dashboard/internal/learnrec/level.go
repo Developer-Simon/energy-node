@@ -20,6 +20,8 @@ const (
 // Limits bündelt die Grenzen einer Stufe. Weitere Felder fuegen spaetere
 // Teilauftraege an.
 type Limits struct {
+	// Level is the level the limits belong to.
+	Level           Level
 	Workers         int
 	Budget          time.Duration
 	LightEvery      time.Duration
@@ -43,13 +45,13 @@ func LimitsFor(l Level, cores int) Limits {
 	workers := max(1, cores-1)
 	switch l {
 	case LevelEco:
-		return Limits{Workers: 1, Budget: 2 * time.Second, LightEvery: 15 * time.Minute, MaxDevices: 64, RAMMinuteDays: 3, RAMMinuteBytes: 4 << 20,
+		return Limits{Level: LevelEco, Workers: 1, Budget: 2 * time.Second, LightEvery: 15 * time.Minute, MaxDevices: 64, RAMMinuteDays: 3, RAMMinuteBytes: 4 << 20,
 			PVCellAzDeg: 5, PVCellElDeg: 3, GeoStepDeg: 5, GeoSurfaces: 2, SimilarDays: 7, SimilarPoolDays: 56, SimilarLastYear: false, ThresholdSteps: 20, ReplayJointHold: false}
 	case LevelFull:
-		return Limits{Workers: workers, Budget: 60 * time.Second, LightEvery: 1 * time.Minute, MaxDevices: 256, RAMMinuteDays: 14, RAMMinuteBytes: 64 << 20,
+		return Limits{Level: LevelFull, Workers: workers, Budget: 60 * time.Second, LightEvery: 1 * time.Minute, MaxDevices: 256, RAMMinuteDays: 14, RAMMinuteBytes: 64 << 20,
 			PVCellAzDeg: 2, PVCellElDeg: 1, GeoStepDeg: 1, GeoSurfaces: 3, SimilarDays: 15, SimilarPoolDays: 0, SimilarLastYear: true, ThresholdSteps: 80, ReplayJointHold: true}
 	default:
-		return Limits{Workers: workers, Budget: 10 * time.Second, LightEvery: 5 * time.Minute, MaxDevices: 128, RAMMinuteDays: 7, RAMMinuteBytes: 16 << 20,
+		return Limits{Level: LevelBalanced, Workers: workers, Budget: 10 * time.Second, LightEvery: 5 * time.Minute, MaxDevices: 128, RAMMinuteDays: 7, RAMMinuteBytes: 16 << 20,
 			PVCellAzDeg: 5, PVCellElDeg: 3, GeoStepDeg: 2, GeoSurfaces: 2, SimilarDays: 7, SimilarPoolDays: 56, SimilarLastYear: true, ThresholdSteps: 40, ReplayJointHold: false}
 	}
 }
@@ -160,4 +162,17 @@ func SuggestUp(st State, current Level, now time.Time) (Level, bool) {
 		}
 	}
 	return next, true
+}
+
+// RoundSteps are the round budgets in seconds that the dashboard offers, from
+// the shortest to the longest.
+var RoundSteps = []int{2, 5, 10, 20, 45}
+
+// WithRound returns the limits with the round budget set to seconds. Zero or
+// negative seconds leave the limits unchanged.
+func (l Limits) WithRound(seconds int) Limits {
+	if seconds > 0 {
+		l.Budget = time.Duration(seconds) * time.Second
+	}
+	return l
 }
