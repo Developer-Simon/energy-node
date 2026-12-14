@@ -66,6 +66,11 @@
   // Percent with one decimal in the language's separator.
   const pct = (value) => `${window.I18n.formatNumber(value, 1)} %`;
   const seconds = (value) => t('performance.js.seconds', { value: window.I18n.formatNumber(value, 1) });
+  // At most one decimal, a whole rate stays without ",0".
+  const rate = (value) => {
+    const rounded = Math.round(Number(value) * 10) / 10;
+    return window.I18n.formatNumber(rounded, Number.isInteger(rounded) ? 0 : 1);
+  };
   const megabytes = (bytes) => Math.round(Number(bytes) / 1024 / 1024);
 
   // Whole hours and minutes, "2 h 10 min" style.
@@ -326,7 +331,7 @@
             cpu: pct(cpu),
             ram,
             round: Number(unit.round_s) > 0 ? t('performance.js.round', { time: seconds(unit.round_s) }) : '',
-            msg: Number(unit.msg_per_min) > 0 ? t('performance.js.msg', { count: unit.msg_per_min }) : '',
+            msg: Number(unit.msg_per_min) > 0 ? t('performance.js.msg', { count: rate(unit.msg_per_min) }) : '',
             share: max > 0 ? Math.round((cpu / max) * 10000) / 10000 : 0,
           };
         })

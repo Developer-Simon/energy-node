@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.2-pre.14 (2026-12-07)
+## v0.12.3-pre.14 (2026-12-07)
 
 ### Features
 
@@ -15,13 +15,13 @@
 - **dashboard:** discard all unsaved automation changes next to Save (#330) (0f2f90e)
 - **automations:** forward notifications to Home Assistant (#334) (f3b7731)
 - **dashboard:** Select, text and button entities from Home Assistant discovery can be operated in the device view (#337) (ce0a5f5)
+- **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** move a separate broker connection out of mqtt.json (c834ab9)
 - **dashboard:** install the broker password through the system action helper (1d15d27)
 - **dashboard:** change the broker for the dashboard and all services at once (5236621)
 - **dashboard:** change the one broker from the MQTT page script (11cef30)
 - **dashboard:** show and change the one broker on the MQTT page (ee051e6)
 - **dashboard:** mark the broker card as a tour target (8b4bf19)
-- **dashboard:** use one MQTT broker for the dashboard and all services (#338)
 - **discovery:** parse select, text, button and device detail fields (16ae3a6)
 - **registry:** support command templates with a single value placeholder (fb4b26b)
 - **registry:** derive commandability per component and expose control fields (90284e2)
@@ -71,10 +71,11 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
+- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** drop a stale legacy broker file (3078fbc)
 - **dashboard:** copy the staged broker password without following links (5057103)
 - **dashboard:** name the system rights in the broker help text (c6a15f1)
-- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** keep select, text and button off the tile toggles (ab79ccb)
 - **dashboard:** release the selection when the device answers differently (325b8bd)
 - **dashboard:** confirm text and box writes like the selection (5054750)
