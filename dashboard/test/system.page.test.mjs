@@ -80,6 +80,7 @@ function createPanel(options = {}) {
     status: options.status ?? {},
     reloaded: options.reloaded ?? {},
     healthy: options.healthy ?? true,
+    portTitles: options.portTitles ?? {},
   };
   const calls = [];
   const routes = {
@@ -88,6 +89,7 @@ function createPanel(options = {}) {
       revisions: [REVISION_NAME],
       restart_pending: [...state.pending],
       poll_floors: { shelly: 2 },
+      port_titles: state.portTitles,
     }),
     'PUT /api/v1/system/config': (body) => {
       state.config = body;
@@ -140,7 +142,7 @@ function createPanel(options = {}) {
   if (options.clipboard !== undefined) {
     Object.defineProperty(dom.window.navigator, 'clipboard', { value: options.clipboard, configurable: true });
   }
-  installI18n(dom.window);
+  installI18n(dom.window, { lang: options.lang ?? 'de' });
   vm.runInContext(schemaFormSource, context);
   vm.runInContext(modelSource, context);
   vm.runInContext(scriptSource, context);
@@ -810,4 +812,29 @@ test('after a reload the restart notice comes from restart_pending', async () =>
   await component.load();
   assert.deepEqual(plain(component.pending), ['shelly', 'dashboard']);
   assert.equal(component.pendingNames(), 'Shelly, Dashboard');
+});
+
+test('a Home Assistant port is named by its manifest title in the page language', async () => {
+  const portTitles = { ha_forecast_solar: { de: 'Solarprognose', en: 'Solar forecast' } };
+  const { component } = createPanel({ portTitles });
+  await component.load();
+
+  assert.equal(component.serviceName('ha_forecast_solar'), 'Solarprognose');
+  const english = createPanel({ portTitles, lang: 'en' });
+  await english.component.load();
+  assert.equal(english.component.serviceName('ha_forecast_solar'), 'Solar forecast');
+});
+
+test('a port title falls back to en, then de, then the id-derived name', async () => {
+  const { component } = createPanel({
+    lang: 'en',
+    portTitles: { ha_nordpool: { de: 'Strompreis' }, ha_forecast_solar: { de: 'Solarprognose' }, ha_battery_soc: { en: 'Battery' } },
+  });
+  await component.load();
+
+  assert.equal(component.serviceName('ha_nordpool'), 'Strompreis');
+  assert.equal(component.serviceName('ha_battery_soc'), 'Battery');
+  assert.equal(component.serviceName('ha_forecast_solar'), 'Solarprognose');
+  assert.equal(component.serviceName('ha_tibber'), 'tibber');
+  assert.equal(component.serviceName('ha_forecast_solar_x'), 'forecast solar x');
 });

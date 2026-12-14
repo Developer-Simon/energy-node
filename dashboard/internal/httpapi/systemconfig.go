@@ -20,6 +20,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/localize"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/schemaloc"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/servicelogs"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/systemactions"
 )
 
@@ -40,7 +41,7 @@ func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloade
 			}
 			var document json.RawMessage = data
 			revisions, _ := systemConfigRevisions(dataDir)
-			writeJSONStatus(w, http.StatusOK, map[string]any{"config": document, "revisions": revisions, "restart_pending": ledger.Pending(), "poll_floors": pollFloors})
+			writeJSONStatus(w, http.StatusOK, map[string]any{"config": document, "revisions": revisions, "restart_pending": ledger.Pending(), "poll_floors": pollFloors, "port_titles": servicelogs.PortTitles(portManifestDir)})
 		case http.MethodPut:
 			if !requireHTTPS(w, r) {
 				return

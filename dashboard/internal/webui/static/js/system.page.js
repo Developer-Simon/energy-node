@@ -56,6 +56,7 @@
       form: {},
       saved: {},
       services: [],
+      portTitles: {},
       revisions: [],
       pending: [],
       session: null,
@@ -167,6 +168,7 @@
           this.revisions = Array.isArray(document.revisions) ? [...document.revisions].reverse() : [];
           this.pending = document.restart_pending || [];
           this.services = window.SystemModel.services(document.config, document.poll_floors || {});
+          this.portTitles = document.port_titles || {};
           this.repair = repairFor(schema, document.config);
           this.adopt(document.config, zone ? zone.timezone : undefined);
           if (this.loadedPort === undefined) this.loadedPort = this.saved['dashboard.port'];
@@ -328,9 +330,15 @@
         return String(value);
       },
 
-      // The name of a service or the dashboard. Home Assistant ports carry their id.
+      // The name of a service or the dashboard. Home Assistant ports carry their
+      // manifest title in the page language (then en, then de), else their id.
       serviceName(id) {
-        if (id.startsWith('ha_')) return id.slice(3).replace(/_/g, ' ');
+        if (id.startsWith('ha_')) {
+          const titles = this.portTitles[id];
+          const lang = window.I18n ? window.I18n.lang : 'de';
+          const title = titles && (titles[lang] || titles.en || titles.de);
+          return title || id.slice(3).replace(/_/g, ' ');
+        }
         return t(`settings.system.service.${id}`);
       },
 

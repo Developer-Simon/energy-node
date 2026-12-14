@@ -791,3 +791,61 @@ func TestServicesStatusListsKnownServices(t *testing.T) {
 		t.Fatalf("received_at %q: %v", shelly.ReceivedAt, err)
 	}
 }
+
+func TestSystemConfigGetReturnsPortTitles(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ha_forecast_solar.json", `{"service_id":"ha_forecast_solar","ha_port":{"title":{"de":"Solarprognose","en":"Solar forecast"}}}`)
+	write("ha_nordpool.json", `{"service_id":"ha_nordpool","ha_port":{}}`)
+	write("ha_broken.json", `{"service_id":"ha_broken","ha_port":`)
+	write("shelly.json", `{"service_id":"shelly","ha_port":{"title":{"en":"Shelly"}}}`)
+	previous := portManifestDir
+	portManifestDir = dir
+	t.Cleanup(func() { portManifestDir = previous })
+
+	router, _, _ := newSystemConfigTestRouter(t)
+	cookie, _ := loginAsAdmin(t, router)
+	recorder := getJSON(t, router, cookie, "/api/v1/system/config")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("GET status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var payload struct {
+		PortTitles map[string]map[string]string `json:"port_titles"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]map[string]string{
+		"ha_forecast_solar": {"de": "Solarprognose", "en": "Solar forecast"},
+	}
+	if !reflect.DeepEqual(payload.PortTitles, want) {
+		t.Fatalf("port_titles = %v, want %v", payload.PortTitles, want)
+	}
+}
+
+func TestSystemConfigGetPortTitlesWithoutManifestDir(t *testing.T) {
+	previous := portManifestDir
+	portManifestDir = filepath.Join(t.TempDir(), "missing")
+	t.Cleanup(func() { portManifestDir = previous })
+
+	router, _, _ := newSystemConfigTestRouter(t)
+	cookie, _ := loginAsAdmin(t, router)
+	recorder := getJSON(t, router, cookie, "/api/v1/system/config")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("GET status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var payload struct {
+		PortTitles map[string]map[string]string `json:"port_titles"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.PortTitles == nil || len(payload.PortTitles) != 0 {
+		t.Fatalf("port_titles = %v, want empty object", payload.PortTitles)
+	}
+}

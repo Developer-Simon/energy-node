@@ -234,7 +234,9 @@ current `restart_pending`.
 **`GET /api/v1/system/config`** returns
 `{"config": {…}, "revisions": ["<UTC timestamp>.json", …], "restart_pending": [...]}`.
 `restart_pending` lists the services that still wait for a restart after an
-earlier save, sorted. All `*_file` fields contain only the path, never the
+earlier save, sorted. `port_titles` maps each Home Assistant port (`ha_<domain>`)
+to the `title` of its port manifest, `{"de": "…", "en": "…"}`, read on every
+request. All `*_file` fields contain only the path, never the
 password itself. Not role-gated.
 
 **`PUT /api/v1/system/config`** (body limit 1 MiB):
