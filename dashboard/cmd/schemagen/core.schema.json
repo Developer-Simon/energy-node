@@ -98,7 +98,8 @@
         "node_device_id": {"type": "string", "minLength": 1, "title": "Node device ID", "description": "ID under which the node itself appears as a device in MQTT and Home Assistant. Must be energy_node."},
         "node_device_name": {"type": "string", "minLength": 1, "title": "Node display name", "description": "Name under which the node appears as a device in Home Assistant."},
         "node_poll_interval_s": {"type": "number", "exclusiveMinimum": 0, "title": "Node poll interval", "description": "Seconds between two readings of the node's system values."},
-        "node_diagnostic_poll_multiplier": {"type": "number", "exclusiveMinimum": 0, "title": "Node diagnostics multiplier", "description": "Diagnostic values of the node are read less often than its other values. The factor multiplies the node poll interval."}
+        "node_diagnostic_poll_multiplier": {"type": "number", "exclusiveMinimum": 0, "title": "Node diagnostics multiplier", "description": "Diagnostic values of the node are read less often than its other values. The factor multiplies the node poll interval."},
+        "companion_enabled": {"type": "boolean", "default": true, "title": "Companion port", "description": "Switch the port of the Home Assistant companion on or off. Off frees port 8081 for other uses."}
       }
     },
     "tailscale": {

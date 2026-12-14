@@ -1,4 +1,8 @@
 version,date,asset,v,note
+v0.12.3-pre.15,2026-12-14,css/manager.css,56,
+v0.12.3-pre.15,2026-12-14,css/system.css,1,
+v0.12.3-pre.15,2026-12-14,js/system-model.js,1,
+v0.12.3-pre.15,2026-12-14,js/system.page.js,1,
 v0.12.2-pre.14,2026-12-13,js/mqtt.page.js,14,
 v0.12.2-pre.13,2026-12-13,css/base.css,58,
 v0.12.2-pre.13,2026-12-13,js/compact-card-values.js,2,

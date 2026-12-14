@@ -51,6 +51,10 @@ Assistant must be able to reach port 8081 as well as the dashboard's port. The
 installer opens it in the firewall. Pairing fails with "Is port 8081 of the
 node reachable?" when it cannot be reached.
 
+The companion port can be switched off under Settings, System, in the card
+**Access to the dashboard**, with the switch **Home Assistant Companion**. Off
+frees port 8081 for other uses. While it is off, the integration cannot connect.
+
 The code never leaves the two systems. Both sides prove that they know it, and
 the proof is bound to the certificate of port 8081. The code therefore only
 works with this node.

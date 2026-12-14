@@ -104,6 +104,18 @@ func runBackupApply(src backup.Sources, startServices func() error) {
 	}
 }
 
+// companionPort liefert den Port des Companions. Eine gesetzte Umgebungsvariable
+// gewinnt, sonst ist der Port "0" (aus), wenn der Schalter aus ist, und 8081.
+func companionPort(env string, cfg appconfig.Config) string {
+	if env != "" {
+		return env
+	}
+	if cfg.Dashboard.CompanionEnabled != nil && !*cfg.Dashboard.CompanionEnabled {
+		return "0"
+	}
+	return "8081"
+}
+
 // prepareMQTT wandert eine alte, eigene Broker-Verbindung aus mqtt.json nach
 // mqtt-legacy.json. Nach einem Einspielen gehört sie dazu, daher läuft der
 // Schritt nach runBackupApply. Ein Fehler wird nur protokolliert, der Start
@@ -1473,10 +1485,7 @@ func main() {
 
 	// Second listener for the Home Assistant companion, TLS on its own port.
 	// "0" disables it. A certificate failure only disables this listener.
-	companionPort := os.Getenv("ENERGY_NODE_COMPANION_PORT")
-	if companionPort == "" {
-		companionPort = "8081"
-	}
+	companionPort := companionPort(os.Getenv("ENERGY_NODE_COMPANION_PORT"), cfg)
 	var companionHub *companion.Hub
 	var companionCert tls.Certificate
 	var companionFingerprint string
@@ -1538,6 +1547,7 @@ func main() {
 		ConfigReloader:       client,
 		ApplyLiveConfig:      applyLive,
 		RestartLedger:        restartLedger,
+		PollFloors:           perfFloors,
 		Auth:                 authManager,
 		AdminAuthWarningKey:  adminAuthWarningKey,
 		SystemActions:        systemExecutor,
@@ -1566,6 +1576,7 @@ func main() {
 		},
 		InstallerStateDir:     installerStateDir,
 		DpkgStatusPath:        os.Getenv("ENERGY_NODE_DPKG_STATUS"),
+		LocaltimePath:         os.Getenv("ENERGY_NODE_LOCALTIME"),
 		OSReleasePath:         os.Getenv("ENERGY_NODE_OS_RELEASE"),
 		DebianVersionPath:     os.Getenv("ENERGY_NODE_DEBIAN_VERSION"),
 		KernelReleasePath:     os.Getenv("ENERGY_NODE_KERNEL_RELEASE"),

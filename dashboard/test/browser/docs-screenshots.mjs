@@ -401,14 +401,12 @@ async function all() {
     // Tall enough for the whole connection card, so its save bar does not float over it.
     ['dashboard-settings-mqtt', 'settings-mqtt', 1500],
     ['dashboard-settings-tailscale', 'settings-tailscale', 988],
-    // Der Standardpfad der Passwortdatei steht im Bild, nicht der Demo-Pfad. Nur die Anzeige, nicht gespeichert.
+    // Die Zertifikatspfade der Sandbox liegen im Home des Rechners, das Bild zeigt die eines Geraets.
     ['dashboard-settings-system', 'settings-system', 997, async (page) => {
-      await page.evaluate(() => {
-        const label = [...document.querySelectorAll('label')].find((l) => l.textContent.trim().startsWith('Admin password file'));
-        const input = label?.control ?? label?.parentElement?.querySelector('input');
-        if (!input) throw new Error('Feld "Admin password file" nicht gefunden');
-        input.value = '/etc/energy-node-dashboard/auth.pw';
-      });
+      await page.locator('#settings-system input.sy-mono').evaluateAll((inputs) => inputs.forEach((input) => {
+        const file = input.value.endsWith('.key') ? 'tls.key' : 'tls.crt';
+        input.value = `/etc/energy-node-dashboard/${file}`;
+      }));
     }],
     // Die Aenderungen des Dashboards aufgeklappt, damit der Schalter
     // Highlights/Alles etwas zu zeigen hat.

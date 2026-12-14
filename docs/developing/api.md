@@ -169,8 +169,9 @@ For tests, `-config <path>` points to a different file.
 Saving through `PUT /api/v1/system/config` checks the values that depend on
 each other and answers a failed check with `config_rejected` (400). The
 response lists the services that need a restart in `restart_required` and the
-ones that received a reload in `reloaded`. Pending restarts stay in
-`restart_pending` until `POST /api/v1/system/services/restart` runs them. The
+ones that received a reload in `reloaded`. Pending restarts, from a save or
+from a change of the time zone, stay in `restart_pending` until
+`POST /api/v1/system/services/restart` runs them. The
 details are in [Settings and connections](api-settings.md).
 
 ### Files in the data directory

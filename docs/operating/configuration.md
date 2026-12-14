@@ -86,6 +86,7 @@ The file follows this JSON structure:
 | **Dashboard (Go)** | | | |
 | `dashboard.bind_address` | String | Go | Bind address (usually `0.0.0.0` for local and network access) |
 | `dashboard.port` | Integer | Go | HTTP port of the dashboard (default: 8080) |
+| `dashboard.companion_enabled` | Boolean | Go | Switches the Home Assistant companion port 8081 on or off. Off frees the port. A missing key means on. Set it under Settings, System, Access to the dashboard. The environment variable `ENERGY_NODE_COMPANION_PORT` still overrides it for demos and smoke tests |
 | `dashboard.client_id` | String | Go | Unique MQTT client ID of the dashboard |
 | `dashboard.device_identifier` | String | Go | No longer used. Still accepted so that older files stay valid, and not needed in new ones |
 | `dashboard.log_level` | String | Go | No longer used. Use `logging.level` instead. Still accepted so that older files stay valid, and not needed in new ones |
@@ -202,7 +203,7 @@ is no longer read. Use `logging.level` instead.
 
 When you save a configuration:
 
-1. The dashboard checks the file against the schema and the path allowlist, then checks the values that depend on each other. The checks for the HTTPS pair (certificate and key are both set or both empty), `dashboard.node_device_id` (must be `energy_node`), each `service_id` (must match its service key) and the ports (8081 belongs to the Home Assistant Companion, and the Shelly webhook port must not clash with it or with the dashboard port) run only when you save. They never run when the file is loaded.
+1. The dashboard checks the file against the schema and the path allowlist, then checks the values that depend on each other. The checks for the HTTPS pair (certificate and key are both set or both empty), `dashboard.node_device_id` (must be `energy_node`), each `service_id` (must match its service key) and the ports (the dashboard port must not be 8081 while the companion is on, and the Shelly webhook port must be neither 8081 nor the dashboard port) run only when you save. They never run when the file is loaded.
 2. It writes the previous file as a revision under `data_dir/revisions/system-config/`, then writes `config.json` atomically (to a temp file, then `rename`).
 3. It applies the live values itself, then publishes a message on `outstation/<service_id>/config/reload` for each affected service.
 4. The service loads the new configuration. On an error it keeps the old values and reports `runtime_status: rejected` with a reason.

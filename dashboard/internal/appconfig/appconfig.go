@@ -100,6 +100,9 @@ type DashboardSection struct {
 	NodeDeviceName               string     `json:"node_device_name"`
 	NodePollIntervalS            float64    `json:"node_poll_interval_s"`
 	NodeDiagnosticPollMultiplier float64    `json:"node_diagnostic_poll_multiplier"`
+	// CompanionEnabled schaltet den Port des Home Assistant Companions ab.
+	// Fehlt der Schluessel, ist der Companion an.
+	CompanionEnabled *bool `json:"companion_enabled,omitempty"`
 }
 
 // ServicePoll ist der Ausschnitt aus services.<name>, den internal/nodeagent

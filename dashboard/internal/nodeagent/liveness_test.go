@@ -104,6 +104,10 @@ func TestServiceStatusKeepsTheFullStatus(t *testing.T) {
 	got := a.ServiceStatus("apsystems")
 	want := ServiceRuntimeStatus{ServiceID: "apsystems", Received: true, Online: true, RuntimeStatus: "rejected",
 		Error: "kaputt", ErrorCode: "charge_source_required", ConfigRevision: "abc", AppliedRevision: "def"}
+	if got.ReceivedAt.IsZero() {
+		t.Fatal("ReceivedAt nach settings/status ist leer")
+	}
+	want.ReceivedAt = got.ReceivedAt
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -162,5 +166,20 @@ func TestServicePollsReturnsTheNewValues(t *testing.T) {
 	}
 	if _, ok := got["apsystems"]; ok {
 		t.Fatal("ServicePolls() still holds the replaced map entries")
+	}
+}
+
+func TestServiceStatusReceivedAtIsSetOnSettingsStatus(t *testing.T) {
+	now := time.Unix(10_000, 0)
+	a := livenessAgent(t, now)
+	if got := a.ServiceStatus("shelly").ReceivedAt; !got.IsZero() {
+		t.Fatalf("ReceivedAt ohne Nachricht = %v, erwartet Null-Zeit", got)
+	}
+	before := time.Now()
+	a.ObserveLiveness("outstation/shelly/settings/status", []byte(`{"last_update":9900,"runtime_status":"ok"}`))
+	after := time.Now()
+	got := a.ServiceStatus("shelly").ReceivedAt
+	if got.Before(before.Truncate(time.Second)) || got.After(after) {
+		t.Fatalf("ReceivedAt = %v, erwartet zwischen %v und %v", got, before, after)
 	}
 }

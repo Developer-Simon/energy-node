@@ -109,6 +109,12 @@ PING="/usr/bin/ping"
 GETENT="/usr/bin/getent"
 CURL="/usr/bin/curl"
 
+# Time zone for set-timezone. The test
+# scripts/tests/test_system_action_timezone.sh replaces these lines with a stub
+# and a temp zoneinfo tree, so keep each assignment on one line.
+TIMEDATECTL="/usr/bin/timedatectl"
+ZONEINFO="/usr/share/zoneinfo"
+
 # apply_bridge_config installs BRIDGE_STAGED as BRIDGE_TARGET and restarts
 # mosquitto, with two independent defenses against a compromised dashboard
 # process and one rollback path against a working-but-wrong configuration:
@@ -425,6 +431,24 @@ restart_service() {
   journal_unit "$key"
   "$SYSTEMCTL" is-enabled --quiet "$unit" || exit 66
   "$SYSTEMCTL" restart "$unit" || exit 1
+}
+
+# set_timezone NAME sets the system time zone to NAME, a zone file below
+# ZONEINFO such as Europe/Berlin. NAME is checked before timedatectl runs:
+# segments of a-z, A-Z, 0-9, _, + and -, joined by single slashes, at most 64
+# characters, no dot, no leading or trailing slash. The name must also be a
+# regular file (or a link to one) below ZONEINFO. Otherwise it exits 65.
+set_timezone() {
+  name="$1"
+  case "$name" in
+    ''|/*|*/|*//*) exit 65 ;;
+  esac
+  [ "${#name}" -le 64 ] || exit 65
+  case "$name" in
+    *[!A-Za-z0-9_+/-]*) exit 65 ;;
+  esac
+  [ -f "$ZONEINFO/$name" ] || exit 65
+  "$TIMEDATECTL" set-timezone "$name" || exit 1
 }
 
 # The Debian package installs the CLI to /usr/bin, the static tarball
@@ -1070,6 +1094,11 @@ case "${1:-}" in
       exit 64
     fi
     ;;
+  set-timezone)
+    if [ "$#" -ne 2 ]; then
+      exit 64
+    fi
+    ;;
   network-settings)
     if [ "$#" -ne 3 ]; then
       exit 64
@@ -1168,6 +1197,9 @@ case "$1" in
     ;;
   hotspot-secret)
     hotspot_secret
+    ;;
+  set-timezone)
+    set_timezone "$2"
     ;;
   *)
     exit 64

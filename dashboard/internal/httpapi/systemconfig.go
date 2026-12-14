@@ -9,14 +9,18 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/localize"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/schemaloc"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/servicelogs"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/systemactions"
 )
 
@@ -26,7 +30,7 @@ type ConfigReloader interface {
 	ReloadService(deviceID string) error
 }
 
-func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloader ConfigReloader, executor SystemActionExecutor, applyLive func(appconfig.Config), ledger *RestartLedger) http.HandlerFunc {
+func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloader ConfigReloader, executor SystemActionExecutor, applyLive func(appconfig.Config), ledger *RestartLedger, pollFloors map[string]float64) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -37,7 +41,7 @@ func handleSystemConfig(path, dataDir string, authManager *auth.Manager, reloade
 			}
 			var document json.RawMessage = data
 			revisions, _ := systemConfigRevisions(dataDir)
-			writeJSONStatus(w, http.StatusOK, map[string]any{"config": document, "revisions": revisions, "restart_pending": ledger.Pending()})
+			writeJSONStatus(w, http.StatusOK, map[string]any{"config": document, "revisions": revisions, "restart_pending": ledger.Pending(), "poll_floors": pollFloors, "port_titles": servicelogs.PortTitles(portManifestDir)})
 		case http.MethodPut:
 			if !requireHTTPS(w, r) {
 				return
@@ -144,6 +148,68 @@ func systemConfigRevisions(dataDir string) ([]string, error) {
 	}
 	sort.Strings(revisions)
 	return revisions, nil
+}
+
+// revisionNamePattern passt auf die Namen, die writeSystemConfigRevision
+// vergibt: UTC-Zeitstempel mit Millisekunden und .json.
+var revisionNamePattern = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\.json$`)
+
+// handleSystemConfigRevision liefert eine gespeicherte Revision der
+// System-Konfiguration. Wie das Speichern braucht es das Recht system_actions.
+// Der Name wird gegen revisionNamePattern geprueft, bevor eine Datei gelesen
+// wird, damit kein Pfad aus dem Revisionsordner herausfuehrt.
+func handleSystemConfigRevision(dataDir string, authManager *auth.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			methodNotAllowed(w, http.MethodGet)
+			return
+		}
+		if !requireRole(w, r, authManager, "system_actions", "forbidden", "error.forbidden.system_config_revision", "Revisionen der Konfiguration sind nur mit Systemrechten einsehbar") {
+			return
+		}
+		name := strings.TrimPrefix(r.URL.Path, "/api/v1/system/config/revisions/")
+		if !revisionNamePattern.MatchString(name) {
+			writeError(w, http.StatusBadRequest, "invalid_revision", "Ungültiger Revisionsname")
+			return
+		}
+		data, err := os.ReadFile(filepath.Join(dataDir, "revisions", "system-config", name))
+		if errors.Is(err, fs.ErrNotExist) {
+			writeError(w, http.StatusNotFound, "revision_not_found", "Revision nicht gefunden")
+			return
+		}
+		if err != nil {
+			writeErrorDetail(w, http.StatusInternalServerError, "revision_unreadable", err)
+			return
+		}
+		writeJSONStatus(w, http.StatusOK, map[string]any{"config": json.RawMessage(data)})
+	}
+}
+
+// handleServicesStatus liefert den letzten settings/status je Dienst, von dem
+// schon eine Meldung da ist. Ohne Knoten-Agent gibt es eine leere Antwort.
+func handleServicesStatus(agent *nodeagent.Agent) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			methodNotAllowed(w, http.MethodGet)
+			return
+		}
+		out := map[string]any{}
+		if agent != nil {
+			for _, service := range agent.ServiceLiveness(time.Now()) {
+				status := agent.ServiceStatus(service.ID)
+				if !status.Received {
+					continue
+				}
+				out[service.ID] = map[string]any{
+					"online":         status.Online,
+					"runtime_status": status.RuntimeStatus,
+					"error_code":     status.ErrorCode,
+					"received_at":    status.ReceivedAt,
+				}
+			}
+		}
+		writeJSON(w, out)
+	}
 }
 
 // writeSystemConfigRevision legt <dataDir>/revisions/system-config/<UTC-Zeitstempel>.json

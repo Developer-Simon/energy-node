@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"testing"
 )
@@ -66,6 +68,13 @@ func TestConfigChanges(t *testing.T) {
 			name: "dashboard.port",
 			mutate: func(d map[string]any) {
 				setConfigImpactPath(d, 8081, "dashboard", "port")
+			},
+			restart: []string{"dashboard"},
+		},
+		{
+			name: "dashboard.companion_enabled",
+			mutate: func(d map[string]any) {
+				setConfigImpactPath(d, false, "dashboard", "companion_enabled")
 			},
 			restart: []string{"dashboard"},
 		},
@@ -303,5 +312,47 @@ func checkConfigImpact(t *testing.T, got configImpact, restart, reload []string,
 	}
 	if got.Live != live {
 		t.Errorf("Live = %v, want %v", got.Live, live)
+	}
+}
+
+// configImpactFixtureRow ist eine Zeile aus dashboard/test/fixtures/config-impact.json:
+// der Wert unter path wird geaendert, targets sind die Neustartziele.
+type configImpactFixtureRow struct {
+	Field   string   `json:"field"`
+	Path    []string `json:"path"`
+	Value   any      `json:"value"`
+	Targets []string `json:"targets"`
+}
+
+// TestConfigImpactFixture prueft jede Zeile der Fixture, die auch die
+// Systemseite im Browser-Test nutzt, damit beide Seiten nicht auseinanderlaufen.
+func TestConfigImpactFixture(t *testing.T) {
+	raw, err := os.ReadFile("../../test/fixtures/config-impact.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []configImpactFixtureRow
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		t.Fatal(err)
+	}
+	// Dieselbe Grundlage wie in system-model.test.mjs: ein HA-Dienst und installed_services.
+	base := func(d map[string]any) {
+		setConfigImpactPath(d, map[string]any{"service_id": "ha_nina", "poll_interval_s": 25, "diagnostic_poll_multiplier": 7, "http_timeout_s": 2.5}, "services", "ha_nina")
+		setConfigImpactPath(d, true, "installed_services", "shelly")
+		setConfigImpactPath(d, false, "installed_services", "trucki")
+		setConfigImpactPath(d, true, "installed_services", "tailscale")
+	}
+	previous := documentWith(t, configImpactBasePath, base)
+	for _, row := range rows {
+		t.Run(row.Field, func(t *testing.T) {
+			next := documentWith(t, configImpactBasePath, func(d map[string]any) {
+				base(d)
+				setConfigImpactPath(d, row.Value, row.Path...)
+			})
+			got := configChanges([]byte(previous), []byte(next))
+			if !slices.Equal(got.Restart, row.Targets) {
+				t.Errorf("Restart = %v, want %v", got.Restart, row.Targets)
+			}
+		})
 	}
 }

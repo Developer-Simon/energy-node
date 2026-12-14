@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.3-pre.14 (2026-12-07)
+## v0.12.3-pre.15 (2026-12-07)
 
 ### Features
 
@@ -16,6 +16,16 @@
 - **automations:** forward notifications to Home Assistant (#334) (f3b7731)
 - **dashboard:** Select, text and button entities from Home Assistant discovery can be operated in the device view (#337) (ce0a5f5)
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
+- **dashboard:** add a switch for the companion port (702b29b)
+- **dashboard:** add the read routes for the system page (36ad901)
+- **dashboard:** let the system helper set the time zone (f9dd953)
+- **dashboard:** set the time zone from the dashboard (d389b32)
+- **dashboard:** add the model behind the new system page (8ff1e99)
+- **dashboard:** predict restarts and errors in the system page model (29c1b8f)
+- **dashboard:** add the component of the new system page (1683ae4)
+- **dashboard:** restart services and confirm applied values on the system page (4fff54a)
+- **dashboard:** name Home Assistant ports by their manifest title on the system page (c9b102c)
+- **dashboard:** replace the generated system form with a grouped page (#340)
 - **dashboard:** move a separate broker connection out of mqtt.json (c834ab9)
 - **dashboard:** install the broker password through the system action helper (1d15d27)
 - **dashboard:** change the broker for the dashboard and all services at once (5236621)
@@ -71,6 +81,9 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
+- **dashboard:** show the copied state on the path rows (c60f4cc)
+- **dashboard:** keep waiting for earlier saves and link only after a port change (f7a3808)
+- **dashboard:** lay out the system page cards and keep the own address choice (396da69)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** drop a stale legacy broker file (3078fbc)
@@ -114,12 +127,15 @@
 
 ### Documentation
 
+- **dashboard:** describe the new system page (9596ff6)
+- **dashboard:** update the system page screenshot (017f456)
 - **mqtt:** describe the single broker connection (0eb753f)
 - **mqtt:** drop the remaining mentions of the separate connection (eda4103)
 - **dashboard:** describe the status chip and bump the changed assets (97f7d92)
 
 ### Tests
 
+- **dashboard:** cover the system page in the smoke run (9a74d62)
 - **companion:** wait for the delivery mark before opening a second stream (db88016)
 - **smoke:** show the answer when the backup preview fails (e7ec624)
 - **demo:** add a device with select, text, box and button controls (8203279)
@@ -137,6 +153,9 @@
 
 ### Chores
 
+- **dashboard:** remove the old system form (a955f40)
+- **webui:** bump the cache marker of manager.css (da6e8ec)
+- **webui:** move the cache history rows to the new pre-release (202819e)
 - **webui:** bump the cache marker of the MQTT page (d86492b)
 - **webui:** move the cache marker of the MQTT page to the new pre-release (3591ef8)
 - **dashboard:** bump cache busting for the device controls (e9c79db)

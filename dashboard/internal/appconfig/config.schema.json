@@ -28,6 +28,12 @@
           "title": "MQTT client ID",
           "type": "string"
         },
+        "companion_enabled": {
+          "default": true,
+          "description": "Switch the port of the Home Assistant companion on or off. Off frees port 8081 for other uses.",
+          "title": "Companion port",
+          "type": "boolean"
+        },
         "device_identifier": {
           "description": "No longer used.",
           "minLength": 1,

@@ -174,6 +174,35 @@ func PortHacsUnits(manifestDir string) []string {
 	return units
 }
 
+// PortTitles returns the manifest titles of the Home Assistant ports in
+// manifestDir, keyed by service_id (ha_<domain>). Only manifests whose
+// service_id starts with ha_ and whose ha_port carries a non-empty title
+// count. A missing directory or a broken file is skipped.
+func PortTitles(manifestDir string) map[string]map[string]string {
+	titles := map[string]map[string]string{}
+	paths, _ := filepath.Glob(filepath.Join(manifestDir, "ha_*.json"))
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var manifest struct {
+			ServiceID string `json:"service_id"`
+			HAPort    struct {
+				Title map[string]string `json:"title"`
+			} `json:"ha_port"`
+		}
+		if json.Unmarshal(raw, &manifest) != nil {
+			continue
+		}
+		if !strings.HasPrefix(manifest.ServiceID, "ha_") || len(manifest.HAPort.Title) == 0 {
+			continue
+		}
+		titles[manifest.ServiceID] = manifest.HAPort.Title
+	}
+	return titles
+}
+
 // Validate checks every field against the allowlists. The cursor must match
 // what the helper accepts (prefix "s=", at most 256 characters, only
 // [A-Za-z0-9=;]), so an invalid cursor is rejected before any sudo call.

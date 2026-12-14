@@ -60,7 +60,9 @@ poll does not depend on the shared cycle hitting its short wake window. This
 wake webhook is off by default:
 
 1. Enable it in the shelly service config with `webhook_enabled: true` and
-   `webhook_port` (default `8082`).
+   `webhook_port` (default `8082`). On the dashboard, the same two settings are
+   the switch **Wake-up message** and its port under Settings, System, Services,
+   Shelly. Saving a change to either restarts the Shelly service.
 2. Open the port in the firewall. The installer only does this when you tick
    **Shelly wake webhook in the firewall** on its configuration screen (step
    35, `scripts/bootstrap/35-ufw-shelly-webhook.sh`). It is off by default,

@@ -15,6 +15,7 @@ type serviceState struct {
 	online     bool
 	lastUpdate int64 // unix seconds aus settings/status
 	received   bool  // mindestens ein settings/status gesehen
+	receivedAt time.Time
 	status     statusPayload
 }
 
@@ -33,15 +34,16 @@ type statusPayload struct {
 // ServiceRuntimeStatus ist das Ergebnis des letzten Ladeversuchs eines
 // Dienstes, wie er es retained auf settings/status meldet.
 type ServiceRuntimeStatus struct {
-	ServiceID       string   `json:"service_id"`
-	Received        bool     `json:"received"`
-	Online          bool     `json:"online"`
-	RuntimeStatus   string   `json:"runtime_status"`
-	Error           string   `json:"error"`
-	ErrorCode       string   `json:"error_code"`
-	ConfigRevision  string   `json:"config_revision"`
-	AppliedRevision string   `json:"applied_revision"`
-	PollRoundS      *float64 `json:"poll_round_s,omitempty"`
+	ServiceID       string    `json:"service_id"`
+	Received        bool      `json:"received"`
+	Online          bool      `json:"online"`
+	RuntimeStatus   string    `json:"runtime_status"`
+	Error           string    `json:"error"`
+	ErrorCode       string    `json:"error_code"`
+	ConfigRevision  string    `json:"config_revision"`
+	AppliedRevision string    `json:"applied_revision"`
+	PollRoundS      *float64  `json:"poll_round_s,omitempty"`
+	ReceivedAt      time.Time `json:"received_at"`
 }
 
 type liveness struct {
@@ -121,6 +123,7 @@ func (a *Agent) ObserveLiveness(topic string, payload []byte) {
 			return
 		}
 		st.received = true
+		st.receivedAt = time.Now()
 		st.status = s
 		if s.LastUpdate != nil {
 			st.lastUpdate = *s.LastUpdate
@@ -187,6 +190,7 @@ func (a *Agent) ServiceStatus(id string) ServiceRuntimeStatus {
 	out.ConfigRevision = st.status.ConfigRevision
 	out.AppliedRevision = st.status.AppliedRevision
 	out.PollRoundS = st.status.PollRoundS
+	out.ReceivedAt = st.receivedAt
 	return out
 }
 

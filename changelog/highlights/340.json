@@ -1,0 +1,53 @@
+{
+  "de": {
+    "*": "Neue Systemseite mit Neustart, Zeitzone, Diensteinstellungen und technischen Details"
+  },
+  "en": {
+    "*": "Replace the generated system form with a grouped page"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "page": "system",
+          "panel": "settings-panel",
+          "target": "system-actions",
+          "text": {
+            "de": "Hier startest du das Dashboard, alle Dienste oder das Gerät neu oder schaltest es aus. Einen einzelnen Dienst startest du in seiner Zeile unter Dienste neu.",
+            "en": "Restart the dashboard, all services or the device here, or power it off. A single service restarts from its row under Services."
+          },
+          "title": {
+            "de": "Neustart an einem Ort",
+            "en": "Restart from one place"
+          }
+        },
+        {
+          "page": "system",
+          "panel": "settings-panel",
+          "target": "system-timezone",
+          "text": {
+            "de": "Die Zeitzone des Geräts stellst du jetzt hier ein. Danach richten sich Zeitregeln und der Tageswechsel.",
+            "en": "You can now set the time zone of the device here. Time rules and the day change follow it."
+          },
+          "title": {
+            "de": "Zeitzone",
+            "en": "Time zone"
+          }
+        },
+        {
+          "page": "system",
+          "panel": "settings-panel",
+          "target": "system-details",
+          "text": {
+            "de": "Hier siehst du, was der Installer eingerichtet hat, und holst frühere Stände der Einstellungen zurück. Zurückholen füllt das Formular, gültig wird es mit Speichern.",
+            "en": "See what the installer set up and bring back an earlier state of the settings. Bringing back fills the form, saving applies it."
+          },
+          "title": {
+            "de": "Technische Details",
+            "en": "Technical details"
+          }
+        }
+      ]
+    }
+  }
+}
