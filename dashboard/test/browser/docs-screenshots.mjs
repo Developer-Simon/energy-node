@@ -401,8 +401,13 @@ async function all() {
     // Tall enough for the whole connection card, so its save bar does not float over it.
     ['dashboard-settings-mqtt', 'settings-mqtt', 1500],
     ['dashboard-settings-tailscale', 'settings-tailscale', 988],
-    // Die Systemseite zeigt die Passwortdatei nur in den technischen Details, die zugeklappt bleiben.
-    ['dashboard-settings-system', 'settings-system', 997],
+    // Die Zertifikatspfade der Sandbox liegen im Home des Rechners, das Bild zeigt die eines Geraets.
+    ['dashboard-settings-system', 'settings-system', 997, async (page) => {
+      await page.locator('#settings-system input.sy-mono').evaluateAll((inputs) => inputs.forEach((input) => {
+        const file = input.value.endsWith('.key') ? 'tls.key' : 'tls.crt';
+        input.value = `/etc/energy-node-dashboard/${file}`;
+      }));
+    }],
     // Die Aenderungen des Dashboards aufgeklappt, damit der Schalter
     // Highlights/Alles etwas zu zeigen hat.
     ['dashboard-settings-versions', 'settings-versions', 1200, async (page) => {
