@@ -7,7 +7,7 @@ title: "Home Assistant integration — HACS mirror repo & release runbook"
 Home Assistant integrations in this monorepo (`battery_soc`, `energy_node_icons` and `energy_node_companion`) are
 distributed to users through **separate, public GitHub repos** wired for HACS. Those mirror
 repos are *derived artifacts*: they are assembled from this monorepo by
-`scripts/publish_mirror.sh` and never edited by hand.
+`scripts/release/publish_mirror.sh` and never edited by hand.
 
 - **Source of truth:** this monorepo.
 - **Mirror repos:** 
@@ -15,9 +15,9 @@ repos are *derived artifacts*: they are assembled from this monorepo by
   - [`Developer-Simon/ha-energy-node-icons`](https://github.com/Developer-Simon/ha-energy-node-icons) — the public, HACS-facing repo for `energy_node_icons`.
   - [`Developer-Simon/ha-energy-node-companion`](https://github.com/Developer-Simon/ha-energy-node-companion) — the public, HACS-facing repo for `energy_node_companion` (history exchange peer, later the dashboard panel).
   
-  All are assembled from here by `scripts/publish_mirror.sh` (pass `--component battery_soc`, `--component energy_node_icons` or `--component energy_node_companion`).
+  All are assembled from here by `scripts/release/publish_mirror.sh` (pass `--component battery_soc`, `--component energy_node_icons` or `--component energy_node_companion`).
 - **Shared core:** `libs/battery_soc_core/` → vendored into the integration by
-  `scripts/vendor_core.py` (drift-guarded by the CI job *Vendored artefacts in
+  `scripts/ha/vendor_core.py` (drift-guarded by the CI job *Vendored artefacts in
   sync* and `integrations/homeassistant/tests/test_vendor_sync.py`).
 - **Test venvs:** the plain suites run in `.venv`; the Home Assistant suite
   needs its own `.venv-ha` (HA's pytest plugins conflict with the plain
@@ -29,7 +29,7 @@ repos are *derived artifacts*: they are assembled from this monorepo by
   - `integrations/homeassistant/mirror/energy_node_companion/release.env` — `OWNER=Developer-Simon`, `REPO=ha-energy-node-companion`, `HA_MIN_VERSION`, `MIRROR_PATH=/home/simon/dev/ha-energy-node-companion`, `CHANGELOG_TARGET=ha-energy-node-companion`, `CHANGELOG_PATH=integrations/homeassistant/custom_components/energy_node_companion/CHANGELOG.md`.
 - **Real HACS/hassfest validation:** runs as GitHub Actions **in the mirror
   repo** (`.github/workflows/validate.yml`), not here.
-  `scripts/check_mirror_manifest.py` is only a fast offline pre-check.
+  `scripts/release/check_mirror_manifest.py` is only a fast offline pre-check.
 
 Local mirror checkout used below: `../ha-battery-soc` (a sibling of this
 repository's working copy).
@@ -57,13 +57,13 @@ history is imported from here. Repeat this once for each component.
    base file should not ship placeholders.)
 6. First publish (assembles into the sibling `../ha-battery-soc` by default):
    - the very first time the branch does not exist on `origin` yet, so push it
-     by hand: `scripts/publish_mirror.sh --component battery_soc --version 0.1.0` (a bare sync commit,
+     by hand: `scripts/release/publish_mirror.sh --component battery_soc --version 0.1.0` (a bare sync commit,
      no tag) then `git -C ../ha-battery-soc push -u origin main --follow-tags`
      and `gh release create v0.1.0 --repo Developer-Simon/ha-battery-soc --title v0.1.0 --notes-file <(...)`.
-   - every later release: `scripts/publish_mirror.sh --component battery_soc --release` (version taken
+   - every later release: `scripts/release/publish_mirror.sh --component battery_soc --release` (version taken
      from `manifest.json`) regenerates the changelog, commits + tags the
      mirror, pushes branch + tag **and** starts the mirror's release
-     workflow, which creates the GitHub Release, in one step. A plain `scripts/publish_mirror.sh --component battery_soc --push` (no `--release`) only
+     workflow, which creates the GitHub Release, in one step. A plain `scripts/release/publish_mirror.sh --component battery_soc --push` (no `--release`) only
      syncs the tree and pushes the branch — no tag, no Release.
 7. Set GitHub **repo topics** on the mirror (HACS rejects a repo with none):
    `gh repo edit Developer-Simon/ha-battery-soc --add-topic home-assistant --add-topic hacs --add-topic home-assistant-integration --add-topic lifepo4 --add-topic battery`
@@ -109,7 +109,7 @@ the Release, the workflow checks the tagged tree for `[%schema:...%]`
 placeholders. In the monorepo, the English strings of `battery_soc` keep the
 field descriptions it shares with the MQTT service as such placeholders
 (source: `services/battery_soc/battery_soc_devices.schema.json`, see
-`scripts/render_ha_descriptions.py`). `publish_mirror.sh` renders them into the
+`scripts/ha/render_ha_descriptions.py`). `publish_mirror.sh` renders them into the
 mirror tree when `release.env` sets `SCHEMA_DESCRIPTIONS`. A tree published
 some other way, with placeholders left, gets no Release.
 
@@ -148,7 +148,7 @@ from the `release.env` file of the chosen component (use `--component` to select
 ### From GitHub Actions (preferred)
 
 The **HA Mirror Release** workflow (`.github/workflows/ha-mirror-release.yml`)
-runs the same `scripts/publish_mirror.sh` as the local steps below, so a
+runs the same `scripts/release/publish_mirror.sh` as the local steps below, so a
 release looks the same whichever way you cut it.
 
 One-time setup: create a fine-grained personal access token with
@@ -195,17 +195,17 @@ the change and set **Pre-release** to a mirror branch name, for example
 The mirror's `main` and the component's changelog stay untouched. `X.Y.Z` must
 not be released yet. Pre-releases may run from any monorepo branch, and dry
 run shows the beta version it would publish. Locally the same is
-`scripts/publish_mirror.sh --component battery_soc --prerelease prerelease/dc-systems`.
+`scripts/release/publish_mirror.sh --component battery_soc --prerelease prerelease/dc-systems`.
 The mirror's release workflow must already be on the mirror's `main`, since
 GitHub only starts a workflow that the default branch knows.
 
 ### For `battery_soc`:
 
 1. Land the change in `libs/battery_soc_core/` (or directly in the integration),
-   then `.venv/bin/python scripts/vendor_core.py` and stage the result.
+   then `.venv/bin/python scripts/ha/vendor_core.py` and stage the result.
 2. `cd integrations/homeassistant && ../../.venv-ha/bin/pytest -q`
    (whole HA suite, including the drift and mirror-template checks).
-3. `.venv/bin/python scripts/check_mirror_manifest.py --component battery_soc`
+3. `.venv/bin/python scripts/release/check_mirror_manifest.py --component battery_soc`
 4. `version` in
    `integrations/homeassistant/custom_components/battery_soc/manifest.json`
    (**bare** semver, no leading `v`) has its patch bumped on the PR branch by
@@ -215,7 +215,7 @@ GitHub only starts a workflow that the default branch knows.
    hand-edited. `CHANGELOG.md` (in `integrations/homeassistant/CHANGELOG.md`)
    is generated the same way as the other components, grouped by major.minor into
    `## vX.Y.Z (date)` sections. **`publish_mirror.sh --component battery_soc --release` runs
-   `scripts/generate_changelog.sh ha-integration` for you** and stages the
+   `scripts/release/generate_changelog.sh ha-integration` for you** and stages the
    result in the monorepo (you commit it with the version bump), then slices
    the Release notes out of the matching section — no need to run it by hand
    first. `v0.1.0`-`v0.1.4` predate this automation and were written by hand as
@@ -223,7 +223,7 @@ GitHub only starts a workflow that the default branch knows.
    `generate_changelog.sh` (`min_freeze="v0.2"` for `ha-integration`) keeps
    that history frozen exactly as written on every regeneration, even
    without passing `--freeze-before` — do not lower it.
-5. `scripts/publish_mirror.sh --component battery_soc --release`
+5. `scripts/release/publish_mirror.sh --component battery_soc --release`
    (regenerates + stages the changelog, commits + tags the mirror, pushes
    `main` + the tag, then starts the mirror's release workflow, which creates
    `vX.Y.Z` with the changelog section as the body). The version defaults to the `manifest.json` `version`
@@ -243,9 +243,9 @@ The process is similar, but includes icon regeneration:
    - Verify no drift: `python3 scripts/icons/flatten_icons.py --check` (exit 0 = OK).
    - Commit the updated source and JS module.
 3. Run the integration tests: `cd integrations/homeassistant && ../../.venv-ha/bin/pytest -q`.
-4. `.venv/bin/python scripts/check_mirror_manifest.py --component energy_node_icons`
+4. `.venv/bin/python scripts/release/check_mirror_manifest.py --component energy_node_icons`
 5. Version in `integrations/homeassistant/custom_components/energy_node_icons/manifest.json` follows the same auto-bump scheme as `battery_soc`.
-6. `scripts/publish_mirror.sh --component energy_node_icons --release` (regenerates the changelog, commits + tags the mirror, pushes branch + tag and starts the mirror's release workflow). The version defaults to the `manifest.json` `version` field; pass `--version X.Y.Z` only to override.
+6. `scripts/release/publish_mirror.sh --component energy_node_icons --release` (regenerates the changelog, commits + tags the mirror, pushes branch + tag and starts the mirror's release workflow). The version defaults to the `manifest.json` `version` field; pass `--version X.Y.Z` only to override.
 7. Then commit the staged `integrations/homeassistant/custom_components/energy_node_icons/CHANGELOG.md` in the monorepo.
 
 The `CHANGELOG.md` is generated into `custom_components/energy_node_icons/CHANGELOG.md` (see the `release.env` `CHANGELOG_TARGET` and `CHANGELOG_PATH`).

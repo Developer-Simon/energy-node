@@ -144,7 +144,7 @@ schema. The schema text is the English text and the fallback.
   that every UI language has a schema catalog.
 - **Home Assistant:** the German HA strings of `battery_soc` take the shared
   field descriptions from this catalog (see
-  `scripts/render_ha_descriptions.py`).
+  `scripts/ha/render_ha_descriptions.py`).
 
 ## Redeploy screen
 

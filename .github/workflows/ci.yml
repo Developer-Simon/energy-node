@@ -519,11 +519,11 @@ jobs:
           python-version: "3.12"
       # Both scripts are stdlib-only and regenerate a checked-in copy;
       # --check exits non-zero when the copy has drifted from its source.
-      - run: python scripts/vendor_core.py --check
-      - run: python scripts/vendor_card.py --check
+      - run: python scripts/ha/vendor_core.py --check
+      - run: python scripts/ha/vendor_card.py --check
       # The HA integration's shared field descriptions are [%schema:...%]
       # placeholders into the battery_soc service schema.
-      - run: python scripts/render_ha_descriptions.py --check
+      - run: python scripts/ha/render_ha_descriptions.py --check
       # Stdlib-only check path: the geometry libraries the generator needs are
       # imported lazily and are not installed here.
       - run: python scripts/icons/flatten_icons.py --check

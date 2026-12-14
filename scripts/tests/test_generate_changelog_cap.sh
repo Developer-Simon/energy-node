@@ -14,9 +14,9 @@ git -C "$tmp" init -q
 git -C "$tmp" config user.email t@t
 git -C "$tmp" config user.name t
 
-mkdir -p "$tmp/scripts"
-cp "$repo/scripts/generate_changelog.sh" "$tmp/scripts/generate_changelog.sh"
-script="$tmp/scripts/generate_changelog.sh"
+mkdir -p "$tmp/scripts/release"
+cp "$repo/scripts/release/generate_changelog.sh" "$tmp/scripts/release/generate_changelog.sh"
+script="$tmp/scripts/release/generate_changelog.sh"
 
 commit() { git -C "$tmp" add -A && git -C "$tmp" commit -qm "$1"; }
 gen() { ( cd "$tmp" && bash "$script" "$@" ); }

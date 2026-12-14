@@ -48,7 +48,7 @@ To add a finding:
 `libs/battery_soc_core/tests/test_dashboard_catalog_parity.py` fails when the
 core catalog and a dashboard catalog differ in keys or placeholders. If a
 finding has no params, the dashboard shows the German `message` as the fallback.
-Run `.venv/bin/python3 scripts/vendor_core.py` afterwards, so the Home Assistant
+Run `.venv/bin/python3 scripts/ha/vendor_core.py` afterwards, so the Home Assistant
 integration gets the new `messages.py`.
 
 ## Go: dashboard and installer

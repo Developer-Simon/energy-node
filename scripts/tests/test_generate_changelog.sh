@@ -12,9 +12,9 @@ git -C "$tmp" config user.name t
 
 # generate_changelog.sh resolves the repo root from its own location, so run a
 # copy that lives inside the throwaway repo.
-mkdir -p "$tmp/scripts"
-cp "$repo/scripts/generate_changelog.sh" "$tmp/scripts/generate_changelog.sh"
-script="$tmp/scripts/generate_changelog.sh"
+mkdir -p "$tmp/scripts/release"
+cp "$repo/scripts/release/generate_changelog.sh" "$tmp/scripts/release/generate_changelog.sh"
+script="$tmp/scripts/release/generate_changelog.sh"
 cl="$tmp/dashboard/CHANGELOG.md"
 
 commit() { git -C "$tmp" add -A && git -C "$tmp" commit -qm "$1"; }
@@ -419,9 +419,9 @@ rel="$(mktemp -d)"
 git -C "$rel" init -q
 git -C "$rel" config user.email t@t
 git -C "$rel" config user.name t
-mkdir -p "$rel/scripts" "$rel/dashboard"
-cp "$repo/scripts/generate_changelog.sh" "$rel/scripts/generate_changelog.sh"
-rgen() { ( cd "$rel" && bash scripts/generate_changelog.sh "$@" ) >/dev/null; }
+mkdir -p "$rel/scripts/release" "$rel/dashboard"
+cp "$repo/scripts/release/generate_changelog.sh" "$rel/scripts/release/generate_changelog.sh"
+rgen() { ( cd "$rel" && bash scripts/release/generate_changelog.sh "$@" ) >/dev/null; }
 rcommit() { git -C "$rel" add -A && git -C "$rel" commit -qm "$1"; }
 rcl="$rel/dashboard/CHANGELOG.md"
 echo v0.7.0 > "$rel/dashboard/VERSION"; echo a > "$rel/dashboard/a.js"
@@ -459,9 +459,9 @@ hl="$(mktemp -d)"
 git -C "$hl" init -q
 git -C "$hl" config user.email t@t
 git -C "$hl" config user.name t
-mkdir -p "$hl/scripts" "$hl/dashboard" "$hl/installer"
-cp "$repo/scripts/generate_changelog.sh" "$hl/scripts/generate_changelog.sh"
-hgen() { ( cd "$hl" && bash scripts/generate_changelog.sh "$@" ) >/dev/null; }
+mkdir -p "$hl/scripts/release" "$hl/dashboard" "$hl/installer"
+cp "$repo/scripts/release/generate_changelog.sh" "$hl/scripts/release/generate_changelog.sh"
+hgen() { ( cd "$hl" && bash scripts/release/generate_changelog.sh "$@" ) >/dev/null; }
 hcommit() { git -C "$hl" add -A && git -C "$hl" commit -qm "$@"; }
 hfail() { rm -rf "$hl"; fail "$1"; }
 hcl="$hl/dashboard/CHANGELOG.md"
@@ -500,7 +500,7 @@ prgen() {
   ( cd "$hl" && CHANGELOG_PR_NUMBER=9 \
       CHANGELOG_PR_TITLE="feat(dashboard): split the changelog into highlights and details" \
       CHANGELOG_PR_BODY_FILE="$hl/pr-body.txt" CHANGELOG_PR_BASE="$pr_base" \
-      bash scripts/generate_changelog.sh "$@" ) >/dev/null
+      bash scripts/release/generate_changelog.sh "$@" ) >/dev/null
 }
 prgen dashboard
 prgen installer
@@ -543,13 +543,13 @@ hcommit "feat(dashboard): edge cases"
 printf 'Highlights:\r\n- Note: the colon is part of the text.\r\nThis line ends the block.\r\n- dashboard: never read\r\n' > "$hl/pr-body.txt"
 ( cd "$hl" && CHANGELOG_PR_NUMBER=10 CHANGELOG_PR_TITLE='feat(dashboard): edge cases' \
     CHANGELOG_PR_BODY_FILE="$hl/pr-body.txt" CHANGELOG_PR_BASE="$pr_base" \
-    bash scripts/generate_changelog.sh dashboard ) >/dev/null
+    bash scripts/release/generate_changelog.sh dashboard ) >/dev/null
 grep -qxF -- "- **dashboard:** Note: the colon is part of the text. (#10)" "$hcl" \
   || hfail "a CRLF body or an unknown prefix broke the custom highlight"
 grep -q "never read" "$hcl" && hfail "a line after the end of the block was read"
 ( cd "$hl" && CHANGELOG_PR_NUMBER=10 CHANGELOG_PR_TITLE='feat(dashboard): keep `$(touch pwned)` and "quotes"' \
     CHANGELOG_PR_BODY_FILE="$hl/missing.txt" CHANGELOG_PR_BASE="$pr_base" \
-    bash scripts/generate_changelog.sh dashboard ) >/dev/null
+    bash scripts/release/generate_changelog.sh dashboard ) >/dev/null
 [ -e "$hl/pwned" ] && hfail "the PR title was executed"
 grep -qxF -- '- **dashboard:** keep `$(touch pwned)` and "quotes" (#10)' "$hcl" \
   || hfail "a title with shell syntax did not land literally"

@@ -328,7 +328,7 @@
        EnergyCardScripts-Bereich folgt und window.BatteryCardCore beim Laden
        liest. Wie energy-model.js nur geladen, wenn eine der Karten dieser
        Gruppe im Layout steht. Dieselbe Datei wandert per
-       scripts/vendor_card.py in die HA-Integration. */}}
+       scripts/ha/vendor_card.py in die HA-Integration. */}}
   <script src="{{.BasePath}}/static/js/battery-card-core.js?v=4" defer></script>
   {{range .EnergyCardScripts}}<script src="{{.}}" defer></script>
   {{end}}{{end}}

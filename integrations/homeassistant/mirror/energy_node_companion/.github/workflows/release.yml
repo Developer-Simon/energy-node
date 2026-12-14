@@ -1,6 +1,6 @@
 name: Release
 
-# Started by scripts/publish_mirror.sh in the energy-node monorepo after it
+# Started by scripts/release/publish_mirror.sh in the energy-node monorepo after it
 # pushed the release commit and tag. The release is only created once the
 # tree is fully rendered: the monorepo keeps shared field descriptions as
 # [%schema:...%] placeholders, and publishing must have replaced every one.
@@ -34,7 +34,7 @@ jobs:
       - name: No unrendered schema placeholders
         run: |
           if grep -rnE '\[%schema:[a-z0-9_]+%\]' custom_components; then
-            echo "::error::Unrendered [%schema:...%] placeholders. Publish through scripts/publish_mirror.sh in the monorepo."
+            echo "::error::Unrendered [%schema:...%] placeholders. Publish through scripts/release/publish_mirror.sh in the monorepo."
             exit 1
           fi
 

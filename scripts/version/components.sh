@@ -27,7 +27,7 @@ COMPONENTS=(
   "installer/webui/:installer/webui/VERSION"
 )
 
-# Targets for scripts/generate_changelog.sh, in the order version-bump.yml
+# Targets for scripts/release/generate_changelog.sh, in the order version-bump.yml
 # runs them. The list lives in version-bump.yml (CHANGELOG_TARGETS); the test
 # scripts/tests/test_components_table.py keeps both equal, so change them together.
 # shellcheck disable=SC2034 # read by sourcing scripts, not by this file
@@ -69,7 +69,7 @@ component_touched() {
   local filtered other other_prefix
   filtered="$(printf '%s\n' "${files}" | grep "^${dir_prefix}" || true)"
   filtered="$(printf '%s\n' "${filtered}" | grep -v "^${version_file}$" || true)"
-  # CHANGELOG.md is a generated artefact (scripts/generate_changelog.sh) - a
+  # CHANGELOG.md is a generated artefact (scripts/release/generate_changelog.sh) - a
   # changelog-only change must not bump the component.
   filtered="$(printf '%s\n' "${filtered}" | grep -v "^${dir_prefix}CHANGELOG.md$" || true)"
   # Die Geraeteliste eines Dienstes (services/<dienst>/<name>_devices.json) ist

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Offline pre-publish sanity checks for the HACS mirror.
 
-Run before scripts/publish_mirror.sh. No Home Assistant source, no network --
+Run before scripts/release/publish_mirror.sh. No Home Assistant source, no network --
 just the things hassfest / hacs/action would reject, checked locally. Prints
 every failure and exits non-zero.
 
-    .venv/bin/python scripts/check_mirror_manifest.py [--component NAME]
+    .venv/bin/python scripts/release/check_mirror_manifest.py [--component NAME]
 
 --component defaults to 'battery_soc' (the others: 'energy_node_icons', 'energy_node_companion').
 

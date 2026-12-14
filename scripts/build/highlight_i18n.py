@@ -13,7 +13,7 @@ Beide haben die Form {"<PR>": {"de": {...}}}. Eine Datei <PR>.json ueberschreibt
 den Eintrag aus diesen Dateien fuer die Sprachen, die sie enthaelt.
 
 "*" gilt fuer jede Komponente ohne eigene Zeile, wie eine Zeile ohne Ziel im
-Block "Highlights:" der Squash-Nachricht (scripts/generate_changelog.sh). Jeder
+Block "Highlights:" der Squash-Nachricht (scripts/release/generate_changelog.sh). Jeder
 andere Schluessel ist ein Ziel von generate_changelog.sh (Spalte "target" in
 scripts/version/components.json).
 

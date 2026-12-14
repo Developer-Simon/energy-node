@@ -13,7 +13,7 @@ trap cleanup EXIT
 git -C "$tmp" init -q
 mkdir -p "$tmp/keep"; echo x > "$tmp/keep/x"; git -C "$tmp" add -A; git -C "$tmp" -c user.email=t@t -c user.name=t commit -qm init
 
-bash "$repo/scripts/publish_mirror.sh" --component battery_soc --mirror-path "$tmp" --version 9.9.9 --dry-run
+bash "$repo/scripts/release/publish_mirror.sh" --component battery_soc --mirror-path "$tmp" --version 9.9.9 --dry-run
 
 test -f "$tmp/custom_components/battery_soc/manifest.json"
 grep -q '"version": "9.9.9"' "$tmp/custom_components/battery_soc/manifest.json"
@@ -39,7 +39,7 @@ echo "OK battery_soc"
 rm -rf "$tmp/custom_components" "$tmp/.github" "$tmp/docs"
 mkdir -p "$tmp/keep"; echo x > "$tmp/keep/x"; git -C "$tmp" add -A; git -C "$tmp" -c user.email=t@t -c user.name=t commit -qm clean
 
-bash "$repo/scripts/publish_mirror.sh" --component energy_node_icons --mirror-path "$tmp" --version 9.9.9 --dry-run
+bash "$repo/scripts/release/publish_mirror.sh" --component energy_node_icons --mirror-path "$tmp" --version 9.9.9 --dry-run
 
 test -f "$tmp/custom_components/energy_node_icons/manifest.json"
 grep -q '"version": "9.9.9"' "$tmp/custom_components/energy_node_icons/manifest.json"
@@ -55,7 +55,7 @@ echo "OK energy_node_icons"
 
 rm -rf "$tmp/custom_components" "$tmp/.github" "$tmp/docs"
 
-bash "$repo/scripts/publish_mirror.sh" --component energy_node_companion --mirror-path "$tmp" --version 9.9.9 --dry-run
+bash "$repo/scripts/release/publish_mirror.sh" --component energy_node_companion --mirror-path "$tmp" --version 9.9.9 --dry-run
 
 test -f "$tmp/custom_components/energy_node_companion/manifest.json"
 grep -q '"version": "9.9.9"' "$tmp/custom_components/energy_node_companion/manifest.json"
@@ -87,14 +87,14 @@ export GH_LOG="$tmp/gh.log"
 changelog="integrations/homeassistant/CHANGELOG.md"
 changelog_before="$(git -C "$repo" diff --cached -- "$changelog"; git -C "$repo" diff -- "$changelog")"
 
-out="$(bash "$repo/scripts/publish_mirror.sh" --component battery_soc --mirror-path "$m" \
+out="$(bash "$repo/scripts/release/publish_mirror.sh" --component battery_soc --mirror-path "$m" \
   --version 9.9.9 --prerelease prerelease/test --dry-run)"
 grep -q 'would publish v9.9.9-b2 to mirror branch prerelease/test' <<<"$out" \
   || { echo "dry run did not report the next beta"; exit 1; }
 [ "$(git -C "$m" rev-parse --abbrev-ref HEAD)" = main ] || { echo "dry run switched the branch"; exit 1; }
 git -C "$m" reset -q --hard; git -C "$m" clean -qfd
 
-PATH="$tmp/bin:$PATH" bash "$repo/scripts/publish_mirror.sh" --component battery_soc \
+PATH="$tmp/bin:$PATH" bash "$repo/scripts/release/publish_mirror.sh" --component battery_soc \
   --mirror-path "$m" --version 9.9.9 --prerelease prerelease/test >/dev/null
 
 git -C "$tmp/origin.git" rev-parse -q --verify refs/tags/v9.9.9-b2 >/dev/null || { echo "beta tag not pushed"; exit 1; }
@@ -108,16 +108,16 @@ grep -q 'workflow run release.yml .*--ref prerelease/test .*-f tag=v9.9.9-b2 .*-
   || { echo "pre-release touched the monorepo changelog"; exit 1; }
 
 # a second beta continues the branch; a released version and main are refused
-PATH="$tmp/bin:$PATH" bash "$repo/scripts/publish_mirror.sh" --component battery_soc \
+PATH="$tmp/bin:$PATH" bash "$repo/scripts/release/publish_mirror.sh" --component battery_soc \
   --mirror-path "$m" --version 9.9.9 --prerelease prerelease/test >/dev/null 2>&1
 git -C "$tmp/origin.git" rev-parse -q --verify refs/tags/v9.9.9-b3 >/dev/null || { echo "second beta not b3"; exit 1; }
 [ "$(git -C "$tmp/origin.git" rev-list --count prerelease/test)" = 3 ] || { echo "second beta did not continue the branch"; exit 1; }
-if bash "$repo/scripts/publish_mirror.sh" --component battery_soc --mirror-path "$m" \
+if bash "$repo/scripts/release/publish_mirror.sh" --component battery_soc --mirror-path "$m" \
     --version 9.9.9 --prerelease main --dry-run >/dev/null 2>&1; then
   echo "--prerelease main was accepted"; exit 1
 fi
 git -C "$m" tag v9.9.9
-if bash "$repo/scripts/publish_mirror.sh" --component battery_soc --mirror-path "$m" \
+if bash "$repo/scripts/release/publish_mirror.sh" --component battery_soc --mirror-path "$m" \
     --version 9.9.9 --prerelease prerelease/test --dry-run >/dev/null 2>&1; then
   echo "beta of a released version was accepted"; exit 1
 fi
@@ -129,7 +129,8 @@ echo "OK prerelease"
 # checkout's scripts) because --release stages files in the monorepo.
 wt="$(mktemp -d)"
 git -C "$repo" worktree add -q --detach "$wt" HEAD
-cp "$repo/scripts/publish_mirror.sh" "$repo/scripts/generate_changelog.sh" "$wt/scripts/"
+mkdir -p "$wt/scripts/release"
+cp "$repo/scripts/release/publish_mirror.sh" "$repo/scripts/release/generate_changelog.sh" "$wt/scripts/release/"
 # The changelog only has an open section to name v9.10.0 while a commit on
 # the integration is not under a repo tag yet. Right after a release tag
 # there is none, so the worktree gets one of its own.
@@ -139,7 +140,7 @@ git -C "$wt" -c user.name=test -c user.email=test@example.invalid commit -q \
   -- integrations/homeassistant/custom_components/battery_soc/__init__.py
 git -C "$m" checkout -q main
 : > "$GH_LOG"
-PATH="$tmp/bin:$PATH" bash "$wt/scripts/publish_mirror.sh" --component battery_soc \
+PATH="$tmp/bin:$PATH" bash "$wt/scripts/release/publish_mirror.sh" --component battery_soc \
   --mirror-path "$m" --version 9.10.0 --release >/dev/null
 wt_manifest="integrations/homeassistant/custom_components/battery_soc/manifest.json"
 git -C "$wt" diff --cached -- "$wt_manifest" | grep -q '^+  "version": "9.10.0"' \
@@ -153,12 +154,13 @@ grep -q '^### ' "$GH_LOG" || { echo "release notes not taken from the changelog"
 # A release whose changelog has no section for its version aborts before
 # anything is tagged or pushed.
 git -C "$wt" reset -q --hard
-cp "$repo/scripts/publish_mirror.sh" "$wt/scripts/"
-cat > "$wt/scripts/generate_changelog.sh" <<'NOOP'
+mkdir -p "$wt/scripts/release"
+cp "$repo/scripts/release/publish_mirror.sh" "$wt/scripts/release/"
+cat > "$wt/scripts/release/generate_changelog.sh" <<'NOOP'
 #!/usr/bin/env bash
 exit 0
 NOOP
-if PATH="$tmp/bin:$PATH" bash "$wt/scripts/publish_mirror.sh" --component battery_soc \
+if PATH="$tmp/bin:$PATH" bash "$wt/scripts/release/publish_mirror.sh" --component battery_soc \
     --mirror-path "$m" --version 9.11.0 --release >/dev/null 2>&1; then
   echo "release without a changelog section was accepted"; exit 1
 fi

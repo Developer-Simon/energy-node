@@ -154,9 +154,9 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
     # 38
     (re.compile(r"^scripts/build/"), frozenset({"shell", "bootstrap"})),
     # 39
-    (re.compile(r"^scripts/version/|^scripts/generate_changelog\.sh$"), frozenset({"python", "shell"})),
+    (re.compile(r"^scripts/version/|^scripts/release/generate_changelog\.sh$"), frozenset({"python", "shell"})),
     # 40
-    (re.compile(r"^scripts/(vendor_(core|card)|render_ha_descriptions)\.py$|^scripts/icons/"),
+    (re.compile(r"^scripts/ha/(vendor_(core|card)|render_ha_descriptions)\.py$|^scripts/icons/"),
      frozenset({"vendored"})),
     # Cache-bust: das Skript läuft in dashboard-js (check) und ist Python.
     (re.compile(r"^scripts/dev/cache_bust\.py$"), frozenset({"python", "dashboard_js"})),

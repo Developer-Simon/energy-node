@@ -58,7 +58,7 @@
 # ihre Version aus custom_components/battery_soc/manifest.json ("version",
 # nackte Semver ohne "v" - HACS/hassfest-Pflicht) statt aus einer
 # VERSION-Datei; die Changelog-Ueberschriften nutzen trotzdem "vX.Y.Z" wie
-# ueberall sonst, siehe scripts/publish_mirror.sh.
+# ueberall sonst, siehe scripts/release/publish_mirror.sh.
 #
 # Auto-Freeze (Standardverhalten):
 #   Die bestehende CHANGELOG.md wird in Abschnitte zerlegt. Vom ersten

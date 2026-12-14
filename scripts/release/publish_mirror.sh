@@ -34,7 +34,7 @@ publish_mirror.sh [--component NAME] [--mirror-path PATH] [--version X.Y.Z] [--d
   staged next to the CHANGELOG, so the changelog section carries it.
 
 Assembles the public HACS repo tree at PATH from this monorepo:
-  1. scripts/vendor_core.py --check                     (abort on drift)
+  1. scripts/ha/vendor_core.py --check                     (abort on drift)
   2. rsync --delete custom_components/COMPONENT/  ->  PATH/custom_components/COMPONENT/
      render [%schema:...%] placeholders in its strings  (SCHEMA_DESCRIPTIONS in release.env)
   3. copy mirror/{hacs.json,README.md,info.md,LICENSE,AI-DISCLAIMER.md}  ->  PATH/
@@ -203,7 +203,7 @@ if [[ -n "$prerelease_branch" && "$dry_run" -eq 0 ]]; then
 fi
 
 # 1. Never publish stale vendored artefacts.
-python3 "${repo_root}/scripts/vendor_core.py" --check
+python3 "${repo_root}/scripts/ha/vendor_core.py" --check
 
 # 1b. If this component requires icon checks, verify they pass.
 if [[ "${ICON_CHECK:-0}" == "1" ]]; then
@@ -218,7 +218,7 @@ rsync -a --delete --exclude '__pycache__/' --exclude '*.pyc' \
 # 2b. Shared field descriptions: the monorepo strings carry [%schema:...%]
 # placeholders, the mirror ships the rendered text.
 if [[ -n "${SCHEMA_DESCRIPTIONS:-}" ]]; then
-  python3 "${repo_root}/scripts/render_ha_descriptions.py" \
+  python3 "${repo_root}/scripts/ha/render_ha_descriptions.py" \
     --render "${mirror_path}/custom_components/${component}" \
     --schema "${repo_root}/${SCHEMA_DESCRIPTIONS}" \
     --catalog "${repo_root}/dashboard/internal/schemaloc/catalogs/de.json"
@@ -327,7 +327,7 @@ PY
     git -C "$repo_root" add "${src_cc}/manifest.json"
     echo "note: ${src_cc#"${repo_root}/"}/manifest.json set ${manifest_version} -> ${version} and staged -- commit it with the release."
   fi
-  "${repo_root}/scripts/generate_changelog.sh" "$CHANGELOG_TARGET"
+  "${repo_root}/scripts/release/generate_changelog.sh" "$CHANGELOG_TARGET"
   git -C "$repo_root" add "$CHANGELOG_PATH"
   if git -C "$repo_root" diff --cached --quiet -- "$CHANGELOG_PATH"; then
     echo "${CHANGELOG_PATH} unchanged."

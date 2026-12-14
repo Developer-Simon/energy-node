@@ -9,8 +9,8 @@ test suite (``integrations/homeassistant/tests/test_vendor_sync.py``).
 
 Usage (from anywhere inside the repo)::
 
-    .venv/bin/python scripts/vendor_core.py            # sync src -> vendored copy
-    .venv/bin/python scripts/vendor_core.py --check    # drift detector (exit 1 on drift)
+    .venv/bin/python scripts/ha/vendor_core.py            # sync src -> vendored copy
+    .venv/bin/python scripts/ha/vendor_core.py --check    # drift detector (exit 1 on drift)
 
 Stdlib only.
 """
