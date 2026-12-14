@@ -511,7 +511,8 @@ test('an address other than the two presets adds the own address choice', async 
   await component.load();
 
   assert.equal(component.customBind(), false);
-  component.form['dashboard.bind_address'] = '192.168.178.20';
+  component.saved = { ...component.saved, 'dashboard.bind_address': '192.168.178.20' };
+  component.form['dashboard.bind_address'] = '127.0.0.1';
   assert.equal(component.customBind(), true);
 });
 

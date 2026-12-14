@@ -266,9 +266,10 @@
         this.form = window.SystemModel.withHttps(this.form, this.saved, on);
       },
 
-      // A bind address other than the two presets gets its own choice.
+      // A saved bind address other than the two presets gets its own choice,
+      // which stays while another one is picked.
       customBind() {
-        const address = this.form['dashboard.bind_address'];
+        const address = this.saved['dashboard.bind_address'];
         return address !== undefined && address !== '0.0.0.0' && address !== '127.0.0.1';
       },
 

@@ -593,7 +593,7 @@
   </div>
 {{end}}
 {{define "settings-system"}}
-  <section id="settings-system" role="tabpanel" class="settings-cards sy-page" x-show="activeSettingsPage === 'system'" x-data="systemPage()" x-init="init()">
+  <section id="settings-system" role="tabpanel" class="sy-page" x-show="activeSettingsPage === 'system'" x-data="systemPage()" x-init="init()">
 
     <!-- Neustart ausstehend: bleibt stehen, bis der Neustart gelaufen ist -->
     <div class="sy-fold sy-pending-fold" x-bind:data-open="pending.length > 0" x-bind:inert="pending.length === 0">
@@ -611,7 +611,7 @@
 
     <p class="setting-note sy-locked" x-show="!may">{{t "settings.system.locked"}}</p>
 
-    <section class="settings-cards sy-cards">
+    <div class="settings-cards sy-cards">
 
       <!-- Neustart und Ausschalten: die Aktionen wie bisher -->
       <section class="setting-card setting-card--wide" aria-labelledby="sy-act-title" data-tour="system-actions">
@@ -651,11 +651,11 @@
         <div class="sy-head">
           <h3 class="setting-card-title" id="sy-acc-title">{{t "settings.system.card.access"}}</h3>
         </div>
-        <div class="segmented segmented--3" role="radiogroup" aria-label="{{t "settings.system.access.segment"}}">
+        <div class="segmented" x-bind:class="customBind() ? 'segmented--3' : ''" role="radiogroup" aria-label="{{t "settings.system.access.segment"}}">
           <span class="segmented-thumb" aria-hidden="true"></span>
           <label class="segmented-option"><input type="radio" name="sy-bind" value="0.0.0.0" x-model="form['dashboard.bind_address']" x-bind:disabled="!may"><span>{{t "settings.system.access.bind.all"}}</span></label>
           <label class="segmented-option"><input type="radio" name="sy-bind" value="127.0.0.1" x-model="form['dashboard.bind_address']" x-bind:disabled="!may"><span>{{t "settings.system.access.bind.local"}}</span></label>
-          <label class="segmented-option" x-show="customBind()"><input type="radio" name="sy-bind" x-bind:value="form['dashboard.bind_address']" x-model="form['dashboard.bind_address']" x-bind:disabled="!may"><span>{{t "settings.system.access.bind.custom"}}</span></label>
+          <template x-if="customBind()"><label class="segmented-option"><input type="radio" name="sy-bind" x-bind:value="saved['dashboard.bind_address']" x-model="form['dashboard.bind_address']" x-bind:disabled="!may"><span>{{t "settings.system.access.bind.custom"}}</span></label></template>
         </div>
         <p class="setting-note" x-text="accessNote()"></p>
         <div class="setting-row">
@@ -898,7 +898,7 @@
           </li>
         </ul>
       </section>
-    </section>
+    </div>
 
     <!-- Speicherleiste: erscheint mit der ersten Änderung -->
     <div class="sy-dock" x-bind:data-open="dirty" x-bind:inert="!dirty">
