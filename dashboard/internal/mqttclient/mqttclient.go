@@ -341,8 +341,9 @@ func (c *Client) dispatchWatch(msg mqtt.Message) {
 // both callbacks, handleWatch and handleState, serve both consumers, and it
 // does not matter which subscribed last.
 func (c *Client) handleWatch(client mqtt.Client, msg mqtt.Message) {
+	address := toAddress(c.addressPrefix(), msg.Topic())
 	c.mu.Lock()
-	entityTopic := c.subscribed[msg.Topic()]
+	entityTopic := c.subscribed[address]
 	c.mu.Unlock()
 	if entityTopic {
 		c.handleState(client, msg)
@@ -484,7 +485,16 @@ func (c *Client) DeleteDeviceDiscovery(deviceID string) error {
 	if len(topics) == 0 {
 		return errors.New("mqttclient: device has no discovery topics")
 	}
-	for _, topic := range topics {
+	origin := c.addressPrefix()
+	wireTopics := make([]string, 0, len(topics))
+	for _, address := range topics {
+		wire, ok := toWire(origin, address)
+		if !ok {
+			return fmt.Errorf("address %q does not belong to this connection", address)
+		}
+		wireTopics = append(wireTopics, wire)
+	}
+	for _, topic := range wireTopics {
 		token := paho.Publish(topic, 0, true, []byte{})
 		if !token.WaitTimeout(5 * time.Second) {
 			return fmt.Errorf("mqttclient: discovery deletion timed out for %s", topic)
@@ -624,6 +634,11 @@ func (c *Client) getConfig() Config {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.cfg
+}
+
+// addressPrefix returns the origin prefix of this connection's addresses.
+func (c *Client) addressPrefix() string {
+	return c.getConfig().AddressPrefix
 }
 
 func (c *Client) setConfig(cfg Config) {
@@ -811,9 +826,13 @@ func (c *Client) ReloadService(serviceID string) error {
 // Publish sends a non-retained message to an arbitrary topic. Used both for
 // discovered-entity commands and for the dashboard's own energy-balance
 // broadcast on outstation/energy_node/energy/balance (see cmd/dashboard/main.go).
-func (c *Client) Publish(topic, payload string) error {
-	if topic == "" {
+func (c *Client) Publish(address, payload string) error {
+	if address == "" {
 		return errors.New("mqttclient: command topic is empty")
+	}
+	topic, ok := toWire(c.addressPrefix(), address)
+	if !ok {
+		return fmt.Errorf("address %q does not belong to this connection", address)
 	}
 	paho := c.pahoClient()
 	if paho == nil || !paho.IsConnected() {
@@ -829,9 +848,13 @@ func (c *Client) Publish(topic, payload string) error {
 // PublishRetained verhält sich wie Publish, setzt aber das Retain-Flag.
 // Genutzt für die eigene HA-Discovery des Dashboards und für den
 // Energie-Balance-Broadcast (siehe cmd/dashboard/main.go).
-func (c *Client) PublishRetained(topic, payload string) error {
-	if topic == "" {
+func (c *Client) PublishRetained(address, payload string) error {
+	if address == "" {
 		return errors.New("mqttclient: publish topic is empty")
+	}
+	topic, ok := toWire(c.addressPrefix(), address)
+	if !ok {
+		return fmt.Errorf("address %q does not belong to this connection", address)
 	}
 	paho := c.pahoClient()
 	if paho == nil || !paho.IsConnected() {
@@ -928,7 +951,12 @@ func (c *Client) onConnect(client mqtt.Client) {
 	}
 	c.mu.Unlock()
 
-	for _, t := range topics {
+	origin := cfg.AddressPrefix
+	for _, address := range topics {
+		t, ok := toWire(origin, address)
+		if !ok {
+			continue
+		}
 		if token := client.Subscribe(t, 0, c.handleState); token.Wait() && token.Error() != nil {
 			c.logger.Printf("re-subscribe %s failed: %v", t, token.Error())
 		}
@@ -1003,6 +1031,8 @@ func (c *Client) handleDiscovery(_ mqtt.Client, msg mqtt.Message) {
 		c.logger.Printf("discovery message on %s (retained=%v, %d bytes)", msg.Topic(), msg.Retained(), len(msg.Payload()))
 	}
 
+	origin := c.addressPrefix()
+	address := toAddress(origin, msg.Topic())
 	prefix := c.discoveryPrefix()
 	disc, isRemoval, err := parseDiscoveryMessage(prefix, msg.Topic(), msg.Payload())
 	if err != nil {
@@ -1010,21 +1040,22 @@ func (c *Client) handleDiscovery(_ mqtt.Client, msg mqtt.Message) {
 		if len(preview) > 300 {
 			preview = preview[:300] + "..."
 		}
-		c.reg.RecordDiscoveryError(msg.Topic(), string(msg.Payload()), err.Error(), msg.Retained(), msg.Qos(), "mqtt", time.Now().UTC())
+		c.reg.RecordDiscoveryError(address, string(msg.Payload()), err.Error(), msg.Retained(), msg.Qos(), "mqtt", time.Now().UTC())
 		c.logger.Printf("discovery parse error on %s: %v; payload=%s", msg.Topic(), err, preview)
 		return
 	}
+	disc = prefixDiscovery(disc, origin)
 
 	if isRemoval {
-		orphans, removed := c.reg.RemoveDiscovery(msg.Topic())
+		orphans, removed := c.reg.RemoveDiscovery(address)
 		if filter := c.deviceFilter(); filter != nil {
-			if err := filter.MarkMissing(msg.Topic()); err != nil {
+			if err := filter.MarkMissing(address); err != nil {
 				c.logger.Printf("ignored discovery removal state for %s failed: %v", msg.Topic(), err)
 			}
 		}
 		uniqueID, topicOK := removalUniqueID(prefix, msg.Topic())
 		if !removed && topicOK {
-			orphans = c.reg.RemoveEntity(uniqueID)
+			orphans = c.reg.RemoveEntity(toAddress(origin, uniqueID))
 			removed = len(orphans) > 0
 		}
 		if !removed {
@@ -1037,7 +1068,7 @@ func (c *Client) handleDiscovery(_ mqtt.Client, msg mqtt.Message) {
 		}
 		return
 	}
-	disc.DiscoveryTopic = msg.Topic()
+	disc.DiscoveryTopic = address
 	disc.DiscoveryRetained = msg.Retained()
 	disc.DiscoveryQoS = msg.Qos()
 	disc.DiscoverySource = "mqtt"
@@ -1058,8 +1089,8 @@ func (c *Client) handleDiscovery(_ mqtt.Client, msg mqtt.Message) {
 	}
 
 	newTopics, orphanTopics := c.reg.UpsertEntity(disc)
-	if !c.reg.DiscoveryRetained(msg.Topic()) {
-		c.scheduleDiscoveryRecheck(msg.Topic())
+	if !c.reg.DiscoveryRetained(address) {
+		c.scheduleDiscoveryRecheck(address)
 	}
 	c.mu.Lock()
 	discoveryObserver := c.discoveryObserver
@@ -1077,9 +1108,16 @@ func (c *Client) handleDiscovery(_ mqtt.Client, msg mqtt.Message) {
 
 // subscribeState subscribes to a state_topic or availability_topic
 // discovered dynamically, skipping topics we're already subscribed to.
-func (c *Client) subscribeState(topic string) {
+// subscribeState takes the address of a state or availability topic. The
+// subscribed map is keyed by address, the broker gets the wire topic.
+func (c *Client) subscribeState(address string) {
+	topic, ok := toWire(c.addressPrefix(), address)
+	if !ok {
+		c.logger.Printf("subscribe %s dropped: address does not belong to this connection", address)
+		return
+	}
 	c.mu.Lock()
-	already := c.subscribed[topic]
+	already := c.subscribed[address]
 	c.mu.Unlock()
 	if already {
 		return
@@ -1095,13 +1133,18 @@ func (c *Client) subscribeState(topic string) {
 		return
 	}
 	c.mu.Lock()
-	c.subscribed[topic] = true
+	c.subscribed[address] = true
 	c.mu.Unlock()
 }
 
-func (c *Client) unsubscribeState(topic string) {
+func (c *Client) unsubscribeState(address string) {
+	topic, ok := toWire(c.addressPrefix(), address)
+	if !ok {
+		c.logger.Printf("unsubscribe %s dropped: address does not belong to this connection", address)
+		return
+	}
 	c.mu.Lock()
-	delete(c.subscribed, topic)
+	delete(c.subscribed, address)
 	c.mu.Unlock()
 	paho := c.pahoClient()
 	if paho == nil || !paho.IsConnected() {
@@ -1134,6 +1177,7 @@ func (c *Client) handleState(_ mqtt.Client, msg mqtt.Message) {
 	if c.isWatched(msg.Topic()) {
 		c.dispatchWatch(msg)
 	}
+	address := toAddress(c.addressPrefix(), msg.Topic())
 	now := time.Now()
 	c.mu.Lock()
 	messageObserver := c.messageObserver
@@ -1143,9 +1187,9 @@ func (c *Client) handleState(_ mqtt.Client, msg mqtt.Message) {
 		defer func() { ingestObserver(time.Since(now)) }()
 	}
 	if messageObserver != nil {
-		messageObserver(msg.Topic(), now)
+		messageObserver(address, now)
 	}
-	changes := c.reg.UpdateTopicWithQoS(msg.Topic(), msg.Payload(), msg.Retained(), msg.Qos(), now)
+	changes := c.reg.UpdateTopicWithQoS(address, msg.Payload(), msg.Retained(), msg.Qos(), now)
 	if c.verboseLogging() {
 		c.logger.Printf("state message on %s (retained=%v, %d bytes, changed=%v, registry_version=%d)", msg.Topic(), msg.Retained(), len(msg.Payload()), len(changes) > 0, c.reg.Version())
 	}
