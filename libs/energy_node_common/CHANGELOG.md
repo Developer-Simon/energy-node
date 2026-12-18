@@ -32,7 +32,7 @@
 
 ### Refactors
 
-- **dashboard:** split device source and exchange connections (#350)
+- **dashboard:** split device source and exchange connections (#350) (670f915)
 
 ## v0.6.0 (2026-11-15)
 
