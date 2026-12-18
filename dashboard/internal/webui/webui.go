@@ -35,7 +35,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
 )
 
-//go:embed templates/*.html catalogs/*.json static/js/*.js static/js-deps/*.js static/css/*.css static/img/*
+//go:embed templates/*.html catalogs/*.json static/js static/js-deps/*.js static/css/*.css static/img/*
 var templateFS embed.FS
 
 var staticFS, _ = fs.Sub(templateFS, "static")

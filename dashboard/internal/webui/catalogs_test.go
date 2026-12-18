@@ -196,18 +196,24 @@ func TestEveryLiteralKeyExistsInTheGermanCatalog(t *testing.T) {
 		}
 	}
 	for _, dir := range []string{"templates", "static/js"} {
-		entries, err := fs.ReadDir(templateFS, dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, entry := range entries {
-			data, err := fs.ReadFile(templateFS, dir+"/"+entry.Name())
+		err := fs.WalkDir(templateFS, dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
-				t.Fatal(err)
+				return err
+			}
+			if d.IsDir() {
+				return nil
+			}
+			data, err := fs.ReadFile(templateFS, path)
+			if err != nil {
+				return err
 			}
 			for _, key := range extractKeys(string(data)) {
-				check(dir+"/"+entry.Name(), key)
+				check(path, key)
 			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }
