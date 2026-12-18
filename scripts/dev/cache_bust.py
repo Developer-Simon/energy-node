@@ -5,6 +5,9 @@ eine Datei geaendert, muss ihr N steigen, sonst holt sich der Browser die alte
 Version aus dem Cache. Dieses Skript vergleicht die Marken im Basis-Stand mit
 dem Arbeitsstand und sagt, welche Assets ein `?v=` brauchen.
 
+Wird ein Asset nur verschoben (gleicher Inhalt, neuer Pfad), gilt die Marke des
+alten Pfads weiter. Wird es dabei auch geaendert, braucht es ein Bump.
+
 Unterbefehl:
   report [--base REF] [--root PATH]
       Gibt eine Zeile pro betroffenem Asset aus (Basis -> Stand, erwartet,
@@ -49,7 +52,9 @@ from pathlib import Path
 
 WEBUI = "dashboard/internal/webui"
 ASSET_DIRS = ("js", "js-deps", "css")
-REF_RE = re.compile(r"/static/((?:js|js-deps|css)/[A-Za-z0-9._-]+)(?:\?v=([A-Za-z0-9{}._-]+))?")
+REF_RE = re.compile(
+    r"/static/((?:js|js-deps|css)/(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+)(?:\?v=([A-Za-z0-9{}._-]+))?"
+)
 HISTORY = "dashboard/internal/webui/cache-bust-history.csv"
 VERSION_FILE = "dashboard/VERSION"
 HEADER = ["version", "date", "asset", "v", "note"]
@@ -153,6 +158,20 @@ def changed_assets(root: Path, base: str) -> set[str]:
     return assets
 
 
+def renamed_assets(root: Path, base: str) -> dict[str, tuple[str, bool]]:
+    """Map new asset path -> (old asset path, pure move). Pure means identical content (score 100)."""
+    dirs = [f"{WEBUI}/static/{d}" for d in ASSET_DIRS]
+    listing = git(root, "diff", "--name-status", "-M", "--diff-filter=R", base, "--", *dirs)
+    prefix = f"{WEBUI}/static/"
+    renames: dict[str, tuple[str, bool]] = {}
+    for line in listing.splitlines():
+        status, old, new = line.split("\t")
+        if not (old.startswith(prefix) and new.startswith(prefix)):
+            continue
+        renames[new[len(prefix):]] = (old[len(prefix):], status[1:] == "100")
+    return renames
+
+
 def _base_value(values: set) -> int | None:
     numbers = [v for v in values if v is not None]
     return max(numbers) if numbers else None
@@ -185,11 +204,13 @@ def compare(root: Path, base: str, lenient: bool = False) -> list[Row]:
     base_v = versions(scan_refs(root, base))
     head_v = versions(scan_refs(root, None))
     changed = changed_assets(root, base)
+    renames = renamed_assets(root, base)
     rows = []
     for asset in sorted(changed | set(base_v) | set(head_v)):
-        b_set = base_v.get(asset, set())
+        old, pure_move = renames.get(asset, (asset, False))
+        b_set = base_v.get(old, set())
         h_set = head_v.get(asset, set())
-        is_changed = asset in changed
+        is_changed = asset in changed and not pure_move
         base_int = _base_value(b_set)
         if not is_changed and (not h_set or h_set == {base_int}):
             continue

@@ -54,7 +54,7 @@ def repo(tmp_path):
         '/static/js/app.js?v=3\n'
         '/static/js-deps/lib.min.js\n',
     )
-    write(root, f"{WEBUI}/static/js/app.js", "console.log(1);\n")
+    write(root, f"{WEBUI}/static/js/app.js", "".join(f"console.log({i});\n" for i in range(1, 11)))
     write(root, f"{WEBUI}/static/js/card.js", "console.log(2);\n")
     write(root, f"{WEBUI}/static/js-deps/lib.min.js", "var lib;\n")
     write(root, f"{WEBUI}/static/css/manager.css", "body {}\n")
@@ -311,6 +311,57 @@ def test_check_warns_unreferenced(repo, capsys):
     git(root, "add", f"{WEBUI}/static/js/orphan.js")
     assert run_check(root, base) == 0
     assert "warning:" in capsys.readouterr().out
+
+
+def test_scan_reads_nested_asset_paths(repo):
+    root, _ = repo
+    edit(root, "templates/base.html", '/static/js/core/app.js?v=3\n')
+    assert versions(scan_refs(root, None))["js/core/app.js"] == {3}
+
+
+def _move_app(root, new_text=None):
+    (root / WEBUI / "static/js/core").mkdir(parents=True, exist_ok=True)
+    git(root, "mv", f"{WEBUI}/static/js/app.js", f"{WEBUI}/static/js/core/app.js")
+    if new_text is not None:
+        edit(root, "static/js/core/app.js", new_text)
+        git(root, "add", "-A")
+
+
+def _template(root, v):
+    edit(root, "templates/base.html",
+         f'{{{{.BasePath}}}}/static/css/manager.css?v=5\n'
+         f'{{{{.BasePath}}}}/static/css/manager.css?v=5\n'
+         f'/static/js/core/app.js?v={v}\n/static/js-deps/lib.min.js\n')
+
+
+def test_pure_move_keeps_mark(repo):
+    root, base = repo
+    _move_app(root)
+    _template(root, 3)
+    assert [r for r in compare(root, base) if r.status in cache_bust.FAILING] == []
+    assert main(["check", "--base", base, "--root", str(root)]) == 0
+
+
+def test_move_with_change_needs_bump(repo):
+    root, base = repo
+    _move_app(root, "".join(f"console.log({i});\n" for i in range(1, 11)) + "console.log(99);\n")
+    _template(root, 3)
+    row = row_for(compare(root, base), "js/core/app.js")
+    assert (row.status, row.expected) == ("bump", 4)
+
+
+def test_pure_move_with_raised_mark_is_no_change(repo):
+    root, base = repo
+    _move_app(root)
+    _template(root, 4)
+    assert row_for(compare(root, base), "js/core/app.js").status == "no-change"
+
+
+def test_new_file_in_subfolder_without_reference_warns(repo):
+    root, base = repo
+    edit(root, "static/js/core/new.js", "var x;\n")
+    git(root, "add", "-A")
+    assert row_for(compare(root, base), "js/core/new.js").status == "unreferenced"
 
 
 Entry = cache_bust.Entry
