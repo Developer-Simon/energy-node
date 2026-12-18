@@ -6,10 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { JS_DIR, jsFiles } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const dir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
 const forbidden = [
   /de-DE/,
   /\.toLocale(Date|Time)?String\(/,
@@ -25,13 +23,15 @@ const allowed = { 'i18n.js': forbidden, 'battery-card-core.js': [forbidden[1]] }
 
 test('no script formats numbers, dates or sort order on its own', () => {
   const offenders = [];
-  for (const name of fs.readdirSync(dir).filter(file => file.endsWith('.js'))) {
-    const lines = fs.readFileSync(path.join(dir, name), 'utf8').split('\n');
+  assert.ok(jsFiles().length >= 100);
+  for (const rel of jsFiles()) {
+    const name = path.basename(rel);
+    const lines = fs.readFileSync(path.join(JS_DIR, rel), 'utf8').split('\n');
     lines.forEach((line, index) => {
       if (line.trim().startsWith('//')) return;
       for (const pattern of forbidden) {
         if ((allowed[name] || []).includes(pattern)) continue;
-        if (pattern.test(line)) offenders.push(`${name}:${index + 1}: ${line.trim()}`);
+        if (pattern.test(line)) offenders.push(`${rel}:${index + 1}: ${line.trim()}`);
       }
     });
   }
