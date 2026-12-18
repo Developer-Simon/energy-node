@@ -293,3 +293,22 @@ func TestLocalLoginRoutesNeedLocalUsers(t *testing.T) {
 	wantUsersError(t, login(features.FormAddon), http.StatusNotFound, "feature_not_available")
 	wantUsersError(t, login(features.FormPi), http.StatusUnauthorized, "invalid_credentials")
 }
+
+// TestIngressLeavesHealthOpen: the health route needs neither the ingress
+// address nor a user header, so liveness checks from other addresses reach it. Other routes stay closed to such a request.
+func TestIngressLeavesHealthOpen(t *testing.T) {
+	router, manager := newIngressTestRouter(t, &fakeAdmins{})
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
+	request.RemoteAddr = "172.30.32.1:5555"
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	// The ingress gate lets the request pass. The login gate behind it answers
+	// 401 as on every form, so the smoke test accepts it as "alive".
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("health status %d, want 401 from the login gate: %s", recorder.Code, recorder.Body.String())
+	}
+	if n := len(manager.Sessions("")); n != 0 {
+		t.Fatalf("%d sessions after a health call, want none", n)
+	}
+	wantUsersError(t, ingressCall(router, "172.30.32.1:5555", nil, nil), http.StatusForbidden, "ingress_only")
+}

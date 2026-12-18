@@ -28,6 +28,12 @@ type IngressOptions struct {
 // the request on with that user's session cookie.
 func ingressAuth(manager *auth.Manager, opts IngressOptions, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The health answer is open on every form. The Supervisor watchdog, the
+		// container health check and the companion ask it from other addresses.
+		if r.URL.Path == "/api/v1/health" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		if err != nil {
 			host = r.RemoteAddr
