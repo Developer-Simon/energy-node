@@ -182,3 +182,33 @@ func TestStatusOmitsKeyExpiryWhenLoggedOut(t *testing.T) {
 		t.Fatalf("JSON = %s, want no key_expiry for a logged out node", raw)
 	}
 }
+
+type fakeServiceStatus struct {
+	active, enabled string
+	units           []string
+}
+
+func (f *fakeServiceStatus) Active(_ context.Context, unit string) string {
+	f.units = append(f.units, unit)
+	return f.active
+}
+
+func (f *fakeServiceStatus) Enabled(_ context.Context, unit string) string {
+	f.units = append(f.units, unit)
+	return f.enabled
+}
+
+func TestPrereqsReadTheInjectedServiceStatus(t *testing.T) {
+	status := &fakeServiceStatus{active: "active", enabled: "enabled"}
+	client := NewClient("/usr/sbin/tailscale", fakeRunner{}, time.Second)
+	client.SetServiceStatus(status)
+	prereqs := client.Prereqs(context.Background())
+	if prereqs.ServiceActive != "active" || prereqs.ServiceEnabled != "enabled" {
+		t.Fatalf("Prereqs = %#v, want ServiceActive=active ServiceEnabled=enabled", prereqs)
+	}
+	for _, unit := range status.units {
+		if unit != "tailscaled" {
+			t.Fatalf("status queried unit %q, want tailscaled", unit)
+		}
+	}
+}

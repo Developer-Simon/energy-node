@@ -61,6 +61,7 @@ func isExecutable(path string) bool {
 type Client struct {
 	binary  string
 	runner  systemactions.OutputRunner
+	status  systemactions.ServiceStatus
 	timeout time.Duration
 }
 
@@ -74,7 +75,18 @@ func NewClient(binary string, runner systemactions.OutputRunner, timeout time.Du
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
-	return &Client{binary: binary, runner: runner, timeout: timeout}
+	return &Client{
+		binary:  binary,
+		runner:  runner,
+		status:  systemactions.SystemdStatus{Runner: runner},
+		timeout: timeout,
+	}
+}
+
+// SetServiceStatus replaces the service state source, for example the s6
+// status in the container forms.
+func (c *Client) SetServiceStatus(s systemactions.ServiceStatus) {
+	c.status = s
 }
 
 // selfStatus is the subset of `tailscale status --json`'s "Self" object the
@@ -180,7 +192,7 @@ func (c *Client) Prereqs(ctx context.Context) Prereqs {
 	return Prereqs{
 		Installed:      err == nil,
 		Version:        version,
-		ServiceActive:  systemactions.ServiceIsActive(ctx, c.runner, "tailscaled"),
-		ServiceEnabled: systemactions.ServiceIsEnabled(ctx, c.runner, "tailscaled"),
+		ServiceActive:  c.status.Active(ctx, "tailscaled"),
+		ServiceEnabled: c.status.Enabled(ctx, "tailscaled"),
 	}
 }

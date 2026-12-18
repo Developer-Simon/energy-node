@@ -498,14 +498,14 @@ func bridgeDrift(store *settings.Store, credentials *mqttclient.CredentialStore,
 // handleBridgeStatus bundles the three status sources
 // docs/developing/data-flow.md documents - service state,
 // $SYS bridge connection state, and drift - none of which require root.
-func handleBridgeStatus(store *settings.Store, credentials *mqttclient.CredentialStore, watcher BridgeWatcher, statusRunner systemactions.OutputRunner, targetPath string, state *bridgeApplyState) http.HandlerFunc {
+func handleBridgeStatus(store *settings.Store, credentials *mqttclient.CredentialStore, watcher BridgeWatcher, services systemactions.ServiceStatus, targetPath string, state *bridgeApplyState) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w, http.MethodGet)
 			return
 		}
 		response := map[string]any{
-			"service_state": systemactions.ServiceIsActive(r.Context(), statusRunner, "mosquitto"),
+			"service_state": services.Active(r.Context(), "mosquitto"),
 			"drift":         bridgeDrift(store, credentials, targetPath),
 		}
 		if watcher != nil {

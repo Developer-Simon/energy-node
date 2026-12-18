@@ -2,7 +2,9 @@ package systemactions
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -55,4 +57,88 @@ func ServiceIsEnabled(ctx context.Context, runner OutputRunner, service string) 
 		return "unknown"
 	}
 	return "unknown"
+}
+
+// ServiceStatus reports the state of a service by its systemd unit name
+// (mosquitto, tailscaled). Active returns active, inactive, failed, ... or
+// unknown, Enabled returns enabled, disabled, ... or unknown.
+type ServiceStatus interface {
+	Active(ctx context.Context, unit string) string
+	Enabled(ctx context.Context, unit string) string
+}
+
+// SystemdStatus reads the state through systemctl.
+type SystemdStatus struct{ Runner OutputRunner }
+
+func (s SystemdStatus) Active(ctx context.Context, unit string) string {
+	return ServiceIsActive(ctx, s.Runner, unit)
+}
+
+func (s SystemdStatus) Enabled(ctx context.Context, unit string) string {
+	return ServiceIsEnabled(ctx, s.Runner, unit)
+}
+
+// S6Status reads the state of an s6 service directory. Dir "" means
+// DefaultS6Dir, a nil Runner means ExecOutputRunner{}.
+type S6Status struct {
+	Dir    string
+	Runner OutputRunner
+}
+
+// s6Name maps a systemd unit name to the s6 service directory name.
+func s6Name(unit string) string {
+	name := strings.TrimSuffix(unit, ".service")
+	switch name {
+	case "tailscaled":
+		return "tailscale"
+	case "energy-node-dashboard":
+		return "dashboard"
+	}
+	return name
+}
+
+func (s S6Status) serviceDir(unit string) (string, bool) {
+	dir := s.Dir
+	if dir == "" {
+		dir = DefaultS6Dir
+	}
+	path := filepath.Join(dir, s6Name(unit))
+	if _, err := os.Stat(path); err != nil {
+		return "", false
+	}
+	return path, true
+}
+
+// Active asks s6-svstat whether the service is up. A missing service
+// directory is unknown and nothing is run.
+func (s S6Status) Active(ctx context.Context, unit string) string {
+	path, ok := s.serviceDir(unit)
+	if !ok {
+		return "unknown"
+	}
+	runner := s.Runner
+	if runner == nil {
+		runner = ExecOutputRunner{}
+	}
+	out, _ := runner.Output(ctx, "s6-svstat", "-o", "up", path)
+	switch out {
+	case "true":
+		return "active"
+	case "false":
+		return "inactive"
+	}
+	return "unknown"
+}
+
+// Enabled is disabled when the service directory has a down file, which
+// s6 uses for services that are not started at boot.
+func (s S6Status) Enabled(_ context.Context, unit string) string {
+	path, ok := s.serviceDir(unit)
+	if !ok {
+		return "unknown"
+	}
+	if _, err := os.Stat(filepath.Join(path, "down")); err == nil {
+		return "disabled"
+	}
+	return "enabled"
 }
