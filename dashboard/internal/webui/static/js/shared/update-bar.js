@@ -131,7 +131,8 @@
       this.loaded = true;
       try {
         const session = await getJSON('/api/v1/auth/session');
-        this.canInstallDirect = Boolean(session && session.install_updates);
+        // Without the update_install feature the node has no install route, so no button.
+        this.canInstallDirect = Boolean(session && session.install_updates) && window.hasFeature('update_install');
         this.canOpenInstaller = Boolean(session && session.update_settings);
         this.csrfToken = (session && session.csrf_token) || '';
       } catch (error) {
@@ -139,11 +140,14 @@
         this.canOpenInstaller = false;
         this.csrfToken = '';
       }
+      // Without the update_check feature there is no status route to ask.
+      const statusPath = window.apiIf('update_check', '/api/v1/updates/status');
       try {
-        const status = await getJSON('/api/v1/updates/status');
+        if (!statusPath) throw new Error('update_check not offered');
+        const status = await getJSON(statusPath);
         this.status = status && status.checked === false ? null : status;
       } catch (error) {
-        // 403 without check_updates, or no cache yet: no "available" state.
+        // 403 without check_updates, no cache yet, or no feature: no "available" state.
         this.status = null;
       }
       await this.poll();

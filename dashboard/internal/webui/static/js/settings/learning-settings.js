@@ -224,12 +224,14 @@
       this.loading = true;
       this.error = '';
       try {
+        // Without the storage feature the node has no storage route: the drive line shows no values.
+        const storagePath = window.apiIf('storage', '/api/v1/storage/status');
         const [status, session, settings, devices, storageStatus] = await Promise.all([
           requestJSON('/api/v1/learning/status'),
           requestJSON('/api/v1/auth/session').catch(() => null),
           requestJSON('/api/v1/settings').catch(() => null),
           requestJSON('/api/v1/devices').catch(() => null),
-          requestJSON('/api/v1/storage/status').catch(() => null),
+          storagePath ? requestJSON(storagePath).catch(() => null) : Promise.resolve(null),
         ]);
         this.status = status;
         this.storageStatus = storageStatus;
@@ -305,6 +307,7 @@
     },
 
     minutesDriveSub() {
+      if (!this.storageStatus) return '';
       return t('settings.learning.minutes.loc.drive_sub', {free: driveSizeText(driveFreeBytes(this.storageStatus))});
     },
 

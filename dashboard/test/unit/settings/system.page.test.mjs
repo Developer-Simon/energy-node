@@ -18,6 +18,7 @@ const staticJS = (name) => fs.readFileSync(
 const schemaFormSource = staticJS('schema-form.js');
 const modelSource = staticJS('system-model.js');
 const scriptSource = staticJS('system.page.js');
+const featuresSource = staticJS('features.js');
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 // Values from the jsdom realm are copied before deepStrictEqual compares them.
@@ -128,6 +129,8 @@ function createPanel(options = {}) {
     url: options.url ?? 'https://dashboard.local:8080/',
   });
   const context = dom.getInternalVMContext();
+  dom.window.document.body.dataset.features = options.features ?? 'timezone_edit,host_power';
+  vm.runInContext(featuresSource, context);
   const factories = {};
   dom.window.Alpine = { data: (name, fn) => { factories[name] = fn; } };
   dom.window.fetch = fetchImpl;
@@ -837,4 +840,20 @@ test('a port title falls back to en, then de, then the id-derived name', async (
   assert.equal(component.serviceName('ha_forecast_solar'), 'Solarprognose');
   assert.equal(component.serviceName('ha_tibber'), 'tibber');
   assert.equal(component.serviceName('ha_forecast_solar_x'), 'forecast solar x');
+});
+
+test('without timezone_edit the page asks for no time zone', async () => {
+  const { component, calls } = createPanel({ features: 'host_power' });
+  await component.load();
+  assert.equal(calls.some((call) => call.url === '/api/v1/system/timezone'), false);
+});
+
+test('without host_power reboot and poweroff ask nothing and send nothing', async () => {
+  const { component, calls } = createPanel({ features: 'timezone_edit' });
+  await component.load();
+  const modal = component.$store.modal;
+  await component.run('reboot');
+  await component.run('poweroff');
+  assert.equal(modal.calls.length, 0);
+  assert.deepEqual(writesOf(calls), []);
 });

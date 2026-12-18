@@ -12,6 +12,7 @@ import { jsPath } from '../../helpers/paths.mjs';
 
 const source = fs.readFileSync(jsPath('learning-settings.js'), 'utf8');
 const settingsFieldSource = fs.readFileSync(jsPath('settings-field.js'), 'utf8');
+const featuresSource = fs.readFileSync(jsPath('features.js'), 'utf8');
 
 // The catalog keys of settings.learning.* come with the next part. Until then
 // this stub carries the German wording the tests expect, with the same
@@ -80,8 +81,10 @@ test('newFeatures leaves out the features that are switched off', () => {
 });
 
 // The Alpine factory: status loading and the reset with its confirmation.
-function createPage({ routes = {}, answer = true } = {}) {
+function createPage({ routes = {}, answer = true, features = 'storage' } = {}) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://dashboard.local/' });
+  dom.window.document.body.dataset.features = features;
+  dom.window.eval(featuresSource);
   const factories = {};
   dom.window.Alpine = { data: (name, fn) => { factories[name] = fn; } };
   const calls = [];
@@ -379,6 +382,13 @@ test('with a drive the drive sub line shows the free space', async () => {
   await page.load();
   assert.equal(page.minutesDriveConfigured, true);
   assert.equal(page.minutesDriveSub(), '6,0 GB frei');
+});
+
+test('without the storage feature no storage status is requested and the drive sub line shows no value', async () => {
+  const { page, calls } = createPage({ features: 'automation', routes: minutesRoutes(minutesStatus({ drive_configured: true, location: 'drive' })) });
+  await page.load();
+  assert.equal(calls.some((call) => call.url === '/api/v1/storage/status'), false);
+  assert.equal(page.minutesDriveSub(), '');
 });
 
 test('the system estimate uses the keys and 1440 minutes at 4 bytes each', () => {
