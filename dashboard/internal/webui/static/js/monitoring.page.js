@@ -121,6 +121,7 @@
           view_device_map: roles.includes('view_device_map'),
           edit_energy: roles.includes('edit_energy'),
           view_automations: roles.includes('view_automations'),
+          view_diagnostics: roles.includes('view_diagnostics'),
         };
       },
       canAck() { return (this.sessionRoles || []).includes('edit_setup'); },
@@ -237,6 +238,7 @@
         if (step.target === 'suggestion') { this.goSuggestion((step.ids || [])[0]); return; }
         if (step.target === 'rule') { this.goRule((step.ids || [])[0]); return; }
         if (step.target === 'location') { this.goLocation(); return; }
+        if (step.target === 'performance') { this.goPerformance(); return; }
         if (step.target === 'action.role_keep') { this.roleKeep(step.ids); return; }
         const panel = panelFor(step.target);
         if (!panel) return;
@@ -299,13 +301,19 @@
         openTab('automations-panel');
       },
 
-      // Öffnet in den Einstellungen die Seite Lernfunktionen (general). Ist die
-      // Einstellungsseite noch nicht geladen, nimmt sie die Anfrage in init().
-      goLearningSettings() {
-        window.__settingsPageRequest__ = 'general';
-        window.dispatchEvent(new CustomEvent('settings-page-open', { detail: { page: 'general' } }));
+      // Öffnet in den Einstellungen eine Seite. Ist die Einstellungsseite noch nicht
+      // geladen, nimmt sie die Anfrage in init() entgegen.
+      openSettingsPage(page) {
+        window.__settingsPageRequest__ = page;
+        window.dispatchEvent(new CustomEvent('settings-page-open', { detail: { page } }));
         openTab('settings-panel');
       },
+
+      // Einstellungen, Seite Lernfunktionen (general)
+      goLearningSettings() { this.openSettingsPage('general'); },
+
+      // Einstellungen, Seite Leistung: dort liegt die Rechenzeit pro Lernrunde
+      goPerformance() { this.openSettingsPage('performance'); },
 
       titleOf(notice) { return window.MonitoringModel.title(notice, t); },
       rowMeta(notice) {

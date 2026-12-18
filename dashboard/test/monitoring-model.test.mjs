@@ -209,3 +209,45 @@ test('the location step needs the view_automations right and the notice reads it
   assert.equal(M.text(notice, t), 'monitoring.notice.no_location.text');
   assert.equal(M.sourceOf(notice), 'learn');
 });
+
+test('overload notices keep the plain texts but count under the learn filter', () => {
+  for (const code of ['overload', 'overload_max']) {
+    const notice = { id: 'learn:overload', source: 'learn', severity: 'warn', code, steps: [] };
+    assert.equal(M.isLearned(notice), false);
+    assert.equal(M.filterNotices([notice], 'learn').length, 1);
+    assert.equal(M.title(notice, t), 'monitoring.notice.' + code + '.title');
+    assert.equal(M.text(notice, t), 'monitoring.notice.' + code + '.text');
+  }
+});
+
+test('overload facts name each paused evaluation with its device and the time it needs', () => {
+  const notice = {
+    id: 'learn:overload', source: 'learn', severity: 'warn', code: 'overload',
+    params: {
+      count: 2, round_s: 2, suggest: 6,
+      items: [
+        { detector: 'pv_model', device: 'Wärmepumpe', need_s: 4.1 },
+        { detector: 'temperature', device: '', need_s: 0 },
+      ],
+    },
+    steps: [],
+  };
+  assert.deepEqual(M.facts(notice, t), [
+    ['automations.learn.detector.pv_model, Wärmepumpe', 'monitoring.fact.needs{"seconds":"4,1"}'],
+    ['automations.learn.detector.temperature', 'monitoring.fact.needs_more'],
+  ]);
+});
+
+test('the raise_round step targets performance only with view_diagnostics, round_max has no target', () => {
+  const notice = { id: 'learn:overload', source: 'learn', code: 'overload', steps: [{ code: 'raise_round', target: 'performance' }] };
+  const withRight = M.steps(notice, { view_diagnostics: true }, t)[0];
+  assert.equal(withRight.target, 'performance');
+  assert.equal(withRight.label, 'monitoring.step.raise_round.button');
+  assert.equal(M.steps(notice, {}, t)[0].target, '');
+  assert.equal(M.steps(notice, {}, t)[0].label, '');
+  const max = { id: 'learn:overload', source: 'learn', code: 'overload_max', steps: [{ code: 'round_max' }] };
+  const step = M.steps(max, { view_diagnostics: true }, t)[0];
+  assert.equal(step.text, 'monitoring.step.round_max');
+  assert.equal(step.target, '');
+  assert.equal(step.label, '');
+});

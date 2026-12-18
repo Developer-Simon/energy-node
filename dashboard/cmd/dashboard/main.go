@@ -726,6 +726,7 @@ func main() {
 		}
 		if effectsOn() {
 			in.Effects, in.RuleNames = monitoringEffects(effectStore.Measured(time.Now()), doc, ok)
+			in.Overload = monitoringOverload(automationEngine.Overload(), learnLimits().Budget)
 		}
 		in.LocationMissing = locationMissing(effectsOn(), ok, doc, in.Config.Assignments)
 		return in
