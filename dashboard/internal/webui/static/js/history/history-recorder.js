@@ -1,4 +1,4 @@
-// dashboard/internal/webui/static/js/history-recorder.js
+// dashboard/internal/webui/static/js/history/history-recorder.js
 // Zeichnet die Verlaufs-Historie in die IndexedDB auf. Standard sind
 // ausschliesslich die Energie-Rollen ("role:pv" usw.); einzelne Entitaeten
 // kommen ueber history_extra_entities aus den Einstellungen dazu. Die

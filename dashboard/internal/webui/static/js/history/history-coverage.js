@@ -1,4 +1,4 @@
-// dashboard/internal/webui/static/js/history-coverage.js
+// dashboard/internal/webui/static/js/history/history-coverage.js
 // Rechenlogik des Verlauf-Austauschs: Deckungsraster bauen, zwei Raster
 // vergleichen, daraus Nachfragen planen. Bewusst ohne DOM und ohne
 // IndexedDB - derselbe Schnitt wie bei history-rollup.js, damit der

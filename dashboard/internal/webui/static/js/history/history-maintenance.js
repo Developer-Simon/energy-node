@@ -1,4 +1,4 @@
-// dashboard/internal/webui/static/js/history-maintenance.js
+// dashboard/internal/webui/static/js/history/history-maintenance.js
 // Wartung der Verlaufs-Historie: Verdichtung (diese Datei, compact) und
 // Aufbewahrung (evict, Task 8). Laeuft ausschliesslich im fuehrenden Tab -
 // zwei gleichzeitig verdichtende Tabs wuerden sich gegenseitig Saetze unter

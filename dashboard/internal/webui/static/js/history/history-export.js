@@ -1,4 +1,4 @@
-// dashboard/internal/webui/static/js/history-export.js
+// dashboard/internal/webui/static/js/history/history-export.js
 // Serialisierung der Verlaufsdaten fuer den Export.
 //
 // Die Ausgabe ist bewusst eine Stueckliste und keine zusammengesetzte

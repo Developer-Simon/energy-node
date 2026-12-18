@@ -1,4 +1,4 @@
-// dashboard/internal/webui/static/js/history-exchange.js
+// dashboard/internal/webui/static/js/history/history-exchange.js
 // Der Zustandsteil des Verlauf-Austauschs: SSE-Verbindung zum Server,
 // Angebot, Nachfrage, Lieferung. Die Rechenlogik liegt vollstaendig in
 // history-coverage.js, das Lesen und Schreiben in history-store.js.

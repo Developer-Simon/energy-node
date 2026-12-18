@@ -1,4 +1,4 @@
-// dashboard/internal/webui/static/js/history-rollup.js
+// dashboard/internal/webui/static/js/history/history-rollup.js
 // Reine Rechenfunktionen der Verlaufs-Historie: Normalisieren, Bucketing,
 // Stufenwahl, Anzeige-Verdichtung, Speicherabschaetzung. Bewusst ohne DOM-
 // und ohne IndexedDB-Zugriff - dadurch ist der gesamte Rechenteil der

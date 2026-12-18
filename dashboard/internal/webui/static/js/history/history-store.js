@@ -1,4 +1,4 @@
-// dashboard/internal/webui/static/js/history-store.js
+// dashboard/internal/webui/static/js/history/history-store.js
 // IndexedDB-Speicherschicht der Verlaufs-Historie. Version 2 loest die
 // Version-1-Struktur ab, die den Zeitstempel als ISO-String im keyPath
 // fuehrte und bei jedem Schreibvorgang den gesamten Store per Cursor nach
