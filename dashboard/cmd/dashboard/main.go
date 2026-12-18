@@ -1388,9 +1388,6 @@ func main() {
 	storageProvider := storagehealth.New(dataDir)
 
 	go func() {
-		if !set.Has(features.StorageHealth) {
-			return
-		}
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
 		lastSweep := time.Time{}
