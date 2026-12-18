@@ -331,13 +331,13 @@ func (e *Engine) record(now time.Time, limits learnrec.Limits, devices map[strin
 	defer e.mu.Unlock()
 	tripped := false
 	for _, t := range unfinished {
-		late[t.Detector] = true
 		key := t.Detector + "\x00" + t.Device
 		p := byKey[key]
 		if _, paused := e.blocked[key]; paused {
 			// A failed daily retry stays paused and does not count again.
 			continue
 		}
+		late[t.Detector] = true
 		if t.Ran >= 9*limits.Budget/10 {
 			e.fails[key]++
 		}
@@ -512,8 +512,8 @@ func (e *Engine) RequestDaily() {
 }
 
 // Downgrade reports whether the load asked for a lower level since the last
-// call. The signal is read once: the caller lowers the level, the engine
-// starts counting again from zero.
+// call. The signal is read once: the caller lowers the level. The overruns and
+// the spend stay, the share counts from the trip on.
 func (e *Engine) Downgrade() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
