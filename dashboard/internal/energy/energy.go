@@ -343,7 +343,7 @@ func Aggregate(devices []registry.DeviceView, resolver *Resolver, at time.Time) 
 		// ordnete inferRole die zurückgelesenen W-Sensoren erneut Rollen zu -
 		// Doppelzählung und Rückkopplung. Die Registry behält das Gerät, damit
 		// die "Energy Node"-Kachel im Energie-Tab es weiter anzeigt.
-		if device.ID == energydiscovery.DeviceIdentifier {
+		if energydiscovery.IsNodeDevice(device.ID) {
 			continue
 		}
 		for _, entity := range device.Entities {

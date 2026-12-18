@@ -242,7 +242,7 @@ func learnOutdoor(devices []registry.DeviceView, uniqueID string) autolearn.Outd
 		return autolearn.OutdoorSource{}
 	}
 	for _, dev := range devices {
-		if dev.ID == energydiscovery.DeviceIdentifier {
+		if energydiscovery.IsNodeDevice(dev.ID) {
 			continue
 		}
 		for _, e := range dev.Entities {
@@ -398,7 +398,7 @@ func (r *engineRunner) Run(ctx context.Context) {
 func learnDevices(devices []registry.DeviceView, resolver *energy.Resolver) map[string]autolearn.DeviceInfo {
 	out := make(map[string]autolearn.DeviceInfo, len(devices))
 	for _, dev := range devices {
-		if dev.ID == energydiscovery.DeviceIdentifier {
+		if energydiscovery.IsNodeDevice(dev.ID) {
 			continue
 		}
 		info := autolearn.DeviceInfo{ID: dev.ID, Name: dev.Name, Role: deviceRole(resolver, dev.Entities)}

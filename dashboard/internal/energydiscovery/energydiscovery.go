@@ -221,3 +221,15 @@ func (a *Address) URL() string {
 	defer a.mu.Unlock()
 	return a.url
 }
+
+// sourceNodeIdentifier is the id of a foreign energy node that a source
+// connection brought in under its origin prefix (see mqttclient.SourcePrefix).
+const sourceNodeIdentifier = "mqtt/" + DeviceIdentifier
+
+// IsNodeDevice reports whether a registry device id belongs to an energy node,
+// the own one or a foreign one read from the device source. Such a device
+// never takes part in the own balance, chains or learning, because its values
+// are already a balance.
+func IsNodeDevice(id string) bool {
+	return id == DeviceIdentifier || id == sourceNodeIdentifier
+}
