@@ -161,7 +161,9 @@ type RouterDependencies struct {
 	BridgeCredentials  *mqttclient.CredentialStore
 	MQTTBridgeWatcher  BridgeWatcher
 	SystemStatusRunner systemactions.OutputRunner
-	DataDir            string
+	// ServiceStatus liefert den Dienststatus für die Bridge. nil heißt systemd über SystemStatusRunner.
+	ServiceStatus systemactions.ServiceStatus
+	DataDir       string
 	// AutomationHistoryDir ist der Ort des Automations-Verlaufs (runtime_dir oder devices_dir).
 	// Leer heisst: das Geraeteverzeichnis des Konfigurationsmanagers.
 	AutomationHistoryDir string
@@ -353,6 +355,9 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	engine := diagnostics.NewEngine(reg, store)
 	engine.SetConfigManager(configs)
 	engine.SetStartedAt(dependencies.StartedAt)
+	if dependencies.ServiceStatus == nil {
+		dependencies.ServiceStatus = systemactions.SystemdStatus{Runner: dependencies.SystemStatusRunner}
+	}
 	if dependencies.StorageFallback != nil {
 		engine.SetStorageFallback(dependencies.StorageFallback)
 	}
@@ -577,7 +582,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/mqtt/bridge/credentials", handleBridgeCredentials(dependencies.BridgeCredentials, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/bridge/apply", handleBridgeApply(store, dependencies.BridgeCredentials, dependencies.Auth, dependencies.SystemActions, dependencies.MQTTBridgeWatcher, dependencies.DataDir, bridgeApplyState))
 		g.HandleFunc("/api/v1/mqtt/bridge/restart", handleBridgeRestart(dependencies.Auth, dependencies.SystemActions))
-		g.HandleFunc("/api/v1/mqtt/bridge/status", handleBridgeStatus(store, dependencies.BridgeCredentials, dependencies.MQTTBridgeWatcher, dependencies.SystemStatusRunner, bridgeTargetPath, bridgeApplyState))
+		g.HandleFunc("/api/v1/mqtt/bridge/status", handleBridgeStatus(store, dependencies.BridgeCredentials, dependencies.MQTTBridgeWatcher, dependencies.ServiceStatus, bridgeTargetPath, bridgeApplyState))
 		g.HandleFunc("/api/v1/mqtt/bridge/", handleBridgeSub(store, dependencies.Auth, dependencies.MQTTBridgeWatcher))
 	}
 	g.HandleFunc("/api/v1/tiny-tuya/devices", handleTinyTuyaDevices(probe, credentialStore))

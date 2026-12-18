@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/Developer-Simon/energy-node-dashboard/internal/systemactions"
 )
 
 // Standardwerte, wenn Poll-Intervall oder Multiplikator fehlen oder <= 0 sind.
@@ -19,6 +21,8 @@ type Options struct {
 	PollIntervalS            float64
 	DiagnosticPollMultiplier float64
 	TailscaleBin             string
+	// ServiceStatus liefert den Dienststatus für Mosquitto. nil heißt systemd.
+	ServiceStatus systemactions.ServiceStatus
 }
 
 type Agent struct {
@@ -51,9 +55,14 @@ func New(opts Options) *Agent {
 	if opts.DiagnosticPollMultiplier <= 0 {
 		opts.DiagnosticPollMultiplier = defaultMultiplier
 	}
+	rd := newReader()
+	rd.status = opts.ServiceStatus
+	if rd.status == nil {
+		rd.status = systemactions.SystemdStatus{Runner: systemactions.ExecOutputRunner{}}
+	}
 	return &Agent{
 		opts:       opts,
-		reader:     newReader(),
+		reader:     rd,
 		pollS:      opts.PollIntervalS,
 		multiplier: opts.DiagnosticPollMultiplier,
 		rates:      make(chan struct{}, 1),

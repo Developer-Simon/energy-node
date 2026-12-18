@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.6-pre.17 (2026-12-07)
+## v0.12.6-pre.18 (2026-12-07)
 
 ### Features
 
@@ -18,6 +18,9 @@
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
 - **dashboard:** add the feature list per form (#348) (ac61d12)
+- **dashboard:** run system actions through s6 in the container forms (7171745)
+- **dashboard:** read the service state from systemd or s6 (43a40bd)
+- **dashboard:** pick the system backend by form (eec8aed)
 - **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** hide permissions the form does not have (0091315)
 - **dashboard:** answer routes of missing features with feature_not_available (7b2f03a)
@@ -90,6 +93,7 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
+- **dashboard:** report an unreadable s6 service directory (1f30e75)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
@@ -131,6 +135,8 @@
 ### Refactors
 
 - **webui:** area folders for scripts and tests (#345) (b708941)
+- **dashboard:** move the helper calls behind a systemd backend (c9b199e)
+- **dashboard:** run system actions and service state through backends (#349)
 - move dashboard system files and group release and HA scripts (#342) (fceffaf)
 - **webui:** move scripts into area folders (56bb7c2)
 - **dashboard:** remove the routes that changed the dashboard's own broker connection (b4cc556)

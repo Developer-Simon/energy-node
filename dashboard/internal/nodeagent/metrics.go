@@ -32,6 +32,7 @@ type reader struct {
 	numCPU      func() int
 	dialLocalIP func() string
 	now         func() time.Time
+	status      systemactions.ServiceStatus
 
 	aptTS    time.Time
 	aptValue *int
@@ -281,10 +282,18 @@ func (r *reader) SlowDiagnostics(ctx context.Context, tailscaleBin string) SlowD
 	}
 	return SlowDiagnostics{
 		IPAddress:          ip,
-		MosquittoActive:    systemactions.ServiceIsActive(ctx, systemactions.ExecOutputRunner{}, "mosquitto") == "active",
+		MosquittoActive:    r.serviceStatus().Active(ctx, "mosquitto") == "active",
 		TailscaleConnected: r.tailscaleConnected(ctx, tailscaleBin),
 		AptUpdatesPending:  r.aptUpdatesPending(ctx),
 	}
+}
+
+// serviceStatus returns the injected service state, or systemd when none is set.
+func (r *reader) serviceStatus() systemactions.ServiceStatus {
+	if r.status != nil {
+		return r.status
+	}
+	return systemactions.SystemdStatus{Runner: systemactions.ExecOutputRunner{}}
 }
 
 func (r *reader) tailscaleConnected(ctx context.Context, bin string) bool {
