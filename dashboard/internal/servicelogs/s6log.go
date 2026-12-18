@@ -18,8 +18,13 @@ import (
 // archived files (@<tai64n>.s).
 const DefaultS6LogDir = "/data/logs"
 
-// s6TimeLayout is the timestamp s6-log T writes, without offset.
-const s6TimeLayout = "2006-01-02T15:04:05.999999999"
+// s6TimeLayout is the timestamp s6-log T writes in the containers: date and
+// time separated by a space, nanoseconds, no offset. The text follows after
+// two spaces. s6TimeLayoutT is the ISO 8601 variant with a T, accepted too.
+const (
+	s6TimeLayout  = "2006-01-02 15:04:05.999999999"
+	s6TimeLayoutT = "2006-01-02T15:04:05.999999999"
+)
 
 var (
 	s6ErrorWord   = regexp.MustCompile(`\b(ERROR|CRITICAL)\b`)
@@ -156,18 +161,36 @@ func readS6File(ctx context.Context, path string) ([]s6Record, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		raw := scanner.Text()
-		stamp, text, _ := strings.Cut(raw, " ")
-		ts, err := time.ParseInLocation(s6TimeLayout, stamp, time.Local)
-		if err != nil {
-			continue
+		if ts, text, ok := parseS6Line(scanner.Text()); ok {
+			lines = append(lines, s6Record{time: ts, text: text})
 		}
-		lines = append(lines, s6Record{time: ts, text: text})
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
 	return lines, nil
+}
+
+// parseS6Line splits one s6-log T line into its timestamp and text. The
+// timestamp is the date and time fields (T variant as one field), the text
+// is the rest with leading spaces removed. A line without a valid timestamp
+// gives false.
+func parseS6Line(raw string) (time.Time, string, bool) {
+	if stamp, text, found := strings.Cut(raw, " "); found {
+		if ts, err := time.ParseInLocation(s6TimeLayoutT, stamp, time.Local); err == nil {
+			return ts, text, true
+		}
+	}
+	date, rest, found := strings.Cut(raw, " ")
+	if !found {
+		return time.Time{}, "", false
+	}
+	clock, text, _ := strings.Cut(rest, " ")
+	ts, err := time.ParseInLocation(s6TimeLayout, date+" "+clock, time.Local)
+	if err != nil {
+		return time.Time{}, "", false
+	}
+	return ts, strings.TrimLeft(text, " "), true
 }
 
 // s6ReadError maps a failed read to the package errors: a passed deadline is

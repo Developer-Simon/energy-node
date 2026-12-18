@@ -15,14 +15,15 @@ import (
 // timestamps s6-log T writes.
 var s6Now = time.Date(2026, 12, 18, 12, 30, 0, 0, time.Local)
 
-// s6Stamp formats t the way s6-log T prints it, without offset.
+// s6Stamp formats t the way s6-log T prints it in the containers, without offset.
 func s6Stamp(t time.Time) string {
-	return t.Format("2006-01-02T15:04:05.000000000")
+	return t.Format("2006-01-02 15:04:05.000000000")
 }
 
-// s6Line is one s6-log T line for the given time and text.
+// s6Line is one s6-log T line for the given time and text: date and time,
+// two spaces, text.
 func s6Line(t time.Time, text string) string {
-	return s6Stamp(t) + " " + text
+	return s6Stamp(t) + "  " + text
 }
 
 // writeS6 writes one file of the service folder unit below dir.
@@ -207,5 +208,28 @@ func TestS6LogTimeoutReleasesSlot(t *testing.T) {
 
 	if _, err := r.Read(context.Background(), Query{Unit: "dashboard", SinceMinutes: 60, Lines: 200}); err != nil {
 		t.Fatalf("Read() after timeouts error = %v, want nil (slot must be released)", err)
+	}
+}
+
+func TestS6LogParsesRealLineAndTVariant(t *testing.T) {
+	dir := t.TempDir()
+	writeS6(t, dir, "dashboard", "current",
+		"2026-12-18 21:46:59.608873271  mqttclient: 2026/12/18 21:46:59 connected, subscribing to homeassistant/+/+/+/config",
+		"2026-12-18T21:46:58.000000000 tlayout message")
+	r := NewS6LogReader(dir)
+	r.now = func() time.Time { return time.Date(2026, 12, 18, 21, 47, 0, 0, time.Local) }
+
+	res, err := r.Read(context.Background(), Query{Unit: "dashboard", SinceMinutes: 60, Lines: 200})
+	if err != nil {
+		t.Fatalf("Read() error = %v", err)
+	}
+	if len(res.Entries) != 2 {
+		t.Fatalf("entries = %d, want 2", len(res.Entries))
+	}
+	if got, want := res.Entries[0].Message, "mqttclient: 2026/12/18 21:46:59 connected, subscribing to homeassistant/+/+/+/config"; got != want {
+		t.Errorf("real line message = %q, want %q", got, want)
+	}
+	if got, want := res.Entries[1].Message, "tlayout message"; got != want {
+		t.Errorf("T variant message = %q, want %q", got, want)
 	}
 }
