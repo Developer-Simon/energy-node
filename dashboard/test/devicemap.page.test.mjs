@@ -9,24 +9,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { attachStores, fakeModalStore } from './helpers/notify-stores.mjs';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const themeSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'theme.js'),
+  jsPath('theme.js'),
   'utf8',
 );
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'devicemap.page.js'),
+  jsPath('devicemap.page.js'),
   'utf8',
 );
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
 const moduleSources = ['device-picker.js', 'devicemap-model.js', 'devicemap-switch.js', 'devicemap-graph.js', 'devicemap-wiring.js', 'devicemap-subdevices.js', 'energy-chains.js', 'energy-chain-suggest.js', 'devicemap-node-svg.js', 'devicemap-labels.js', 'devicemap-dataflow.js', 'devicemap-view-prefs.js', 'automations-view.js']
-  .map(name => fs.readFileSync(path.join(jsDir, name), 'utf8'));
+  .map(name => fs.readFileSync(jsPath(name), 'utf8'));
 
 // In-memory stand-in for window.localStorage, where the browser's view
 // settings are kept.
@@ -1033,7 +1031,7 @@ test('a new snapshot changes the loss label without adding a second element', ()
 });
 
 test('the losses layer button is usable without the edit right, like the other layers', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'devicemap.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'devicemap.html'), 'utf8');
   const button = html.match(/<button[^>]*data-layer="losses"[^>]*>/);
   assert.ok(button, 'losses layer button missing');
   assert.match(button[0], /x-on:click="toggleLayer\('losses'\)"/);
@@ -2707,7 +2705,7 @@ test('the legend shows the switch entries only with a switch on the map', async 
 
 // Template and stylesheet of the edge card and the legend (7b): no test renders
 // them, so the markup and the rules they depend on are checked as text.
-const readWebui = (...parts) => fs.readFileSync(path.join(here, '..', 'internal', 'webui', ...parts), 'utf8');
+const readWebui = (...parts) => fs.readFileSync(webuiPath(...parts), 'utf8');
 
 test('the edge card renders state rows with tone, links and the channel select, not the dead plug', () => {
   const html = readWebui('templates', 'devicemap.html');

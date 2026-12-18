@@ -2,13 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
 const files = ['theme.js', 'devicemap-model.js', 'devicemap-graph.js', 'devicemap-wiring.js', 'devicemap-subdevices.js', 'devicemap-dataflow.js', 'devicemap-node-svg.js', 'devicemap-labels.js', 'devicemap-live.js'];
 
 function routes(table) {
@@ -26,7 +23,7 @@ function createLive(table, config) {
   dom.window.fetch = routes(table);
   installI18n(dom.window);
   const context = dom.getInternalVMContext();
-  for (const name of files) vm.runInContext(fs.readFileSync(path.join(jsDir, name), 'utf8'), context);
+  for (const name of files) vm.runInContext(fs.readFileSync(jsPath(name), 'utf8'), context);
   const component = dom.window.DeviceMapLive.create({ ...CONFIG, ...config });
   component.$refs = {};
   return { component, window: dom.window };

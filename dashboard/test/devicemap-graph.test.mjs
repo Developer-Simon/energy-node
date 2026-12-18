@@ -3,20 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
 
 export function loadGraph() {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
   installI18n(dom.window);
   const context = dom.getInternalVMContext();
   for (const name of ['devicemap-model.js', 'devicemap-node-svg.js', 'devicemap-graph.js', 'devicemap-wiring.js', 'devicemap-subdevices.js', 'energy-chains.js']) {
-    vm.runInContext(fs.readFileSync(path.join(jsDir, name), 'utf8'), context);
+    vm.runInContext(fs.readFileSync(jsPath(name), 'utf8'), context);
   }
   return dom.window;
 }
@@ -209,7 +206,7 @@ test('style stacks the quiet image', () => {
 // stays the literal URL "data(svg)", and the node is drawn without an image.
 test('stacked quiet image resolves to both node images in Cytoscape', () => {
   const { DeviceMapGraph } = loadGraph();
-  const cytoscape = createRequire(import.meta.url)(path.join(here, '..', 'internal', 'webui', 'static', 'js-deps', 'cytoscape.min.js'));
+  const cytoscape = createRequire(import.meta.url)(webuiPath('static', 'js-deps', 'cytoscape.min.js'));
   const theme = { line: '#111', accent: '#222', labelStrong: '#333', panel: '#444', faint: '#555' };
   const style = DeviceMapGraph.style({ view: { edge_style: 'straight', layers: { wiring: true, energy: true } }, theme, color: () => '#000', reducedMotion: false });
   const cy = cytoscape({

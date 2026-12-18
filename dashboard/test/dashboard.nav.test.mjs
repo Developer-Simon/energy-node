@@ -9,13 +9,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'dashboard.js'),
+  jsPath('dashboard.js'),
   'utf8',
 );
 
@@ -48,7 +46,7 @@ function createShell(navHtml = TABS, { bodyAttrs = '', url = 'http://localhost/'
   dom.window.setInterval = () => 0;
   // devicesPanel mixes in helpers from these scripts, which load before it.
   for (const name of ['entity-values.js', 'device-tile.js', 'overview-values.js', 'device-tile-values.js', 'compact-card-values.js', 'device-structure.js']) {
-    vm.runInContext(fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', name), 'utf8'), context);
+    vm.runInContext(fs.readFileSync(jsPath(name), 'utf8'), context);
   }
   vm.runInContext(source, context);
   dom.window.document.dispatchEvent(new dom.window.Event('alpine:init'));
@@ -490,10 +488,9 @@ test('Weitere zeigt den Punkt nur, wenn ein versteckter Reiter einen Hinweis hat
   assert.equal(component.overflowHasDot, false);
 });
 
-const webui = path.join(here, '..', 'internal', 'webui');
-const baseTemplate = fs.readFileSync(path.join(webui, 'templates', 'base.html'), 'utf8');
+const baseTemplate = fs.readFileSync(webuiPath('templates', 'base.html'), 'utf8');
 const navShell = baseTemplate.slice(baseTemplate.indexOf('<div class="nav-shell"'), baseTemplate.indexOf('<div class="page-content">'));
-const baseCss = fs.readFileSync(path.join(webui, 'static', 'css', 'base.css'), 'utf8');
+const baseCss = fs.readFileSync(webuiPath('static', 'css', 'base.css'), 'utf8');
 
 test('alle Punkte der Reiterleiste nutzen tab-dot und haengen hinter der Beschriftung', () => {
   assert.doesNotMatch(navShell, /ob-marker|efficiency-tab-dot/);

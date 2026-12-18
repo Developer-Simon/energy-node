@@ -3,13 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const source = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', 'device-picker.js'), 'utf8');
+const source = fs.readFileSync(jsPath('device-picker.js'), 'utf8');
 
 // Values built inside the jsdom realm, compared after a JSON round trip.
 const plain = value => JSON.parse(JSON.stringify(value));

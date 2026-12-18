@@ -5,13 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const js = name => fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', name), 'utf8');
+const js = name => fs.readFileSync(jsPath(name), 'utf8');
 
 function lazyPanel({ fail = false } = {}) {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { runScripts: 'outside-only', url: 'http://localhost/' });
@@ -75,7 +73,7 @@ test('ein fehlgeschlagenes Laden meldet sich und laesst einen neuen Versuch zu',
 // Template-Waechter fuer die Favoritenreihe, Sterne, Icon-Popover und das
 // Mehr-Menue (devices.html). Sie lesen das Template als Text, weil das Modal
 // erst im Browser entsteht.
-const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'devices.html'), 'utf8');
+const template = fs.readFileSync(webuiPath('templates', 'devices.html'), 'utf8');
 const defineBlock = name => {
   const start = template.indexOf(`{{define "${name}"}}`);
   assert.notEqual(start, -1, `{{define "${name}"}} fehlt`);
@@ -202,6 +200,6 @@ test('Favoritenreihe, Warnungen und Tabs liegen gemeinsam in der Hauptspalte', (
   const hero = template.indexOf('class="device-modal-hero"');
   const switcher = template.indexOf('class="device-modal-switcher"');
   assert.ok(main < hero && hero < switcher);
-  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'base.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'base.css'), 'utf8');
   assert.doesNotMatch(css, /\.device-modal-sidebar \{[^}]*grid-row/);
 });

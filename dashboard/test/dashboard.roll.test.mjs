@@ -9,14 +9,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const webui = path.join(here, '..', 'internal', 'webui');
-const source = fs.readFileSync(path.join(webui, 'static', 'js', 'dashboard.js'), 'utf8');
+const source = fs.readFileSync(jsPath('dashboard.js'), 'utf8');
 
 function loadRoll(i18nOptions) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><span id="v"></span></body></html>', {
@@ -77,7 +74,7 @@ test('x-roll ohne Einheit zaehlt roh und endet auf dem Zieltext', async () => {
 });
 
 test('jedes x-roll im Geraete-Modal bindet Rohwert und Einheit vor dem x-text', () => {
-  const html = fs.readFileSync(path.join(webui, 'templates', 'devices.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'devices.html'), 'utf8');
   const spans = html.match(/<span x-roll[^>]*>/g) || [];
   assert.ok(spans.length >= 3, `expected the three modal value spans, found ${spans.length}`);
   for (const span of spans) {

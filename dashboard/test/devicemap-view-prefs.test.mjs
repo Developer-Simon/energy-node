@@ -2,17 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
 
 function load() {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
   const context = dom.getInternalVMContext();
-  vm.runInContext(fs.readFileSync(path.join(jsDir, 'devicemap-view-prefs.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('devicemap-view-prefs.js'), 'utf8'), context);
   return dom.window.DeviceMapViewPrefs;
 }
 const plain = value => JSON.parse(JSON.stringify(value));
