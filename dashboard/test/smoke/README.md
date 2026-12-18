@@ -12,23 +12,24 @@ demo, which keeps it running until Ctrl-C: see [demo/README.md](../../../demo/RE
 The fakes and fixtures are described there too.
 
 ```bash
-dashboard/test/smoke/smoke.sh                  # all eight runs
+dashboard/test/smoke/smoke.sh                  # all nine runs
 dashboard/test/smoke/smoke.sh --run kern       # one run, the option can be repeated
 dashboard/test/smoke/smoke.sh --run haupt      # short for kern, updates, zugang, system
 dashboard/test/smoke/smoke.sh --list           # the runs and their check groups
 ```
 
 The runs always execute in the same order (`kern`, `updates`, `zugang`, `system`,
-`ohne-dienste`, `bilanz`, `seed`, `falsches-passwort`),
+`ohne-dienste`, `bilanz`, `seed`, `falsches-passwort`, `austausch`),
 whatever order `--run` names them in. Each run starts a fresh dashboard in its
 own directory `.run/<name>-XXXXXX` below this folder. A passed run deletes that
 directory, a failed run keeps it for analysis. The script exits with 0 only when
 all selected runs pass.
 
-Before a run starts, all five ports below are checked. A port that is already in
+Before a run starts, the ports below are checked (the three exchange ports only
+when the run uses them). A port that is already in
 use makes the run fail, and the script leaves the process that holds it alone.
 
-## The eight runs
+## The nine runs
 
 | Run | Configuration | Check groups |
 |---|---|---|
@@ -40,6 +41,7 @@ use makes the run fail, and the script leaves the process that holds it alone.
 | `bilanz` | `energie-ueberschuss.json` with the seed set `energie-alle-karten`, only the battery service, no simulation | `seed`, `energy_balance`, `companion` |
 | `seed` | The demo sources, plus an installer `onboarding-seed.json` next to `auth.pw` before the start | `onboarding_seed` |
 | `falsches-passwort` | The demo sources, but the MQTT password of the dashboard is wrong. The fake broker accepts only the right one (`--login`) and rejects the connection | `mqtt_falsch` |
+| `austausch` | Form `addon` with an exchange section. The source broker carries the demo fixture plus the foreign node `fixtures/fremder-node.json` (merged into `.run/austausch-quelle.json`), the second broker on its own port is empty | `exchange` |
 
 Why each run exists:
 
@@ -55,6 +57,12 @@ Why each run exists:
 - **`falsches-passwort`** checks that the dashboard starts while the broker
   refuses it. The status names the refusal, the password does not show up in
   it, and the login page still answers.
+- **`austausch`** checks the split of the two connections: devices of the
+  source carry the prefix `mqtt/` (the foreign node is `mqtt/energy_node`), the
+  own devices stay `energy_node` and `automations`, a switch command goes to the
+  source broker only, and the dashboard's retained `outstation/energy_node/state`
+  lives on the exchange broker. Both brokers have a control port, because
+  `minibroker.py` logs client publishes only there (`GET /log`, `GET /state`).
 
 The check groups are the functions in `checks/`. Each group sets `FAILED=1` on
 an error and continues, so one run reports all its failures.
@@ -68,6 +76,9 @@ an error and continues, so one run reports all its failures.
 | `DASHBOARD_SMOKE_UPDATES_API_PORT` | 18884 | fake GitHub releases API |
 | `DASHBOARD_SMOKE_COMPANION_PORT` | 18101 | fake history peer |
 | `DASHBOARD_SMOKE_CONSOLE_PORT` | 18102 | fake console |
+| `DASHBOARD_SMOKE_EXCHANGE_MQTT_PORT` | 18885 | exchange broker (run `austausch` only) |
+| `DASHBOARD_SMOKE_BROKER_CONTROL_PORT` | 18886 | control port of the source broker (run `austausch` only) |
+| `DASHBOARD_SMOKE_EXCHANGE_BROKER_CONTROL_PORT` | 18887 | control port of the exchange broker (run `austausch` only) |
 
 The demo uses the 182xx range by default, so both can run side by side. To use
 other ports, set the variables above before the call.
@@ -75,7 +86,7 @@ other ports, set the variables above before the call.
 ## CI
 
 The CI job `dashboard-smoke` runs the same script as a matrix: `kern`, `updates`,
-`zugang` and `system` as one job each, the other four runs together as
+`zugang` and `system` as one job each, the other five runs together as
 `varianten` (see `.github/workflows/ci.yml`). The tests of the fakes run in the
 job `dashboard-fakes`. A new check group goes into `gruppe()` and into one run
 in `gruppen_fuer()`, which `scripts/tests/test_smoke_runs.py` checks.

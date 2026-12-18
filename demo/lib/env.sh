@@ -13,6 +13,7 @@
 # (Passwort des Brokers, dessen Konto MQTT_USERNAME ist) sind optional, Standard leer.
 # EXCHANGE_MQTT_PORT ist optional: mit ihm startet ein zweiter, leerer Broker und
 # config.json bekommt den Abschnitt exchange (Konto und Passwortdatei wie mqtt).
+# EXCHANGE_BROKER_CONTROL_PORT ist optional: Steuerport des zweiten Brokers (wie BROKER_CONTROL_PORT).
 # FORM ist optional: mit ihm setzt das Dashboard ENERGY_NODE_FORM (pi, addon, compose).
 
 _ENV_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -354,8 +355,9 @@ env_start_broker() {
 # (Log: $WORK/exchange-broker.log). Setzt EXCHANGE_BROKER_PID, env_cleanup beendet ihn.
 env_start_exchange_broker() {
   [[ -n "${EXCHANGE_MQTT_PORT:-}" ]] || return 0
-  python3 "$FAKES/minibroker.py" "$EXCHANGE_MQTT_PORT" "$FIXTURES/leer.json" \
-    > "$WORK/exchange-broker.log" 2>&1 &
+  local args=("$EXCHANGE_MQTT_PORT" "$FIXTURES/leer.json")
+  [[ -n "${EXCHANGE_BROKER_CONTROL_PORT:-}" ]] && args+=("--control-port" "$EXCHANGE_BROKER_CONTROL_PORT")
+  python3 "$FAKES/minibroker.py" "${args[@]}" > "$WORK/exchange-broker.log" 2>&1 &
   EXCHANGE_BROKER_PID=$!
   env_track "$EXCHANGE_BROKER_PID"
   sleep 1

@@ -20,6 +20,8 @@
 # Lauf bilanz: die Bilanz braucht exakte Werte ohne Simulation. Ueber HTTP laeuft
 #   zusaetzlich die Probe "ohne HTTPS-Kennzeichen abgewiesen", die unter TLS
 #   uebersprungen wird.
+# Lauf austausch: Form addon mit Quell-Broker (Demo plus fremder Knoten aus
+#   fixtures/fremder-node.json) und zweitem Broker fuer den Austausch.
 
 set -uo pipefail
 
@@ -52,6 +54,8 @@ source "$SMOKE_DIR/checks/network.sh"
 source "$SMOKE_DIR/checks/performance.sh"
 # shellcheck source=dashboard/test/smoke/checks/monitoring.sh
 source "$SMOKE_DIR/checks/monitoring.sh"
+# shellcheck source=dashboard/test/smoke/checks/exchange.sh
+source "$SMOKE_DIR/checks/exchange.sh"
 
 # Smoke-Ports. Die Demo nutzt 182xx, der Smoke-Test 181xx.
 HTTP_PORT="${DASHBOARD_SMOKE_PORT:-18100}"
@@ -59,6 +63,10 @@ MQTT_PORT="${DASHBOARD_SMOKE_MQTT_PORT:-18883}"
 UPDATES_API_PORT="${DASHBOARD_SMOKE_UPDATES_API_PORT:-18884}"
 COMPANION_PORT="${DASHBOARD_SMOKE_COMPANION_PORT:-18101}"
 CONSOLE_PORT="${DASHBOARD_SMOKE_CONSOLE_PORT:-18102}"
+# Lauf austausch: Austausch-Broker und die Steuerports beider Broker (nur dieser Lauf).
+EXCHANGE_MQTT_PORT="${DASHBOARD_SMOKE_EXCHANGE_MQTT_PORT:-18885}"
+BROKER_CONTROL_PORT="${DASHBOARD_SMOKE_BROKER_CONTROL_PORT:-18886}"
+EXCHANGE_BROKER_CONTROL_PORT="${DASHBOARD_SMOKE_EXCHANGE_BROKER_CONTROL_PORT:-18887}"
 
 RUN_DIR="$SMOKE_DIR/.run"
 BIN="$RUN_DIR/bin/dashboard"
@@ -66,7 +74,7 @@ FAILED=0
 
 # Laeufe in Ausfuehrungsreihenfolge.
 HAUPT_LAEUFE=(kern updates zugang system)
-ALLE_LAEUFE=("${HAUPT_LAEUFE[@]}" ohne-dienste bilanz seed falsches-passwort)
+ALLE_LAEUFE=("${HAUPT_LAEUFE[@]}" ohne-dienste bilanz seed falsches-passwort austausch)
 
 trap env_cleanup EXIT
 trap 'exit 130' INT TERM
@@ -88,6 +96,7 @@ gruppen_fuer() {
     bilanz) echo "seed energy_balance companion" ;;
     seed) echo "onboarding_seed" ;;
     falsches-passwort) echo "mqtt_falsch" ;;
+    austausch) echo "exchange" ;;
     *) return 1 ;;
   esac
 }
@@ -110,6 +119,10 @@ setze_grundstand() {
   MQTT_PASSWORD=""
   MQTT_BROKER_PASSWORD=""
   PERFORMANCE_FAKE=0
+  FORM=""
+  EXCHANGE_MQTT_PORT=""
+  BROKER_CONTROL_PORT=""
+  EXCHANGE_BROKER_CONTROL_PORT=""
 }
 
 # Lauf seed: Vorgaben des Installers als onboarding-seed.json neben auth.pw.
@@ -136,6 +149,28 @@ konfiguriere_falsches_passwort() {
   MQTT_USERNAME="smoke-mqtt"
   MQTT_PASSWORD="smoke-falsch-1"
   MQTT_BROKER_PASSWORD="smoke-richtig-1"
+}
+
+# Lauf austausch: Form addon, Quell-Broker mit der Demo und dem fremden Knoten, zweiter
+# Broker leer auf EXCHANGE_MQTT_PORT. Beide Broker haben einen Steuerport fuer /log und /state.
+# Der Quell-Broker kennt nur eine Fixture, deshalb wird die Demo mit fremder-node.json
+# zusammengefuegt (nach $RUN_DIR, nicht in die Demo-Fixtures).
+konfiguriere_austausch() {
+  setze_demo_quellen
+  FORM=addon
+  EXCHANGE_MQTT_PORT="${DASHBOARD_SMOKE_EXCHANGE_MQTT_PORT:-18885}"
+  BROKER_CONTROL_PORT="${DASHBOARD_SMOKE_BROKER_CONTROL_PORT:-18886}"
+  EXCHANGE_BROKER_CONTROL_PORT="${DASHBOARD_SMOKE_EXCHANGE_BROKER_CONTROL_PORT:-18887}"
+  FIXTURE="$RUN_DIR/austausch-quelle.json"
+  python3 -c '
+import json, sys
+demo, fremd, ziel = sys.argv[1:4]
+daten = json.load(open(demo, encoding="utf-8")) + json.load(open(fremd, encoding="utf-8"))
+json.dump(daten, open(ziel, "w", encoding="utf-8"), ensure_ascii=False)
+' "$FIXTURES/demo.json" "$FIXTURES/fremder-node.json" "$FIXTURE" || {
+    echo "FEHLER: Fixture fuer den Austausch-Lauf konnte nicht gebaut werden" >&2
+    exit 1
+  }
 }
 
 konfiguriere_haupt() {
@@ -189,6 +224,7 @@ gruppe() {
     settings_subpages) checks_settings_subpages ;;
     performance) checks_performance ;;
     monitoring) checks_monitoring ;;
+    exchange) checks_exchange ;;
     *)
       echo "FEHLER: unbekannte Gruppe $1" >&2
       return 1
@@ -234,7 +270,9 @@ fuehre_lauf() {
   local name="$1" ok=0 port
   shift
   echo "=== Lauf $name ==="
-  for port in "$HTTP_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$COMPANION_PORT" "$CONSOLE_PORT"; do
+  for port in "$HTTP_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" \
+    ${EXCHANGE_MQTT_PORT:+"$EXCHANGE_MQTT_PORT"} ${BROKER_CONTROL_PORT:+"$BROKER_CONTROL_PORT"} \
+    ${EXCHANGE_BROKER_CONTROL_PORT:+"$EXCHANGE_BROKER_CONTROL_PORT"}; do
     if ! env_require_port "$port"; then
       echo "Lauf $name: FEHLGESCHLAGEN (Port $port belegt)"
       return 1
@@ -316,6 +354,7 @@ for name in "${ALLE_LAEUFE[@]}"; do
     bilanz) konfiguriere_bilanz ;;
     seed) konfiguriere_seed ;;
     falsches-passwort) konfiguriere_falsches_passwort ;;
+    austausch) konfiguriere_austausch ;;
     *) konfiguriere_haupt ;;
   esac
   read -r -a GRUPPEN <<<"$(gruppen_fuer "$name")"
