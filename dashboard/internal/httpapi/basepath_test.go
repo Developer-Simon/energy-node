@@ -41,7 +41,7 @@ func TestRouterServesAPIBehindAForwardedPrefix(t *testing.T) {
 
 func TestRouterServesStaticAssetsBehindAForwardedPrefix(t *testing.T) {
 	handler := basepath.Middleware(NewRouter(registry.New(), nil, nil))
-	request := httptest.NewRequest(http.MethodGet, "/node/static/js/dashboard.js", nil)
+	request := httptest.NewRequest(http.MethodGet, "/node/static/js/pages/dashboard.js", nil)
 	request.Header.Set("X-Forwarded-Prefix", "/node")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)

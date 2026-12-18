@@ -31,7 +31,7 @@ their `?v=` there. The remaining panel fragments reference no versioned assets.
 
 For the **lazy-loaded panel assets** there is a second reason:
 `loadSingleAsset()` in
-[dashboard.js](../../../dashboard/internal/webui/static/js/dashboard.js#L115)
+[dashboard.js](../../../dashboard/internal/webui/static/js/pages/dashboard.js#L115)
 deduplicates via `this.loadedScripts` / `this.loadedStyles` — sets keyed on the
 **exact URL string** (including `?v=`). As long as the URL stays the same, the
 asset counts as "already loaded" within a session.

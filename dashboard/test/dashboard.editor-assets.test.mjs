@@ -17,7 +17,7 @@ const source = fs.readFileSync(
 function createShell() {
   const dom = new JSDOM(
     '<!doctype html><html><body><section id="overview-panel"'
-    + ' data-editor-script="/static/js-deps/choices.min.js,/static/js/layout-editor.js"'
+    + ' data-editor-script="/static/js-deps/choices.min.js,/static/js/pages/layout-editor.js"'
     + ' data-editor-css="/static/css/layout-editor.css"></section></body></html>',
     { runScripts: 'outside-only', url: 'http://localhost/' },
   );

@@ -260,7 +260,7 @@ checks_system_page() {
   html_has "Systemseite liefert die Seite" \
     'x-data="systemPage()"' "$BASE/?fragment=settings-page&page=system"
   html_has "Settings-Panel laedt das Skript der Systemseite" \
-    'static/js/system.page.js' "$BASE/?fragment=panel&panel=settings"
+    'static/js/settings/system.page.js' "$BASE/?fragment=panel&panel=settings"
   html_has "Settings-Panel laedt das Stylesheet der Systemseite" \
     'static/css/system.css' "$BASE/?fragment=panel&panel=settings"
   check "Konfiguration liefert Dienste und eine Revisionsliste" \

@@ -818,7 +818,7 @@ func TestEnergyInterpretationEndpointRoundTrips(t *testing.T) {
 
 func TestStaticHistoryRecorderAssetIsServed(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	NewRouter(registry.New(), nil, nil).ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/history-recorder.js", nil))
+	NewRouter(registry.New(), nil, nil).ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/history/history-recorder.js", nil))
 	if recorder.Code != 200 {
 		t.Fatalf("got status %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -832,7 +832,7 @@ func TestStaticHistoryRecorderAssetIsServed(t *testing.T) {
 
 func TestStaticHistoryAssetIsServed(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	NewRouter(registry.New(), nil, nil).ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/history.js", nil))
+	NewRouter(registry.New(), nil, nil).ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/history/history.js", nil))
 	if recorder.Code != 200 {
 		t.Fatalf("got status %d: %s", recorder.Code, recorder.Body.String())
 	}

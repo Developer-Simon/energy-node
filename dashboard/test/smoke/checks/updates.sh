@@ -160,7 +160,7 @@ checks_installed() {
   else
     echo "  FEHL Basisseite bindet update-bar.js oder onboarding.js nicht ein"; FAILED=1
   fi
-  settings_js="$(api "$BASE/static/js/settings.page.js" || true)"
+  settings_js="$(api "$BASE/static/js/settings/settings.page.js" || true)"
   if grep -q "get('page')" <<<"$settings_js"; then
     echo "  OK   settings.page.js wertet den Tiefenlink ?page= aus"
   else

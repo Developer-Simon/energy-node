@@ -226,7 +226,7 @@ func TestEveryLiteralKeyExistsInTheGermanCatalog(t *testing.T) {
 var batteryCardTextPattern = regexp.MustCompile(`'(battery\.card\.[\w.]+)':\s*'([^']*)'`)
 
 func TestBatteryCardCoreBuiltinTextsMatchGerman(t *testing.T) {
-	data, err := fs.ReadFile(templateFS, "static/js/battery-card-core.js")
+	data, err := fs.ReadFile(templateFS, "static/js/energy/battery-card-core.js")
 	if err != nil {
 		t.Fatal(err)
 	}

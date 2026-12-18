@@ -618,7 +618,7 @@ test('settings without a roles list in the session stay editable', async () => {
 // dashboardFragments.load is a spy whose promises the test settles itself.
 function createSubpageHarness({ search = '' } = {}) {
   const wrapper = (page) => `<div id="settings-sub-${page}" data-subpage-src="/?fragment=settings-page&page=${page}"
-    data-subpage-script="/static/js/${page}.page.js?v=1" data-subpage-css=""></div>`;
+    data-subpage-script="/static/js/settings/${page}.page.js?v=1" data-subpage-css=""></div>`;
   const dom = new JSDOM(`<!doctype html><html><body>
     <div id="settings-general"></div>
     ${wrapper('mqtt')}${wrapper('tailscale')}${wrapper('versions')}
@@ -649,7 +649,7 @@ test('ensureSubpage loads a placeholder once', async () => {
   const second = page.ensureSubpage('mqtt');
   assert.equal(loads.length, 1);
   assert.equal(loads[0].container.id, 'settings-sub-mqtt');
-  assert.deepEqual(plain(loads[0].options), { src: '/?fragment=settings-page&page=mqtt', css: '', script: '/static/js/mqtt.page.js?v=1', swap: 'inner' });
+  assert.deepEqual(plain(loads[0].options), { src: '/?fragment=settings-page&page=mqtt', css: '', script: '/static/js/settings/mqtt.page.js?v=1', swap: 'inner' });
   loads[0].resolve(loads[0].container);
   await Promise.all([first, second]);
 });

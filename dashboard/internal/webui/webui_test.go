@@ -58,13 +58,13 @@ func TestOverviewRendersManagerControls(t *testing.T) {
 	body += storageRecorder.Body.String()
 	markers := []string{
 		"Energie", "Aktualität", "Quelle", "energy-panel", "energy-roles", "dashboard.js",
-		"Energie-Verläufe", "history-state", "history-series-picker", "historyPanel", "tab-history", "history-panel", "energy-history-chart", "history-aggregate", "history-range", "toggleSeries", "/static/js/history.js", "/static/js-deps/htmx.min.js", "/static/js-deps/alpine.min.js", "/static/js/dashboard.js",
+		"Energie-Verläufe", "history-state", "history-series-picker", "historyPanel", "tab-history", "history-panel", "energy-history-chart", "history-aggregate", "history-range", "toggleSeries", "/static/js/history/history.js", "/static/js-deps/htmx.min.js", "/static/js-deps/alpine.min.js", "/static/js/pages/dashboard.js",
 		"id=\"overview-live\"", "dashboardShell", "setActivePanel('history-panel')", "x-on:click", "x-bind:class", "x-show=\"activePanel === 'config-panel'\"", "role=\"tablist\"", "role=\"tab\"", "role=\"tabpanel\"", "aria-controls=\"overview-panel\"",
 		"id=\"overview-panel\" class=\"panel\" role=\"tabpanel\"", "x-bind:class=\"{ active: activePanel === 'overview-panel' }\"",
 		"id=\"devices-live\"", "hx-get=\"/?fragment=devices-live\"",
 		"id=\"runtime-status\"", "runtimeStatusPanel", "data-runtime-status-enabled=\"true\"", "class=\"masthead-tools\"", "status-chip",
 		"device-detail", "device-modal-warning", "discovery-diagnostics", "discovery_errors", "duplicateIDs", "discovery-error",
-		"Konfiguration", "Einstellungen", "Diagnose", "license-footer", "(0BSD)", "(MIT, Copyright Caleb Porzio)", "ApexCharts 4.7.0", "(MIT, Copyright ApexCharts)", "ApexCharts-Lizenz", "v2.0.6/LICENSE", "v3.14.9/README.md", "configPanel", "x-model=\"selectedName\"", "reloadService()", "show-runtime-status", "showRuntimeStatus", "role=\"switch\"", "settings-toggle-track", "id=\"config-panel\"", "id=\"energy-panel\"", "data-panel-script=\"/static/js/revisions.js?v=4,/static/js/schema-form.js?v=3,/static/js/config-status.js?v=4,/static/js/config.page.js?v=11\"", "data-panel-script=\"/static/js-deps/cytoscape.min.js,/static/js/revisions.js?v=4,/static/js/devicemap-model.js?v=16,/static/js/devicemap-subdevices.js?v=1,/static/js/energy-chains.js?v=2,/static/js/energy-chain-suggest.js?v=2,/static/js/devicemap-graph.js?v=12,/static/js/devicemap-wiring.js?v=3,/static/js/devicemap-dataflow.js?v=5,/static/js/devicemap-node-svg.js?v=7,/static/js/devicemap-labels.js?v=6,/static/js/devicemap-live.js?v=1,/static/js/energy-plant.js?v=8,/static/js/device-picker.js?v=2,/static/js/devicemap-switch.js?v=2,/static/js/energy.page.js?v=19\"", "data-panel-css=\"/static/css/manager.css?v=56\"",
+		"Konfiguration", "Einstellungen", "Diagnose", "license-footer", "(0BSD)", "(MIT, Copyright Caleb Porzio)", "ApexCharts 4.7.0", "(MIT, Copyright ApexCharts)", "ApexCharts-Lizenz", "v2.0.6/LICENSE", "v3.14.9/README.md", "configPanel", "x-model=\"selectedName\"", "reloadService()", "show-runtime-status", "showRuntimeStatus", "role=\"switch\"", "settings-toggle-track", "id=\"config-panel\"", "id=\"energy-panel\"", "data-panel-script=\"/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/shared/config-status.js?v=4,/static/js/settings/config.page.js?v=11\"", "data-panel-script=\"/static/js-deps/cytoscape.min.js,/static/js/shared/revisions.js?v=4,/static/js/devicemap/devicemap-model.js?v=16,/static/js/devicemap/devicemap-subdevices.js?v=1,/static/js/energy/energy-chains.js?v=2,/static/js/energy/energy-chain-suggest.js?v=2,/static/js/devicemap/devicemap-graph.js?v=12,/static/js/devicemap/devicemap-wiring.js?v=3,/static/js/devicemap/devicemap-dataflow.js?v=5,/static/js/devicemap/devicemap-node-svg.js?v=7,/static/js/devicemap/devicemap-labels.js?v=6,/static/js/devicemap/devicemap-live.js?v=1,/static/js/energy/energy-plant.js?v=8,/static/js/shared/device-picker.js?v=2,/static/js/devicemap/devicemap-switch.js?v=2,/static/js/energy/energy.page.js?v=19\"", "data-panel-css=\"/static/css/manager.css?v=56\"",
 		"schema-form", "revision-preview", "config-presets-error",
 		"config-actionbar-dock", "initActionBar()", "actionStatusText", "expandActions()", "id=\"config-form-save\"", "x-on:input=\"formDirty = true\"", "config-json", "resetEditor()", "id=\"config-save\"", "config-meta",
 		"revision-diff", "revisionPanel(revisionConfig())", "setRevisionView('diff')",
@@ -79,17 +79,17 @@ func TestOverviewRendersManagerControls(t *testing.T) {
 	if strings.Index(body, `id="tab-settings"`) < strings.Index(body, `id="tab-diagnostics"`) {
 		t.Fatal("Einstellungen tab is not last in the navigation")
 	}
-	if strings.Index(body, "/static/js/dashboard.js") > strings.Index(body, "/static/js-deps/alpine.min.js") {
+	if strings.Index(body, "/static/js/pages/dashboard.js") > strings.Index(body, "/static/js-deps/alpine.min.js") {
 		t.Fatal("dashboard.js must load before Alpine.js component initialization")
 	}
-	if strings.Index(body, "/static/js/history.js") > strings.Index(body, "/static/js-deps/alpine.min.js") {
+	if strings.Index(body, "/static/js/history/history.js") > strings.Index(body, "/static/js-deps/alpine.min.js") {
 		t.Fatal("history.js must load before Alpine.js component initialization")
 	}
 }
 
 func TestDiagnosticsAssetLoadsHealthScores(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	Static().ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/dashboard.js", nil))
+	Static().ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/pages/dashboard.js", nil))
 	if recorder.Code != 200 {
 		t.Fatalf("got status %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -103,7 +103,7 @@ func TestDiagnosticsAssetLoadsHealthScores(t *testing.T) {
 // Das Geraete-Modal laedt devicesPanel erst beim ersten Oeffnen nach.
 func TestDeviceModalAssetCarriesTheModal(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	Static().ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/device-modal.js", nil))
+	Static().ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/devices/device-modal.js", nil))
 	if recorder.Code != 200 {
 		t.Fatalf("got status %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -139,12 +139,12 @@ func TestDeviceModalRendersControlFragments(t *testing.T) {
 
 func TestManagerAssetsLoadIndependently(t *testing.T) {
 	assets := map[string][]string{
-		"/static/js/config.page.js":    {"configPanel", "/api/v1/configurations", "/api/v1/topics", "/api/v1/shelly/presets", "applyShellyPreset", "shelly_devices", "confirmSave", "initActionBar", "editorDirty"},
-		"/static/js/revisions.js":      {"revisionPanel", "diff-cropped"},
-		"/static/js/energy.page.js":    {"energyRolesPanel", "/api/v1/energy/roles", "/api/v1/energy"},
-		"/static/js/layout-editor.js":  {"layoutEditor", "/api/v1/layout", "newID"},
-		"/static/js/tailscale.page.js": {"tailscalePanel", "/api/v1/tailscale/status", "/api/v1/tailscale/prereqs", "/api/v1/tailscale/login", "/api/v1/tailscale/logout", "/api/v1/tailscale/restart"},
-		"/static/js/versions.page.js":  {"versionsPanel", "/api/v1/versions", "/api/v1/changelog"},
+		"/static/js/settings/config.page.js":    {"configPanel", "/api/v1/configurations", "/api/v1/topics", "/api/v1/shelly/presets", "applyShellyPreset", "shelly_devices", "confirmSave", "initActionBar", "editorDirty"},
+		"/static/js/shared/revisions.js":      {"revisionPanel", "diff-cropped"},
+		"/static/js/energy/energy.page.js":    {"energyRolesPanel", "/api/v1/energy/roles", "/api/v1/energy"},
+		"/static/js/pages/layout-editor.js":  {"layoutEditor", "/api/v1/layout", "newID"},
+		"/static/js/settings/tailscale.page.js": {"tailscalePanel", "/api/v1/tailscale/status", "/api/v1/tailscale/prereqs", "/api/v1/tailscale/login", "/api/v1/tailscale/logout", "/api/v1/tailscale/restart"},
+		"/static/js/settings/versions.page.js":  {"versionsPanel", "/api/v1/versions", "/api/v1/changelog"},
 		"/static/css/manager.css":      {".schema-form", ".energy-role-row", ".energy-actionbar-dock", ".checkbox-list", ".config-actionbar", ".config-json"},
 	}
 	for path, markers := range assets {
@@ -169,12 +169,12 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 	}
 	body := recorder.Body.String()
 	for _, marker := range []string{
-		`<script src="/static/js/config.page.js"`,
-		`<script src="/static/js/energy.page.js"`,
-		`<script src="/static/js/layout-editor.js"`,
+		`<script src="/static/js/settings/config.page.js"`,
+		`<script src="/static/js/energy/energy.page.js"`,
+		`<script src="/static/js/pages/layout-editor.js"`,
 		`<link rel="stylesheet" href="/static/css/manager.css"`,
-		`<script src="/static/js/history.js"`,
-		`<script src="/static/js/settings.page.js"`,
+		`<script src="/static/js/history/history.js"`,
+		`<script src="/static/js/settings/settings.page.js"`,
 		`<script src="/static/js-deps/choices.min.js"`,
 	} {
 		if strings.Contains(body, marker) {
@@ -182,8 +182,8 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 		}
 	}
 	for path, script := range map[string]string{
-		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history-export.js?v=2,/static/js/energy-model.js?v=5,/static/js/history-chart.js?v=5,/static/js/history.js?v=21",
-		"settings-panel": "/static/js-deps/choices.min.js,/static/js/revisions.js?v=4,/static/js/schema-form.js?v=3,/static/js/settings-masonry.js?v=2,/static/js/device-picker.js?v=2,/static/js/learning-settings.js?v=5,/static/js/settings-field.js?v=1,/static/js/settings.page.js?v=47",
+		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history/history-export.js?v=2,/static/js/energy/energy-model.js?v=5,/static/js/history/history-chart.js?v=5,/static/js/history/history.js?v=21",
+		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=5,/static/js/shared/settings-field.js?v=1,/static/js/settings/settings.page.js?v=47",
 	} {
 		if !strings.Contains(body, `id="`+path+`"`) {
 			t.Fatalf("page is missing %s", path)
@@ -229,7 +229,7 @@ func TestOverviewNoLongerShipsTippyOrPopper(t *testing.T) {
 
 func TestStaticSetsCacheHeader(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	Static().ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/dashboard.js", nil))
+	Static().ServeHTTP(recorder, httptest.NewRequest("GET", "/static/js/pages/dashboard.js", nil))
 	if got := recorder.Header().Get("Cache-Control"); got != "public, max-age=86400" {
 		t.Fatalf("Cache-Control = %q, want public, max-age=86400", got)
 	}
@@ -265,17 +265,17 @@ func TestOverviewRendersTinyTuyaSettingsWorkflow(t *testing.T) {
 	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(settingsRecorder, httptest.NewRequest("GET", "/?fragment=panel&panel=settings", nil))
 	body += settingsRecorder.Body.String() + settingsSubpageHTML(t, nil)
 	for _, marker := range []string{
-		"/static/js/settings.page.js", "tinyTuyaPanel", "https://iot.tuya.com", "https://github.com/jasonacox/tinytuya", "https://pypi.org/project/tinytuya/", "Create Cloud Project", "Link Devices by App Account", "Access Secret", "Local Key", "Rohe Statusantwort", "Technische Toolausgabe", "saveCredentials",
+		"/static/js/settings/settings.page.js", "tinyTuyaPanel", "https://iot.tuya.com", "https://github.com/jasonacox/tinytuya", "https://pypi.org/project/tinytuya/", "Create Cloud Project", "Link Devices by App Account", "Access Secret", "Local Key", "Rohe Statusantwort", "Technische Toolausgabe", "saveCredentials",
 	} {
 		if !strings.Contains(body, marker) {
 			t.Fatalf("page does not contain %q", marker)
 		}
 	}
-	if strings.Index(body, "/static/js/settings.page.js") > strings.Index(body, "/static/js-deps/alpine.min.js") {
+	if strings.Index(body, "/static/js/settings/settings.page.js") > strings.Index(body, "/static/js-deps/alpine.min.js") {
 		t.Fatal("settings.page.js must load before Alpine.js component initialization")
 	}
 	staticRecorder := httptest.NewRecorder()
-	Static().ServeHTTP(staticRecorder, httptest.NewRequest("GET", "/static/js/settings.page.js", nil))
+	Static().ServeHTTP(staticRecorder, httptest.NewRequest("GET", "/static/js/settings/settings.page.js", nil))
 	for _, marker := range []string{"/api/v1/settings", "/api/v1/health/storage", "/api/v1/tiny-tuya/devices", "/api/v1/tiny-tuya/status", "/api/v1/tiny-tuya/configure", "/api/v1/tiny-tuya/credentials"} {
 		if !strings.Contains(staticRecorder.Body.String(), marker) {
 			t.Fatalf("settings asset does not contain %q", marker)
@@ -291,7 +291,7 @@ func TestOverviewRendersTailscaleSettingsWorkflow(t *testing.T) {
 	Overview(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir())).ServeHTTP(settingsRecorder, httptest.NewRequest("GET", "/?fragment=panel&panel=settings", nil))
 	body += settingsRecorder.Body.String() + settingsSubpageHTML(t, nil)
 	for _, marker := range []string{
-		"/static/js/tailscale.page.js", "tailscalePanel", "Voraussetzungen prüfen", "Anmeldung starten", "Ergebnis prüfen", "Aktiv ist reiner Gerätezugang", "knowhow/tailscale-setup.md", "Kein Auth-Key nötig",
+		"/static/js/settings/tailscale.page.js", "tailscalePanel", "Voraussetzungen prüfen", "Anmeldung starten", "Ergebnis prüfen", "Aktiv ist reiner Gerätezugang", "knowhow/tailscale-setup.md", "Kein Auth-Key nötig",
 	} {
 		if !strings.Contains(body, marker) {
 			t.Fatalf("page does not contain %q", marker)
@@ -771,9 +771,9 @@ func TestOverviewRendersSelectedEnergyGraphicCards(t *testing.T) {
 // "overview-live".
 func TestOverviewOnlyLoadsSelectedEnergyGraphicScripts(t *testing.T) {
 	allScripts := []string{
-		"/static/js/energy-model.js?v=5",
-		"/static/js/energy-band.js?v=2", "/static/js/energy-ring.js?v=2", "/static/js/energy-board.js?v=3",
-		"/static/js/energy-day.js?v=3", "/static/js/energy-schema.js?v=2", "/static/js/energy-status.js?v=2",
+		"/static/js/energy/energy-model.js?v=5",
+		"/static/js/energy/energy-band.js?v=2", "/static/js/energy/energy-ring.js?v=2", "/static/js/energy/energy-board.js?v=3",
+		"/static/js/energy/energy-day.js?v=3", "/static/js/energy/energy-schema.js?v=2", "/static/js/energy/energy-status.js?v=2",
 	}
 
 	t.Run("default layout loads none of the six card scripts", func(t *testing.T) {
@@ -791,12 +791,12 @@ func TestOverviewOnlyLoadsSelectedEnergyGraphicScripts(t *testing.T) {
 		itemType string
 		script   string
 	}{
-		{"energy_band", "/static/js/energy-band.js?v=2"},
-		{"energy_ring", "/static/js/energy-ring.js?v=2"},
-		{"energy_board", "/static/js/energy-board.js?v=3"},
-		{"energy_day", "/static/js/energy-day.js?v=3"},
-		{"energy_schema", "/static/js/energy-schema.js?v=2"},
-		{"energy_status", "/static/js/energy-status.js?v=2"},
+		{"energy_band", "/static/js/energy/energy-band.js?v=2"},
+		{"energy_ring", "/static/js/energy/energy-ring.js?v=2"},
+		{"energy_board", "/static/js/energy/energy-board.js?v=3"},
+		{"energy_day", "/static/js/energy/energy-day.js?v=3"},
+		{"energy_schema", "/static/js/energy/energy-schema.js?v=2"},
+		{"energy_status", "/static/js/energy/energy-status.js?v=2"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.itemType, func(t *testing.T) {
@@ -810,14 +810,14 @@ func TestOverviewOnlyLoadsSelectedEnergyGraphicScripts(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			Overview(registry.New(), nil, store).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
 			body := recorder.Body.String()
-			if !strings.Contains(body, `<script src="/static/js/energy-model.js?v=5"`) {
+			if !strings.Contains(body, `<script src="/static/js/energy/energy-model.js?v=5"`) {
 				t.Fatalf("%s: page does not load the shared energy-model.js", testCase.itemType)
 			}
 			if !strings.Contains(body, `<script src="`+testCase.script+`"`) {
 				t.Fatalf("%s: page does not load %q", testCase.itemType, testCase.script)
 			}
 			for _, script := range allScripts {
-				if script == testCase.script || script == "/static/js/energy-model.js?v=5" {
+				if script == testCase.script || script == "/static/js/energy/energy-model.js?v=5" {
 					continue
 				}
 				if strings.Contains(body, `<script src="`+script+`"`) {
@@ -838,10 +838,10 @@ func TestOverviewOnlyLoadsSelectedEnergyGraphicScripts(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		Overview(registry.New(), nil, store).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
 		body := recorder.Body.String()
-		if strings.Contains(body, `<script src="/static/js/energy-band.js?v=2"`) {
+		if strings.Contains(body, `<script src="/static/js/energy/energy-band.js?v=2"`) {
 			t.Fatal("invisible energy_band item still loaded energy-band.js")
 		}
-		if strings.Contains(body, `<script src="/static/js/energy-model.js?v=5"`) {
+		if strings.Contains(body, `<script src="/static/js/energy/energy-model.js?v=5"`) {
 			t.Fatal("invisible energy_band item still loaded energy-model.js")
 		}
 	})
@@ -1167,7 +1167,7 @@ func TestOverviewPrefixesEveryURLBehindAForwardedPrefix(t *testing.T) {
 		`<html lang="de" data-base-path="/node" data-theme="mint">`,
 		`href="/node/static/css/base.css?v=58"`,
 		`href="/node/static/img/favicon.svg"`,
-		`<script src="/node/static/js/dashboard.js`,
+		`<script src="/node/static/js/pages/dashboard.js`,
 		`<script src="/node/static/js-deps/alpine.min.js"`,
 		`data-panel-src="/node/?fragment=panel&panel=devices"`,
 		`data-panel-css="/node/static/css/choices.min.css,/node/static/css/choices.css?v=2,/node/static/css/manager.css?v=56,/node/static/css/settings-controls.css?v=23,/node/static/css/learning-settings.css?v=3"`,
@@ -1199,7 +1199,7 @@ func TestOverviewPrefixesEnergyCardScripts(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := renderWithBasePath(t, Overview(registry.New(), nil, store), "/node/")
-	if !strings.Contains(body, `<script src="/node/static/js/energy-band.js?v=2"`) {
+	if !strings.Contains(body, `<script src="/node/static/js/energy/energy-band.js?v=2"`) {
 		t.Fatalf("energy card script is not prefixed: %s", body)
 	}
 }
@@ -1559,7 +1559,7 @@ func TestAutomationsAssistantShipsTheTargetBand(t *testing.T) {
 			t.Fatalf("Zielband-Markup %q fehlt im Automations-Panel", marker)
 		}
 	}
-	js, err := os.ReadFile("static/js/automation-band.js")
+	js, err := os.ReadFile("static/js/automations/automation-band.js")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2719,10 +2719,10 @@ func TestOverviewRendersBatteryColumnCard(t *testing.T) {
 		t.Fatalf("got status %d", fullRecorder.Code)
 	}
 	fullBody := fullRecorder.Body.String()
-	if !strings.Contains(fullBody, "/static/js/battery-status.js") {
+	if !strings.Contains(fullBody, "/static/js/energy/battery-status.js") {
 		t.Fatal("battery-status.js wird nicht geladen")
 	}
-	if !strings.Contains(fullBody, "/static/js/battery-card-core.js") {
+	if !strings.Contains(fullBody, "/static/js/energy/battery-card-core.js") {
 		t.Fatal("battery-card-core.js wird nicht geladen")
 	}
 }
@@ -3191,7 +3191,7 @@ func TestSettingsPanelRendersTheVersionsPage(t *testing.T) {
 	}
 
 	// versions.page.js laedt die Unterseite Versionen, nicht mehr die Panel-Liste.
-	if !strings.Contains(body, `data-subpage-script="/static/js/versions.page.js?v=11"`) {
+	if !strings.Contains(body, `data-subpage-script="/static/js/settings/versions.page.js?v=11"`) {
 		t.Fatal("die Unterseite Versionen muss versions.page.js lazy laden")
 	}
 }
@@ -3627,7 +3627,7 @@ func TestAutomationsRuleCardGroupsWhenThenAndFlow(t *testing.T) {
 		t.Fatal("Regelkarte: der Kopf enthaelt noch removeRule")
 	}
 	// Die Zustandsklassen entstehen im Skript, die Vorlage zeigt nur die Klasse.
-	script, err := fs.ReadFile(templateFS, "static/js/automations.page.js")
+	script, err := fs.ReadFile(templateFS, "static/js/automations/automations.page.js")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4333,7 +4333,7 @@ func TestAutomationsAssistantShipsTheSurplusPreview(t *testing.T) {
 			t.Fatalf("Vorschau-Markup %q fehlt im Automations-Panel", marker)
 		}
 	}
-	js, err := os.ReadFile("static/js/automation-wizard.js")
+	js, err := os.ReadFile("static/js/automations/automation-wizard.js")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4362,7 +4362,7 @@ func TestAutomationsAssistantShipsThePriceScale(t *testing.T) {
 			t.Fatalf("Preisskala-Markup %q fehlt im Automations-Panel", marker)
 		}
 	}
-	js, err := os.ReadFile("static/js/automation-band.js")
+	js, err := os.ReadFile("static/js/automations/automation-band.js")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4391,7 +4391,7 @@ func TestAutomationsAssistantShipsThePowerScale(t *testing.T) {
 			t.Fatalf("Leistungsskala-Markup %q fehlt im Automations-Panel", marker)
 		}
 	}
-	js, err := os.ReadFile("static/js/automation-band.js")
+	js, err := os.ReadFile("static/js/automations/automation-band.js")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4798,13 +4798,13 @@ func TestBackupAssetsAreRegisteredOnTheShell(t *testing.T) {
 	if !strings.Contains(renderPanel(t, "settings"), `data-subpage-css="/static/css/backup.css?v=2"`) {
 		t.Fatal("backup.css ist nicht als Stylesheet der Unterseite Backup eingetragen")
 	}
-	if !strings.Contains(page, "static/js/settings.page.js?v=47") {
+	if !strings.Contains(page, "static/js/settings/settings.page.js?v=47") {
 		t.Fatal("settings.page.js ist nicht auf v=47 hochgezaehlt")
 	}
 }
 
 func TestSettingsPageListKnowsBackupAndStorage(t *testing.T) {
-	data, err := os.ReadFile("static/js/settings.page.js")
+	data, err := os.ReadFile("static/js/settings/settings.page.js")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4888,12 +4888,12 @@ func TestNetworkAssetsAreRegisteredAndLeaveOutTheDraft(t *testing.T) {
 		t.Fatal("die Shell enthaelt ico-wifi-off nicht")
 	}
 	settingsPanel := renderPanel(t, "settings")
-	for _, want := range []string{`data-subpage-css="/static/css/network.css?v=2"`, `data-subpage-script="/static/js/network.page.js?v=2"`} {
+	for _, want := range []string{`data-subpage-css="/static/css/network.css?v=2"`, `data-subpage-script="/static/js/settings/network.page.js?v=2"`} {
 		if !strings.Contains(settingsPanel, want) {
 			t.Fatalf("die Einstellungen enthalten %q nicht", want)
 		}
 	}
-	for _, file := range []string{"static/css/network.css", "static/js/network.page.js"} {
+	for _, file := range []string{"static/css/network.css", "static/js/settings/network.page.js"} {
 		data, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -5286,18 +5286,18 @@ func TestDeviceMapCardScriptsMatchEnergyPanel(t *testing.T) {
 	}
 	want := []string{
 		"/static/js-deps/cytoscape.min.js",
-		"/static/js/devicemap-model.js?v=16",
-		"/static/js/devicemap-subdevices.js?v=1",
-		"/static/js/energy-chains.js?v=2",
-		"/static/js/devicemap-graph.js?v=12",
-		"/static/js/devicemap-wiring.js?v=3",
-		"/static/js/devicemap-dataflow.js?v=5",
-		"/static/js/devicemap-node-svg.js?v=7",
-		"/static/js/devicemap-labels.js?v=6",
-		"/static/js/devicemap-switch.js?v=2",
-		"/static/js/devicemap-live.js?v=1",
-		"/static/js/devicemap-viewport.js?v=1",
-		"/static/js/devicemap-card.js?v=1",
+		"/static/js/devicemap/devicemap-model.js?v=16",
+		"/static/js/devicemap/devicemap-subdevices.js?v=1",
+		"/static/js/energy/energy-chains.js?v=2",
+		"/static/js/devicemap/devicemap-graph.js?v=12",
+		"/static/js/devicemap/devicemap-wiring.js?v=3",
+		"/static/js/devicemap/devicemap-dataflow.js?v=5",
+		"/static/js/devicemap/devicemap-node-svg.js?v=7",
+		"/static/js/devicemap/devicemap-labels.js?v=6",
+		"/static/js/devicemap/devicemap-switch.js?v=2",
+		"/static/js/devicemap/devicemap-live.js?v=1",
+		"/static/js/devicemap/devicemap-viewport.js?v=1",
+		"/static/js/devicemap/devicemap-card.js?v=1",
 	}
 	if !reflect.DeepEqual(energyCardScripts["device_map"], want) {
 		t.Fatalf("energyCardScripts[device_map] = %v", energyCardScripts["device_map"])

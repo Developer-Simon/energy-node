@@ -24,8 +24,8 @@ var tourTargetCall = regexp.MustCompile(`data\(['"]([a-z0-9_-]+)['"]\)`)
 // registers, action('<name>', ...).
 var tourActionCall = regexp.MustCompile(`action\('([a-z0-9_-]+)'`)
 
-const onboardingStepsScript = "static/js/onboarding-steps.js"
-const onboardingActionsScript = "static/js/onboarding-actions.js"
+const onboardingStepsScript = "static/js/onboarding/onboarding-steps.js"
+const onboardingActionsScript = "static/js/onboarding/onboarding-actions.js"
 
 // tourTargetsIn returns the ids one file carries: the literal data-tour
 // attributes and the quoted ids of x-bind:data-tour expressions.
