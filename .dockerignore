@@ -1,0 +1,12 @@
+.git
+.worktrees
+.superpowers
+.venv*
+.run
+**/node_modules
+**/__pycache__
+.docs
+docs
+*.png
+dist
+build

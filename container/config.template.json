@@ -1,0 +1,77 @@
+{
+  "schema_version": 2,
+  "mqtt": {
+    "host": "127.0.0.1",
+    "port": 1884,
+    "username": "energy-node",
+    "password_file": "/data/secrets/exchange.pw"
+  },
+  "paths": {
+    "devices_dir": "/data/devices",
+    "data_dir": "/data/dashboard"
+  },
+  "logging": {
+    "level": "INFO"
+  },
+  "services": {
+    "apsystems": {
+      "service_id": "apsystems",
+      "poll_interval_s": 60,
+      "diagnostic_poll_multiplier": 10
+    },
+    "shelly": {
+      "service_id": "shelly",
+      "poll_interval_s": 20,
+      "diagnostic_poll_multiplier": 15,
+      "http_timeout_s": 5
+    },
+    "trucki": {
+      "service_id": "trucki",
+      "poll_interval_s": 30,
+      "diagnostic_poll_multiplier": 10,
+      "http_timeout_s": 5
+    },
+    "tuya": {
+      "service_id": "tuya",
+      "poll_interval_s": 30,
+      "diagnostic_poll_multiplier": 1
+    },
+    "battery_soc": {
+      "service_id": "battery_soc",
+      "poll_interval_s": 10,
+      "diagnostic_poll_multiplier": 1
+    },
+    "automation": {
+      "service_id": "automation"
+    }
+  },
+  "dashboard": {
+    "bind_address": "0.0.0.0",
+    "port": 8099,
+    "client_id": "energy-node-dashboard",
+    "device_identifier": "energy-node-dashboard",
+    "log_level": "info",
+    "sweep_interval_seconds": 1800,
+    "admin_username": "admin",
+    "admin_password_file": "",
+    "tls": {
+      "cert_file": "",
+      "key_file": ""
+    },
+    "system_action_helper": "/usr/local/sbin/energy-node-dashboard-system-action",
+    "mosquitto_bridge_target": "/etc/mosquitto/conf.d/bridge.conf",
+    "node_device_id": "energy_node",
+    "node_device_name": "Energy Node",
+    "node_poll_interval_s": 60,
+    "node_diagnostic_poll_multiplier": 10
+  },
+  "tailscale": {
+    "bin": "/usr/sbin/tailscale",
+    "status_timeout_s": 10
+  },
+  "tinytuya": {
+    "probe_python": "/usr/bin/python3",
+    "probe_script": "/home/energynode/tuya_mqtt/tinytuya_probe.py",
+    "probe_timeout_s": 30
+  }
+}
