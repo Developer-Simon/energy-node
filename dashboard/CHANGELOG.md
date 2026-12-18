@@ -1,21 +1,24 @@
 # Changelog
 
-## v0.12.4 (2026-12-18)
+## v0.12.5 (2026-12-18)
 
 ### Features
 
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **learning:** add a setting for the compute time per round (767e18c)
 - **i18n:** add texts for the learning overload notice and the detector names (7dee05e)
 - **monitoring:** report learning evaluations that do not fit the round (080e9c3)
 - **performance:** expose the learning overload and the suggested round time (39c92e3)
 - **i18n:** add texts for the compute time per round (4801fe7)
 - **performance:** let the user raise the compute time of a learning round (716e266)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343)
 
 ### Fixes
 
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
+- **dashboard:** write the ignore list once per connect instead of once per entity (0f55a0b)
+- **dashboard:** make the epoch dirty tests prove the dirty flag (50a9535)
+- **dashboard:** write the ignore list once per connect (#347)
 - **learning:** keep a slow detector from starving the others (aee7e4a)
 - **learning:** pause detectors that never fit the round and keep the measured load (a2dcd43)
 - **learning:** do not count the failed retry of a paused detector as an overrun (f7c5356)
