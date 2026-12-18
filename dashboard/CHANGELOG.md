@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.5-pre.17 (2026-12-07)
+## v0.12.6-pre.17 (2026-12-07)
 
 ### Features
 
@@ -17,6 +17,8 @@
 - **dashboard:** Select, text and button entities from Home Assistant discovery can be operated in the device view (#337) (ce0a5f5)
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
+- **dashboard:** add the feature list per form (#348) (ac61d12)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** hide permissions the form does not have (0091315)
 - **dashboard:** answer routes of missing features with feature_not_available (7b2f03a)
 - **dashboard:** drop onboarding and tour steps of missing features (c849629)
@@ -24,8 +26,6 @@
 - **dashboard:** render only pages and cards the form has (9062490)
 - **dashboard:** skip calls to routes the form does not have (67e303f)
 - **dashboard:** read the form at start and skip host work it lacks (c216a80)
-- **dashboard:** add the feature list per form (#348)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** add a switch for the companion port (702b29b)
 - **dashboard:** add the read routes for the system page (36ad901)
 - **dashboard:** let the system helper set the time zone (f9dd953)
@@ -90,10 +90,11 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
-- **dashboard:** keep unavailable permissions in the guest and HA presets (fedaf70)
-- **dashboard:** keep the runtime sweep running on every form (830c353)
+- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** keep unavailable permissions in the guest and HA presets (fedaf70)
+- **dashboard:** keep the runtime sweep running on every form (830c353)
 - **dashboard:** show the copied state on the path rows (c60f4cc)
 - **dashboard:** keep waiting for earlier saves and link only after a port change (f7a3808)
 - **dashboard:** lay out the system page cards and keep the own address choice (396da69)
