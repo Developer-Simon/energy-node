@@ -60,6 +60,11 @@ type Config struct {
 	// sobald das Dashboard stirbt. Leer = keine LWT/Birth.
 	AvailabilityTopic string
 
+	// AddressPrefix is the origin prefix put in front of every address this
+	// connection exposes: "" (own broker) or SourcePrefix (source connection).
+	// Only the address helpers in address.go read it so far.
+	AddressPrefix string
+
 	// Source records where this Config came from ("settings", "env" or
 	// "default"); it is not used to build the connection, only copied into
 	// Status so the UI can display it without a second source of truth.
