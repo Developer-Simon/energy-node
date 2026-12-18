@@ -227,7 +227,7 @@ def _namespace(**kwargs):
         "updates": "", "installer_state": "", "installer_fixture": "",
         "system_state": "", "system_events": "", "journal_epoch": "",
         "storage_dir": "", "performance_state": "", "highlights_repo": "", "automation_rules": "",
-        "data_dir": "",
+        "data_dir": "", "form_state": "", "form_request": "",
     }
     base.update(kwargs)
     return argparse.Namespace(**base)
@@ -264,3 +264,14 @@ def test_build_tabs_order_and_conditions(tmp_path, monkeypatch):
 
 def test_build_tabs_without_args_is_empty():
     assert fake_console.build_tabs(_namespace(), Log()) == []
+
+
+def test_build_tabs_adds_form_only_with_both_paths(tmp_path, monkeypatch):
+    import console_form
+
+    monkeypatch.setattr(console_form, "FormTab", _fake_tab("form"))
+    both = _namespace(form_state=str(tmp_path / "form-current"), form_request=str(tmp_path / "form-request"))
+    only_state = _namespace(form_state=str(tmp_path / "form-current"))
+
+    assert [t.name for t in fake_console.build_tabs(both, Log())] == ["form"]
+    assert fake_console.build_tabs(only_state, Log()) == []
