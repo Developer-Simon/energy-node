@@ -6,14 +6,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'energy-flow.js'),
+  jsPath('energy-flow.js'),
   'utf8',
 );
 
@@ -28,7 +27,7 @@ function loadEnergyFlow() {
   let factory;
   dom.window.Alpine = { data: (_name, fn) => { factory = fn; } };
   installI18n(dom.window);
-  vm.runInContext(fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', 'energy-presentation.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('energy-presentation.js'), 'utf8'), context);
   vm.runInContext(scriptSource, context);
   return { factory, window: dom.window, document: dom.window.document };
 }

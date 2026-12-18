@@ -6,12 +6,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const source = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', 'example-note.js'), 'utf8');
+const source = fs.readFileSync(jsPath('example-note.js'), 'utf8');
 
 const KEPT = 'Behalten, weil geändert: {names}';
 const FAILED = 'Das hat nicht geklappt. Versuch es noch einmal.';

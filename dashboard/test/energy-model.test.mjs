@@ -5,15 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath, dashboardPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const themeSource = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', 'theme.js'), 'utf8');
+const themeSource = fs.readFileSync(jsPath('theme.js'), 'utf8');
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'energy-model.js'),
+  jsPath('energy-model.js'),
   'utf8',
 );
 
@@ -207,7 +205,7 @@ test('deriveBalance labels "base" as calculated when load_mode falls back to cal
 
 test('deriveBalanceCore matches the shared Go/JS balance-cases fixture', async () => {
   const model = loadEnergyModel();
-  const fixturePath = path.join(here, '..', 'internal', 'energy', 'testdata', 'balance-cases.json');
+  const fixturePath = dashboardPath('internal', 'energy', 'testdata', 'balance-cases.json');
   const cases = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
   assert.ok(cases.length > 0);
   for (const testCase of cases) {

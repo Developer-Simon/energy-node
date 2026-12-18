@@ -2,20 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
 
 function load() {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
   installI18n(dom.window);
   const context = dom.getInternalVMContext();
   for (const name of ['devicemap-model.js', 'energy-chains.js', 'energy-chain-suggest.js']) {
-    vm.runInContext(fs.readFileSync(path.join(jsDir, name), 'utf8'), context);
+    vm.runInContext(fs.readFileSync(jsPath(name), 'utf8'), context);
   }
   return dom.window.EnergyChainSuggest;
 }

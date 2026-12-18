@@ -5,12 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const css = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'css', 'base.css'),
+  webuiPath('static', 'css', 'base.css'),
   'utf8',
 );
 

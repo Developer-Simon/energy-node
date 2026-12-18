@@ -4,13 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n, catalog } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const read = name => fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', name), 'utf8');
+const read = name => fs.readFileSync(jsPath(name), 'utf8');
 
 const DAYS = Array.from({length: 7}, (_, i) => ({
   local: `2026-11-0${i + 1}T00:00`, loss_kwh: 1 + i, standby_kwh: 0.1, efficiency: 0.9, has_data: true,
@@ -97,7 +95,7 @@ const WITH_CURVE = {...AKKU, curve: CURVE};
 
 // Walks the markup, template contents included, and records each element with its ancestors.
 function markupOf() {
-  const doc = new JSDOM(fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'efficiency.html'), 'utf8')).window.document;
+  const doc = new JSDOM(fs.readFileSync(webuiPath('templates', 'efficiency.html'), 'utf8')).window.document;
   const out = [];
   const visit = (node, ancestors) => {
     for (const child of Array.from(node.children || [])) {
@@ -212,7 +210,7 @@ test('Ein fehlgeschlagenes erstes Laden zeigt den Fehlertext ausserhalb des Kett
   assert.equal(panel.error, 'Netz weg');
   assert.equal(panel.empty, false);
   // Der Fehlertext darf nicht im x-if="current"-Block liegen, sonst ist er ohne Kette unsichtbar.
-  const markup = new JSDOM(fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'efficiency.html'), 'utf8')).window.document;
+  const markup = new JSDOM(fs.readFileSync(webuiPath('templates', 'efficiency.html'), 'utf8')).window.document;
   const error = markup.querySelector('.efficiency-error');
   assert.ok(error, 'Fehlerabsatz fehlt');
   assert.equal(error.closest('template[x-if="current"]'), null);

@@ -7,35 +7,33 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { attachStores } from './helpers/notify-stores.mjs';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'energy.page.js'),
+  jsPath('energy.page.js'),
   'utf8',
 );
 const pickerSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'device-picker.js'),
+  jsPath('device-picker.js'),
   'utf8',
 );
 const switchSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'devicemap-switch.js'),
+  jsPath('devicemap-switch.js'),
   'utf8',
 );
 const modelSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'devicemap-model.js'),
+  jsPath('devicemap-model.js'),
   'utf8',
 );
 const chainSuggestSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'energy-chain-suggest.js'),
+  jsPath('energy-chain-suggest.js'),
   'utf8',
 );
 const chainsSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'energy-chains.js'),
+  jsPath('energy-chains.js'),
   'utf8',
 );
 
@@ -747,7 +745,7 @@ test('die Statuszeile nennt Quelle, Rueckfall und Zaehlerabweichung', () => {
 });
 
 test('das Template bietet nur noch Automatisch, Berechnet und Gemessen an', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'energy.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'energy.html'), 'utf8');
   const modes = [...html.matchAll(/name="load-mode" value="([a-z]+)"/g)].map(m => m[1]);
   assert.deepEqual(modes, ['auto', 'calculated', 'measured']);
   assert.match(html, /x-text="loadStatus"/);
@@ -868,7 +866,7 @@ test('after a save the next payload is judged against the saved state', async ()
 });
 
 test('the energy template offers the switch group and a channel field for multi-switch devices', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'energy.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'energy.html'), 'utf8');
   assert.match(html, /energy\.roles\.section\.switch_values/);
   assert.match(html, /visibleSwitchEntities/);
   assert.match(html, /type="number" min="1" max="16"/);
@@ -889,7 +887,7 @@ test('a saved switch role without a loaded switch row is written back unchanged'
 
 // Sub-devices: a power row takes the label of its sub-device from the device map.
 const subDevicesSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'devicemap-subdevices.js'),
+  jsPath('devicemap-subdevices.js'),
   'utf8',
 );
 const subDeviceMap = {
@@ -1478,7 +1476,7 @@ test('findings of two chains give two tiles', async () => {
 });
 
 test('the energy template shows the monitoring line in place of the notices and the finding tiles', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'energy.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'energy.html'), 'utf8');
   assert.ok(html.includes('class="energy-monitoring-line"'), 'the summary line is rendered');
   assert.ok(html.includes('x-text="monitoringLine.text"'), 'the line reads its text');
   assert.ok(html.includes('x-on:click="openMonitoring()"'), 'the button opens the monitoring page');
@@ -1620,7 +1618,7 @@ test('the open button of the summary line sends the monitoring filter for energy
 });
 
 test('a collapsed finding tile has no vertical padding in its fold, the open tile gets it', () => {
-  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'manager.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'manager.css'), 'utf8');
   const rule = selector => {
     const start = css.indexOf(`${selector} {`);
     assert.ok(start >= 0, `${selector} exists`);
@@ -1803,7 +1801,7 @@ test('the suggestions refresh every five minutes while the chains section is ope
 });
 
 test('the template shows the suggestions only with a list, the buttons only with edit rights, and mounts the shared dialog', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'energy.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'energy.html'), 'utf8');
   assert.ok(html.includes('<template x-if="chainSuggestions.length">'));
   assert.ok(html.includes('data-tour="energy-chain-suggest"'));
   assert.ok(html.includes('<template x-if="canEdit">'), 'accept and dismiss need edit rights');
@@ -1907,7 +1905,7 @@ test('the suggestions load on init while the chains section is closed and the ch
 });
 
 test('the chains heading shows the suggestion dot', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'energy.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'energy.html'), 'utf8');
   const headingStart = html.indexOf('id="energy-acc-chains-toggle"');
   const headingEnd = html.indexOf('</button>', headingStart);
   const heading = html.slice(headingStart, headingEnd);

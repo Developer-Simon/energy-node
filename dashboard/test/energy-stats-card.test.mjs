@@ -5,14 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
 import { DAY_FIXTURE } from './helpers/energy-stats-fixtures.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const read = name => fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', name), 'utf8');
+const read = name => fs.readFileSync(jsPath(name), 'utf8');
 
 function load({ storage, dataset = {}, apex = false } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div data-layout-item-id="stats-1"><section id="card"></section></div><div data-layout-item-id="stats-2"><section id="card2"></section></div></body></html>', {runScripts: 'outside-only', url: 'http://localhost/'});
@@ -279,7 +278,7 @@ test('das Diagramm zeichnet neu, wenn sich die Hoehe seines Hosts aendert', asyn
 // setzt darauf parentHeightOffset als Mindesthoehe. Nur mit eigenem Host
 // bezieht sich 100% auf die freie Hoehe statt auf die ganze Kachel.
 test('das Diagramm fuellt die freie Hoehe der Kachel', () => {
-  const webui = path.join(here, '..', 'internal', 'webui');
+  const webui = webuiPath();
   const template = fs.readFileSync(path.join(webui, 'templates', 'overview.html'), 'utf8');
   assert.match(template, /<div class="energy-stats-chart" x-show="showChart"><div class="energy-stats-chart-plot" x-ref="chart"><\/div><\/div>/);
   const css = fs.readFileSync(path.join(webui, 'static', 'css', 'base.css'), 'utf8');
