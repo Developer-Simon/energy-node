@@ -147,6 +147,7 @@
 - **dashboard:** mirror the area folders under test/unit (7b19188)
 - **smoke:** print the storage job state when setup fails (047fc7e)
 - **webui:** follow the history-export cache-bust mark (30beddb)
+- **smoke:** include the dashboard log line when storage setup fails (170cdaa)
 - **dashboard:** cover the system page in the smoke run (9a74d62)
 - **companion:** wait for the delivery mark before opening a second stream (db88016)
 - **smoke:** show the answer when the backup preview fails (e7ec624)
