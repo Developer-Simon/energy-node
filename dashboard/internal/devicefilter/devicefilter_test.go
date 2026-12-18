@@ -201,7 +201,15 @@ func TestReconnectKeepsDirtyAcrossEpochs(t *testing.T) {
 	if err := store.MarkPresent(extra); err != nil {
 		t.Fatal(err)
 	}
+	// Second connect re-announces the same entity, which is not a real change,
+	// so only the dirty flag from the first epoch can cause the save.
 	store.BeginPresenceEpoch()
+	if err := store.MarkPresent(discoveries[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkPresent(extra); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.CompletePresenceEpoch(); err != nil {
 		t.Fatal(err)
 	}
@@ -242,10 +250,54 @@ func TestFailedEpochSaveStaysDirty(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.BeginPresenceEpoch()
+	// Same discoveries again, not real changes: only the dirty flag can save it.
+	if err := store.MarkPresent(discoveries[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkPresent(extra); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.CompletePresenceEpoch(); err != nil {
 		t.Fatal(err)
 	}
 	if store.saves != 2 {
 		t.Fatalf("saves = %d, want 2", store.saves)
+	}
+}
+
+func TestFailedImmediateSaveStaysDirty(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("read-only directory is not enforced for root")
+	}
+	store, discoveries := ignoredStore(t, 1)
+	extra := discoveries[0]
+	extra.DiscoveryTopic = "homeassistant/sensor/node/new/config"
+	dir := filepath.Dir(store.path)
+	if err := os.Chmod(dir, 0500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0750) })
+	if err := store.MarkPresent(extra); err == nil {
+		t.Fatal("MarkPresent outside an epoch succeeded on read-only directory")
+	}
+	if err := os.Chmod(dir, 0750); err != nil {
+		t.Fatal(err)
+	}
+	store.BeginPresenceEpoch()
+	// Same discoveries again, not real changes: only the dirty flag from the failed save can save it.
+	if err := store.MarkPresent(discoveries[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkPresent(extra); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CompletePresenceEpoch(); err != nil {
+		t.Fatal(err)
+	}
+	if store.saves != 2 {
+		t.Fatalf("saves = %d, want 2", store.saves)
+	}
+	if got := len(reloadStore(t, store).DiscoveryTopics("node")); got != 2 {
+		t.Fatalf("reloaded discoveries = %d, want 2", got)
 	}
 }

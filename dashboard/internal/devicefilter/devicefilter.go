@@ -196,7 +196,11 @@ func (s *Store) MarkPresent(discovery registry.Discovery) error {
 		s.dirty = true
 		return nil
 	}
-	return s.saveLocked()
+	if err := s.saveLocked(); err != nil {
+		s.dirty = true
+		return err
+	}
+	return nil
 }
 
 func (s *Store) BeginPresenceEpoch() error {
