@@ -5,15 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { attachStores } from './helpers/notify-stores.mjs';
 import { installI18n } from './helpers/i18n.mjs';
+import { dashboardPath, jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const read = (...parts) => fs.readFileSync(path.join(here, '..', ...parts), 'utf8');
-const settingsSource = read('internal', 'webui', 'static', 'js', 'settings.page.js');
+const read = (...parts) => fs.readFileSync(dashboardPath(...parts), 'utf8');
+const settingsSource = fs.readFileSync(jsPath('settings.page.js'), 'utf8');
 const templateSource = read('internal', 'webui', 'templates', 'settings.html');
 
 const jsonResponse = (body, ok = true) => ({ ok, status: ok ? 200 : 400, json: async () => body });
@@ -37,7 +35,7 @@ function createPanel(fetchImpl) {
   dom.window.Alpine = { data: (name, fn) => { factories[name] = fn; } };
   dom.window.fetch = fetchImpl;
   installI18n(dom.window);
-  vm.runInContext(read('internal', 'webui', 'static', 'js', 'settings-field.js'), context);
+  vm.runInContext(fs.readFileSync(jsPath('settings-field.js'), 'utf8'), context);
   vm.runInContext(settingsSource, context);
   const component = factories.settingsPanel();
   attachStores(component);

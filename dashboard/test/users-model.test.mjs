@@ -2,16 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
 
 function loadModel() {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { runScripts: 'outside-only' });
-  vm.runInContext(fs.readFileSync(path.join(jsDir, 'users-model.js'), 'utf8'), dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('users-model.js'), 'utf8'), dom.getInternalVMContext());
   return dom.window.UsersModel;
 }
 

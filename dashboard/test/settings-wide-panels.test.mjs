@@ -6,20 +6,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { attachStores } from './helpers/notify-stores.mjs';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const webui = path.join(here, '..', 'internal', 'webui');
-const scriptSource = fs.readFileSync(path.join(webui, 'static', 'js', 'settings.page.js'), 'utf8');
+const scriptSource = fs.readFileSync(jsPath('settings.page.js'), 'utf8');
 const fieldSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'settings-field.js'),
+  jsPath('settings-field.js'),
   'utf8',
 );
-const templateSource = fs.readFileSync(path.join(webui, 'templates', 'settings.html'), 'utf8');
+const templateSource = fs.readFileSync(webuiPath('templates', 'settings.html'), 'utf8');
 
 const ALL_TABS = ['overview', 'devices', 'history', 'config', 'energy', 'layout', 'devicemap', 'diagnostics', 'settings', 'automations', 'efficiency', 'monitoring'];
 

@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { webuiPath } from './helpers/paths.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const templates = path.join(here, '..', 'internal', 'webui', 'templates');
+const templates = webuiPath('templates');
 const read = (name) => fs.readFileSync(path.join(templates, name), 'utf8');
 
 // Opening tags of form controls, with attributes that may contain quotes.

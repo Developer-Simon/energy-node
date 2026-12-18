@@ -7,12 +7,11 @@
 import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installI18n } from '../helpers/i18n.mjs';
+import { jsPath } from '../helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', '..', 'internal', 'webui', 'static', 'js');
 
 const LIMITS = { scenarios: 8, rules: 16 };
 
@@ -75,7 +74,7 @@ function loadTemplates() {
   installI18n(dom.window, { lang: 'de' });
   const context = dom.getInternalVMContext();
   for (const file of ['automation-wizard.js', 'automation-templates.js']) {
-    vm.runInContext(fs.readFileSync(path.join(jsDir, file), 'utf8'), context);
+    vm.runInContext(fs.readFileSync(jsPath(file), 'utf8'), context);
   }
   return { wizard: dom.window.__automationWizard, templates: dom.window.__automationTemplates.TEMPLATES };
 }

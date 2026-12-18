@@ -7,16 +7,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
 import { attachStores, fakeModalStore } from './helpers/notify-stores.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const modelSource = fs.readFileSync(path.join(jsDir, 'users-model.js'), 'utf8');
-const pageSource = fs.readFileSync(path.join(jsDir, 'users.page.js'), 'utf8');
+const modelSource = fs.readFileSync(jsPath('users-model.js'), 'utf8');
+const pageSource = fs.readFileSync(jsPath('users.page.js'), 'utf8');
 
 // A small catalog in the shape of GET /api/v1/users.
 const CATALOG = [

@@ -4,15 +4,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { catalog, installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const read = (...parts) => fs.readFileSync(path.join(here, '..', 'internal', 'webui', ...parts), 'utf8');
-const versionsSource = read('static', 'js', 'versions.page.js');
-const modelSource = read('static', 'js', 'onboarding-model.js');
+const read = (...parts) => fs.readFileSync(webuiPath(...parts), 'utf8');
+const versionsSource = fs.readFileSync(jsPath('versions.page.js'), 'utf8');
+const modelSource = fs.readFileSync(jsPath('onboarding-model.js'), 'utf8');
 const template = read('templates', 'versions.html');
 const settingsTemplate = read('templates', 'settings.html');
 const de = catalog('de');
@@ -178,14 +176,14 @@ test('the catalogs drop the what\'s new key and carry the new texts in both lang
 });
 
 test('the crosslink motion is transitions only on named properties, never all, and it respects reduced motion', () => {
-  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'onboarding.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'onboarding.css'), 'utf8');
   assert.doesNotMatch(css, /transition:\s*all\b/);
   assert.match(css, /\.ob-crosslink\s*\{[^}]*transition:\s*transform 160ms cubic-bezier\(0\.23, 1, 0\.32, 1\), background-color 160ms cubic-bezier\(0\.23, 1, 0\.32, 1\), border-color 160ms cubic-bezier\(0\.23, 1, 0\.32, 1\);/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.ob-crosslink/);
 });
 
 test('the version card head wraps onto clean lines: the chip and title never break, the eyebrow drops below', () => {
-  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'onboarding.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'onboarding.css'), 'utf8');
   assert.match(css, /\.ob-cl-summary-head\s*\{[^}]*flex-wrap: wrap;[^}]*row-gap: \.35rem;/);
   assert.match(css, /\.ob-cl-summary-head \.setting-card-title\s*\{\s*white-space: nowrap;\s*\}/);
   assert.match(css, /\.ob-cl-summary-head \.ob-crosslink--chip\s*\{\s*white-space: nowrap;\s*\}/);

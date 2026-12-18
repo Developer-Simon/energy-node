@@ -8,10 +8,11 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
+import { jsPath, repoPath } from './helpers/paths.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'schema-form.js'),
+  jsPath('schema-form.js'),
   'utf8',
 );
 
@@ -339,7 +340,7 @@ test('findUnknownKeys knows the fields of every branch', () => {
 test('the battery schema form hides AC fields for a DC-only system', () => {
   const { SchemaForm, window, document } = loadSchemaForm();
   const batterySchema = JSON.parse(fs.readFileSync(
-    path.join(here, '..', '..', 'services', 'battery_soc', 'battery_soc_devices.schema.json'), 'utf8'));
+    repoPath('services', 'battery_soc', 'battery_soc_devices.schema.json'), 'utf8'));
   const root = SchemaForm.renderNode(ctx, batterySchema.items, { id: 'b', name: 'B', charger_power_topic: 'shelly/p' }, 'Batterie');
   document.body.append(root);
   assert.equal(field(root, 'charger_power_topic').hidden, false);
@@ -355,7 +356,7 @@ test('the battery schema form hides AC fields for a DC-only system', () => {
 test('the imbalance warning only shows for two banks in series', () => {
   const { SchemaForm, window, document } = loadSchemaForm();
   const batterySchema = JSON.parse(fs.readFileSync(
-    path.join(here, '..', '..', 'services', 'battery_soc', 'battery_soc_devices.schema.json'), 'utf8'));
+    repoPath('services', 'battery_soc', 'battery_soc_devices.schema.json'), 'utf8'));
   const root = SchemaForm.renderNode(ctx, batterySchema.items, { id: 'b', name: 'B' }, 'Batterie');
   document.body.append(root);
   assert.equal(field(root, 'imbalance_warn_v').hidden, true, 'default parallel');

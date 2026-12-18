@@ -6,13 +6,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const source = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', 'update-bar.js'), 'utf8');
+const source = fs.readFileSync(jsPath('update-bar.js'), 'utf8');
 
 function load({ fetchImpl, storage = {} } = {}) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'http://localhost/' });
@@ -216,7 +214,7 @@ test('openWhatsNew keeps the dashboard base path in front of the checklist link'
 });
 
 test('the what\'s new dialog is gone from the base page and its script is not loaded', () => {
-  const base = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'base.html'), 'utf8');
+  const base = fs.readFileSync(webuiPath('templates', 'base.html'), 'utf8');
   assert.equal(base.includes('update-whatsnew-open'), false);
   assert.equal(base.includes('whatsNewPanel'), false);
   assert.equal(base.includes('whatsnew.page.js'), false);

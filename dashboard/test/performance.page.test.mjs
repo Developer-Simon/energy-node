@@ -11,14 +11,15 @@ import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installI18n, catalog } from './helpers/i18n.mjs';
 import { attachStores } from './helpers/notify-stores.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'performance.page.js'),
+  jsPath('performance.page.js'),
   'utf8',
 );
 const coreSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'performance-core.js'),
+  jsPath('performance-core.js'),
   'utf8',
 );
 const de = catalog('de');

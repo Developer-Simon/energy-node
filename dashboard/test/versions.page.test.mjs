@@ -5,15 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { catalog, installI18n } from './helpers/i18n.mjs';
 import { attachStores } from './helpers/notify-stores.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'versions.page.js'),
+  jsPath('versions.page.js'),
   'utf8',
 );
 const de = catalog('de');
@@ -423,7 +421,7 @@ test('setChangelogHistory() restores the value and toasts when saving fails', as
   assert.deepEqual(component.$store.toasts.criticals, [de['error.settings_rejected']]);
 });
 
-const read = (...parts) => fs.readFileSync(path.join(here, '..', 'internal', 'webui', ...parts), 'utf8');
+const read = (...parts) => fs.readFileSync(webuiPath(...parts), 'utf8');
 const SYSTEM = [
   { id: 'os', label: 'Debian GNU/Linux', version: '12 (bookworm)', installed: true, outdated: false },
   { id: 'caddy', label: 'Caddy', version: '2.6.2', installed: true, pinned: '2.11.9', outdated: true },

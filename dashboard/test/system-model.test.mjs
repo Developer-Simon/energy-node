@@ -4,17 +4,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { jsPath, dashboardPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const base = path.join(here, '..', 'internal', 'appconfig', 'energy-node.config.json');
+const base = dashboardPath('internal', 'appconfig', 'energy-node.config.json');
 
 function loadModel() {
   const context = { window: {} };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(path.join(root, 'system-model.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('system-model.js'), 'utf8'), context);
   return context.window.SystemModel;
 }
 
@@ -320,7 +317,7 @@ test('changes keeps the HTTPS switch out of the list, its paths carry the change
 });
 
 test('the change fixture gives the same restart targets as the server', () => {
-  const fixtures = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'config-impact.json'), 'utf8'));
+  const fixtures = JSON.parse(fs.readFileSync(dashboardPath('test', 'fixtures', 'config-impact.json'), 'utf8'));
   const config = fixture();
   const saved = M.toForm(config, TZ);
   const ids = activeIds(config);
