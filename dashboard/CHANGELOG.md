@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.5-pre.16 (2026-12-07)
+## v0.12.5-pre.17 (2026-12-07)
 
 ### Features
 
@@ -17,6 +17,14 @@
 - **dashboard:** Select, text and button entities from Home Assistant discovery can be operated in the device view (#337) (ce0a5f5)
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
+- **dashboard:** hide permissions the form does not have (0091315)
+- **dashboard:** answer routes of missing features with feature_not_available (7b2f03a)
+- **dashboard:** drop onboarding and tour steps of missing features (c849629)
+- **dashboard:** pass the feature list to the pages (1ade90e)
+- **dashboard:** render only pages and cards the form has (9062490)
+- **dashboard:** skip calls to routes the form does not have (67e303f)
+- **dashboard:** read the form at start and skip host work it lacks (c216a80)
+- **dashboard:** add the feature list per form (#348)
 - **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** add a switch for the companion port (702b29b)
 - **dashboard:** add the read routes for the system page (36ad901)
@@ -82,6 +90,8 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
+- **dashboard:** keep unavailable permissions in the guest and HA presets (fedaf70)
+- **dashboard:** keep the runtime sweep running on every form (830c353)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** show the copied state on the path rows (c60f4cc)
@@ -119,9 +129,9 @@
 
 ### Refactors
 
-- **webui:** move scripts into area folders (56bb7c2)
-- **webui:** area folders for scripts and tests (#345)
+- **webui:** area folders for scripts and tests (#345) (b708941)
 - move dashboard system files and group release and HA scripts (#342) (fceffaf)
+- **webui:** move scripts into area folders (56bb7c2)
 - **dashboard:** remove the routes that changed the dashboard's own broker connection (b4cc556)
 - **dashboard:** take the broker connection from config.json only (1235296)
 - **dashboard:** parse the configuration without a file and swap service poll rates (3797cd6)
@@ -141,6 +151,7 @@
 
 ### Tests
 
+- **dashboard:** pages of every form call only routes that exist there (370d57c)
 - **dashboard:** add a path helper for the web UI scripts (a1c7bba)
 - **dashboard:** resolve web UI paths through one helper (f39bfab)
 - **webui:** scan embedded scripts recursively (063ff40)
@@ -167,6 +178,7 @@
 
 ### Chores
 
+- **dashboard:** bump the cache-bust marks of the feature list assets (692ef32)
 - **webui:** update path comments of the history scripts (f1a756f)
 - **webui:** refresh cache-bust history rows after the rebase (b299a1e)
 - **dashboard:** remove the old system form (a955f40)
