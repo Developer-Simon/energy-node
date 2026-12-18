@@ -16,7 +16,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.typing import ConfigType
 
-from .client import DashboardClient
+from .client import DashboardClient, FORM_ADDON
 from .const import (
     CONF_FINGERPRINT, CONF_HISTORY, CONF_NOTIFY_PERSISTENT, CONF_PANEL, CONF_PANEL_ICON, CONF_PANEL_TITLE, CONF_STATS,
     CONF_TOKEN, CONF_URL,
@@ -77,6 +77,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             on_unpaired=_on_unpaired(hass, entry),
             relay=relay,
         )
+    form = await client.form()
     entry.runtime_data = EnergyNodeData(
         client=client,
         session=session,
@@ -84,6 +85,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         panel_mode=entry.options.get(CONF_PANEL, PANEL_ALL),
         panel_sessions=PanelSessions(),
         link=link,
+        form=form,
     )
     if link is not None:
         # Die Event-Entity muss stehen, bevor der Strom die Meldungen nachliefert,
@@ -105,6 +107,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Entladen selbst ab.
         entry.async_create_background_task(hass, peer.run(), name=f"energy_node_companion {entry.data[CONF_URL]}")
 
+    # Das Add-on bringt seinen eigenen Eintrag in der Seitenleiste mit. Ein
+    # Panel dieses Eintrags, etwa aus der Zeit vor dem Add-on, faellt weg.
+    if form == FORM_ADDON:
+        frontend.async_remove_panel(hass, panel_url_path(entry.entry_id), warn_if_unknown=False)
+        return True
     mode = entry.runtime_data.panel_mode
     if mode != PANEL_OFF:
         url_path = panel_url_path(entry.entry_id)

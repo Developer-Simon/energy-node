@@ -18,6 +18,9 @@ import aiohttp
 # 25 s ein ping, 90 s Stille heisst also, die Verbindung ist tot.
 STREAM_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=90)
 CALL_TIMEOUT = aiohttp.ClientTimeout(total=30)
+# Bauform des Dashboards aus /api/v1/health. Ohne Feld gilt der Pi.
+FORM_PI = "pi"
+FORM_ADDON = "addon"
 
 
 class AuthRequired(Exception):
@@ -96,6 +99,21 @@ class DashboardClient:
         if token and token == self._token:
             self._cookie = ""
             self._token = ""
+
+    async def form(self) -> str:
+        """Bauform des Dashboards aus /api/v1/health: pi, addon oder compose.
+
+        Fehlt das Feld, oder schlaegt der Aufruf fehl, gilt pi.
+        """
+        try:
+            async with self._session.get(self._url("/api/v1/health"), timeout=CALL_TIMEOUT) as response:
+                if response.status != 200:
+                    return FORM_PI
+                body = await response.json()
+        except (aiohttp.ClientError, TimeoutError, ValueError):
+            return FORM_PI
+        form = body.get("form") if isinstance(body, dict) else None
+        return form if isinstance(form, str) and form else FORM_PI
 
     async def announcement(self) -> dict:
         async with self._session.get(
