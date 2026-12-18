@@ -127,6 +127,10 @@ These checks always run.
 - [Results and learning data](automations-learning-results.md): what an
   adopted suggestion changed, what is recorded, backed up and deleted.
 
+Evaluations that need more time than one learning round gives are paused. The
+compute time per round is set under
+[Performance](settings-performance.md#learning-level).
+
 ## Performance levels
 
 Learning costs computing time and memory. The learning level decides how much

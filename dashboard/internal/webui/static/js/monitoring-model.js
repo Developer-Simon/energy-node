@@ -14,9 +14,10 @@
   }
 
   // Lernbefunde, Vorschläge und Erfolgskontrolle teilen Texte und Belege der Automationen.
-  // Die Meldung "Standort fehlt" trägt source learn, hat aber keinen Lernbefund dahinter.
+  // Die Meldung "Standort fehlt" trägt source learn, hat aber keinen Lernbefund dahinter,
+  // ebenso die Meldung zu den Auswertungen, die nicht in die Rechenzeit passen.
   function isLearned(notice) {
-    if (notice.code === 'no_location') return false;
+    if (notice.code === 'no_location' || notice.code === 'overload' || notice.code === 'overload_max') return false;
     return sourceOf(notice) !== 'energy';
   }
 
@@ -102,7 +103,7 @@
   }
 
   // Zahlen formatiert I18n, damit Zahlenformat und Sprache der Oberfläche gelten.
-  function kwhText(value) {
+  function numberText(value) {
     const I18n = window.I18n;
     return typeof value === 'number' && I18n && I18n.formatNumber ? I18n.formatNumber(value, 1) : (value == null ? '' : String(value));
   }
@@ -118,7 +119,7 @@
         az: id.az, compass: t(`monitoring.compass.${compass(id.az)}`), el: id.el,
       })]);
     }
-    rows.push([t('monitoring.fact.loss'), t('monitoring.fact.loss_value', { kwh: kwhText(p.kwh_lost) })]);
+    rows.push([t('monitoring.fact.loss'), t('monitoring.fact.loss_value', { kwh: numberText(p.kwh_lost) })]);
     return rows;
   }
 
@@ -154,8 +155,23 @@
     return [];
   }
 
+  // Je Auswertung, die nicht in die Rechenzeit passt: Name des Erkenners, mit Gerät
+  // "Name, Gerät", und die Zeit, die sie braucht. Ohne gemessene Zeit steht "länger als 45 s".
+  function overloadFacts(p, t) {
+    return (p.items || []).map((item) => {
+      const nameKey = 'automations.learn.detector.' + item.detector;
+      const name = t(nameKey);
+      const label = item.device ? name + ', ' + item.device : name;
+      const value = item.need_s > 0
+        ? t('monitoring.fact.needs', { seconds: numberText(item.need_s) })
+        : t('monitoring.fact.needs_more');
+      return [label, value];
+    });
+  }
+
   function facts(notice, t) {
     const p = notice.params || {};
+    if (notice.code === 'overload' || notice.code === 'overload_max') return overloadFacts(p, t);
     if (notice.code === 'unassigned') {
       const rows = (p.names || []).map((name) => [t('monitoring.fact.value'), name]);
       if ((p.more || 0) > 0) rows.push(['', t('monitoring.fact.more', { n: p.more })]);
@@ -180,6 +196,7 @@
     if (target.startsWith('energy')) return !!can.view_energy;
     if (target === 'efficiency') return !!can.view_efficiency;
     if (target === 'devicemap') return !!can.view_device_map;
+    if (target === 'performance') return !!can.view_diagnostics;
     if (target === 'action.role_keep') return !!can.edit_energy;
     if (target === 'suggestion' || target === 'rule' || target === 'location') return !!can.view_automations;
     return false;

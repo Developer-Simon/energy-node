@@ -26,11 +26,14 @@ func newTestEngine(t *testing.T, limits learnrec.Limits) *Engine {
 	t.Helper()
 	loc := engineLoc(t)
 	days := OpenDayStore(t.TempDir(), loc, func() int { return 7 }, func(string, ...any) {})
-	return NewEngine(days, NewReactions(),
+	e := NewEngine(days, NewReactions(),
 		func() ([]byte, error) { return []byte(`{}`), nil },
 		func() map[string]DeviceInfo { return map[string]DeviceInfo{} },
 		func() learnrec.Limits { return limits },
 		loc)
+	// A short probe budget keeps the measuring runs of the tests fast.
+	e.probeBudget = 200 * time.Millisecond
+	return e
 }
 
 func at(t *testing.T, day, hhmm string) time.Time {
@@ -161,8 +164,8 @@ func TestEngineDowngradeAfterThreeOverruns(t *testing.T) {
 	}
 
 	overruns, share, took := e.Load()
-	if overruns != 0 {
-		t.Fatalf("overruns after reset = %d, want 0", overruns)
+	if overruns != 3 {
+		t.Fatalf("overruns after the signal = %d, want 3 (kept for the window)", overruns)
 	}
 	if share < 0 || share > 0.01 {
 		t.Fatalf("share = %v, want a small value for 20 ms budgets", share)
@@ -484,5 +487,353 @@ func TestEngineRequestDailyRunsAgainOnNextDueTick(t *testing.T) {
 	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly)
 	if got := runs.Load(); got != 2 {
 		t.Fatalf("runs after RequestDaily = %d, want 2", got)
+	}
+}
+
+// TestEngineSlowDailyDoesNotBlockLight reproduces the Pi failure: a slow daily
+// detector registered before the others must not stop the light detector or
+// the daily detector behind it.
+func TestEngineSlowDailyDoesNotBlockLight(t *testing.T) {
+	limits := learnrec.LimitsFor(learnrec.LevelBalanced, 4)
+	limits.Workers = 1
+	limits.Budget = 20 * time.Millisecond
+	limits.LightEvery = 15 * time.Minute
+	e := newTestEngine(t, limits)
+	var lightRuns, afterRuns atomic.Int32
+	e.Register(Detector{Name: "slow", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		<-ctx.Done()
+		return nil
+	}})
+	e.Register(Detector{Name: "light", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		lightRuns.Add(1)
+		return nil
+	}})
+	e.Register(Detector{Name: "after", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		afterRuns.Add(1)
+		return nil
+	}})
+
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly)
+
+	if got := lightRuns.Load(); got != 4 {
+		t.Fatalf("light runs = %d, want 4", got)
+	}
+	if got := afterRuns.Load(); got != 1 {
+		t.Fatalf("after runs = %d, want 1", got)
+	}
+}
+
+// TestEngineCancelledWorkGoesLast checks that work which was cancelled by the
+// budget waits behind work that never started, so each daily detector gets its
+// turn across the rounds.
+func TestEngineCancelledWorkGoesLast(t *testing.T) {
+	limits := learnrec.LimitsFor(learnrec.LevelBalanced, 4)
+	limits.Workers = 1
+	limits.Budget = 20 * time.Millisecond
+	limits.LightEvery = 15 * time.Minute
+	e := newTestEngine(t, limits)
+	var okRuns atomic.Int32
+	e.Register(Detector{Name: "slowA", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		<-ctx.Done()
+		return nil
+	}})
+	e.Register(Detector{Name: "slowB", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		<-ctx.Done()
+		return nil
+	}})
+	e.Register(Detector{Name: "ok", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		okRuns.Add(1)
+		return nil
+	}})
+	e.Register(Detector{Name: "tick", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		return nil
+	}})
+
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly) // start, only the light detector is due
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly) // slowA runs out the budget
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly) // slowB is next
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly) // ok is next
+
+	if got := okRuns.Load(); got != 1 {
+		t.Fatalf("ok runs after 04:00 = %d, want 1", got)
+	}
+}
+
+// sleeper is a detector that needs 50 ms and honours its context. It returns a
+// finding when it finishes, so a measuring run shows up in Candidates.
+func sleeper(fast *atomic.Bool, runs *atomic.Int32) func(ctx context.Context, in *Input, device string) []Candidate {
+	return func(ctx context.Context, in *Input, device string) []Candidate {
+		runs.Add(1)
+		if fast != nil && fast.Load() {
+			return []Candidate{{Finding: Finding{Kind: "done"}}}
+		}
+		select {
+		case <-time.After(50 * time.Millisecond):
+			return []Candidate{{Finding: Finding{Kind: "done"}}}
+		case <-ctx.Done():
+			return nil
+		}
+	}
+}
+
+// overloadLimits are eco limits with a 20 ms round budget.
+func overloadLimits() learnrec.Limits {
+	limits := learnrec.LimitsFor(learnrec.LevelEco, 1)
+	limits.Budget = 20 * time.Millisecond
+	return limits
+}
+
+func TestEngineBlocksAfterThreeFullOverruns(t *testing.T) {
+	e := newTestEngine(t, overloadLimits())
+	var dailyRuns atomic.Int32
+	e.Register(Detector{Name: "daily", Group: "habit", Light: false, Run: sleeper(nil, &dailyRuns)})
+	e.Register(Detector{Name: "tick", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		return nil
+	}})
+
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly) // daily overrun 1
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly) // carried, overrun 2
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly) // carried, overrun 3: blocked and measured
+	got := e.Overload()
+	if len(got) != 1 || got[0].Detector != "daily" {
+		t.Fatalf("Overload() = %+v, want one entry for daily", got)
+	}
+	if got[0].Need < 50*time.Millisecond || got[0].Need >= 200*time.Millisecond {
+		t.Fatalf("Need = %v, want between 50 ms and 200 ms", got[0].Need)
+	}
+	if c := e.Candidates(); len(c) != 1 || c[0].Finding.Kind != "done" {
+		t.Fatalf("Candidates() = %+v, want the result of the measuring run", c)
+	}
+	if !e.Downgrade() {
+		t.Fatal("blocking did not ask for a downgrade")
+	}
+
+	before := dailyRuns.Load()
+	e.Tick(at(t, "2026-11-20", "04:15"), habitOnly) // normal light round: no daily run
+	if got := dailyRuns.Load(); got != before {
+		t.Fatalf("blocked detector ran in a light round: runs %d, want %d", got, before)
+	}
+}
+
+func TestEngineBlockedRetriesInDailyRound(t *testing.T) {
+	e := newTestEngine(t, overloadLimits())
+	var fast atomic.Bool
+	var runs atomic.Int32
+	e.Register(Detector{Name: "daily", Group: "habit", Light: false, Run: sleeper(&fast, &runs)})
+	e.Register(Detector{Name: "tick", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		return nil
+	}})
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly)
+	if len(e.Overload()) != 1 {
+		t.Fatalf("Overload() after three overruns = %+v, want one entry", e.Overload())
+	}
+
+	fast.Store(true)
+	e.Tick(at(t, "2026-11-21", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-21", "03:30"), habitOnly) // daily retry of the blocked detector
+	if got := e.Overload(); len(got) != 0 {
+		t.Fatalf("Overload() after a fast daily retry = %+v, want none", got)
+	}
+}
+
+func TestEngineBlockedRetriesAfterLimitChange(t *testing.T) {
+	e := newTestEngine(t, overloadLimits())
+	var runs atomic.Int32
+	e.Register(Detector{Name: "daily", Group: "habit", Light: false, Run: sleeper(nil, &runs)})
+	e.Register(Detector{Name: "tick", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		return nil
+	}})
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly)
+	if len(e.Overload()) != 1 {
+		t.Fatalf("Overload() = %+v, want one entry", e.Overload())
+	}
+
+	wider := learnrec.LimitsFor(learnrec.LevelEco, 1)
+	wider.Budget = 100 * time.Millisecond
+	e.limits = func() learnrec.Limits { return wider }
+	e.Tick(at(t, "2026-11-20", "04:15"), habitOnly) // the changed limits put the detector into this round
+	if got := e.Overload(); len(got) != 0 {
+		t.Fatalf("Overload() after the limit change = %+v, want none", got)
+	}
+}
+
+func TestEngineProbeTooSlow(t *testing.T) {
+	e := newTestEngine(t, overloadLimits())
+	var runs atomic.Int32
+	e.Register(Detector{Name: "daily", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		runs.Add(1)
+		<-ctx.Done()
+		return nil
+	}})
+	e.Register(Detector{Name: "tick", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		return nil
+	}})
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly) // blocked, the probe runs out its budget
+	got := e.Overload()
+	if len(got) != 1 || got[0].Need != 0 {
+		t.Fatalf("Overload() = %+v, want one entry with Need 0", got)
+	}
+	probed := runs.Load() // three rounds and the probe
+
+	e.Tick(at(t, "2026-11-21", "03:30"), habitOnly) // daily retry only, no second probe
+	if d := runs.Load() - probed; d != 1 {
+		t.Fatalf("runs on the next day = %d, want 1 (the retry)", d)
+	}
+	e.Tick(at(t, "2026-11-28", "03:30"), habitOnly) // more than a week after the probe
+	if d := runs.Load() - probed; d != 3 {
+		t.Fatalf("runs after a week = %d, want 3 (retry and probe)", d)
+	}
+}
+
+func TestEngineNoProbeAtFullBudget(t *testing.T) {
+	limits := overloadLimits()
+	e := newTestEngine(t, limits)
+	e.probeBudget = limits.Budget
+	var runs atomic.Int32
+	e.Register(Detector{Name: "daily", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		runs.Add(1)
+		<-ctx.Done()
+		return nil
+	}})
+	e.Register(Detector{Name: "tick", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		return nil
+	}})
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly)
+	got := e.Overload()
+	if len(got) != 1 || got[0].Need != 0 {
+		t.Fatalf("Overload() = %+v, want one entry with Need 0", got)
+	}
+	if runs.Load() != 3 {
+		t.Fatalf("runs = %d, want 3 (no measuring run at full budget)", runs.Load())
+	}
+}
+
+func TestEngineBlockedLightKeepsOthersRunning(t *testing.T) {
+	e := newTestEngine(t, overloadLimits())
+	var light2, daily atomic.Int32
+	e.Register(Detector{Name: "hang", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		<-ctx.Done()
+		return nil
+	}})
+	e.Register(Detector{Name: "light2", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		light2.Add(1)
+		return nil
+	}})
+	e.Register(Detector{Name: "daily", Group: "habit", Light: false, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+		daily.Add(1)
+		return nil
+	}})
+	e.Tick(at(t, "2026-11-20", "03:00"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:15"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "03:30"), habitOnly) // hang reaches three overruns and is blocked
+	if got := e.Overload(); len(got) != 1 || got[0].Detector != "hang" {
+		t.Fatalf("Overload() = %+v, want hang", got)
+	}
+	if daily.Load() != 1 {
+		t.Fatalf("daily runs = %d, want 1", daily.Load())
+	}
+	before := light2.Load()
+	e.Tick(at(t, "2026-11-20", "03:45"), habitOnly)
+	e.Tick(at(t, "2026-11-20", "04:00"), habitOnly)
+	if d := light2.Load() - before; d != 2 {
+		t.Fatalf("light2 runs after the block = %d, want 2", d)
+	}
+}
+
+func TestEngineOverloadDropsGoneDeviceAndGroup(t *testing.T) {
+	t.Run("device gone", func(t *testing.T) {
+		e := newTestEngine(t, overloadLimits())
+		devs := map[string]DeviceInfo{"A": {ID: "A", Name: "Wärmepumpe"}, "B": {ID: "B"}}
+		e.devices = func() map[string]DeviceInfo { return devs }
+		e.Register(Detector{Name: "per", Group: "habit", Light: true, PerDevice: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+			if device == "A" {
+				<-ctx.Done()
+			}
+			return nil
+		}})
+		for _, hhmm := range []string{"03:00", "03:15", "03:30"} {
+			e.Tick(at(t, "2026-11-20", hhmm), habitOnly)
+		}
+		got := e.Overload()
+		if len(got) != 1 || got[0].Device != "A" || got[0].DeviceName != "Wärmepumpe" {
+			t.Fatalf("Overload() = %+v, want device A named Wärmepumpe", got)
+		}
+		delete(devs, "A")
+		e.Tick(at(t, "2026-11-20", "03:45"), habitOnly)
+		if got := e.Overload(); len(got) != 0 {
+			t.Fatalf("Overload() after the device is gone = %+v, want none", got)
+		}
+	})
+
+	blockHang := func(t *testing.T) *Engine {
+		e := newTestEngine(t, overloadLimits())
+		e.Register(Detector{Name: "hang", Group: "habit", Light: true, Run: func(ctx context.Context, in *Input, device string) []Candidate {
+			<-ctx.Done()
+			return nil
+		}})
+		for _, hhmm := range []string{"10:00", "10:15", "10:30"} {
+			e.Tick(at(t, "2026-11-20", hhmm), habitOnly)
+		}
+		if len(e.Overload()) != 1 {
+			t.Fatalf("Overload() = %+v, want one entry", e.Overload())
+		}
+		return e
+	}
+
+	t.Run("group off", func(t *testing.T) {
+		e := blockHang(t)
+		e.Tick(at(t, "2026-11-20", "10:45"), map[string]bool{})
+		if got := e.Overload(); len(got) != 0 {
+			t.Fatalf("Overload() with the group off = %+v, want none", got)
+		}
+	})
+
+	t.Run("reset", func(t *testing.T) {
+		e := blockHang(t)
+		if err := e.Reset(); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.Overload(); got == nil || len(got) != 0 {
+			t.Fatalf("Overload() after Reset = %+v, want an empty non-nil list", got)
+		}
+	})
+}
+
+func TestEngineAlarmKeepsShare(t *testing.T) {
+	balanced := learnrec.LimitsFor(learnrec.LevelBalanced, 4)
+	e := newTestEngine(t, balanced)
+	now := at(t, "2026-11-20", "10:00")
+	e.now = now
+	// 12 % of one core over 24 hours trips the alarm.
+	twelve := map[string]time.Duration{"x": 10368 * time.Second}
+	e.record(now, balanced, nil, nil, nil, nil, twelve)
+	if !e.Downgrade() {
+		t.Fatal("12 % share did not ask for a downgrade")
+	}
+	if _, share, _ := e.Load(); share < 0.11 {
+		t.Fatalf("share after the alarm = %v, want the 12 %% kept", share)
+	}
+	// An empty round later does not trip the alarm again.
+	later := now.Add(15 * time.Minute)
+	e.now = later
+	e.record(later, balanced, nil, nil, nil, nil, nil)
+	if e.Downgrade() {
+		t.Fatal("an empty round after the alarm asked for a second downgrade")
 	}
 }

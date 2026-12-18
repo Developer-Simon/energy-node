@@ -167,6 +167,8 @@
   const LEARNING_LEVELS = ['auto', 'eco', 'balanced', 'full'];
   const LEARNING_BUDGET_S = { eco: 2, balanced: 10, full: 60 };
   const LEARNING_TARGET = { eco: 0.05, balanced: 0.10, full: 0.10 };
+  // The saved compute time per round in seconds, 0 takes the budget of the level.
+  const LEARNING_ROUND_STEPS = [0, 2, 5, 10, 20, 45];
 
   const pfPage = () => ({
     // The answer of GET /api/v1/performance, as the page last received it.
@@ -196,6 +198,9 @@
     // Learning row. learningSel is the drafted level, null while the saved one
     // stands. Saved by apply(), not by a pick.
     learningSel: null,
+    // Round row. roundSel is the drafted compute time per round, null while the
+    // saved one stands. Saved by apply() together with the learning level.
+    roundSel: null,
 
     init() {
       const first = this.load();
@@ -374,7 +379,7 @@
       return this.ratesChanged() || this.targetDraft !== this.savedTarget;
     },
     changed() {
-      return this.ratesOrTargetChanged() || this.learningChanged();
+      return this.ratesOrTargetChanged() || this.learningChanged() || this.roundChanged();
     },
     ctx() {
       return {
@@ -456,6 +461,7 @@
       this.custom = {};
       this.targetDraft = this.savedTarget;
       this.learningSel = null;
+      this.roundSel = null;
       this.confirming = false;
     },
 
@@ -481,13 +487,17 @@
       const body = { rates };
       if (this.targetDraft !== this.savedTarget) body.target_pct = this.targetDraft;
       const writesRates = Object.keys(rates).length > 0 || body.target_pct !== undefined;
-      const learningLevel = this.learningChanged() ? this.learningSetting() : '';
+      // Only the drafted learning fields are written, the saved ones stay.
+      const learning = {};
+      if (this.learningChanged()) learning.learning_level = this.learningSetting();
+      if (this.roundChanged()) learning.learning_round_seconds = this.roundSetting();
+      const writesLearning = Object.keys(learning).length > 0;
 
       this.applying = true;
       try {
         const session = await requestJSON('/api/v1/auth/session').catch(() => null);
         const csrfToken = (session && session.csrf_token) || '';
-        if (learningLevel && session && session.edit_setup !== true) {
+        if (writesLearning && session && session.edit_setup !== true) {
           throw new Error(t('performance.js.learning.locked'));
         }
         if (writesRates) {
@@ -498,10 +508,11 @@
           });
         }
         // After the rates, so the settings write reads what the apply saved.
-        if (learningLevel) await this.writeLearning(learningLevel, csrfToken);
+        if (writesLearning) await this.writeLearning(learning, csrfToken);
         this.$store.toasts.push(t('performance.js.applied'), 'info');
         this.confirming = false;
         this.learningSel = null;
+        this.roundSel = null;
         if (rates.live_update !== undefined) {
           window.dispatchEvent(new CustomEvent('performance-live-update-changed', { detail: rates.live_update }));
         }
@@ -781,8 +792,8 @@
       const l = this.learning();
       if (!l) return null;
       const selected = this.learningResolved(this.learningSetting());
-      const current = LEARNING_BUDGET_S[l.level];
-      const chosen = LEARNING_BUDGET_S[selected];
+      const current = this.learningBudget(l.level, this.roundSaved());
+      const chosen = this.learningBudget(selected, this.roundSetting());
       const ratio = current && chosen ? chosen / current : 1;
       const measured = l.share;
       const estimate = measured * ratio;
@@ -813,7 +824,7 @@
     // estimate minus the measured share. The saved base holds the measured
     // share, so the total moves by this amount. Zero without a draft.
     learningDeltaPct() {
-      if (!this.learningChanged()) return 0;
+      if (!this.learningChanged() && !this.roundChanged()) return 0;
       const e = this.learningEstimate();
       return e ? PerformanceCore.learningDeltaPct(e.measured, e.estimate, this.data.cores) : 0;
     },
@@ -832,14 +843,69 @@
       if (!LEARNING_LEVELS.includes(level) || !this.learning()) return;
       this.learningSel = level;
     },
-    // Writes learning_level like the learning page does: read the document, set
-    // the field, write it back. apply() calls it once with the rates.
-    async writeLearning(level, csrfToken) {
+    // The compute budget of a level in seconds. A fixed round is the same on
+    // every level, 0 takes the budget of the level.
+    learningBudget(level, round) {
+      return Number(round) > 0 ? Number(round) : LEARNING_BUDGET_S[level];
+    },
+    // ---- Round row -------------------------------------------------------
+
+    // The saved compute time per round, 0 for the level's own budget.
+    roundSaved() {
+      const l = this.learning();
+      return l ? Number(l.round_setting) || 0 : 0;
+    },
+    // The drafted round, or the saved one while no draft exists.
+    roundSetting() {
+      return this.roundSel !== null ? this.roundSel : this.roundSaved();
+    },
+    // The draft differs from the saved round, so the apply writes it.
+    roundChanged() {
+      return Boolean(this.learning()) && this.roundSel !== null && this.roundSel !== this.roundSaved();
+    },
+    // Drafts a round. Selecting never writes, apply() saves the draft.
+    pickRound(seconds) {
+      if (!LEARNING_ROUND_STEPS.includes(seconds) || !this.learning()) return;
+      this.roundSel = seconds;
+    },
+    // The buttons of the round row: automatic with the budget of the resolved
+    // level, then the fixed seconds.
+    roundSteps() {
+      const auto = LEARNING_BUDGET_S[this.learningResolved(this.learningSetting())];
+      return LEARNING_ROUND_STEPS.map((id) => ({
+        id,
+        label: id === 0
+          ? t('performance.js.learning.round.auto', { seconds: auto })
+          : t('performance.js.learning.round.value', { seconds: id }),
+      }));
+    },
+    // The round the paused evaluations need, null without a recommendation.
+    roundSuggest() {
+      const l = this.learning();
+      return l && Number(l.round_suggest) > 0 ? Number(l.round_suggest) : null;
+    },
+    roundSuggestText() {
+      return this.roundSuggest() ? t('performance.js.learning.round.suggest') : '';
+    },
+    // The note for paused evaluations, once per detector. With a recommended
+    // round it names the seconds, without one the round is at its maximum.
+    overloadNote() {
+      const l = this.learning();
+      if (!l || !Array.isArray(l.overload) || l.overload.length === 0) return '';
+      const ids = [...new Set(l.overload.map((entry) => entry.detector))];
+      const names = ids.map((id) => t(`automations.learn.detector.${id}`)).join(', ');
+      const suggest = this.roundSuggest();
+      if (suggest) return t('performance.js.learning.overload', { names, seconds: suggest });
+      return t('performance.js.learning.overload_max', { names });
+    },
+    // Writes the drafted learning fields like the learning page does: read the
+    // document, set the fields, write it back. apply() calls it once.
+    async writeLearning(fields, csrfToken) {
       const current = await requestJSON('/api/v1/settings');
       await requestJSON('/api/v1/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, // i18n-ignore
-        body: JSON.stringify({ ...current, learning_level: level }),
+        body: JSON.stringify({ ...current, ...fields }),
       });
     },
   });

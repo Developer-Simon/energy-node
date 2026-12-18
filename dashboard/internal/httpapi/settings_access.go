@@ -37,6 +37,7 @@ var settingsFieldRoles = map[string]string{
 	"learning_profile_days":           auth.RoleEditSetup,
 	"learning_acknowledged":           auth.RoleEditSetup,
 	"learning_level":                  auth.RoleEditSetup,
+	"learning_round_seconds":          auth.RoleEditSetup,
 	"learning_minutes_mode":           auth.RoleEditSetup,
 	"learning_ha_reconcile_disabled":  auth.RoleEditSetup,
 	"learning_minutes_location":       auth.RoleEditSetup,
