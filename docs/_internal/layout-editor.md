@@ -4,7 +4,7 @@ title: "Layout editor: development notes"
 
 # Layout editor: development notes
 
-Notes for changing the layout editor (`dashboard/internal/webui/static/js/layout-editor.js`,
+Notes for changing the layout editor (`dashboard/internal/webui/static/js/pages/layout-editor.js`,
 `overview.page.js`, `templates/layout-editor.html`). What the editor does for
 the operator is on [Layout editor](../dashboard/layout-editor.md). This page
 keeps what the code does not tell you.

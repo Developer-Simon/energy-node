@@ -13,7 +13,7 @@ import (
 // per-metric publish toggle per entry, and a drifted list would silently
 // drop or invent switches.
 func TestMetricKeysMatchNodeagent(t *testing.T) {
-	js, err := os.ReadFile("static/js/mqtt.page.js")
+	js, err := os.ReadFile("static/js/settings/mqtt.page.js")
 	if err != nil {
 		t.Fatal(err)
 	}

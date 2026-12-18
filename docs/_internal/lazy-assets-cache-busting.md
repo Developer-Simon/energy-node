@@ -24,14 +24,14 @@ concerned and gets reloaded. Almost all of these query strings live centrally in
 [base.html](../../../dashboard/internal/webui/templates/base.html). **Exception:**
 the overview's editor assets, which are declared on the overview panel (see below).
 
-The overview's editor assets (`js/layout-editor.js`, `css/layout-editor.css`)
+The overview's editor assets (`js/pages/layout-editor.js`, `css/layout-editor.css`)
 are declared in `data-editor-script` / `data-editor-css` on `#overview-panel` in
 [overview.html](../../../dashboard/internal/webui/templates/overview.html) and carry
 their `?v=` there. The remaining panel fragments reference no versioned assets.
 
 For the **lazy-loaded panel assets** there is a second reason:
 `loadSingleAsset()` in
-[dashboard.js](../../../dashboard/internal/webui/static/js/dashboard.js#L115)
+[dashboard.js](../../../dashboard/internal/webui/static/js/pages/dashboard.js#L115)
 deduplicates via `this.loadedScripts` / `this.loadedStyles` — sets keyed on the
 **exact URL string** (including `?v=`). As long as the URL stays the same, the
 asset counts as "already loaded" within a session.
@@ -161,3 +161,10 @@ whose history was not brought into this fork. They cannot be recomputed, so
 integer, and the history rows must match. On pushes and on pull requests from
 `prerelease` it is lenient: any increase of the mark of a changed asset is
 accepted.
+
+## Moving an asset
+
+A pure move (same content, new path, for example into an area folder) keeps its
+`?v=` mark. The new URL is a new file for the browser anyway. `cache_bust.py`
+detects the rename through git and counts a pure move as unchanged. A move with
+a content change needs the next integer on top of the mark of the old path.

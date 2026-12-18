@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.5-pre.15 (2026-12-07)
+## v0.12.5-pre.16 (2026-12-07)
 
 ### Features
 
@@ -119,6 +119,8 @@
 
 ### Refactors
 
+- **webui:** move scripts into area folders (56bb7c2)
+- **webui:** area folders for scripts and tests (#345)
 - move dashboard system files and group release and HA scripts (#342) (fceffaf)
 - **dashboard:** remove the routes that changed the dashboard's own broker connection (b4cc556)
 - **dashboard:** take the broker connection from config.json only (1235296)
@@ -129,6 +131,8 @@
 
 ### Documentation
 
+- **dashboard:** point test path comments at the area folders (c34b371)
+- **webui:** document the area folders and fix two smoke asset paths (6193eb8)
 - **dashboard:** describe the new system page (9596ff6)
 - **dashboard:** update the system page screenshot (017f456)
 - **mqtt:** describe the single broker connection (0eb753f)
@@ -137,6 +141,13 @@
 
 ### Tests
 
+- **dashboard:** add a path helper for the web UI scripts (a1c7bba)
+- **dashboard:** resolve web UI paths through one helper (f39bfab)
+- **webui:** scan embedded scripts recursively (063ff40)
+- **dashboard:** mirror the area folders under test/unit (7b19188)
+- **smoke:** print the storage job state when setup fails (047fc7e)
+- **webui:** follow the history-export cache-bust mark (30beddb)
+- **smoke:** include the dashboard log line when storage setup fails (170cdaa)
 - **dashboard:** cover the system page in the smoke run (9a74d62)
 - **companion:** wait for the delivery mark before opening a second stream (db88016)
 - **smoke:** show the answer when the backup preview fails (e7ec624)
@@ -145,6 +156,7 @@
 
 ### Style
 
+- **webui:** gofmt after the script path move (74e4376)
 - **dashboard:** restore the DevicesConfig comment (b338a4b)
 - **automations:** group the unsaved count and discard action with Save (1b4ecfb)
 - **overview:** give the device map card the same title header as the other cards (9926343)
@@ -155,6 +167,8 @@
 
 ### Chores
 
+- **webui:** update path comments of the history scripts (f1a756f)
+- **webui:** refresh cache-bust history rows after the rebase (b299a1e)
 - **dashboard:** remove the old system form (a955f40)
 - **webui:** bump the cache marker of manager.css (da6e8ec)
 - **webui:** move the cache history rows to the new pre-release (202819e)

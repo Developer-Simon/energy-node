@@ -196,7 +196,7 @@ and that no English text still starts with `TODO(en): `.
   umlaut or a German word from the list in `literals_test.go`. A technical
   string that trips it gets `// i18n-ignore` at the end of its line.
 
-Listing the findings of a file: `I18N_INVENTORY=static/js/notify.js go test
+Listing the findings of a file: `I18N_INVENTORY=static/js/core/notify.js go test
 ./internal/webui/ -run TestNoUntranslatedUIText -v`
 (`I18N_INVENTORY=all` for everything, `I18N_WIDE=1` also lists sentence-like
 literals without a German feature).

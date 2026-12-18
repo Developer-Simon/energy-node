@@ -7,7 +7,7 @@ title: "Device dialog: development notes"
 Notes for changing the device dialog (`dialog#device-modal`). What the operator
 sees is on [Device dialog](../dashboard/device-modal.md). The markup is in
 `dashboard/internal/webui/templates/devices.html`, the behaviour in
-`static/js/device-modal.js` (loaded lazily by `devicesPanel()` through
+`static/js/devices/device-modal.js` (loaded lazily by `devicesPanel()` through
 `ensureDeviceModal`), the layout in `base.css` from about line 1660.
 
 ## One layout, two presentations

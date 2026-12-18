@@ -3,15 +3,12 @@
 // the runtime. Tests that render numbers, dates or sorted lists call this
 // before loading the module under test.
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { jsPath, webuiPath } from './paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const webui = path.join(here, '..', '..', 'internal', 'webui');
-const source = fs.readFileSync(path.join(webui, 'static', 'js', 'i18n.js'), 'utf8');
+const source = fs.readFileSync(jsPath('i18n.js'), 'utf8');
 
 export function catalog(lang) {
-  return JSON.parse(fs.readFileSync(path.join(webui, 'catalogs', `${lang}.json`), 'utf8'));
+  return JSON.parse(fs.readFileSync(webuiPath('catalogs', `${lang}.json`), 'utf8'));
 }
 
 export function installI18n(window, { lang = 'de', format = 'auto', grouping = 'match' } = {}) {

@@ -131,7 +131,7 @@ func TestDeriveBalanceMeasuredModeReportsAMissingLoadRole(t *testing.T) {
 }
 
 // balanceCase mirrors one entry of testdata/balance-cases.json, the fixture
-// shared with test/energy-model.test.mjs so the Go DeriveBalance and its JS
+// shared with test/unit/energy/energy-model.test.mjs so the Go DeriveBalance and its JS
 // mirror in energy-model.js cannot silently drift apart.
 type balanceCase struct {
 	Name           string                  `json:"name"`

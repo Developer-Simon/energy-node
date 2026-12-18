@@ -2,7 +2,7 @@
 // operator chose in the settings (number_format, number_grouping). Value
 // never rounds: it only re-punctuates the digits a device reported, so the
 // dashboard shows exactly the precision the device sent. The browser
-// counterpart lives in static/js/i18n.js; both run testdata/cases.json.
+// counterpart lives in static/js/core/i18n.js; both run testdata/cases.json.
 package numfmt
 
 import (

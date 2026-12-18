@@ -297,17 +297,23 @@ type finding struct {
 
 func readEmbedded(t *testing.T, dir string) map[string]string {
 	t.Helper()
-	entries, err := fs.ReadDir(templateFS, dir)
+	files := map[string]string{}
+	err := fs.WalkDir(templateFS, dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		data, err := fs.ReadFile(templateFS, path)
+		if err != nil {
+			return err
+		}
+		files[path] = string(data)
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	files := map[string]string{}
-	for _, entry := range entries {
-		data, err := fs.ReadFile(templateFS, dir+"/"+entry.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[dir+"/"+entry.Name()] = string(data)
 	}
 	return files
 }
@@ -350,7 +356,11 @@ func scanUITexts(t *testing.T) map[string][]finding {
 			}
 		}
 	}
-	for file, src := range readEmbedded(t, "static/js") {
+	jsFiles := readEmbedded(t, "static/js")
+	if len(jsFiles) < 100 {
+		t.Fatalf("read only %d embedded scripts under static/js, expected at least 100", len(jsFiles))
+	}
+	for file, src := range jsFiles {
 		ignored := ignoredLines(src)
 		for _, lit := range jsStringLiterals(src) {
 			switch {

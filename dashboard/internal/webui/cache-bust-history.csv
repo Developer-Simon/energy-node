@@ -1,4 +1,11 @@
 version,date,asset,v,note
+v0.12.5-pre.16,2026-12-18,js/history/history-coverage.js,5,
+v0.12.5-pre.16,2026-12-18,js/history/history-exchange.js,11,
+v0.12.5-pre.16,2026-12-18,js/history/history-export.js,3,
+v0.12.5-pre.16,2026-12-18,js/history/history-maintenance.js,2,
+v0.12.5-pre.16,2026-12-18,js/history/history-recorder.js,14,
+v0.12.5-pre.16,2026-12-18,js/history/history-rollup.js,4,
+v0.12.5-pre.16,2026-12-18,js/history/history-store.js,6,
 v0.12.5-pre.15,2026-12-18,js/monitoring-model.js,8,
 v0.12.5-pre.15,2026-12-18,js/monitoring.page.js,7,
 v0.12.5-pre.15,2026-12-18,js/performance.page.js,7,

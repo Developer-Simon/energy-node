@@ -35,7 +35,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
 )
 
-//go:embed templates/*.html catalogs/*.json static/js/*.js static/js-deps/*.js static/css/*.css static/img/*
+//go:embed templates/*.html catalogs/*.json static/js static/js-deps/*.js static/css/*.css static/img/*
 var templateFS embed.FS
 
 var staticFS, _ = fs.Sub(templateFS, "static")
@@ -647,29 +647,29 @@ func defaultLayout(devices []registry.DeviceView) settings.Layout {
 // device_map laedt Cytoscape und den Graphen-Stapel des Energie-Panels mit.
 // devicemap-viewport.js und devicemap-card.js fehlen dort, sie tragen ?v=1.
 var energyCardScripts = map[string][]string{
-	"energy_band":    {"/static/js/energy-band.js?v=2"},
-	"energy_ring":    {"/static/js/energy-ring.js?v=2"},
-	"energy_board":   {"/static/js/energy-board.js?v=3"},
-	"energy_day":     {"/static/js/energy-day.js?v=3"},
-	"energy_schema":  {"/static/js/energy-schema.js?v=2"},
-	"energy_status":  {"/static/js/energy-status.js?v=2"},
-	"energy_stats":   {"/static/js-deps/apexcharts.min.js", "/static/js/energy-stats-model.js?v=5", "/static/js/energy-stats-card.js?v=5"},
-	"battery_status": {"/static/js/battery-status.js?v=2"},
-	"history_view":   {"/static/js-deps/apexcharts.min.js", "/static/js/history-chart.js?v=5", "/static/js/history-view-card.js?v=2"},
+	"energy_band":    {"/static/js/energy/energy-band.js?v=2"},
+	"energy_ring":    {"/static/js/energy/energy-ring.js?v=2"},
+	"energy_board":   {"/static/js/energy/energy-board.js?v=3"},
+	"energy_day":     {"/static/js/energy/energy-day.js?v=3"},
+	"energy_schema":  {"/static/js/energy/energy-schema.js?v=2"},
+	"energy_status":  {"/static/js/energy/energy-status.js?v=2"},
+	"energy_stats":   {"/static/js-deps/apexcharts.min.js", "/static/js/energy/energy-stats-model.js?v=5", "/static/js/energy/energy-stats-card.js?v=5"},
+	"battery_status": {"/static/js/energy/battery-status.js?v=2"},
+	"history_view":   {"/static/js-deps/apexcharts.min.js", "/static/js/history/history-chart.js?v=5", "/static/js/history/history-view-card.js?v=2"},
 	"device_map": {
 		"/static/js-deps/cytoscape.min.js",
-		"/static/js/devicemap-model.js?v=16",
-		"/static/js/devicemap-subdevices.js?v=1",
-		"/static/js/energy-chains.js?v=2",
-		"/static/js/devicemap-graph.js?v=12",
-		"/static/js/devicemap-wiring.js?v=3",
-		"/static/js/devicemap-dataflow.js?v=5",
-		"/static/js/devicemap-node-svg.js?v=7",
-		"/static/js/devicemap-labels.js?v=6",
-		"/static/js/devicemap-switch.js?v=2",
-		"/static/js/devicemap-live.js?v=1",
-		"/static/js/devicemap-viewport.js?v=1",
-		"/static/js/devicemap-card.js?v=1",
+		"/static/js/devicemap/devicemap-model.js?v=16",
+		"/static/js/devicemap/devicemap-subdevices.js?v=1",
+		"/static/js/energy/energy-chains.js?v=2",
+		"/static/js/devicemap/devicemap-graph.js?v=12",
+		"/static/js/devicemap/devicemap-wiring.js?v=3",
+		"/static/js/devicemap/devicemap-dataflow.js?v=5",
+		"/static/js/devicemap/devicemap-node-svg.js?v=7",
+		"/static/js/devicemap/devicemap-labels.js?v=6",
+		"/static/js/devicemap/devicemap-switch.js?v=2",
+		"/static/js/devicemap/devicemap-live.js?v=1",
+		"/static/js/devicemap/devicemap-viewport.js?v=1",
+		"/static/js/devicemap/devicemap-card.js?v=1",
 	},
 }
 

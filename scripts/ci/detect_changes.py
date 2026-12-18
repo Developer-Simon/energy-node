@@ -70,7 +70,7 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
     # 10
     (re.compile(r"^dashboard/internal/webui/static/js-deps/"), frozenset({"dashboard_js", "dashboard_smoke"})),
     # 11
-    (re.compile(r"^dashboard/internal/webui/static/js/battery-card-core\.js$"),
+    (re.compile(r"^dashboard/internal/webui/static/js/energy/battery-card-core\.js$"),
      frozenset({"dashboard_js", "dashboard_smoke", "vendored"})),
     # 12
     (re.compile(r"^dashboard/internal/webui/static/"), frozenset({"dashboard_js", "dashboard_smoke"})),
