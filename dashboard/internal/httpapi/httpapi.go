@@ -211,12 +211,10 @@ type RouterDependencies struct {
 	// ServiceLogs liefert /api/v1/system/logs. nil heisst "nicht verfuegbar":
 	// die Routen fehlen dann ganz (404), etwa ohne System-Action-Helper.
 	ServiceLogs ServiceLogReader
-	// InstalledServices ist die aufgeloeste installed_services-Sicht aus
-	// appconfig.Config (Installer-Spec E7) fuer die drei Tabs/Unterseiten,
-	// die das Dashboard je nach Auswahl ausblendet: automation, tailscale,
-	// tuya. main.go fuellt sie ueber Config.ServiceInstalled; nil heisst
-	// hier wie dort "alles an".
-	InstalledServices map[string]bool
+	// Features ist die Funktionsliste des Knotens (features.Build, Map), die
+	// die Seiten nach Form und installed_services ausblenden. nil heisst "alles
+	// an" (features.Default).
+	Features map[string]bool
 	// ServiceInstalled ist dieselbe Auswahl als Funktion, fuer den Health-
 	// Befund service_down: nicht installierte Dienste melden nichts. main.go
 	// fuellt sie ueber Config.ServiceInstalled; nil heisst "alles installiert".
@@ -607,7 +605,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		setupPending = func() bool { return !dependencies.Onboarding.Load().SetupDone }
 	}
 	exampleActive := func() bool { return example.Active(dependencies.DataDir, store) }
-	g.HandleFunc("/", webui.OverviewWithOnboarding(reg, configs, store, dependencies.DeviceFilter, engine, dependencies.InstalledServices, setupPending, exampleActive))
+	g.HandleFunc("/", webui.OverviewWithOnboarding(reg, configs, store, dependencies.DeviceFilter, engine, dependencies.Features, setupPending, exampleActive))
 	return g.ServeMux()
 }
 

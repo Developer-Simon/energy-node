@@ -2840,7 +2840,7 @@ func TestOverviewMarksConfiguredCompactCards(t *testing.T) {
 
 func TestOverviewHidesDeselectedTabsAndSubpages(t *testing.T) {
 	reg := registry.New()
-	installed := map[string]bool{"automation": false, "tailscale": false, "tuya": true}
+	installed := map[string]bool{"automation": false, "tailscale": false, "tinytuya": true}
 	handler := OverviewWithDeviceFilterAndEngine(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), installed)
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -2896,7 +2896,7 @@ func TestOverviewShowsEverythingWithoutInstalledServices(t *testing.T) {
 // ihren eigenen, ungegateten Fall bereits vorleben).
 func TestOverviewAutomationsFragmentGatedWhenDeselected(t *testing.T) {
 	reg := registry.New()
-	installed := map[string]bool{"automation": false, "tailscale": true, "tuya": true}
+	installed := map[string]bool{"automation": false, "tailscale": true, "tinytuya": true}
 	handler := OverviewWithDeviceFilterAndEngine(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), installed)
 
 	rec := httptest.NewRecorder()
@@ -4115,7 +4115,7 @@ func TestInitialPanelFollowsViewPermissions(t *testing.T) {
 		{"nothing allowed falls back", allowed(), true, true, "settings-panel"},
 	}
 	for _, tc := range cases {
-		if got := initialPanel(tc.can, tc.manager, tc.automation, false); got != tc.want {
+		if got := initialPanel(tc.can, tc.manager, tc.automation, false, true); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -4236,10 +4236,10 @@ func TestHasChainsAttribute(t *testing.T) {
 
 func TestInitialPanelEfficiency(t *testing.T) {
 	can := map[string]bool{auth.RoleViewEfficiency: true}
-	if got := initialPanel(can, true, false, true); got != "efficiency-panel" {
+	if got := initialPanel(can, true, false, true, true); got != "efficiency-panel" {
 		t.Fatalf("nur view_efficiency, Manager, Ketten: got %q, want efficiency-panel", got)
 	}
-	if got := initialPanel(can, true, false, false); got != "settings-panel" {
+	if got := initialPanel(can, true, false, false, true); got != "settings-panel" {
 		t.Fatalf("ohne Ketten: got %q, want settings-panel", got)
 	}
 }
@@ -4643,7 +4643,7 @@ func TestExampleNoteHiddenWithoutPermission(t *testing.T) {
 // findet die Fuehrung das Ziel nicht oder zeigt es doppelt. Gerendert wird als
 // Admin mit allen Diensten, die Seiten zusammen wie im Browser.
 func TestSetupStepTargetsCarryDataTourOnce(t *testing.T) {
-	installed := map[string]bool{"automation": true, "tailscale": true, "tuya": true}
+	installed := map[string]bool{"automation": true, "tailscale": true, "tinytuya": true}
 	reg := registry.New()
 	handler := OverviewWithDeviceFilterAndEngine(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), installed)
 	admin := auth.User{Username: "admin", Roles: auth.AllRoles()}
@@ -5189,7 +5189,7 @@ func TestMonitoringFragmentNeedsTheRight(t *testing.T) {
 
 func TestInitialPanelMonitoringOnly(t *testing.T) {
 	can := map[string]bool{auth.RoleViewMonitoring: true}
-	if got := initialPanel(can, false, false, false); got != "monitoring-panel" {
+	if got := initialPanel(can, false, false, false, true); got != "monitoring-panel" {
 		t.Fatalf("nur view_monitoring: got %q, want monitoring-panel", got)
 	}
 }

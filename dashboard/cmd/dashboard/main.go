@@ -43,6 +43,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energydiscovery"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energystats"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/httpapi"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/learnrec"
@@ -1613,14 +1614,10 @@ func main() {
 				return monitoringForecast(forecastCheck, seasonStore, suggestions.currentDoc, now)
 			},
 		},
-		CommandObserver: origin.observeCommand,
-		StorageFallback: storageFallback,
-		HistorySampler:  historySampler,
-		InstalledServices: map[string]bool{
-			"automation": cfg.ServiceInstalled("automation"),
-			"tailscale":  cfg.ServiceInstalled("tailscale"),
-			"tuya":       cfg.ServiceInstalled("tuya"),
-		},
+		CommandObserver:  origin.observeCommand,
+		StorageFallback:  storageFallback,
+		HistorySampler:   historySampler,
+		Features:         features.Build(features.Inputs{Form: features.FormPi, Installed: cfg.ServiceInstalled}).Map(),
 		ServiceInstalled: cfg.ServiceInstalled,
 		MQTTBase:         mqttBase,
 		NodeAgent:        nodeAgent,
