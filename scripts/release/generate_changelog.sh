@@ -158,6 +158,45 @@ COMMIT_RE_PLAIN='^([a-zA-Z]+)(!?):[[:space:]](.*)$'
 
 repo_root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 
+# Meldet (Exit 0), ob ein Commit an den Dateien der Komponente nur Kommentare
+# und Leerzeilen aendert. Solche Commits bekommen keinen Changelog-Eintrag: ein
+# Leser kann daraus nichts ableiten. Gelesen wird der Diff des Commits, begrenzt
+# auf den Pathspec der Komponente (Argumente nach dem Hash). Konservativ: nur
+# Dateitypen mit bekanntem Kommentarzeichen zaehlen, Binaer- und Modus-
+# aenderungen, Umbenennungen (ohne -M zeigt git sie als Loeschen + Anlegen
+# echter Zeilen) und ein Diff ohne eine einzige geaenderte Zeile gelten als
+# echte Aenderung. Mehrzeilige Bloecke gelten nur, wenn jede Zeile mit dem
+# Kommentarzeichen (bei Block-Kommentaren "*") beginnt.
+comment_only_commit() {
+  local hash="$1"; shift
+  git -C "$repo_root" show --format= -U0 --no-renames --no-color "$hash" "$@" 2>/dev/null | awk '
+    function slash(l) { return l ~ /^\/\// && l !~ /^\/\/go:/ || l ~ /^\/\*/ || l ~ /^\*(\/| |$)/ }
+    function hash(l)  { return l ~ /^#/ && l !~ /^#!/ }
+    function html(l)  { return l ~ /^<!--.*-->$/ }
+    /^diff --git / {
+      file = substr($0, index($0, " b/") + 3)
+      base = file; sub(/.*\//, "", base)
+      ext = base; if (ext ~ /\./) sub(/.*\./, "", ext); else ext = ""
+      style = ""
+      if (ext ~ /^(go|js|mjs|cjs|ts|css|c|h|java)$/) style = "slash"
+      else if (ext ~ /^(py|sh|bash|yml|yaml|toml|service|timer|path|sudoers|conf)$/ || base ~ /^(Caddyfile|Dockerfile)$/) style = "hash"
+      else if (ext == "html") style = "html"
+      next
+    }
+    /^(old mode|new mode|Binary files|GIT binary patch)/ { bad = 1; next }
+    /^(\+\+\+|---) / { next }
+    /^[+-]/ {
+      line = substr($0, 2); sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
+      lines++
+      if (line == "") next
+      if (style == "slash" && slash(line)) next
+      if (style == "hash" && hash(line)) next
+      if (style == "html" && html(line)) next
+      bad = 1
+    }
+    END { exit (lines > 0 && !bad) ? 0 : 1 }'
+}
+
 # Numerischer Semver-Vergleich auf zwei (major minor patch)-Tripeln:
 # 0 (wahr), wenn das erste Tripel groesser ist als das zweite.
 ver_gt() {
@@ -986,7 +1025,11 @@ except Exception:
     # The bump commit only ever moves the open section's heading forward; it
     # never becomes an entry (nothing a reader could act on) and never counts
     # as a tag boundary.
-    $is_bump_commit || classify_and_append "$hash" "$subject"
+    # Kommentar-Commits oeffnen und schliessen Abschnitte wie jeder andere,
+    # bekommen aber keinen Eintrag (siehe comment_only_commit).
+    local is_comment_commit=false
+    $is_bump_commit || ! comment_only_commit "$hash" "${pathspec[@]}" || is_comment_commit=true
+    $is_bump_commit || $is_comment_commit || classify_and_append "$hash" "$subject"
     group_version="$local_version"
     group_tag="$local_tag"
     group_date="$(git -C "$repo_root" log -1 --format=%ad --date=short "$hash")"
@@ -1009,8 +1052,13 @@ except Exception:
   # und pipefail machte daraus "kein Treffer".
   local pr_own=""
   if [[ -n "$PR_NUMBER" && -n "$PR_TITLE" && -n "$PR_BASE" && -n "$group_date" && -z "$group_tag" ]]; then
-    pr_own="$(git -C "$repo_root" log --format=%s "${PR_BASE}..HEAD" "${pathspec[@]}" \
-      | grep -v -e '^docs(changelog): ' -e '^chore(release): bump component versions$' || true)"
+    local _ph _ps
+    while IFS=$'\t' read -r _ph _ps; do
+      [[ -z "$_ph" ]] && continue
+      [[ "$_ps" == "docs(changelog): "* || "$_ps" == "chore(release): bump component versions" ]] && continue
+      comment_only_commit "$_ph" "${pathspec[@]}" && continue
+      pr_own+="${_ps}"$'\n'
+    done < <(git -C "$repo_root" log --format='%h%x09%s' "${PR_BASE}..HEAD" "${pathspec[@]}")
   fi
   if [[ -n "$pr_own" ]]; then
     local pr_body=""
