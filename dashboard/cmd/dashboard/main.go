@@ -251,7 +251,17 @@ func main() {
 		defer learnStateMu.Unlock()
 		return learnState
 	}
-	systemExecutor := systemactions.NewExecutor(nil, cfg.Dashboard.SystemActionHelper)
+	// The Debian package puts the CLI in /usr/bin, the config still names
+	// the /usr/sbin path of the tarball install.
+	tailscaleBin := tailscale.ResolveBinary(cfg.Tailscale.Bin)
+	systemExecutor, serviceStatus := newSystemBackends(set.Form(), os.Getenv, cfg.Dashboard.SystemActionHelper, *configPath, dataDir, tailscaleBin)
+	if set.Form() != features.FormPi {
+		s6Dir := os.Getenv(systemactions.S6DirEnv)
+		if s6Dir == "" {
+			s6Dir = systemactions.DefaultS6Dir
+		}
+		log.Printf("energy-node-dashboard: Systemzugriffe über s6 in %s", s6Dir)
+	}
 	backupSources := buildSources(cfg, *configPath)
 	runBackupApply(backupSources, systemExecutor.StartServices)
 	prepareMQTT(dataDir, cfg)
@@ -298,7 +308,7 @@ func main() {
 	}
 	// Nur ein echter Reader im Interface, sonst waere ServiceLogs nie nil.
 	var serviceLogs httpapi.ServiceLogReader
-	if cfg.Dashboard.SystemActionHelper != "" {
+	if set.Form() == features.FormPi && cfg.Dashboard.SystemActionHelper != "" {
 		serviceLogs = servicelogs.NewReader(nil, cfg.Dashboard.SystemActionHelper)
 	}
 
@@ -402,10 +412,8 @@ func main() {
 			}
 		}
 	}
-	// The Debian package puts the CLI in /usr/bin, the config still names
-	// the /usr/sbin path of the tarball install.
-	tailscaleBin := tailscale.ResolveBinary(cfg.Tailscale.Bin)
 	tailscaleClient := tailscale.NewClient(tailscaleBin, systemactions.ExecOutputRunner{}, time.Duration(cfg.Tailscale.StatusTimeoutS)*time.Second)
+	tailscaleClient.SetServiceStatus(serviceStatus)
 	// WLAN and LAN page: nur mit System-Action-Helper, sonst fehlen die Routen.
 	var networkClient *netmgr.Client
 	if cfg.Dashboard.SystemActionHelper != "" && set.Has(features.Network) {
@@ -1059,6 +1067,7 @@ func main() {
 		PollIntervalS:            cfg.Dashboard.NodePollIntervalS,
 		DiagnosticPollMultiplier: cfg.Dashboard.NodeDiagnosticPollMultiplier,
 		TailscaleBin:             tailscaleBin,
+		ServiceStatus:            serviceStatus,
 	})
 
 	// Bridge-Liveness: aus den deployten Dienst-Manifesten den Dienstkatalog
@@ -1576,6 +1585,7 @@ func main() {
 		Auth:                 authManager,
 		AdminAuthWarningKey:  adminAuthWarningKey,
 		SystemActions:        systemExecutor,
+		ServiceStatus:        serviceStatus,
 		ServiceLogs:          serviceLogs,
 		StartedAt:            startedAt,
 		DeviceFilter:         deviceFilterStore,
@@ -2147,4 +2157,20 @@ func loadFeatureSet(getenv func(string) string, cfg appconfig.Config) (features.
 		return features.Set{}, err
 	}
 	return features.Build(features.Inputs{Form: form, Installed: cfg.ServiceInstalled}), nil
+}
+
+// newSystemBackends picks the system action backend and the service status
+// source for the form: systemd and the helper on the Pi, s6 in the containers.
+func newSystemBackends(form features.Form, getenv func(string) string, helper, configPath, dataDir, tailscaleBin string) (*systemactions.Executor, systemactions.ServiceStatus) {
+	if form == features.FormPi {
+		return systemactions.NewExecutor(nil, helper), systemactions.SystemdStatus{}
+	}
+	dir := getenv(systemactions.S6DirEnv)
+	exec := systemactions.NewContainerExecutor(nil, systemactions.ContainerOptions{
+		ServiceDir:   dir,
+		ConfigPath:   configPath,
+		DataDir:      dataDir,
+		TailscaleBin: tailscaleBin,
+	})
+	return exec, systemactions.S6Status{Dir: dir}
 }
