@@ -18,6 +18,19 @@
         "password_file": {"type": "string", "title": "Password file", "description": "Path to the file that holds the broker password. Allowed below /etc/energy-node/ and /etc/energy-node-dashboard/."}
       }
     },
+    "exchange": {
+      "type": "object",
+      "title": "Exchange broker",
+      "description": "Optional broker for the source exchange. Leave the section out if you do not use it.",
+      "additionalProperties": false,
+      "required": ["host", "port", "username", "password_file"],
+      "properties": {
+        "host": {"type": "string", "minLength": 1, "title": "Exchange broker host", "description": "Host name or IP address of the exchange broker."},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535, "title": "Exchange broker port", "description": "TCP port of the exchange broker."},
+        "username": {"type": "string", "title": "Exchange username", "description": "Username for logging in to the exchange broker."},
+        "password_file": {"type": "string", "title": "Exchange password file", "description": "Path to the file that holds the exchange broker password. Allowed below /etc/energy-node/ and /etc/energy-node-dashboard/."}
+      }
+    },
     "paths": {
       "type": "object",
       "title": "Paths",

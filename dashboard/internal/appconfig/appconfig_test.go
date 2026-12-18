@@ -457,3 +457,45 @@ func TestParseRejectsInvalidJSON(t *testing.T) {
 		t.Fatal("erwartet Fehler bei ungueltigem JSON")
 	}
 }
+
+func TestExchangeSectionIsOptional(t *testing.T) {
+	cfg, err := appconfig.Load(writeConfig(t, validDocument()))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Exchange != nil {
+		t.Fatalf("Exchange = %+v, want nil without section", cfg.Exchange)
+	}
+	password, err := cfg.ExchangePassword()
+	if err != nil || password != "" {
+		t.Fatalf("ExchangePassword = %q, %v, want \"\", nil", password, err)
+	}
+}
+
+func TestExchangeSectionIsRead(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "exchange.pw")
+	if err := os.WriteFile(secret, []byte("austausch\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	document := validDocument()
+	document["exchange"] = map[string]any{
+		"host":          "127.0.0.1",
+		"port":          1884,
+		"username":      "en",
+		"password_file": secret,
+	}
+	cfg, err := appconfig.Load(writeConfig(t, document))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Exchange == nil {
+		t.Fatal("Exchange = nil, want section")
+	}
+	if cfg.Exchange.Host != "127.0.0.1" || cfg.Exchange.Port != 1884 || cfg.Exchange.Username != "en" {
+		t.Fatalf("Exchange = %+v", cfg.Exchange)
+	}
+	password, err := cfg.ExchangePassword()
+	if err != nil || password != "austausch" {
+		t.Fatalf("ExchangePassword = %q, %v", password, err)
+	}
+}

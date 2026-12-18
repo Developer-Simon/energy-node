@@ -134,6 +134,43 @@
       "title": "Dashboard",
       "type": "object"
     },
+    "exchange": {
+      "additionalProperties": false,
+      "description": "Optional broker for the source exchange. Leave the section out if you do not use it.",
+      "properties": {
+        "host": {
+          "description": "Host name or IP address of the exchange broker.",
+          "minLength": 1,
+          "title": "Exchange broker host",
+          "type": "string"
+        },
+        "password_file": {
+          "description": "Path to the file that holds the exchange broker password. Allowed below /etc/energy-node/ and /etc/energy-node-dashboard/.",
+          "title": "Exchange password file",
+          "type": "string"
+        },
+        "port": {
+          "description": "TCP port of the exchange broker.",
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Exchange broker port",
+          "type": "integer"
+        },
+        "username": {
+          "description": "Username for logging in to the exchange broker.",
+          "title": "Exchange username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "port",
+        "username",
+        "password_file"
+      ],
+      "title": "Exchange broker",
+      "type": "object"
+    },
     "installed_services": {
       "additionalProperties": {
         "type": "boolean"

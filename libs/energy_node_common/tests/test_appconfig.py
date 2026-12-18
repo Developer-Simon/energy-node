@@ -322,3 +322,27 @@ def test_lookalike_port_names_are_rejected(tmp_path, name):
     with pytest.raises(appconfig.ConfigError) as excinfo:
         appconfig.load(write_config(tmp_path, document))
     assert f"services.{name}" in str(excinfo.value)
+
+
+def test_exchange_missing_is_none(tmp_path):
+    assert appconfig.load(write_config(tmp_path)).exchange is None
+
+
+def test_exchange_is_read(tmp_path):
+    secret = tmp_path / "exchange.pw"
+    secret.write_text("austausch\n", encoding="utf-8")
+    document = valid_document()
+    document["exchange"] = {
+        "host": "127.0.0.1",
+        "port": 1884,
+        "username": "en",
+        "password_file": str(secret),
+    }
+    config = appconfig.load(write_config(tmp_path, document))
+
+    assert config.exchange is not None
+    assert config.exchange.host == "127.0.0.1"
+    assert config.exchange.port == 1884
+    assert config.exchange.username == "en"
+    assert config.exchange.password() == "austausch"
+    assert config.mqtt.port == 1883

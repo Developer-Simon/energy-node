@@ -41,14 +41,17 @@ var schemaJSON []byte
 var secretPathPrefixes = []string{"/etc/energy-node/", "/etc/energy-node-dashboard/"}
 
 type Config struct {
-	SchemaVersion int                    `json:"schema_version"`
-	MQTT          MQTTSection            `json:"mqtt"`
-	Paths         PathsSection           `json:"paths"`
-	Logging       LoggingSection         `json:"logging"`
-	Dashboard     DashboardSection       `json:"dashboard"`
-	Tailscale     TailscaleSection       `json:"tailscale"`
-	TinyTuya      TinyTuyaSection        `json:"tinytuya"`
-	Services      map[string]ServicePoll `json:"services"`
+	SchemaVersion int         `json:"schema_version"`
+	MQTT          MQTTSection `json:"mqtt"`
+	// Exchange ist der optionale Abschnitt fuer den Broker des Quelle-Austauschs.
+	// Fehlt er, bleibt er nil.
+	Exchange  *MQTTSection           `json:"exchange,omitempty"`
+	Paths     PathsSection           `json:"paths"`
+	Logging   LoggingSection         `json:"logging"`
+	Dashboard DashboardSection       `json:"dashboard"`
+	Tailscale TailscaleSection       `json:"tailscale"`
+	TinyTuya  TinyTuyaSection        `json:"tinytuya"`
+	Services  map[string]ServicePoll `json:"services"`
 	// InstalledServices spiegelt den optionalen installed_services-Block
 	// (E7 der Installer-Spec). Ein fehlender Block bedeutet "alles an";
 	// siehe ServiceInstalled.
@@ -221,6 +224,15 @@ func (c Config) ServiceInstalled(key string) bool {
 // MQTTPassword liest das Broker-Passwort aus der referenzierten Datei.
 func (c Config) MQTTPassword() (string, error) { return readSecret(c.MQTT.PasswordFile) }
 
+// ExchangePassword liest das Passwort des Austausch-Brokers. Fehlt der Abschnitt,
+// gibt es kein Passwort und keinen Fehler.
+func (c Config) ExchangePassword() (string, error) {
+	if c.Exchange == nil {
+		return "", nil
+	}
+	return readSecret(c.Exchange.PasswordFile)
+}
+
 // AdminPassword liest das Admin-Passwort aus der referenzierten Datei.
 func (c Config) AdminPassword() (string, error) { return readSecret(c.Dashboard.AdminPasswordFile) }
 
@@ -245,6 +257,9 @@ func ValidateSecretPaths(data []byte) error {
 		MQTT struct {
 			PasswordFile string `json:"password_file"`
 		} `json:"mqtt"`
+		Exchange struct {
+			PasswordFile string `json:"password_file"`
+		} `json:"exchange"`
 		Dashboard struct {
 			AdminPasswordFile string     `json:"admin_password_file"`
 			TLS               TLSSection `json:"tls"`
@@ -258,6 +273,7 @@ func ValidateSecretPaths(data []byte) error {
 		value string
 	}{
 		{"mqtt.password_file", document.MQTT.PasswordFile},
+		{"exchange.password_file", document.Exchange.PasswordFile},
 		{"dashboard.admin_password_file", document.Dashboard.AdminPasswordFile},
 		{"dashboard.tls.cert_file", document.Dashboard.TLS.CertFile},
 		{"dashboard.tls.key_file", document.Dashboard.TLS.KeyFile},
