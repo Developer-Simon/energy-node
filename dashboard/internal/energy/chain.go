@@ -263,7 +263,7 @@ func evaluateChains(devices []registry.DeviceView, resolver *Resolver, model Mod
 
 	index := map[string]chainRead{}
 	for _, device := range devices {
-		if device.ID == energydiscovery.DeviceIdentifier {
+		if energydiscovery.IsNodeDevice(device.ID) {
 			continue
 		}
 		for _, entity := range device.Entities {

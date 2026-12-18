@@ -31,6 +31,7 @@ from energy_node_common.slave import Slave
 import ha_template
 import regulator
 import sun
+from topic_router import SOURCE_PREFIX, TopicRouter
 from learned import (LEARNABLE, LEARNED_KEY_RE, cond_learned_keys, evaluate_learned_value, field_kind, is_ref,
                      learned_number, learned_topic, resolve_condition, state_value, validate_ref)
 
@@ -1983,6 +1984,8 @@ def _uses_chains(doc: RulesDocument) -> bool:
 
 
 class AutomationService:
+    source_client = None  # nur mit AppConfig.exchange; sonst gibt es nur self.client
+
     def __init__(self, service_config, mqtt_config, config_store, app_config=None, service_name: str = "automation", history_path: Optional[str] = None, started_at: Optional[float] = None):
         self.service_config = service_config
         self.mqtt_config = mqtt_config
@@ -2053,12 +2056,18 @@ class AutomationService:
             if action["type"] == "publish" and action.get("payload_source") in ("topic", "toggle"):
                 topics.add(action["source_topic"])
 
+    @property
+    def router(self) -> TopicRouter:
+        """Verteilt Adressen auf Austausch- und Quell-Client. Entsteht bei
+        jedem Zugriff, weil self.client erst in run() gesetzt wird."""
+        return TopicRouter(exchange=self.client, source=self.source_client)
+
     def apply_subscriptions(self, doc: RulesDocument) -> None:
         wanted = self.required_topics(doc)
         for topic in wanted - self.subscribed_topics:
-            self.client.subscribe(topic)
+            self.router.subscribe(topic)
         for topic in self.subscribed_topics - wanted:
-            self.client.unsubscribe(topic)
+            self.router.unsubscribe(topic)
         self.subscribed_topics = wanted
 
     def _discovery_block(self) -> dict:
@@ -2092,22 +2101,22 @@ class AutomationService:
         self._scenario_ids = scenario_ids
 
     def _publish_action(self, topic: str, payload: str, retain: bool) -> None:
-        self.client.publish(topic, payload, qos=0, retain=retain)
+        self.router.publish(topic, payload, qos=0, retain=retain)
 
     def _on_notification(self, action: dict, source: dict) -> None:
         event = build_notification_event(action, source, self.doc.settings, at=time.time(),
                                          event_id=secrets.token_hex(8))
         try:
-            self.client.publish(notification_topic(self.base_topic), json.dumps(event, separators=(",", ":")),
+            self.router.publish(notification_topic(self.base_topic), json.dumps(event, separators=(",", ":")),
                                 qos=0, retain=False)
         except Exception:  # noqa: BLE001 - ein Publish-Fehler darf den Tick nicht abbrechen
             LOG.exception("Benachrichtigung konnte nicht veroeffentlicht werden")
 
     def _publish_raw_json(self, topic: str, payload: str) -> None:
-        self.client.publish(topic, payload, qos=0, retain=True)
+        self.router.publish(topic, payload, qos=0, retain=True)
 
     def _on_scenario_step(self, sid: str, record: dict) -> None:
-        self.client.publish(scenario_step_topic(self.base_topic, sid),
+        self.router.publish(scenario_step_topic(self.base_topic, sid),
                             json.dumps(record, separators=(",", ":")), qos=0, retain=False)
 
     def _on_event(self, message: str) -> None:
@@ -2128,7 +2137,7 @@ class AutomationService:
         # automatischen Reconnect nach einem Broker-Neustart. Der Cache muss
         # daher hier verworfen werden, sonst subscribed apply_subscriptions()
         # bei unveraendertem Dokument nach einem Reconnect auf gar nichts.
-        self.subscribed_topics = set()
+        self._forget_subscriptions(keep_source=self.source_client is not None)
         self.apply_subscriptions(self.doc)
         block = self._discovery_block()
         for component, object_id, config in discovery_object_ids(self.service_config.service_id, self.base_topic, block):
@@ -2136,9 +2145,32 @@ class AutomationService:
         self.publish_scenario_discovery(self.doc)
         self.slave.start(client)
 
+    def _forget_subscriptions(self, *, keep_source: bool) -> None:
+        """Verwirft den Abo-Cache eines Clients nach dessen Reconnect. Mit
+        keep_source bleiben die Adressen mit SOURCE_PREFIX stehen, weil sie zum
+        Quell-Client gehoeren, der sich getrennt verbindet."""
+        if keep_source:
+            self.subscribed_topics = {t for t in self.subscribed_topics if t.startswith(SOURCE_PREFIX)}
+        else:
+            self.subscribed_topics = set()
+
+    def on_source_connect(self, client, userdata, flags, reason_code, properties=None):
+        # Der Quell-Client hat eine neue Sitzung: seine Adressen muessen neu
+        # abonniert werden, der Austausch-Teil bleibt unangetastet.
+        self.subscribed_topics = {t for t in self.subscribed_topics if not t.startswith(SOURCE_PREFIX)}
+        self.apply_subscriptions(self.doc)
+
+    def on_source_message(self, client, userdata, msg):
+        # Die Adresse ist der volle Name (mit mqtt/), damit Regeln und
+        # topic_values den Quell-Topic so sehen wie jede andere Adresse.
+        # Die Antworten des Slaves laufen weiter ueber den Austausch-Client.
+        address = self.router.source_address(msg.topic)
+        self._process_message(self.client, address, msg.payload.decode(errors="replace"))
+
     def on_message(self, client, userdata, msg):
-        topic = msg.topic
-        payload = msg.payload.decode(errors="replace")
+        self._process_message(client, msg.topic, msg.payload.decode(errors="replace"))
+
+    def _process_message(self, client, topic: str, payload: str) -> None:
         if self.slave.handle_message(client, topic, payload):
             return
         if topic == self.test_command_topic:
@@ -2285,8 +2317,19 @@ class AutomationService:
                      config_store=self.config_store)
 
     def run(self):
-        self.client = build_client(client_id=f"{self.service_config.service_id}-service", host=self.mqtt_config.host, port=self.mqtt_config.port,
-                                    user=self.mqtt_config.username, password=self.mqtt_config.password(), will_topic=f"{self.base_topic}/status/online")
+        service_id = self.service_config.service_id
+        exchange = getattr(self.app_config, "exchange", None)
+        if exchange is None:
+            self.client = build_client(client_id=f"{service_id}-service", host=self.mqtt_config.host, port=self.mqtt_config.port,
+                                        user=self.mqtt_config.username, password=self.mqtt_config.password(), will_topic=f"{self.base_topic}/status/online")
+        else:
+            self.client = build_client(client_id=f"{service_id}-service", host=exchange.host, port=exchange.port,
+                                        user=exchange.username, password=exchange.password(), will_topic=f"{self.base_topic}/status/online")
+            self.source_client = build_client(client_id=f"{service_id}-service-source", host=self.mqtt_config.host, port=self.mqtt_config.port,
+                                               user=self.mqtt_config.username, password=self.mqtt_config.password())
+            self.source_client.enable_logger(LOG)
+            self.source_client.on_connect = self.on_source_connect
+            self.source_client.on_message = self.on_source_message
         self.client.enable_logger(LOG)
         self.client.on_connect = self.on_connect
         self.client.on_message = self.on_message
@@ -2294,6 +2337,8 @@ class AutomationService:
         self.slave = self._make_slave()
 
         self.client.loop_start()
+        if self.source_client is not None:
+            self.source_client.loop_start()  # erst nach dem Slave, dessen on_message-Pfad er nutzt
         LOG.info("Automations-Dienst gestartet (%d Regeln, tick=%ss)", len(self.doc.rules), self.doc.settings.tick_interval_s)
         try:
             while True:
@@ -2305,6 +2350,9 @@ class AutomationService:
             publish_online_status(self.client, self.base_topic, online=False, reason="shutdown")
             self.client.loop_stop()
             self.client.disconnect()
+            if self.source_client is not None:
+                self.source_client.loop_stop()
+                self.source_client.disconnect()
 
 
 def main() -> None:

@@ -311,7 +311,7 @@ func (h *Hub) Observe(at time.Time, devices []registry.DeviceView, snap energy.S
 func (h *Hub) accumulateLocked(devices []registry.DeviceView) {
 	byID := make(map[string]registry.DeviceView, len(devices))
 	for _, dev := range devices {
-		if dev.ID == energydiscovery.DeviceIdentifier {
+		if energydiscovery.IsNodeDevice(dev.ID) {
 			continue
 		}
 		if _, dup := byID[dev.ID]; dup {
@@ -370,7 +370,7 @@ func (h *Hub) accumulateOutdoorLocked(devices []registry.DeviceView) {
 		return
 	}
 	for _, dev := range devices {
-		if dev.ID == energydiscovery.DeviceIdentifier {
+		if energydiscovery.IsNodeDevice(dev.ID) {
 			continue
 		}
 		for _, e := range dev.Entities {

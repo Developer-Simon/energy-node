@@ -1,0 +1,157 @@
+[
+  {
+    "topic": "homeassistant/sensor/energy_node_fremd/pv_power/config",
+    "payload": {
+      "name": "PV-Leistung",
+      "unique_id": "fremd_energy_node_pv_power",
+      "device": {
+        "identifiers": [
+          "energy_node"
+        ],
+        "name": "Energy Node",
+        "manufacturer": "Raspberry Pi Foundation",
+        "model": "Raspberry Pi 1 (ARMv6)"
+      },
+      "state_topic": "outstation/energy_node/state",
+      "value_template": "{{ value_json.balance['pv'] }}",
+      "device_class": "power",
+      "unit_of_measurement": "W",
+      "state_class": "measurement"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/energy_node_fremd/grid_import/config",
+    "payload": {
+      "name": "Netzbezug",
+      "unique_id": "fremd_energy_node_grid_import",
+      "device": {
+        "identifiers": [
+          "energy_node"
+        ],
+        "name": "Energy Node",
+        "manufacturer": "Raspberry Pi Foundation",
+        "model": "Raspberry Pi 1 (ARMv6)"
+      },
+      "state_topic": "outstation/energy_node/state",
+      "value_template": "{{ value_json.balance['grid_import'] }}",
+      "device_class": "power",
+      "unit_of_measurement": "W",
+      "state_class": "measurement"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/energy_node_fremd/grid_export/config",
+    "payload": {
+      "name": "Netzeinspeisung",
+      "unique_id": "fremd_energy_node_grid_export",
+      "device": {
+        "identifiers": [
+          "energy_node"
+        ],
+        "name": "Energy Node",
+        "manufacturer": "Raspberry Pi Foundation",
+        "model": "Raspberry Pi 1 (ARMv6)"
+      },
+      "state_topic": "outstation/energy_node/state",
+      "value_template": "{{ value_json.balance['grid_export'] }}",
+      "device_class": "power",
+      "unit_of_measurement": "W",
+      "state_class": "measurement"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/energy_node_fremd/battery_charge/config",
+    "payload": {
+      "name": "Batterie-Ladeleistung",
+      "unique_id": "fremd_energy_node_battery_charge",
+      "device": {
+        "identifiers": [
+          "energy_node"
+        ],
+        "name": "Energy Node",
+        "manufacturer": "Raspberry Pi Foundation",
+        "model": "Raspberry Pi 1 (ARMv6)"
+      },
+      "state_topic": "outstation/energy_node/state",
+      "value_template": "{{ value_json.balance['battery_charge'] }}",
+      "device_class": "power",
+      "unit_of_measurement": "W",
+      "state_class": "measurement"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/energy_node_fremd/battery_discharge/config",
+    "payload": {
+      "name": "Batterie-Entladeleistung",
+      "unique_id": "fremd_energy_node_battery_discharge",
+      "device": {
+        "identifiers": [
+          "energy_node"
+        ],
+        "name": "Energy Node",
+        "manufacturer": "Raspberry Pi Foundation",
+        "model": "Raspberry Pi 1 (ARMv6)"
+      },
+      "state_topic": "outstation/energy_node/state",
+      "value_template": "{{ value_json.balance['battery_discharge'] }}",
+      "device_class": "power",
+      "unit_of_measurement": "W",
+      "state_class": "measurement"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/energy_node_fremd/house_load/config",
+    "payload": {
+      "name": "Hauslast",
+      "unique_id": "fremd_energy_node_house_load",
+      "device": {
+        "identifiers": [
+          "energy_node"
+        ],
+        "name": "Energy Node",
+        "manufacturer": "Raspberry Pi Foundation",
+        "model": "Raspberry Pi 1 (ARMv6)"
+      },
+      "state_topic": "outstation/energy_node/state",
+      "value_template": "{{ value_json.balance['load_total'] }}",
+      "device_class": "power",
+      "unit_of_measurement": "W",
+      "state_class": "measurement"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/energy_node_fremd/battery_soc/config",
+    "payload": {
+      "name": "Batterie-Ladezustand",
+      "unique_id": "fremd_energy_node_battery_soc",
+      "device": {
+        "identifiers": [
+          "energy_node"
+        ],
+        "name": "Energy Node",
+        "manufacturer": "Raspberry Pi Foundation",
+        "model": "Raspberry Pi 1 (ARMv6)"
+      },
+      "state_topic": "outstation/energy_node/state",
+      "value_template": "{{ value_json.balance['battery_soc'] }}",
+      "device_class": "battery",
+      "unit_of_measurement": "%",
+      "state_class": "measurement"
+    }
+  },
+  {
+    "topic": "outstation/energy_node/state",
+    "payload": {
+      "at_ago_s": 5,
+      "balance": {
+        "pv": 9999,
+        "grid_import": 0,
+        "grid_export": 8888,
+        "battery_charge": 0,
+        "battery_discharge": 0,
+        "load_total": 1111,
+        "battery_soc": 77
+      }
+    }
+  }
+]

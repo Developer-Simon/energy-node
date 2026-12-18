@@ -11,6 +11,10 @@
 # und die Konsole den Reiter MQTT.
 # MQTT_USERNAME, MQTT_PASSWORD (Passwort des Dashboards) und MQTT_BROKER_PASSWORD
 # (Passwort des Brokers, dessen Konto MQTT_USERNAME ist) sind optional, Standard leer.
+# EXCHANGE_MQTT_PORT ist optional: mit ihm startet ein zweiter, leerer Broker und
+# config.json bekommt den Abschnitt exchange (Konto und Passwortdatei wie mqtt).
+# EXCHANGE_BROKER_CONTROL_PORT ist optional: Steuerport des zweiten Brokers (wie BROKER_CONTROL_PORT).
+# FORM ist optional: mit ihm setzt das Dashboard ENERGY_NODE_FORM (pi, addon, compose).
 
 _ENV_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEMO_DIR="$(cd "$_ENV_LIB_DIR/.." && pwd)"
@@ -274,18 +278,27 @@ env_write_config() {
   python3 - "$REPO_DIR/dashboard/internal/appconfig/energy-node.config.json" "$WORK/config.json" \
            "$HTTP_PORT" "$WORK/devices" "$WORK/data" "$MQTT_PORT" "$WORK/auth.pw" \
            "${SERVICES_OFF:-0}" "$WORK/tls.crt" "$WORK/tls.key" "${HTTPS:-0}" \
-           "${JOURNAL:-0}" "$journal_helper" "${MQTT_USERNAME:-}" "$mqtt_password_file" <<'PY' || return 1
+           "${JOURNAL:-0}" "$journal_helper" "${MQTT_USERNAME:-}" "$mqtt_password_file" \
+           "${EXCHANGE_MQTT_PORT:-}" <<'PY' || return 1
 import json
 import sys
 
 (vorlage, ziel, http_port, devices_dir, data_dir, mqtt_port, admin_pw,
  services_off, tls_cert, tls_key, https, simulate_journal, journal_helper,
- mqtt_user, mqtt_pw_file) = sys.argv[1:16]
+ mqtt_user, mqtt_pw_file, exchange_port) = sys.argv[1:17]
 config = json.loads(open(vorlage, encoding="utf-8").read())
 config["mqtt"]["host"] = "127.0.0.1"
 config["mqtt"]["port"] = int(mqtt_port)
 config["mqtt"]["username"] = mqtt_user
 config["mqtt"]["password_file"] = mqtt_pw_file
+# EXCHANGE_MQTT_PORT: Abschnitt exchange nur mit den Feldern des Schemas, Konto und Passwortdatei wie mqtt.
+if exchange_port:
+    config["exchange"] = {
+        "host": "127.0.0.1",
+        "port": int(exchange_port),
+        "username": mqtt_user,
+        "password_file": mqtt_pw_file,
+    }
 config["paths"]["devices_dir"] = devices_dir
 config["paths"]["data_dir"] = data_dir
 config["dashboard"]["port"] = int(http_port)
@@ -335,6 +348,19 @@ env_start_broker() {
   python3 "$FAKES/minibroker.py" "${args[@]}" > "$WORK/broker.log" 2>&1 &
   env_track $!
   sleep 1
+  env_start_exchange_broker
+}
+
+# Startet bei EXCHANGE_MQTT_PORT einen zweiten, leeren Broker auf diesem Port
+# (Log: $WORK/exchange-broker.log). Setzt EXCHANGE_BROKER_PID, env_cleanup beendet ihn.
+env_start_exchange_broker() {
+  [[ -n "${EXCHANGE_MQTT_PORT:-}" ]] || return 0
+  local args=("$EXCHANGE_MQTT_PORT" "$FIXTURES/leer.json")
+  [[ -n "${EXCHANGE_BROKER_CONTROL_PORT:-}" ]] && args+=("--control-port" "$EXCHANGE_BROKER_CONTROL_PORT")
+  python3 "$FAKES/minibroker.py" "${args[@]}" > "$WORK/exchange-broker.log" 2>&1 &
+  EXCHANGE_BROKER_PID=$!
+  env_track "$EXCHANGE_BROKER_PID"
+  sleep 1
 }
 
 # Startet den gefaelschten GitHub-Releases-Server bei UPDATES=1 (Log: $WORK/updates-api.log).
@@ -364,6 +390,9 @@ env_start_dashboard() {
   (
     cd "$DASHBOARD_DIR" || exit 1
     export ENERGY_NODE_COMPANION_PORT="$COMPANION_PORT"
+    if [[ -n "${FORM:-}" ]]; then
+      export ENERGY_NODE_FORM="$FORM"
+    fi
     if [[ "${UPDATES:-0}" == "1" ]]; then
       export ENERGY_NODE_UPDATES_API_BASE="http://127.0.0.1:$UPDATES_API_PORT"
     fi

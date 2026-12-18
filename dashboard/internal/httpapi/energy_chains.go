@@ -57,7 +57,7 @@ func checkChainPoints(reg *registry.Registry, points []string) error {
 			if !slices.Contains(points, entity.UniqueID) {
 				continue
 			}
-			if device.ID == energydiscovery.DeviceIdentifier || !isSubDevicePowerUnit(entity.UnitOfMeasurement) {
+			if energydiscovery.IsNodeDevice(device.ID) || !isSubDevicePowerUnit(entity.UnitOfMeasurement) {
 				return uierror.New("error.energy_roles_rejected.chain_point_not_power",
 					fmt.Sprintf("energy: %s does not measure power", entity.UniqueID),
 					map[string]any{"entity": entity.UniqueID})

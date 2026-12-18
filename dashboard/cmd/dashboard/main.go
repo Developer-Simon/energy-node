@@ -1013,21 +1013,44 @@ func main() {
 	log.Printf("energy-node-dashboard: mqtt configuration source: %s", mqttSource)
 	mqttLogger := log.New(os.Stdout, "mqttclient: ", log.LstdFlags)
 
-	client := mqttclient.NewWithContextAndFilter(ctx, mqttCfg, reg, mqttLogger, deviceFilterStore)
-	client.SetVerboseLogging(strings.EqualFold(cfg.Logging.Level, "debug"))
-	client.SetStateObserver(func(changes []registry.StateChange) {
+	// Ohne exchange-Abschnitt laeuft alles ueber eine Verbindung wie bisher.
+	// Mit ihm traegt die Quelle den Vorsatz mqtt/, und der Austausch bekommt
+	// einen eigenen Client auf dieselbe Registry.
+	exchangeCfg, exchangeOK, err := exchangeConfig(set.Form(), cfg, mqttCfg, log.Printf)
+	if err != nil {
+		log.Fatalf("energy-node-dashboard: %v", err)
+	}
+	sourceCfg := mqttCfg
+	if exchangeOK {
+		sourceCfg.AddressPrefix = mqttclient.SourcePrefix
+	}
+	source := mqttclient.NewWithContextAndFilter(ctx, sourceCfg, reg, mqttLogger, deviceFilterStore)
+	exchange := source
+	connections := []*mqttclient.Client{source}
+	if exchangeOK {
+		exchangeLogger := log.New(os.Stdout, "mqttclient-exchange: ", log.LstdFlags)
+		exchange = mqttclient.NewWithContextAndFilter(ctx, exchangeCfg, reg, exchangeLogger, deviceFilterStore)
+		connections = append(connections, exchange)
+		log.Printf("energy-node-dashboard: Austausch über %s:%s, Quelle mit Vorsatz mqtt/", exchangeCfg.Host, exchangeCfg.Port)
+	}
+	stateObserver := func(changes []registry.StateChange) {
 		runtimeStore.ObserveChanges(changes)
 		origin.observeStates(time.Now(), changes)
-	})
-	client.SetDiscoveryObserver(func(discovery registry.Discovery) {
+	}
+	discoveryObserver := func(discovery registry.Discovery) {
 		if runtimeStore.Restore(reg, discovery.Device.ID, discovery.Entity.UniqueID) {
 			log.Printf("energy-node-dashboard: restored %s from runtime cache", discovery.Entity.UniqueID)
 		}
-	})
-	if !client.StartConnecting() {
-		log.Printf("energy-node-dashboard: mqtt not connected, retrying in the background: see the MQTT tab")
 	}
-	defer client.Close()
+	for _, c := range connections {
+		c.SetVerboseLogging(strings.EqualFold(cfg.Logging.Level, "debug"))
+		c.SetStateObserver(stateObserver)
+		c.SetDiscoveryObserver(discoveryObserver)
+		if !c.StartConnecting() {
+			log.Printf("energy-node-dashboard: mqtt not connected, retrying in the background: see the MQTT tab")
+		}
+		defer c.Close()
+	}
 	// Nach jeder Engine-Runde: Vorschlaege durch die Gates, dann die gelernten
 	// Werte veroeffentlichen. Erst hier, weil die Veroeffentlichung den MQTT-Client braucht.
 	learnedExists := func(device string) bool {
@@ -1048,7 +1071,7 @@ func main() {
 		seasonClose.Run(time.Now())
 		effectLoop.Run(time.Now())
 		gateSuggestions(suggestions, automationEngine, func() ([]byte, error) { return configManager.Read("automation_rules") }, engineGroups(), suggestionExists, time.Now())
-		publishLearned(learnedStore, learnedValues, client, engineGroups()["habit"], learnedExists, time.Now())
+		publishLearned(learnedStore, learnedValues, exchange, engineGroups()["habit"], learnedExists, time.Now())
 		if demoFast && !demoRequested {
 			demoRequested = true
 			automationEngine.RequestDaily()
@@ -1063,7 +1086,7 @@ func main() {
 	nodeAgent := nodeagent.New(nodeagent.Options{
 		NodeID:                   cfg.Dashboard.NodeDeviceID,
 		NodeName:                 cfg.Dashboard.NodeDeviceName,
-		DiscoveryPrefix:          client.DiscoveryPrefix(),
+		DiscoveryPrefix:          exchange.DiscoveryPrefix(),
 		PollIntervalS:            cfg.Dashboard.NodePollIntervalS,
 		DiagnosticPollMultiplier: cfg.Dashboard.NodeDiagnosticPollMultiplier,
 		TailscaleBin:             tailscaleBin,
@@ -1086,7 +1109,9 @@ func main() {
 	// Speichern der Systemkonfiguration, im Router und bei der Performance-Übernahme.
 	applyLive := func(next appconfig.Config) {
 		nodeAgent.SetRates(next.Dashboard.NodePollIntervalS, next.Dashboard.NodeDiagnosticPollMultiplier)
-		client.SetVerboseLogging(strings.EqualFold(next.Logging.Level, "debug"))
+		for _, c := range connections {
+			c.SetVerboseLogging(strings.EqualFold(next.Logging.Level, "debug"))
+		}
 		nodeAgent.SetServicePolls(next.Services)
 	}
 	// Der Hub fuer den Companion entsteht vor WatchTopics, damit der Callback
@@ -1095,7 +1120,7 @@ func main() {
 	notifyHub := companion.NewHub()
 	// Ein einziger Aufruf, WatchTopics ersetzt die ganze Liste. Dazu kommen die
 	// Reglerschritte und Benachrichtigungen der Automationen.
-	client.WatchTopics(
+	exchange.WatchTopics(
 		append(nodeAgent.WatchTopicsFor(), stepTopic(automationServiceID), notificationTopic(automationServiceID)),
 		watchHandler(automationServiceID, minutes.steps,
 			func(payload []byte) {
@@ -1136,8 +1161,10 @@ func main() {
 		}
 		return ""
 	})
-	client.SetMessageObserver(perfCounter.Observe)
-	client.SetIngestObserver(func(d time.Duration) { perfTiming.Add(performance.PartMQTT, d) })
+	for _, c := range connections {
+		c.SetMessageObserver(perfCounter.Observe)
+		c.SetIngestObserver(func(d time.Duration) { perfTiming.Add(performance.PartMQTT, d) })
+	}
 	eventStreams := &httpapi.EventStreams{Push: func(d time.Duration) { perfTiming.Add(performance.PartPush, d) }}
 	perfMonitor := performance.NewMonitor(perfSource, perfCounter, performance.Options{
 		Interval: 15 * time.Second,
@@ -1264,7 +1291,7 @@ func main() {
 	// gelegt - hier beim Umschalten (ueber nodeSimPublisher), im
 	// Connect-Publisher unten fuer jeden (Re-)Connect.
 	nodeSimTopic := "outstation/" + cfg.Dashboard.NodeDeviceID + "/settings/simulation_active/set"
-	nodeSimPublisher := nodeSimAdapter{client: client, topic: nodeSimTopic}
+	nodeSimPublisher := nodeSimAdapter{client: exchange, topic: nodeSimTopic}
 
 	// Geraete-Link fuer Home Assistant, gefuellt von der Tailscale-Abfrage
 	// weiter unten. Leer, bis Tailscale einen Namen liefert.
@@ -1279,7 +1306,7 @@ func main() {
 		if stored, err := settingsStore.LoadMQTT(); err == nil {
 			publish = stored.PublishEnergyDevice
 		}
-		configs := energydiscovery.Configs(client.DiscoveryPrefix(), buildVersion, discoveryAddress.URL(), publish)
+		configs := energydiscovery.Configs(exchange.DiscoveryPrefix(), buildVersion, discoveryAddress.URL(), publish)
 		msgs := make([]mqttclient.OutboundMessage, 0, len(configs))
 		for _, cfg := range configs {
 			msgs = append(msgs, mqttclient.OutboundMessage{
@@ -1316,14 +1343,14 @@ func main() {
 	}
 
 	// Bei jedem (Re-)Connect die eigene HA-Discovery retained neu absetzen.
-	client.SetConnectPublisher(func() []mqttclient.OutboundMessage {
+	exchange.SetConnectPublisher(func() []mqttclient.OutboundMessage {
 		msgs := energyDiscovery()
 
 		// Der Connect-Publisher kann nicht wissen, ob das Senden klappt, darum
 		// committet er sofort (wie die fixen Configs, die ebenfalls erneut
 		// gesendet werden).
 		if wanted, ok := optionalWanted(currentSnapshot()); ok {
-			optionalMsgs, commitOptional := announced.Plan(client.DiscoveryPrefix(), buildVersion, discoveryAddress.URL(), wanted, true)
+			optionalMsgs, commitOptional := announced.Plan(exchange.DiscoveryPrefix(), buildVersion, discoveryAddress.URL(), wanted, true)
 			for _, m := range optionalMsgs {
 				msgs = append(msgs, mqttclient.OutboundMessage{Topic: m.Topic, Payload: string(m.Payload), Retain: true})
 			}
@@ -1339,7 +1366,7 @@ func main() {
 		// Einmalige Abraeumung des frueheren dashboard-eigenen Topic-Baums
 		// samt der dashboard_energy-Discovery-Configs; nach dem Umzug ist
 		// outstation/energy_node/... der einzige Node-Topic-Baum.
-		for _, m := range energydiscovery.LegacyCleanupMessages(client.DiscoveryPrefix()) {
+		for _, m := range energydiscovery.LegacyCleanupMessages(exchange.DiscoveryPrefix()) {
 			msgs = append(msgs, mqttclient.OutboundMessage{Topic: m.Topic, Payload: string(m.Payload), Retain: true})
 		}
 
@@ -1367,7 +1394,7 @@ func main() {
 			status, err := tailscaleClient.Status(ctx)
 			if url := energydiscovery.ConfigurationURL(status.DNSName); err == nil && url != "" && discoveryAddress.Set(url) {
 				for _, msg := range energyDiscovery() {
-					if err := client.PublishRetained(msg.Topic, msg.Payload); err != nil {
+					if err := exchange.PublishRetained(msg.Topic, msg.Payload); err != nil {
 						// Getrennt: der naechste Connect publiziert ohnehin neu.
 						break
 					}
@@ -1384,14 +1411,14 @@ func main() {
 	if bridgeCfg, err := settingsStore.LoadBridge(); err != nil {
 		log.Printf("energy-node-dashboard: bridge config ignored: %v", err)
 	} else if len(bridgeCfg.Connections) > 0 {
-		client.SetBridgeWatch(bridgeCfg.Connections[0].RemoteClientID)
+		source.SetBridgeWatch(bridgeCfg.Connections[0].RemoteClientID)
 	}
 	configManager.SetSaveCheck(autolearn.CheckLearnedBoundsOnSave)
 	configManager.SetReloadFunc(func(name string, _ []byte) error {
 		if serviceID, ok := config.ServiceIDForConfig(name); ok {
-			return client.ReloadService(serviceID)
+			return exchange.ReloadService(serviceID)
 		}
-		return client.Reload()
+		return exchange.Reload()
 	})
 	probeTimeout := time.Duration(cfg.TinyTuya.ProbeTimeoutS) * time.Second
 	storageProvider := storagehealth.New(dataDir)
@@ -1553,7 +1580,7 @@ func main() {
 		MinutesPaused:    func() bool { return minutes.plan().Paused },
 		HAMinuteDays:     learnHA.Days,
 		Reset: func() error {
-			resetLearned(learnedStore, client)
+			resetLearned(learnedStore, exchange)
 			return errors.Join(learnHub.Reset(), suggestions.Reset())
 		},
 	}
@@ -1561,7 +1588,7 @@ func main() {
 		cfg.TinyTuya.ProbePython,
 		cfg.TinyTuya.ProbeScript,
 		probeTimeout,
-	), credentialStore, client, storageProvider, runtimeStore, httpapi.RouterDependencies{
+	), credentialStore, mqttclient.Router{Source: source, Exchange: exchange, Prefix: sourceCfg.AddressPrefix}, storageProvider, runtimeStore, httpapi.RouterDependencies{
 		FeatureSet: set,
 		PerformanceStatus: diagnostics.PerformanceStatusFunc(func(now time.Time) (diagnostics.OverBudget, bool) {
 			info, ok := perfMonitor.OverBudget(now)
@@ -1575,10 +1602,10 @@ func main() {
 			}, ok
 		}),
 		NodeDeviceID:         cfg.Dashboard.NodeDeviceID,
-		MQTT:                 client,
+		MQTT:                 source,
 		MQTTCredentials:      mqttCredentialStore,
-		Reloader:             client,
-		ConfigReloader:       client,
+		Reloader:             exchange,
+		ConfigReloader:       exchange,
 		ApplyLiveConfig:      applyLive,
 		RestartLedger:        restartLedger,
 		PollFloors:           perfFloors,
@@ -1589,11 +1616,11 @@ func main() {
 		ServiceLogs:          serviceLogs,
 		StartedAt:            startedAt,
 		DeviceFilter:         deviceFilterStore,
-		DeviceActions:        client,
+		DeviceActions:        source,
 		ShellyPresets:        shellyPresetsStore,
 		Version:              buildVersion,
 		BridgeCredentials:    bridgeCredentialStore,
-		MQTTBridgeWatcher:    client,
+		MQTTBridgeWatcher:    source,
 		DataDir:              dataDir,
 		AutomationHistoryDir: cfg.RuntimePath(devicesDir, ""),
 		Onboarding:           onboardingStore,
@@ -1680,7 +1707,7 @@ func main() {
 			SystemPath:    *configPath,
 			DataDir:       dataDir,
 			Executor:      systemExecutor,
-			Reloader:      client,
+			Reloader:      exchange,
 			ApplyLive:     applyLive,
 			RestartLedger: restartLedger,
 		},
@@ -1797,7 +1824,7 @@ func main() {
 					perfTiming.Since(performance.PartBackground, start)
 					continue
 				}
-				if err := client.PublishRetained(energydiscovery.StateTopic, string(payload)); err != nil {
+				if err := exchange.PublishRetained(energydiscovery.StateTopic, string(payload)); err != nil {
 					log.Printf("energy-node-dashboard: energy balance publish skipped: %v", err)
 				}
 
@@ -1809,7 +1836,7 @@ func main() {
 					chainSignals.SetLossTotals(lossTotals.Totals())
 					signals, err := json.Marshal(chainSignals)
 					if err == nil {
-						err = client.PublishRetained(energydiscovery.ChainsTopic, string(signals))
+						err = exchange.PublishRetained(energydiscovery.ChainsTopic, string(signals))
 					}
 					if err != nil {
 						log.Printf("energy-node-dashboard: chain signals publish skipped: %v", err)
@@ -1822,10 +1849,10 @@ func main() {
 				// dazugekommen oder weggefallen sind. Der Stand wird nur
 				// uebernommen, wenn alle Nachrichten angekommen sind.
 				if wanted, ok := optionalWanted(snapshot); ok {
-					optionalMsgs, commitOptional := announced.Plan(client.DiscoveryPrefix(), buildVersion, discoveryAddress.URL(), wanted, false)
+					optionalMsgs, commitOptional := announced.Plan(exchange.DiscoveryPrefix(), buildVersion, discoveryAddress.URL(), wanted, false)
 					published := true
 					for _, m := range optionalMsgs {
-						if err := client.PublishRetained(m.Topic, string(m.Payload)); err != nil {
+						if err := exchange.PublishRetained(m.Topic, string(m.Payload)); err != nil {
 							log.Printf("energy-node-dashboard: optional energy sensor %s publish skipped: %v", m.Topic, err)
 							published = false
 							break
@@ -1850,7 +1877,7 @@ func main() {
 		defer slow.Stop()
 		publish := func(msgs ...mqttclient.OutboundMessage) {
 			for _, m := range msgs {
-				if err := client.PublishRetained(m.Topic, m.Payload); err != nil {
+				if err := exchange.PublishRetained(m.Topic, m.Payload); err != nil {
 					log.Printf("energy-node-dashboard: node telemetry publish skipped: %v", err)
 				}
 			}

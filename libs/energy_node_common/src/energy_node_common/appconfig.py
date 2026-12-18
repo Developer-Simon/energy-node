@@ -153,6 +153,8 @@ class AppConfig:
     log_level: str
     dashboard: DashboardConfig
     services: Dict[str, ServiceConfig]
+    # Optionaler Broker des Quelle-Austauschs. None, wenn der Abschnitt fehlt.
+    exchange: Optional[MQTTConfig] = None
 
     def service(self, name: str) -> ServiceConfig:
         try:
@@ -277,6 +279,15 @@ def _load_dashboard(data: dict, path: str) -> DashboardConfig:
     )
 
 
+def _mqtt_config(section: dict, path: str, prefix: str) -> MQTTConfig:
+    return MQTTConfig(
+        host=_text(section, "host", path, prefix),
+        port=int(_number(section, "port", path, prefix)),
+        username=_text(section, "username", path, prefix, allow_empty=True),
+        password_file=_text(section, "password_file", path, prefix, allow_empty=True),
+    )
+
+
 def load(path: Optional[str] = None) -> AppConfig:
     """Die zentrale Konfiguration lesen oder mit ConfigError abbrechen."""
     path = path or DEFAULT_CONFIG_PATH
@@ -315,6 +326,10 @@ def load(path: Optional[str] = None) -> AppConfig:
         )
 
     mqtt_section = _section(data, "mqtt", path)
+    exchange = None
+    if "exchange" in data:
+        exchange_section = _section(data, "exchange", path)
+        exchange = _mqtt_config(exchange_section, path, "exchange")
     paths_section = _section(data, "paths", path)
     logging_section = _section(data, "logging", path)
     manifests = _load_manifests(Path(path).parent, path)
@@ -323,12 +338,8 @@ def load(path: Optional[str] = None) -> AppConfig:
     return AppConfig(
         path=path,
         schema_version=version,
-        mqtt=MQTTConfig(
-            host=_text(mqtt_section, "host", path, "mqtt"),
-            port=int(_number(mqtt_section, "port", path, "mqtt")),
-            username=_text(mqtt_section, "username", path, "mqtt", allow_empty=True),
-            password_file=_text(mqtt_section, "password_file", path, "mqtt", allow_empty=True),
-        ),
+        mqtt=_mqtt_config(mqtt_section, path, "mqtt"),
+        exchange=exchange,
         paths=PathsConfig(
             devices_dir=_text(paths_section, "devices_dir", path, "paths"),
             data_dir=_text(paths_section, "data_dir", path, "paths"),

@@ -205,6 +205,21 @@ func TestAggregateIgnoresDashboardsOwnEnergyDiscoveryDevice(t *testing.T) {
 	}
 }
 
+func TestAggregateIgnoresAForeignEnergyNodeFromTheSource(t *testing.T) {
+	devices := []registry.DeviceView{{
+		ID:   "mqtt/" + energydiscovery.DeviceIdentifier,
+		Name: "Energy Node",
+		Entities: []registry.EntityView{
+			{UniqueID: "mqtt/fremd_pv_power", ObjectID: "pv_power", Name: "PV-Leistung", UnitOfMeasurement: "W", Value: "9999", HasValue: true},
+		},
+	}}
+
+	snapshot := Aggregate(devices, nil, time.Now().UTC())
+	if len(snapshot.Values) != 0 || len(snapshot.Entities) != 0 || snapshot.UnassignedCount != 0 {
+		t.Fatalf("foreign energy node fed into the own balance: %#v", snapshot)
+	}
+}
+
 func TestAggregateExcludesDeliberatelyClearedRolesFromUnassigned(t *testing.T) {
 	devices := []registry.DeviceView{{
 		ID: "shop",

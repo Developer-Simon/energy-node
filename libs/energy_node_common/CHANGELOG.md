@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.6.1-pre.7 (2026-12-13)
+## v0.6.1-pre.8 (2026-12-18)
 
 ### Features
 
@@ -8,6 +8,7 @@
 - **ha:** install and run Home Assistant ports on the node (#320) (e64ed29)
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
 - **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
+- **config:** add an optional exchange broker section (9bd7319)
 - **ha:** check module aliases and allow custom issue titles and labels (a1754ae)
 - **ha:** add a sandboxed unit for HACS ports and runner overrides for credentials (bab76fc)
 - **ha:** move the port smoke test into the layer and report missing names (bbbc84b)
@@ -28,6 +29,10 @@
 - **common:** add the date sensor device class to the compat layer (e9796d5)
 - **ha:** avoid false missing names for shadowed or written aliases (1465a93)
 - **common:** use English in the devices loader docstring (ee1f54c)
+
+### Refactors
+
+- **dashboard:** split device source and exchange connections (#350)
 
 ## v0.6.0 (2026-11-15)
 
