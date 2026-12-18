@@ -3349,6 +3349,7 @@
   "error.energy_stats_invalid_period": "The period or date is not valid",
   "error.energy_stats_invalid_range": "The time range is not valid",
   "error.energy_stats_unavailable": "Energy statistics are not available without a data directory",
+  "error.feature_not_available": "This feature is not available in this form of Energy Node.",
   "error.forbidden": "You do not have permission for this action",
   "error.forbidden.system_config": "The configuration can only be changed with system permissions",
   "error.forbidden.system_config_revision": "Configuration revisions can only be viewed with system permissions",
