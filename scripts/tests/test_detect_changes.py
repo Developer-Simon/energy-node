@@ -31,40 +31,40 @@ CASES = [
     ("integrations/homeassistant/icons.source.json", {"dashboard_go", "vendored"}),
     ("integrations/homeassistant/tests/test_sensor.py", {"ha"}),
     ("integrations/homeassistant/custom_components/battery_soc/sensor.py", {"ha", "vendored"}),
-    ("dashboard/internal/appconfig/config.schema.json", {"dashboard_go"}),
-    ("dashboard/internal/webui/static/js-deps/alpine.min.js", {"dashboard_js", "dashboard_smoke"}),
-    ("dashboard/internal/webui/static/js/energy/battery-card-core.js", {"dashboard_js", "dashboard_smoke", "vendored"}),
-    ("dashboard/internal/webui/static/js/settings/config.page.js", {"dashboard_js", "dashboard_smoke"}),
-    ("dashboard/internal/webui/static/css/manager.css", {"dashboard_js", "dashboard_smoke"}),
-    ("dashboard/internal/schemaloc/catalogs/de.json", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "ha"}),
-    ("dashboard/internal/webui/templates/base.html", {"dashboard_go", "dashboard_js", "dashboard_smoke"}),
-    ("dashboard/internal/webui/catalogs/en.json", {"dashboard_go", "dashboard_js", "dashboard_smoke"}),
-    ("dashboard/internal/webui/webui_test.go", {"dashboard_go"}),
+    ("dashboard/internal/appconfig/config.schema.json", {"dashboard_go", "container"}),
+    ("dashboard/internal/webui/static/js-deps/alpine.min.js", {"dashboard_js", "dashboard_smoke", "container"}),
+    ("dashboard/internal/webui/static/js/energy/battery-card-core.js", {"dashboard_js", "dashboard_smoke", "vendored", "container"}),
+    ("dashboard/internal/webui/static/js/settings/config.page.js", {"dashboard_js", "dashboard_smoke", "container"}),
+    ("dashboard/internal/webui/static/css/manager.css", {"dashboard_js", "dashboard_smoke", "container"}),
+    ("dashboard/internal/schemaloc/catalogs/de.json", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "ha", "container"}),
+    ("dashboard/internal/webui/templates/base.html", {"dashboard_go", "dashboard_js", "dashboard_smoke", "container"}),
+    ("dashboard/internal/webui/catalogs/en.json", {"dashboard_go", "dashboard_js", "dashboard_smoke", "container"}),
+    ("dashboard/internal/webui/webui_test.go", {"dashboard_go", "container"}),
     ("dashboard/test/smoke/smoke.sh", {"dashboard_smoke", "python"}),
     ("dashboard/test/smoke/checks/core.sh", {"dashboard_smoke"}),
     ("demo/fakes/fake_shelly.py", {"dashboard_smoke"}),
     ("dashboard/test/browser/screenshot.mjs", set()),
     ("dashboard/test/config.page.test.mjs", {"dashboard_js"}),
-    ("dashboard/package-lock.json", {"dashboard_js"}),
-    ("dashboard/system/bin/energy-node-updater.sh", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "shell", "bootstrap"}),
-    ("dashboard/system/energy-node-dashboard-system-action.sudoers", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "shell", "bootstrap"}),
-    ("dashboard/system/bin/energy-node-network-watch", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored"}),
-    ("dashboard/internal/httpapi/server.go", {"dashboard_go", "dashboard_smoke"}),
-    ("dashboard/go.sum", {"dashboard_go", "dashboard_smoke"}),
-    ("dashboard/system/Caddyfile", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored"}),
+    ("dashboard/package-lock.json", {"dashboard_js", "container"}),
+    ("dashboard/system/bin/energy-node-updater.sh", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "shell", "bootstrap", "container"}),
+    ("dashboard/system/energy-node-dashboard-system-action.sudoers", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "shell", "bootstrap", "container"}),
+    ("dashboard/system/bin/energy-node-network-watch", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "container"}),
+    ("dashboard/internal/httpapi/server.go", {"dashboard_go", "dashboard_smoke", "container"}),
+    ("dashboard/go.sum", {"dashboard_go", "dashboard_smoke", "container"}),
+    ("dashboard/system/Caddyfile", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "container"}),
     ("services/battery_soc/battery_soc_devices.schema.json", {"dashboard_go", "dashboard_js", "dashboard_smoke", "python", "vendored"}),
     ("services/shelly/shelly.schema.json", {"dashboard_go", "dashboard_js", "dashboard_smoke", "python"}),
     ("libs/battery_soc_core/tests/test_tuning.py", {"python"}),
     ("services/shelly/tests/test_bridge.py", {"python"}),
     ("requirements-dev.txt", {"python"}),
     ("libs/battery_soc_core/src/battery_soc_core/tuning.py", {"python", "vendored", "ha"}),
-    ("libs/energy_node_common/src/energy_node_common/messages.py", {"python", "vendored", "ha"}),
+    ("libs/energy_node_common/src/energy_node_common/messages.py", {"python", "vendored", "ha", "container"}),
     ("services/shelly/shelly_bridge.py", {"python"}),
-    ("installer/webui/test/api.test.mjs", {"installer_webui"}),
-    ("installer/webui/webui_test.go", {"installer_webui"}),
-    ("installer/webui/static/js-deps/alpine.min.js", {"installer_webui"}),
-    ("installer/webui/hostapi/backend.go", {"installer_webui", "installer_go", "installer_cross", "dashboard_go"}),
-    ("installer/webui/templates/steps.html", {"installer_webui", "installer_go", "dashboard_go"}),
+    ("installer/webui/test/api.test.mjs", {"installer_webui", "container"}),
+    ("installer/webui/webui_test.go", {"installer_webui", "container"}),
+    ("installer/webui/static/js-deps/alpine.min.js", {"installer_webui", "container"}),
+    ("installer/webui/hostapi/backend.go", {"installer_webui", "installer_go", "installer_cross", "dashboard_go", "container"}),
+    ("installer/webui/templates/steps.html", {"installer_webui", "installer_go", "dashboard_go", "container"}),
     ("installer/internal/shell/open_test.go", {"installer_go"}),
     ("installer/internal/shell/shell.go", {"installer_go", "installer_cross"}),
     ("installer/go.mod", {"installer_go", "installer_cross"}),
@@ -92,7 +92,7 @@ CASES = [
     ("scripts/icons/flatten_icons.py", {"vendored"}),
     ("scripts/dev/create-pr.sh", {"shell"}),
     ("scripts/tests/test_updater.sh", {"shell"}),
-    ("dashboard/internal/webui/cache-bust-history.csv", {"dashboard_js"}),
+    ("dashboard/internal/webui/cache-bust-history.csv", {"dashboard_js", "container"}),
     ("scripts/dev/cache_bust.py", {"python", "dashboard_js"}),
     ("scripts/tests/test_cache_bust.py", {"python", "dashboard_js"}),
     (".gitignore", set()),
@@ -107,6 +107,22 @@ def test_rule_table(path, expected):
 def test_webui_go_runs_dashboard_js_for_cache_bust_marks():
     # Die ?v=-Marken stehen in webui.go-Templates; der Rückfall ^dashboard/ deckt das ab.
     assert "dashboard_js" in areas_for("dashboard/internal/webui/webui.go")
+
+
+def test_container_area_adds_to_rule_areas():
+    # Die Container-Regel ergänzt die Bereiche der ersten Regel, sie ersetzt sie nicht.
+    assert areas_for("container/Dockerfile") == frozenset({"container"})
+    assert areas_for("dashboard/internal/appconfig/appconfig.go") == frozenset(
+        {"dashboard_go", "dashboard_smoke", "container"}
+    )
+    assert areas_for("services/automation/automation_mqtt.py") == frozenset({"python", "container"})
+    assert areas_for("docs/foo.md") == frozenset()
+    assert areas_for("dashboard/VERSION") == frozenset()
+    assert areas_for("dashboard/README.md") == frozenset()
+
+
+def test_container_area_is_last():
+    assert AREAS[-1] == "container"
 
 
 def test_empty_input_means_all():

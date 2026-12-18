@@ -1,0 +1,96 @@
+name: Container Release
+
+on:
+  # release.yml calls this after the release is published, so a tag's image
+  # ships next to its bundles.
+  workflow_call:
+    inputs:
+      tag:
+        description: "Existing release tag to build the image from"
+        required: true
+        type: string
+      push:
+        description: "Push the images to ghcr.io (false builds them only)"
+        required: false
+        default: true
+        type: boolean
+  # Manual run to (re)build and push the image of an existing tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build the image from (for example v0.12.0)"
+        required: true
+        type: string
+      push:
+        description: "Push the images to ghcr.io (false builds them only)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      IMAGE_OWNER: ghcr.io/developer-simon
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Version without the leading v
+        id: version
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr.io
+        if: inputs.push
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Each architecture is built on its own base image (the Home Assistant
+      # base for that arch), then the two are combined into one list below.
+      - name: Build and push amd64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: container/Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            BUILD_FROM=ghcr.io/home-assistant/amd64-base-debian:trixie-2026.11.1
+            VERSION=${{ steps.version.outputs.version }}
+          tags: ${{ env.IMAGE_OWNER }}/amd64-energy-node:${{ steps.version.outputs.version }}
+          push: ${{ inputs.push }}
+
+      - name: Build and push aarch64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: container/Dockerfile
+          platforms: linux/arm64
+          build-args: |
+            BUILD_FROM=ghcr.io/home-assistant/aarch64-base-debian:trixie-2026.11.1
+            VERSION=${{ steps.version.outputs.version }}
+          tags: ${{ env.IMAGE_OWNER }}/aarch64-energy-node:${{ steps.version.outputs.version }}
+          push: ${{ inputs.push }}
+
+      - name: Publish the multi-arch list
+        if: inputs.push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker buildx imagetools create \
+            -t "${IMAGE_OWNER}/energy-node:${VERSION}" \
+            "${IMAGE_OWNER}/amd64-energy-node:${VERSION}" \
+            "${IMAGE_OWNER}/aarch64-energy-node:${VERSION}"
