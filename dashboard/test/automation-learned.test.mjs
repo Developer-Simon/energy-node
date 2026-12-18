@@ -4,19 +4,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { repoPath, webuiPath, jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const source = fs.readFileSync(path.join(jsDir, 'automation-learned.js'), 'utf8');
+const source = fs.readFileSync(jsPath('automation-learned.js'), 'utf8');
 const vectors = JSON.parse(fs.readFileSync(
-  path.join(here, '..', '..', 'services', 'automation', 'tests', 'learned_vectors.json'), 'utf8')).resolve;
+  repoPath('services', 'automation', 'tests', 'learned_vectors.json'), 'utf8')).resolve;
 
-const viewSource = fs.readFileSync(path.join(jsDir, 'automations-view.js'), 'utf8');
+const viewSource = fs.readFileSync(jsPath('automations-view.js'), 'utf8');
 
-const deCatalog = JSON.parse(fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'catalogs', 'de.json'), 'utf8'));
+const deCatalog = JSON.parse(fs.readFileSync(webuiPath('catalogs', 'de.json'), 'utf8'));
 // Die Oberflaeche uebersetzt mit dem deutschen Katalog, so stehen die Saetze der Karte im Test wie im Editor.
 function translate(key, params) {
   let text = Object.prototype.hasOwnProperty.call(deCatalog, key) ? deCatalog[key] : key;
@@ -216,7 +213,7 @@ test('prefill sorts the bounds of a negative number so min does not pass max', (
 
 // Der Geraeteplan laedt den Lernwert-Helfer auch; die Zusammenfassung braucht ihn in beiden Plaenen.
 test('the device map panel loads the learned helper before the automation view', () => {
-  const base = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'base.html'), 'utf8');
+  const base = fs.readFileSync(webuiPath('templates', 'base.html'), 'utf8');
   const line = base.split('\n').find((entry) => entry.includes('devicemap.page.js?v='));
   assert.ok(line, 'devicemap panel script list not found');
   assert.match(line, /automation-learned\.js\?v=\d+/, 'helper missing in device map panel');

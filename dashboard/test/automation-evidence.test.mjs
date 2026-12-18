@@ -4,12 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { webuiPath, jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const source = fs.readFileSync(path.join(jsDir, 'automation-evidence.js'), 'utf8');
+const source = fs.readFileSync(jsPath('automation-evidence.js'), 'utf8');
 
 function load() {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
@@ -494,7 +492,7 @@ test('mount runs the entrance once and leaves later updates still', async () => 
 
 // Die Einlauf-Regeln bleiben an die Klasse gebunden und haben eine reduzierte Fassung.
 test('the evidence entrance is gated by is-enter and has a reduced-motion rule', () => {
-  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'automations.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'automations.css'), 'utf8');
   assert.match(css, /\.auto-learn-evidence\.is-enter \.auto-learn-is \{ animation: auto-learn-chart-in 200ms cubic-bezier\(0\.23, 1, 0\.32, 1\)/);
   assert.match(css, /\.auto-learn-evidence\.is-enter \.auto-learn-plot-svg\.is-soll \{ animation: auto-learn-trace 240ms/);
   assert.match(css, /transform-origin: left center/);

@@ -6,30 +6,28 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { attachStores } from './helpers/notify-stores.mjs';
 import { catalog, installI18n } from './helpers/i18n.mjs';
+import { webuiPath, jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const configStatusSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'config-status.js'),
+  jsPath('config-status.js'),
   'utf8',
 );
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const viewSource = fs.readFileSync(path.join(jsDir, 'automations-view.js'), 'utf8');
-const scenarioSource = fs.readFileSync(path.join(jsDir, 'automations-scenario.js'), 'utf8');
-const chartSource = fs.readFileSync(path.join(jsDir, 'automations-chart.js'), 'utf8');
-const devicesSource = fs.readFileSync(path.join(jsDir, 'automations-devices.js'), 'utf8');
-const pickerSource = fs.readFileSync(path.join(jsDir, 'device-picker.js'), 'utf8');
-const rollupSource = fs.readFileSync(path.join(jsDir, 'history-rollup.js'), 'utf8');
-const wizardSource = fs.readFileSync(path.join(jsDir, 'automation-wizard.js'), 'utf8');
-const templatesSource = fs.readFileSync(path.join(jsDir, 'automation-templates.js'), 'utf8');
-const learnedSource = fs.readFileSync(path.join(jsDir, 'automation-learned.js'), 'utf8');
-const suggestionsSource = fs.readFileSync(path.join(jsDir, 'automation-suggestions.js'), 'utf8');
+const viewSource = fs.readFileSync(jsPath('automations-view.js'), 'utf8');
+const scenarioSource = fs.readFileSync(jsPath('automations-scenario.js'), 'utf8');
+const chartSource = fs.readFileSync(jsPath('automations-chart.js'), 'utf8');
+const devicesSource = fs.readFileSync(jsPath('automations-devices.js'), 'utf8');
+const pickerSource = fs.readFileSync(jsPath('device-picker.js'), 'utf8');
+const rollupSource = fs.readFileSync(jsPath('history-rollup.js'), 'utf8');
+const wizardSource = fs.readFileSync(jsPath('automation-wizard.js'), 'utf8');
+const templatesSource = fs.readFileSync(jsPath('automation-templates.js'), 'utf8');
+const learnedSource = fs.readFileSync(jsPath('automation-learned.js'), 'utf8');
+const suggestionsSource = fs.readFileSync(jsPath('automation-suggestions.js'), 'utf8');
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'automations.page.js'),
+  jsPath('automations.page.js'),
   'utf8',
 );
 
@@ -279,7 +277,7 @@ test('hasToggleAction detects a toggle publish action', () => {
 test('the view helpers load on their own, without the page', () => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
   installI18n(dom.window);
-  vm.runInContext(fs.readFileSync(path.join(jsDir, 'automations-view.js'), 'utf8'), dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('automations-view.js'), 'utf8'), dom.getInternalVMContext());
   const view = dom.window.__automationsView;
   const described = view.describeCondition({ type: 'balance_threshold', field: 'grid_export', comparison: 'above', threshold: 1500 }, null);
   assert.ok(described.title);
@@ -1110,7 +1108,7 @@ test('describeCondition bleibt für die drei Alt-Typen unverändert', () => {
 test('describeCondition renders a balance_threshold summary with hysteresis via i18n in German', () => {
   const { window } = createAutomationsPanel();
   const deCatalog = JSON.parse(fs.readFileSync(
-    path.join(here, '..', 'internal', 'webui', 'catalogs', 'de.json'), 'utf8'));
+    webuiPath('catalogs', 'de.json'), 'utf8'));
   const described = view().describeCondition(
     { type: 'balance_threshold', field: 'grid_export', comparison: 'above', threshold: 500, hysteresis: 100 });
   // German summary: "{comparison} {threshold} {unit}, Hysterese {hysteresis}"
@@ -1855,8 +1853,8 @@ test('the old wizard is gone from the page component', () => {
 });
 
 test('the old wizard is gone from the templates and the stylesheet', () => {
-  const webui = path.join(here, '..', 'internal', 'webui');
-  const templateDir = path.join(webui, 'templates');
+  const webui = webuiPath();
+  const templateDir = webuiPath('templates');
   const templates = fs.readdirSync(templateDir).filter((name) => /^automations.*\.html$/.test(name));
   assert.ok(templates.includes('automations-rows.html'));
   for (const name of templates) {
@@ -1865,7 +1863,7 @@ test('the old wizard is gone from the templates and the stylesheet', () => {
       assert.equal(source.includes(marker), false, `${name} still contains ${marker}`);
     }
   }
-  const css = fs.readFileSync(path.join(webui, 'static', 'css', 'automations.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'automations.css'), 'utf8');
   assert.equal(css.includes('.wizard-'), false);
 });
 
@@ -3780,15 +3778,15 @@ test('toggleFinding opens the popover and a second toggle closes it', () => {
 });
 
 test('the popover actions are hidden without the automations right', () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'automations-finding.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'automations-finding.html'), 'utf8');
   // Ignorieren und die Loesungen haengen an einer Zeile: der Container traegt das Recht.
   assert.match(template, /class="auto-learn-pop-actions" x-show="canEditAutomations"/);
 });
 
 test('the popover leaves with a 160 ms scale and fade, and reduced motion keeps only the fade', () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'automations-finding.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'automations-finding.html'), 'utf8');
   assert.match(template, /class="auto-learn-pop" role="dialog"[^>]*x-transition:leave="auto-learn-pop-leave" x-transition:leave-end="auto-learn-pop-out"/);
-  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'automations.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'automations.css'), 'utf8');
   assert.match(css, /\.auto-learn-pop-leave \{ transition: opacity 160ms var\(--ease-out\), transform 160ms var\(--ease-out\); \}/);
   assert.match(css, /\.auto-learn-pop-out \{ opacity: 0; transform: scale\(\.96\); \}/);
   // Der Einlauf endet ohne Fuellmodus, sonst hielte er den Endwert und der Austritt griffe nicht.
@@ -4498,7 +4496,7 @@ test('learned_value fields edit the condition and the picker keeps the current k
 });
 
 test('the learned_value block renders the fields the editor needs as one root', () => {
-  const rows = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'automations-rows.html'), 'utf8');
+  const rows = fs.readFileSync(webuiPath('templates', 'automations-rows.html'), 'utf8');
   const start = rows.indexOf(`<template x-if="condition.type === 'learned_value'">`);
   assert.ok(start > 0, 'learned_value block missing');
   const block = rows.slice(start, rows.indexOf(`<template x-if="condition.type === 'chain_finding'">`, start));
@@ -4611,7 +4609,7 @@ test('a reference hold is checked against its minimum for publish rules', () => 
 
 // Der Editor rendert das Bezugs-Formular nur bei einem Bezug; sonst wuerde die Auswahl ohne Feld lesen.
 test('the learned picker reads an absent field null safe and writes only into a reference', () => {
-  const rows = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'automations-rows.html'), 'utf8');
+  const rows = fs.readFileSync(webuiPath('templates', 'automations-rows.html'), 'utf8');
   const start = rows.indexOf('{{define "auto-learn"}}');
   const body = rows.slice(start, rows.indexOf('{{end}}\n', rows.indexOf('<p class="auto-lv-help">', start)));
   assert.equal(body.includes(`x-model="condition['{{.field}}'].learned"`), false, 'no x-model on a field that may be absent');

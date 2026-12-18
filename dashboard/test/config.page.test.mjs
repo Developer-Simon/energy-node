@@ -7,15 +7,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
 import { attachStores } from './helpers/notify-stores.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const staticJS = (name) => fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', name),
+  jsPath(name),
   'utf8',
 );
 const schemaFormSource = staticJS('schema-form.js');

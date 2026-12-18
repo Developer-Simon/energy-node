@@ -4,13 +4,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const sheetSource = fs.readFileSync(path.join(jsDir, 'automation-sheet.js'), 'utf8');
-const bandSource = fs.readFileSync(path.join(jsDir, 'automation-band.js'), 'utf8');
+const sheetSource = fs.readFileSync(jsPath('automation-sheet.js'), 'utf8');
+const bandSource = fs.readFileSync(jsPath('automation-band.js'), 'utf8');
 
 // Loads the sheet first, because the band module borrows its rubber band.
 function load({ reducedMotion = false } = {}) {

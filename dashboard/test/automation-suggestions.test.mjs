@@ -5,18 +5,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { dashboardPath, webuiPath, jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const webui = path.join(here, '..', 'internal', 'webui');
-const jsDir = path.join(webui, 'static', 'js');
-const autolearnDir = path.join(here, '..', 'internal', 'autolearn');
-const suggestionsSource = fs.readFileSync(path.join(jsDir, 'automation-suggestions.js'), 'utf8');
-const evidenceSource = fs.readFileSync(path.join(jsDir, 'automation-evidence.js'), 'utf8');
+const autolearnDir = dashboardPath('internal', 'autolearn');
+const suggestionsSource = fs.readFileSync(jsPath('automation-suggestions.js'), 'utf8');
+const evidenceSource = fs.readFileSync(jsPath('automation-evidence.js'), 'utf8');
 const catalogs = {
-  de: JSON.parse(fs.readFileSync(path.join(webui, 'catalogs', 'de.json'), 'utf8')),
-  en: JSON.parse(fs.readFileSync(path.join(webui, 'catalogs', 'en.json'), 'utf8')),
+  de: JSON.parse(fs.readFileSync(webuiPath('catalogs', 'de.json'), 'utf8')),
+  en: JSON.parse(fs.readFileSync(webuiPath('catalogs', 'en.json'), 'utf8')),
 };
 
 // Summary codes the new detectors emit (11a scope). switch_time gets its direction suffix at runtime.
@@ -551,9 +548,9 @@ test('opening a card sets enter for the trace entrance, switching cards does not
 });
 
 test('the band card carries the enter class and the trace has 280 ms with a 120 ms delay', () => {
-  const template = fs.readFileSync(path.join(webui, 'templates', 'automations.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'automations.html'), 'utf8');
   assert.match(template, /class="auto-learn-card" data-tour="auto-learn-card" x-bind:class="\{ 'is-enter': enter \}"/);
-  const css = fs.readFileSync(path.join(webui, 'static', 'css', 'automations.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'automations.css'), 'utf8');
   assert.match(css, /\.auto-learn-card\.is-enter \.auto-learn-plot-svg\.is-soll \{ animation: auto-learn-trace 280ms cubic-bezier\(0\.23, 1, 0\.32, 1\) 120ms both; \}/);
   assert.match(css, /\.auto-learn-card\.is-enter \.auto-learn-shape-events \.auto-learn-lane\.is-soll \.auto-learn-lane-svg \{ animation: auto-learn-trace 280ms cubic-bezier\(0\.23, 1, 0\.32, 1\) 120ms both; \}/);
   // Reduzierte Bewegung: nur Deckkraft, ohne Spur-Maske
@@ -574,7 +571,7 @@ test('the learning text in de and en is the agreed wording with both placeholder
 });
 
 test('the energy group is drawn in the pv flow colour', () => {
-  const css = fs.readFileSync(path.join(webui, 'static', 'css', 'automations.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'automations.css'), 'utf8');
   assert.match(css, /\.auto-learn-group\.is-energy \{ color: var\(--flow-pv\); \}/);
 });
 

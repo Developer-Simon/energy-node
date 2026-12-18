@@ -5,19 +5,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
 
 function load() {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
   const i18n = installI18n(dom.window);
   const context = dom.getInternalVMContext();
-  vm.runInContext(fs.readFileSync(path.join(jsDir, 'automation-wizard.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('automation-wizard.js'), 'utf8'), context);
   return { wizard: dom.window.__automationWizard, t: (key, params) => i18n.t(key, params) };
 }
 

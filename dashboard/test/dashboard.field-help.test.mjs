@@ -5,13 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const source = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', 'dashboard.js'), 'utf8');
+const source = fs.readFileSync(jsPath('dashboard.js'), 'utf8');
 
 function load(narrow) {
   const dom = new JSDOM('<!doctype html><html><body><h3>Titel <span class="field-help"><button class="field-help-trigger" type="button"></button><span class="field-help-text" role="tooltip">Hilfe</span></span></h3></body></html>', { runScripts: 'outside-only', url: 'http://localhost/' });

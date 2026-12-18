@@ -4,21 +4,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n, catalog } from './helpers/i18n.mjs';
 import { buildFixture } from './tools/automation-template-fixture.mjs';
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
+import { dashboardPath, webuiPath, jsPath, repoPath } from './helpers/paths.mjs';
 
 function load(lang = 'de') {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
   const i18n = installI18n(dom.window, { lang });
   const context = dom.getInternalVMContext();
   for (const file of ['automation-wizard.js', 'automation-templates.js']) {
-    vm.runInContext(fs.readFileSync(path.join(jsDir, file), 'utf8'), context);
+    vm.runInContext(fs.readFileSync(jsPath(file), 'utf8'), context);
   }
   return {
     wizard: dom.window.__automationWizard,
@@ -407,7 +403,7 @@ test('example scenario follows surplus_switch defaults', () => {
   const template = templateById(templates, 'surplus_switch');
   const ctx = plain(contextFor(wizard));
   const entry = plain(template.build(answersFor(wizard, template, ctx), ctx).entry);
-  const example = JSON.parse(fs.readFileSync(path.join(here, '../../scripts/bootstrap/lib/example.json'), 'utf8'));
+  const example = JSON.parse(fs.readFileSync(repoPath('scripts', 'bootstrap', 'lib', 'example.json'), 'utf8'));
   const scenario = example.scenario;
   assert.equal(scenario.template, entry.template);
   assert.equal(scenario.enabled, entry.enabled);
@@ -535,7 +531,7 @@ test('summary steps point at visible steps', () => {
 });
 
 test('the built fixture is current', () => {
-  const file = path.join(here, 'fixtures', 'automation-templates-built.json');
+  const file = dashboardPath('test', 'fixtures', 'automation-templates-built.json');
   assert.deepEqual(plain(buildFixture()), JSON.parse(fs.readFileSync(file, 'utf8')));
 });
 
@@ -1166,7 +1162,7 @@ test('heating_rod is unavailable without a rod with power control and thermomete
 // Symbole und Platzhalter des Assistenten: Icons existieren im Sprite, Einheiten und Reveal-Texte
 // sind im Katalog, und kein Katalogtext behält einen nicht ersetzten Platzhalter.
 const spriteIds = () => {
-  const base = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'base.html'), 'utf8');
+  const base = fs.readFileSync(webuiPath('templates', 'base.html'), 'utf8');
   const ids = new Set([...base.matchAll(/symbol id="(ico-[a-z-]+)"/g)].map((match) => match[1]));
   for (const match of base.matchAll(/deviceIconSymbol "(ico-[a-z-]+)"/g)) ids.add(match[1]);
   return ids;
@@ -1176,7 +1172,7 @@ test('every icon the assistant scripts name exists in the sprite', () => {
   const ids = spriteIds();
   const files = ['automation-templates.js', 'automation-wizard.js', 'automations.page.js'];
   for (const file of files) {
-    const source = fs.readFileSync(path.join(jsDir, file), 'utf8');
+    const source = fs.readFileSync(jsPath(file), 'utf8');
     for (const match of source.matchAll(/'(ico-[a-z-]+)'/g)) {
       assert.ok(ids.has(match[1]), `${file} uses ${match[1]}, not in the sprite`);
     }

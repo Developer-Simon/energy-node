@@ -3,11 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { dashboardPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const read = (...parts) => fs.readFileSync(path.join(here, '..', ...parts), 'utf8');
+const read = (...parts) => fs.readFileSync(dashboardPath(...parts), 'utf8');
 const base = read('internal', 'webui', 'static', 'css', 'base.css');
 const manager = read('internal', 'webui', 'static', 'css', 'manager.css');
 const baseHTML = read('internal', 'webui', 'templates', 'base.html');
