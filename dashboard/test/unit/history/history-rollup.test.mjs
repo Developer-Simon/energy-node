@@ -1,4 +1,4 @@
-// dashboard/test/history-rollup.test.mjs
+// dashboard/test/unit/history/history-rollup.test.mjs
 // Reine Rechenfunktionen der Verlaufs-Verdichtung. Kein DOM, kein IndexedDB -
 // history-rollup.js haengt an nichts, deshalb reicht ein nacktes vm-Context.
 import { test } from 'node:test';

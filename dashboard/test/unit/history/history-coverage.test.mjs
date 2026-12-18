@@ -1,4 +1,4 @@
-// dashboard/test/history-coverage.test.mjs
+// dashboard/test/unit/history/history-coverage.test.mjs
 // Reine Rechenlogik des Verlauf-Austauschs: Rasterbau, Vergleich zweier
 // Deckungsraster und die Planung der Nachfragen. Laeuft ohne jsdom - das
 // Modul beruehrt weder DOM noch IndexedDB.

@@ -1,4 +1,4 @@
-// dashboard/test/history-exchange.test.mjs
+// dashboard/test/unit/history/history-exchange.test.mjs
 // Der Zustandsteil des Verlauf-Austauschs gegen eingespeiste Doubles fuer
 // fetch und EventSource. Das echte Netz und der echte SSE-Strom sind hier
 // nicht beobachtbar - die Doubles machen genau die Uebergaenge pruefbar,

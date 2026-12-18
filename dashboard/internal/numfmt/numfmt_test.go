@@ -20,7 +20,7 @@ type fixtureCase struct {
 	Want      string    `json:"want"`
 }
 
-// The same file drives dashboard/test/i18n-format.test.mjs, so the server's
+// The same file drives dashboard/test/unit/core/i18n-format.test.mjs, so the server's
 // first render and the browser's live updates format identically.
 func TestSharedCases(t *testing.T) {
 	data, err := os.ReadFile("testdata/cases.json")

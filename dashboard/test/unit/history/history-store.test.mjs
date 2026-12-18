@@ -1,4 +1,4 @@
-// dashboard/test/history-store.test.mjs
+// dashboard/test/unit/history/history-store.test.mjs
 // Speicherschicht der Verlaufs-Historie gegen ein echtes IndexedDB-Verhalten.
 // jsdom bringt kein IndexedDB mit, deshalb wird fake-indexeddb in das
 // jsdom-window injiziert, bevor history-store.js laeuft.

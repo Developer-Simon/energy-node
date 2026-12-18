@@ -127,7 +127,7 @@ from one peer reaches exactly the other over two simultaneously open SSE
 streams, not the sender itself. This is the only check that brings two clients
 together on the real server. The hub and ring buffer are in
 `internal/historyexchange`, and the browser part is checked on its own in
-`dashboard/test/history-exchange.test.mjs`.
+`dashboard/test/unit/history/history-exchange.test.mjs`.
 
 The check injects its offer synthetically via `curl`, which bypasses the
 compaction in the browser. In a manual test with two real tabs that is a

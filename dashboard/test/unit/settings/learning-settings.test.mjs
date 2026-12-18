@@ -1,7 +1,7 @@
 // learning-settings.js: the usage and "lernt seit" lines, the list of new
 // features and the reset action of the learning settings page. Same jsdom
 // approach as device-picker.test.mjs and backup.page.test.mjs, run by
-// `node --test test/learning-settings.test.mjs` from dashboard/.
+// `node --test test/unit/settings/learning-settings.test.mjs` from dashboard/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

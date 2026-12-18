@@ -1,4 +1,4 @@
-// dashboard/test/history-view-card.test.mjs
+// dashboard/test/unit/history/history-view-card.test.mjs
 // Die Verlaufskachel der Uebersicht. ApexCharts wird wie in
 // history.page.test.mjs durch ein Double ersetzt.
 import { test } from 'node:test';

@@ -1,6 +1,6 @@
 // settings-field.js: saveSettingsFields keeps the rest of the settings document,
 // writesPerDay rounds the write rate and a rejected PUT keeps its HTTP code.
-// Run with `node --test test/settings-field.test.mjs` from dashboard/.
+// Run with `node --test test/unit/shared/settings-field.test.mjs` from dashboard/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

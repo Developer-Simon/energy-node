@@ -1,4 +1,4 @@
-// dashboard/test/history.page.test.mjs
+// dashboard/test/unit/history/history.page.test.mjs
 // Das Verlaeufe-Panel. Geprueft wird die Bruecke zwischen Speicher und
 // Chart - Stufenwahl, Punktdeckelung, Serienfarben, Beschriftung -, nicht
 // die Zeichenarbeit von ApexCharts selbst: ApexCharts vermisst SVG-Knoten,

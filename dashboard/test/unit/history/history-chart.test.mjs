@@ -1,4 +1,4 @@
-// dashboard/test/history-chart.test.mjs
+// dashboard/test/unit/history/history-chart.test.mjs
 // Das gemeinsame Diagramm-Modul von Verlaufsseite und Verlaufskachel.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
