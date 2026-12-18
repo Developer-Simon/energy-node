@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.6-pre.20 (2026-12-07)
+## v0.12.6-pre.21 (2026-12-07)
 
 ### Features
 
@@ -18,9 +18,12 @@
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
 - **dashboard:** add the feature list per form (#348) (ac61d12)
+- **dashboard:** ask the supervisor which Home Assistant users are admins (ae38b3d)
+- **dashboard:** sign Home Assistant users in through the add-on ingress (ce44f91)
+- **container:** take the broker login from the supervisor and wire the ingress (162706c)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** allow secret files below /data/secrets in the containers (2eabe91)
 - **dashboard:** read service logs from s6-log in the containers (a7efb5c)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **config:** add an optional exchange broker section (9bd7319)
 - **dashboard:** add address prefix helpers for the source connection (455e30f)
 - **dashboard:** give source addresses an origin prefix (c9aa5dc)
@@ -99,11 +102,11 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
-- **dashboard:** bound the s6-log read with the query timeout (e7ae685)
-- **dashboard:** parse the real s6-log timestamp format (e32b975)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** bound the s6-log read with the query timeout (e7ae685)
+- **dashboard:** parse the real s6-log timestamp format (e32b975)
 - **dashboard:** keep a foreign energy node out of the own balance (f3bad2d)
 - **dashboard:** report an unreadable s6 service directory (1f30e75)
 - **dashboard:** keep unavailable permissions in the guest and HA presets (fedaf70)
@@ -196,6 +199,7 @@
 
 ### Chores
 
+- **dashboard:** bump the cache-bust mark of settings.page.js (546bbc4)
 - **dashboard:** bump the cache-bust marks of the feature list assets (692ef32)
 - **webui:** update path comments of the history scripts (f1a756f)
 - **webui:** refresh cache-bust history rows after the rebase (b299a1e)
@@ -218,7 +222,8 @@
 
 ### Build
 
-- **container:** add the image with s6, the internal broker and the log reader (#351)
+- **container:** add the image with s6, the internal broker and the log reader (#351) (4fb1066)
+- **addon:** sign in Home Assistant users through ingress and add the add-on repository files (#352)
 
 ## v0.12.0 (2026-12-02)
 
