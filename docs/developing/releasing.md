@@ -113,7 +113,7 @@ and finish the commit by hand:
 1. Write the new versions into the `VERSION` files or the `version` field of
    the `manifest.json` files, then run `git commit -a --amend --no-edit`.
 2. Regenerate the changelogs of those components with
-   `scripts/generate_changelog.sh <target>`. The targets are listed in
+   `scripts/release/generate_changelog.sh <target>`. The targets are listed in
    `CHANGELOG_TARGETS` in `scripts/version/components.sh`. Check that no
    `## vX.Y.Z-pre.` heading is left, then `git add -A` and
    `git commit --amend --no-edit`.
@@ -189,7 +189,7 @@ commit it.
 2. **Regenerate the changelog:**
 
    ```sh
-   ./scripts/generate_changelog.sh dashboard
+   ./scripts/release/generate_changelog.sh dashboard
    ```
 
    This refreshes `dashboard/CHANGELOG.md`. The release notes link to it.
@@ -249,7 +249,7 @@ release. The pre-releases of the prerelease line are described in
 Every component carries its own version and its own `CHANGELOG.md`. The list
 lives in [`scripts/version/components.sh`](https://github.com/Developer-Simon/energy-node/blob/main/scripts/version/components.sh).
 The changelog targets are the `<target>` arguments of
-`scripts/generate_changelog.sh`.
+`scripts/release/generate_changelog.sh`.
 
 | Component | Version file | Changelog | Target |
 |---|---|---|---|
@@ -343,7 +343,7 @@ Highlights:
 ```
 
 A line `- <target>: text` applies to that component only, with the target
-names of `scripts/generate_changelog.sh` (`dashboard`, `installer`,
+names of `scripts/release/generate_changelog.sh` (`dashboard`, `installer`,
 `service:battery_soc` and so on). A line without a target applies to every
 other component the PR touches. The paragraph ends at the first line that
 does not start with `- `. The text replaces the PR title in the entry, the
@@ -425,7 +425,7 @@ Every highlight needs an English and a German text. Both live in
 ```
 
 `*` applies to every component without its own line, every other key is a
-target of `scripts/generate_changelog.sh`. Both texts start with a capital
+target of `scripts/release/generate_changelog.sh`. Both texts start with a capital
 letter, have no full stop at the end, no semicolon and at most 100 characters.
 Put the rest into details.
 

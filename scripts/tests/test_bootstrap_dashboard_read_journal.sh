@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Test for dashboard/energy-node-dashboard-system-action read-journal
+# Test for dashboard/system/bin/energy-node-dashboard-system-action read-journal
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-helper_src="$here/../../dashboard/energy-node-dashboard-system-action"
+helper_src="$here/../../dashboard/system/bin/energy-node-dashboard-system-action"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

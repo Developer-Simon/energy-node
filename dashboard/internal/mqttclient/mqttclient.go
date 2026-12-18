@@ -1,6 +1,6 @@
 // Package mqttclient holds the Eclipse Paho Go MQTT client that subscribes
 // to Home Assistant MQTT Discovery topics (3-level topic convention, see
-// dashboard/mqtt-topics-und-discovery-format.md), parses discovered
+// docs/_internal/mqtt-topics-und-discovery-format.md), parses discovered
 // entities, and dynamically subscribes to each entity's state_topic and
 // availability_topic. Everything it learns is fed into a
 // registry.Registry; this package itself holds no device state.

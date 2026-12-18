@@ -19,9 +19,9 @@ git -C "$tmp" init -q -b main
 git -C "$tmp" config user.email t@t
 git -C "$tmp" config user.name t
 
-mkdir -p "$tmp/scripts"
-cp "$repo/scripts/generate_changelog.sh" "$tmp/scripts/generate_changelog.sh"
-script="$tmp/scripts/generate_changelog.sh"
+mkdir -p "$tmp/scripts/release"
+cp "$repo/scripts/release/generate_changelog.sh" "$tmp/scripts/release/generate_changelog.sh"
+script="$tmp/scripts/release/generate_changelog.sh"
 
 cl="$tmp/dashboard/CHANGELOG.md"
 

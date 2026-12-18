@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "scripts" / "ha"))
 import render_ha_descriptions as rhd  # noqa: E402
 
 COMPONENT = REPO / rhd.HA_REL

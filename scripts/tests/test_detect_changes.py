@@ -46,16 +46,18 @@ CASES = [
     ("dashboard/test/browser/screenshot.mjs", set()),
     ("dashboard/test/config.page.test.mjs", {"dashboard_js"}),
     ("dashboard/package-lock.json", {"dashboard_js"}),
-    ("dashboard/energy-node-updater.sh", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "shell", "bootstrap"}),
+    ("dashboard/system/bin/energy-node-updater.sh", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "shell", "bootstrap"}),
+    ("dashboard/system/energy-node-dashboard-system-action.sudoers", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "shell", "bootstrap"}),
+    ("dashboard/system/bin/energy-node-network-watch", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored"}),
     ("dashboard/internal/httpapi/server.go", {"dashboard_go", "dashboard_smoke"}),
     ("dashboard/go.sum", {"dashboard_go", "dashboard_smoke"}),
-    ("dashboard/Caddyfile", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored"}),
+    ("dashboard/system/Caddyfile", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored"}),
     ("services/battery_soc/battery_soc_devices.schema.json", {"dashboard_go", "dashboard_js", "dashboard_smoke", "python", "vendored"}),
     ("services/shelly/shelly.schema.json", {"dashboard_go", "dashboard_js", "dashboard_smoke", "python"}),
     ("libs/battery_soc_core/tests/test_tuning.py", {"python"}),
     ("services/shelly/tests/test_bridge.py", {"python"}),
     ("requirements-dev.txt", {"python"}),
-    ("libs/battery_soc_core/battery_soc_core/tuning.py", {"python", "vendored", "ha"}),
+    ("libs/battery_soc_core/src/battery_soc_core/tuning.py", {"python", "vendored", "ha"}),
     ("libs/energy_node_common/src/energy_node_common/messages.py", {"python", "vendored", "ha"}),
     ("services/shelly/shelly_bridge.py", {"python"}),
     ("installer/webui/test/api.test.mjs", {"installer_webui"}),
@@ -85,8 +87,8 @@ CASES = [
     ("scripts/release/release_highlights.py", {"python"}),
     ("scripts/build/make_bundle.sh", {"shell", "bootstrap"}),
     ("scripts/version/bump.py", {"python", "shell"}),
-    ("scripts/generate_changelog.sh", {"python", "shell"}),
-    ("scripts/vendor_core.py", {"vendored"}),
+    ("scripts/release/generate_changelog.sh", {"python", "shell"}),
+    ("scripts/ha/vendor_core.py", {"vendored"}),
     ("scripts/icons/flatten_icons.py", {"vendored"}),
     ("scripts/dev/create-pr.sh", {"shell"}),
     ("scripts/tests/test_updater.sh", {"shell"}),
@@ -127,7 +129,7 @@ def test_union_over_files():
 
 def test_source_plus_copy_still_runs_consumers():
     result = detect([
-        "libs/battery_soc_core/battery_soc_core/tuning.py",
+        "libs/battery_soc_core/src/battery_soc_core/tuning.py",
         "integrations/homeassistant/custom_components/battery_soc/battery_soc_core/tuning.py",
     ])
     assert {area for area, on in result.items() if on} == {"python", "vendored", "ha"}

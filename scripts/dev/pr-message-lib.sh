@@ -108,7 +108,7 @@ pr_title_is_highlight() {
 
 # pr_highlight_lines <message-file> - the text of every "- " line of the
 # "Highlights:" block, same rules as custom_highlight in
-# scripts/generate_changelog.sh (the block ends at the first other line).
+# scripts/release/generate_changelog.sh (the block ends at the first other line).
 pr_highlight_lines() {
   awk '
     !inblock { if ($0 ~ /^[[:space:]]*Highlights:[[:space:]]*$/) inblock = 1; next }

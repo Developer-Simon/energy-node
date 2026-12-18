@@ -143,7 +143,7 @@ Caddy project, since your distribution may not ship one. Then install the
 repository's `Caddyfile`:
 
 ```sh
-scp dashboard/Caddyfile <user>@<node>:/tmp/Caddyfile
+scp dashboard/system/Caddyfile <user>@<node>:/tmp/Caddyfile
 ssh <user>@<node> "
   sudo install -o root -g root -m 0644 /tmp/Caddyfile /etc/caddy/Caddyfile &&
   sudo caddy validate --config /etc/caddy/Caddyfile &&

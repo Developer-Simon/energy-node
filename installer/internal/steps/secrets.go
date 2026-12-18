@@ -70,7 +70,7 @@ func NodeMQTTUser(ctx context.Context, opts RunOptions) (string, error) {
 }
 
 // readNodeMQTT reads the broker user and password file from what is already
-// on the node, as dashboard/energy-node-updater.sh does: the running config,
+// on the node, as dashboard/system/bin/energy-node-updater.sh does: the running config,
 // or -- on a first install -- the bundle's template. It does not check that
 // the password file exists; a failure is reported as MQTT_CONFIG_UNREADABLE.
 func readNodeMQTT(ctx context.Context, opts RunOptions) (user, passwordFile string, err error) {

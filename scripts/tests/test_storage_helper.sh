@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Test for dashboard/energy-node-storage-helper (format, mount, unmount) with stubbed system tools
+# Test for dashboard/system/bin/energy-node-storage-helper (format, mount, unmount) with stubbed system tools
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-helper="$here/../../dashboard/energy-node-storage-helper"
+helper="$here/../../dashboard/system/bin/energy-node-storage-helper"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

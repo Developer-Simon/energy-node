@@ -29,7 +29,7 @@ German. The integration ships English and German translations.
 | `number` Set manual SoC (per bank in series) | Writes a known SoC to anchor the counter. |
 
 The full list lives in
-[`battery_soc_core/entities.py`](https://github.com/Developer-Simon/energy-node/blob/main/libs/battery_soc_core/battery_soc_core/entities.py).
+[`battery_soc_core/entities.py`](https://github.com/Developer-Simon/energy-node/blob/main/libs/battery_soc_core/src/battery_soc_core/entities.py).
 
 ## Action: `battery_soc.set_state_of_charge`
 

@@ -16,15 +16,15 @@ does not have keep their full text. ``translations/de.json`` carries the same
 placeholders and is rendered from the dashboard's German schema catalog
 (``dashboard/internal/schemaloc/catalogs/de.json``).
 
-``scripts/publish_mirror.sh`` renders the placeholders into the mirror tree,
+``scripts/release/publish_mirror.sh`` renders the placeholders into the mirror tree,
 and the mirror's release workflow refuses to release while one is left.
 
 Usage (from anywhere inside the repo)::
 
-    .venv/bin/python scripts/render_ha_descriptions.py --check
+    .venv/bin/python scripts/ha/render_ha_descriptions.py --check
         lint the monorepo strings (placeholder used where a schema text exists,
         every placeholder resolves)
-    .venv/bin/python scripts/render_ha_descriptions.py --render DIR --schema SCHEMA [--catalog CATALOG]
+    .venv/bin/python scripts/ha/render_ha_descriptions.py --render DIR --schema SCHEMA [--catalog CATALOG]
         replace every placeholder in DIR/strings.json and DIR/translations/*.json
 
 Stdlib only.
@@ -37,7 +37,7 @@ import re
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 SCHEMA_REL = Path("services/battery_soc/battery_soc_devices.schema.json")
 HA_REL = Path("integrations/homeassistant/custom_components/battery_soc")
 PLACEHOLDER_FILES = ("strings.json", "translations/en.json", "translations/de.json")

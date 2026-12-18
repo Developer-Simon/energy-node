@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.4 (2026-12-14)
+
+### Refactors
+
+- **battery_soc_core:** src layout and service name scheme (#341) (7c7f111)
+- **battery_soc_core:** move the package to the src layout (63a986d)
+
 ## v0.2.3 (2026-11-06)
 
 ### Chores

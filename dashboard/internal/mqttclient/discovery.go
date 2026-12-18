@@ -11,7 +11,7 @@ import (
 
 // discoveryPayload mirrors the subset of the Home Assistant MQTT Discovery
 // schema that the existing bridges (energy_node_common/discovery.py)
-// actually publish - see dashboard/mqtt-topics-und-discovery-format.md
+// actually publish - see docs/_internal/mqtt-topics-und-discovery-format.md
 // ("Verifizierte Objekt-IDs und Payload-Muster").
 type discoveryPayload struct {
 	Name                      string          `json:"name"`
@@ -60,7 +60,7 @@ type originBlock struct {
 // energy_node_common/discovery.py's shared helper is not necessarily used
 // identically by every bridge (battery_soc_mqtt.py in particular re-uses/
 // overrides the Trucki-Stick's device block, see
-// dashboard/mqtt-topics-und-discovery-format.md). identifiersOrString
+// docs/_internal/mqtt-topics-und-discovery-format.md). identifiersOrString
 // accepts both encodings so a bridge using the "bare string" form doesn't
 // fail json.Unmarshal and silently drop every one of its entities.
 type deviceBlock struct {

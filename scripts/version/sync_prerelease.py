@@ -293,7 +293,7 @@ def commit_merge(root, targets, changelog_targets):
     # The open changelog heading comes from the committed versions, so the generator
     # runs after the merge commit and its output is amended into that same commit.
     for target in changelog_targets:
-        subprocess.run([str(HERE.parent / "generate_changelog.sh"), target], cwd=root, check=True,
+        subprocess.run([str(HERE.parent / "release" / "generate_changelog.sh"), target], cwd=root, check=True,
                        capture_output=True, text=True)
     git(root, "add", "-u")
     if git(root, "diff", "--cached", "--quiet", check=False).returncode != 0:

@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.3-pre.15 (2026-12-07)
+## v0.12.4-pre.15 (2026-12-07)
 
 ### Features
 
@@ -16,6 +16,7 @@
 - **automations:** forward notifications to Home Assistant (#334) (f3b7731)
 - **dashboard:** Select, text and button entities from Home Assistant discovery can be operated in the device view (#337) (ce0a5f5)
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
+- **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
 - **dashboard:** add a switch for the companion port (702b29b)
 - **dashboard:** add the read routes for the system page (36ad901)
 - **dashboard:** let the system helper set the time zone (f9dd953)
@@ -25,7 +26,6 @@
 - **dashboard:** add the component of the new system page (1683ae4)
 - **dashboard:** restart services and confirm applied values on the system page (4fff54a)
 - **dashboard:** name Home Assistant ports by their manifest title on the system page (c9b102c)
-- **dashboard:** replace the generated system form with a grouped page (#340)
 - **dashboard:** move a separate broker connection out of mqtt.json (c834ab9)
 - **dashboard:** install the broker password through the system action helper (1d15d27)
 - **dashboard:** change the broker for the dashboard and all services at once (5236621)
@@ -81,11 +81,11 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
+- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** show the copied state on the path rows (c60f4cc)
 - **dashboard:** keep waiting for earlier saves and link only after a port change (f7a3808)
 - **dashboard:** lay out the system page cards and keep the own address choice (396da69)
-- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
-- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** drop a stale legacy broker file (3078fbc)
 - **dashboard:** copy the staged broker password without following links (5057103)
 - **dashboard:** name the system rights in the broker help text (c6a15f1)
@@ -118,6 +118,7 @@
 
 ### Refactors
 
+- move dashboard system files and group release and HA scripts (#342) (fceffaf)
 - **dashboard:** remove the routes that changed the dashboard's own broker connection (b4cc556)
 - **dashboard:** take the broker connection from config.json only (1235296)
 - **dashboard:** parse the configuration without a file and swap service poll rates (3797cd6)

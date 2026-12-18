@@ -7,7 +7,7 @@
 // Messketten-Sensoren lesen aus dem zweiten retained Topic ChainsTopic.
 // Zusaetzlich bietet optional.go Sensoren fuer Wallbox, Waermepumpe,
 // Kategorien und Messketten an, die nur bei Bedarf angekuendigt werden. Siehe
-// dashboard/mqtt-topics-und-discovery-format.md, Abschnitt "Dashboard als
+// docs/_internal/mqtt-topics-und-discovery-format.md, Abschnitt "Dashboard als
 // Discovery-Publisher".
 package energydiscovery
 

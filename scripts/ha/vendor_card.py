@@ -10,8 +10,8 @@ job) and the HA test suite
 
 Usage (from anywhere inside the repo)::
 
-    .venv/bin/python scripts/vendor_card.py            # sync src -> vendored copy
-    .venv/bin/python scripts/vendor_card.py --check    # drift detector (exit 1 on drift)
+    .venv/bin/python scripts/ha/vendor_card.py            # sync src -> vendored copy
+    .venv/bin/python scripts/ha/vendor_card.py --check    # drift detector (exit 1 on drift)
 
 Stdlib only.
 """
@@ -29,7 +29,7 @@ DST_REL = Path(
 HEADER = (
     "// AUTOMATISCH ERZEUGT - nicht von Hand aendern.\n"
     "// Quelle: dashboard/internal/webui/static/js/battery-card-core.js\n"
-    "// Erneuern mit: .venv/bin/python scripts/vendor_card.py\n"
+    "// Erneuern mit: .venv/bin/python scripts/ha/vendor_card.py\n"
 )
 
 

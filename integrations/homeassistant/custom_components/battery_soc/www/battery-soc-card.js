@@ -1,6 +1,6 @@
 // Lovelace-Karte "Speicher-Status". Zweiter Wirt derselben Karte: gerechnet
 // und gezeichnet wird in battery-card-core.js (vendoriert aus dem Dashboard,
-// siehe scripts/vendor_card.py), hier steht nur die Uebersetzung von
+// siehe scripts/ha/vendor_card.py), hier steht nur die Uebersetzung von
 // hass.states in das BatteryInput des Kerns.
 //
 // Konfiguration:
