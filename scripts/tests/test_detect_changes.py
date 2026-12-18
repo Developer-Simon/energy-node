@@ -119,6 +119,7 @@ def test_container_area_adds_to_rule_areas():
     assert areas_for("docs/foo.md") == frozenset()
     assert areas_for("dashboard/VERSION") == frozenset()
     assert areas_for("dashboard/README.md") == frozenset()
+    assert areas_for("services/shelly/manifest.json") == frozenset({"python", "container"})
 
 
 def test_container_area_is_last():

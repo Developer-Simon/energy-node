@@ -47,6 +47,7 @@ FORCE_ALL = re.compile(r"^\.github/workflows/(?!pages\.yml$)|^scripts/ci/")
 # container: Das Container-Image bettet das Dashboard-Binary, das webui-Modul (replace), die Automationen und die
 # gemeinsame Lib ein. CONTAINER_PATHS ergänzt die Bereiche der ersten Regel, auch für *_test.go unter dashboard/ (gewollt).
 # Markdown und VERSION unter dashboard/ bleiben ohne Bereich (Regel 1), sonst würde jeder Versions-Commit das Image bauen.
+# Die Manifeste der Dienste kopiert das Dockerfile in das Image, daher löst jede services/*/manifest.json den Bereich aus.
 RULES: list[tuple[re.Pattern, frozenset[str]]] = [
     # 1
     (re.compile(r"\.md$|(^|/)VERSION$|^changelog/"), frozenset()),
@@ -171,7 +172,7 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
 
 
 CONTAINER_PATHS = re.compile(
-    r"^(container/|dashboard/(?!test/|.*\.md$|(.*/)?VERSION$)|installer/webui/|services/automation/|libs/energy_node_common/|\.dockerignore$)"
+    r"^(container/|dashboard/(?!test/|.*\.md$|(.*/)?VERSION$)|installer/webui/|services/automation/|services/[^/]+/manifest\.json$|libs/energy_node_common/|\.dockerignore$)"
 )
 
 
