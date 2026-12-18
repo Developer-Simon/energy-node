@@ -101,7 +101,7 @@ func TestContainerTailscaleUpStartsDetachedAndLogoutRuns(t *testing.T) {
 
 func TestContainerServiceLoopTouchesOnlyEnabledManagedServices(t *testing.T) {
 	dir := t.TempDir()
-	makeServiceDirs(t, dir, "automation", "shelly", "ha-nina", "ha-Foo", "ha-", "s6rc-oneshot-runner")
+	makeServiceDirs(t, dir, "automation", "shelly", "ha-nina", "ha-Foo", "ha-", "s6rc-oneshot-runner", "tuya")
 	if err := os.WriteFile(filepath.Join(dir, "ha-x"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +126,7 @@ func TestContainerServiceLoopTouchesOnlyEnabledManagedServices(t *testing.T) {
 		want := [][]string{
 			{"s6-svc", tc.verb, filepath.Join(dir, "automation")},
 			{"s6-svc", tc.verb, filepath.Join(dir, "ha-nina")},
+			{"s6-svc", tc.verb, filepath.Join(dir, "tuya")},
 		}
 		if got := runner.got(); !slices.EqualFunc(got, want, slices.Equal[[]string]) {
 			t.Fatalf("Execute(%s) ran %#v, want %#v", tc.action, got, want)
@@ -291,4 +292,31 @@ func TestContainerSharesTheBusyLock(t *testing.T) {
 
 	close(runner.release)
 	wg.Wait()
+}
+
+func TestContainerServiceLoopReturnsAnUnreadableDirectoryError(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runner := &containerRunner{}
+	executor := NewContainerExecutor(runner, ContainerOptions{ServiceDir: file})
+	if err := executor.Execute(context.Background(), StopServices); err == nil {
+		t.Fatal("Execute(StopServices) on an unreadable directory = nil, want an error")
+	}
+	if got := runner.got(); len(got) != 0 {
+		t.Fatalf("unreadable directory ran %#v, want no calls", got)
+	}
+}
+
+func TestContainerServiceLoopWithoutDirectoryChecksOnlyFixedNames(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "missing")
+	runner := &containerRunner{}
+	executor := NewContainerExecutor(runner, ContainerOptions{ServiceDir: dir})
+	if err := executor.Execute(context.Background(), StopServices); err != nil {
+		t.Fatalf("Execute(StopServices) without directory = %v, want nil", err)
+	}
+	if got := runner.got(); len(got) != 0 {
+		t.Fatalf("missing directory ran %#v, want no calls", got)
+	}
 }

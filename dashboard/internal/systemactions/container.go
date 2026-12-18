@@ -136,8 +136,12 @@ func (b *containerBackend) s6(ctx context.Context, verb, name string) error {
 // order. A failure does not stop the loop, the names of the failed services
 // are reported at the end.
 func (b *containerBackend) eachService(ctx context.Context, verb string) error {
+	names, err := b.enabledServices()
+	if err != nil {
+		return err
+	}
 	var failed []string
-	for _, name := range b.enabledServices() {
+	for _, name := range names {
 		if err := b.s6(ctx, verb, name); err != nil {
 			failed = append(failed, name)
 		}
@@ -149,15 +153,20 @@ func (b *containerBackend) eachService(ctx context.Context, verb string) error {
 }
 
 // enabledServices lists the managed services that are enabled, sorted by name.
-// An unreadable service directory leaves out the ha- services only.
-func (b *containerBackend) enabledServices() []string {
+// A missing service directory leaves out the ha- services. Any other read
+// error is returned.
+func (b *containerBackend) enabledServices() ([]string, error) {
 	candidates := append([]string(nil), managedFixedServices...)
-	if entries, err := os.ReadDir(b.opts.ServiceDir); err == nil {
+	entries, err := os.ReadDir(b.opts.ServiceDir)
+	switch {
+	case err == nil:
 		for _, entry := range entries {
 			if haServiceDirPattern.MatchString(entry.Name()) {
 				candidates = append(candidates, entry.Name())
 			}
 		}
+	case !errors.Is(err, os.ErrNotExist):
+		return nil, fmt.Errorf("read service directory: %w", err)
 	}
 	var enabled []string
 	for _, name := range candidates {
@@ -166,7 +175,7 @@ func (b *containerBackend) enabledServices() []string {
 		}
 	}
 	sort.Strings(enabled)
-	return enabled
+	return enabled, nil
 }
 
 // serviceEnabled reports whether the service directory exists and has no down
