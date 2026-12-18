@@ -145,7 +145,7 @@ checks_installed() {
 
   # Oberflaeche: die Skripte der Update-Leiste und der Einfuehrung (Neues erkunden
   # ersetzt den Neuerungen-Dialog) werden ausgeliefert, und die Basisseite bindet sie ein.
-  for asset in js/update-bar.js js/onboarding.js; do
+  for asset in js/shared/update-bar.js js/onboarding/onboarding.js; do
     if api "$BASE/static/$asset" > /dev/null; then
       echo "  OK   Asset $asset wird ausgeliefert"
     else

@@ -69,3 +69,8 @@ The dashboard also stores backup archives under `data_dir/backups` and stages th
 - [Reverse proxy subpath](../docs/operating/reverse-proxy.md) documents `internal/basepath`: how a proxy-supplied prefix reaches templates, JS and cookies, and the rule that template URLs arrive prefixed while JS literals prefix themselves.
 - [Layout editor notes](../docs/_internal/layout-editor.md) cover what a new overview card type needs, including the rule that its live values come from an SSE push branch and are patched in place, never through the fragment swap.
 - If the target is online, it is reachable at its configured hostname or LAN IP on port 8080.
+
+## Web UI file layout
+
+- New scripts go into an area folder under `internal/webui/static/js/` (`core`, `shared`, `devices`, `automations`, `devicemap`, `energy`, `history`, `onboarding`, `monitoring`, `settings`, `users`, `pages`). The root of `static/js/` stays empty, `TestScriptsLiveInAreaFolders` fails otherwise.
+- Tests mirror the areas under `test/unit/<area>/`. Tests resolve web UI paths only through `test/helpers/paths.mjs`, never relative to their own location.
