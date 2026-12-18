@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.6-pre.18 (2026-12-07)
+## v0.12.6-pre.19 (2026-12-07)
 
 ### Features
 
@@ -18,10 +18,14 @@
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
 - **dashboard:** add the feature list per form (#348) (ac61d12)
+- **config:** add an optional exchange broker section (9bd7319)
+- **dashboard:** add address prefix helpers for the source connection (455e30f)
+- **dashboard:** give source addresses an origin prefix (c9aa5dc)
+- **dashboard:** add a publish router and the exchange connection config (9fd2242)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** run system actions through s6 in the container forms (7171745)
 - **dashboard:** read the service state from systemd or s6 (43a40bd)
 - **dashboard:** pick the system backend by form (eec8aed)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** hide permissions the form does not have (0091315)
 - **dashboard:** answer routes of missing features with feature_not_available (7b2f03a)
 - **dashboard:** drop onboarding and tour steps of missing features (c849629)
@@ -93,10 +97,11 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
-- **dashboard:** report an unreadable s6 service directory (1f30e75)
+- **dashboard:** keep a foreign energy node out of the own balance (f3bad2d)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** report an unreadable s6 service directory (1f30e75)
 - **dashboard:** keep unavailable permissions in the guest and HA presets (fedaf70)
 - **dashboard:** keep the runtime sweep running on every form (830c353)
 - **dashboard:** show the copied state on the path rows (c60f4cc)
@@ -135,9 +140,10 @@
 ### Refactors
 
 - **webui:** area folders for scripts and tests (#345) (b708941)
-- **dashboard:** move the helper calls behind a systemd backend (c9b199e)
-- **dashboard:** run system actions and service state through backends (#349)
+- **dashboard:** run system actions and service state through backends (#349) (1b6c3fe)
+- **dashboard:** split device source and exchange connections (#350)
 - move dashboard system files and group release and HA scripts (#342) (fceffaf)
+- **dashboard:** move the helper calls behind a systemd backend (c9b199e)
 - **webui:** move scripts into area folders (56bb7c2)
 - **dashboard:** remove the routes that changed the dashboard's own broker connection (b4cc556)
 - **dashboard:** take the broker connection from config.json only (1235296)
@@ -158,6 +164,7 @@
 
 ### Tests
 
+- **smoke:** run the add-on with a source and an exchange broker (5b5441a)
 - **dashboard:** pages of every form call only routes that exist there (370d57c)
 - **dashboard:** add a path helper for the web UI scripts (a1c7bba)
 - **dashboard:** resolve web UI paths through one helper (f39bfab)

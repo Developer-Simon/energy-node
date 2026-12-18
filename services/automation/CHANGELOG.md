@@ -1,10 +1,16 @@
 # Changelog
 
-## v0.8.1-pre.1 (2026-12-13)
+## v0.8.1-pre.2 (2026-12-18)
 
 ### Features
 
 - **automations:** forward notifications to Home Assistant (#334) (f3b7731)
+- **automation:** add a topic router for source and exchange (879cead)
+- **automation:** split device source and exchange connections (ef5ea5e)
+
+### Refactors
+
+- **dashboard:** split device source and exchange connections (#350)
 
 ## v0.8.0 (2026-12-02)
 
