@@ -371,3 +371,43 @@ func TestCompanionStatusReportsPendingCodeExpiry(t *testing.T) {
 		t.Fatal("an expired code must not be reported")
 	}
 }
+
+// TestIngressSessionNeedsNoPairing: a Home Assistant user who comes in through
+// the add-on ingress gets a session without any companion pairing.
+func TestIngressSessionNeedsNoPairing(t *testing.T) {
+	m := mustManager(t, filepath.Join(t.TempDir(), "users.json"), "", "")
+	session, err := m.IngressSession(HAIdentity{UserID: "ha-1", Username: "maria", Name: "Maria", Admin: true})
+	if err != nil {
+		t.Fatalf("IngressSession without pairing: %v", err)
+	}
+	if session.Via != ViaIngress {
+		t.Fatalf("Via = %q, want %q", session.Via, ViaIngress)
+	}
+	if session.User.Source != SourceHomeAssistant || session.User.HAUserID != "ha-1" {
+		t.Fatalf("session user = %+v, want the HA account ha-1", session.User)
+	}
+	if _, ok := m.Session(session.Token); !ok {
+		t.Fatal("ingress session must be found by its token")
+	}
+}
+
+// TestIngressSessionRefusesDisabledAccount: a disabled account gets no session.
+func TestIngressSessionRefusesDisabledAccount(t *testing.T) {
+	m := mustManager(t, filepath.Join(t.TempDir(), "users.json"), "", "")
+	addHAAccount(t, m, HAAccount{HAUserID: "ha-1", Username: "maria", Disabled: true})
+	if _, err := m.IngressSession(HAIdentity{UserID: "ha-1", Username: "maria"}); !errors.Is(err, ErrAccountDisabled) {
+		t.Fatalf("err = %v, want ErrAccountDisabled", err)
+	}
+}
+
+// TestIngressSessionIsTrustedOverHTTP: an ingress session counts as trusted
+// without HTTPS, like a companion session with the HTTP opt-in.
+func TestIngressSessionIsTrustedOverHTTP(t *testing.T) {
+	m := mustManager(t, filepath.Join(t.TempDir(), "users.json"), "", "")
+	if !m.Trusted(Session{Via: ViaIngress}, false) {
+		t.Fatal("ingress session must be trusted over HTTP")
+	}
+	if m.Trusted(Session{}, false) {
+		t.Fatal("local session must not be trusted over HTTP")
+	}
+}

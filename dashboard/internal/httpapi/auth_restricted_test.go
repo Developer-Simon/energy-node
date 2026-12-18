@@ -47,22 +47,19 @@ func createRestrictedTestAccount(t *testing.T, manager *auth.Manager, username s
 func loginWithRoles(t *testing.T, router http.Handler, manager *auth.Manager, username string, roles []string) (*http.Cookie, string) {
 	t.Helper()
 	createRestrictedTestAccount(t, manager, username, roles)
-	body := fmt.Sprintf(`{"username":%q,"password":%q}`, username, restrictedTestPassword)
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(body))
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("X-Forwarded-Proto", "https")
-	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("HTTPS login of %s status %d: %s", username, recorder.Code, recorder.Body.String())
+	return directSession(t, manager, username, restrictedTestPassword)
+}
+
+// directSession signs username in over HTTPS through the manager, the same
+// login the handler calls, and returns the session cookie and CSRF token. It
+// does not depend on the login route, which the add-on form does not offer.
+func directSession(t *testing.T, manager *auth.Manager, username, password string) (*http.Cookie, string) {
+	t.Helper()
+	session, err := manager.Login(username, password, true)
+	if err != nil {
+		t.Fatalf("login of %s: %v", username, err)
 	}
-	var session struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.NewDecoder(recorder.Body).Decode(&session); err != nil {
-		t.Fatal(err)
-	}
-	return recorder.Result().Cookies()[0], session.CSRFToken
+	return &http.Cookie{Name: sessionCookieName(true), Value: session.CookieValue()}, session.CSRFToken
 }
 
 // loginOverHTTP logs in without X-Forwarded-Proto and returns the cookie the

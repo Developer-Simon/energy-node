@@ -1248,7 +1248,7 @@ func mastheadFrom(value settings.Settings) mastheadView {
 // secure: the form stays usable there, and the page explains the reduced
 // functionality instead of disabling it. guestAccess shows the guest button;
 // without it the page offers only the sign-in form.
-func Login(overHTTP bool, store *settings.Store, adminAuthWarningKey string, haPaired, guestAccess bool) http.Handler {
+func Login(overHTTP bool, store *settings.Store, adminAuthWarningKey string, haPaired, guestAccess, localUsers bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		theme := settings.ThemeMint
 		showLanguageSwitch := true
@@ -1264,7 +1264,7 @@ func Login(overHTTP bool, store *settings.Store, adminAuthWarningKey string, haP
 		}
 		lang := localize.Resolve(r, translator.Languages())
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		data := map[string]any{"OverHTTP": overHTTP, "BasePath": basepath.From(r), "Theme": theme, "AdminAuthWarningKey": adminAuthWarningKey, "HAPaired": haPaired, "GuestAccess": guestAccess, "Lang": lang, "Languages": translator.Options(lang), "ShowLanguageSwitch": showLanguageSwitch, "DashboardTitle": title, "BrandIcon": makeIcon("mdi:lightning-bolt", iconPaths["mdi:lightning-bolt"], false).SVG}
+		data := map[string]any{"OverHTTP": overHTTP, "BasePath": basepath.From(r), "Theme": theme, "AdminAuthWarningKey": adminAuthWarningKey, "HAPaired": haPaired, "GuestAccess": guestAccess, "LocalUsers": localUsers, "Lang": lang, "Languages": translator.Options(lang), "ShowLanguageSwitch": showLanguageSwitch, "DashboardTitle": title, "BrandIcon": makeIcon("mdi:lightning-bolt", iconPaths["mdi:lightning-bolt"], false).SVG}
 		if err := loginSets.get(lang).ExecuteTemplate(w, "login", data); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}

@@ -956,7 +956,8 @@
     async logout() {
       this.loading = true;
       try {
-        await requestJSON('/api/v1/auth/logout', {method: 'POST'});
+        const logoutPath = window.apiIf('local_users', '/api/v1/auth/logout');
+        if (logoutPath) await requestJSON(logoutPath, {method: 'POST'});
         window.location.assign(`${window.__DASHBOARD_BASE_PATH__ || ''}/`);
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');

@@ -104,14 +104,14 @@
     {{if .AdminAuthWarningKey}}<p class="admin-auth-warning" role="alert">{{/* i18n-keys: login.admin_auth_unavailable */}}{{t .AdminAuthWarningKey}}</p>{{end}}
     <p>{{if .OverHTTP}}{{t "login.http_hint"}}{{else if .GuestAccess}}{{t "login.prompt"}}{{else}}{{t "login.prompt_no_guest"}}{{end}}</p>
     {{if and .OverHTTP .HAPaired}}<p>{{t "login.http_ha_hint"}}</p>{{end}}
-    <form id="login-form">
+    {{if .LocalUsers}}<form id="login-form">
       <label>{{t "login.username"}} <input autocapitalize="none" spellcheck="false" name="username" autocomplete="username" required></label>
       <label>{{t "login.password"}} <input name="password" type="password" autocomplete="current-password" required></label>
       <div class="actions">
         <button type="submit"><span class="spinner" aria-hidden="true"></span>{{t "login.submit"}}</button>
         {{if .GuestAccess}}<button class="secondary" id="guest-login" type="button"><span class="spinner" aria-hidden="true"></span>{{t "login.guest"}}</button>{{end}}
       </div>
-    </form>
+    </form>{{end}}
     <div class="message" id="login-message" role="alert" data-failed="{{t "login.request_failed"}}"></div>
   </main>
   <script src="{{.BasePath}}/static/js/core/i18n.js?v=5"></script>

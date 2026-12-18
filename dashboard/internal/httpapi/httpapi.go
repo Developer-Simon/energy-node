@@ -150,8 +150,10 @@ type RouterDependencies struct {
 	ConfigReloader    ConfigReloader
 	ApplyLiveConfig   func(appconfig.Config)
 	// RestartLedger merkt die Dienste mit ausstehendem Neustart, geteilt mit PerformanceDeps.
-	RestartLedger      *RestartLedger
-	Auth               *auth.Manager
+	RestartLedger *RestartLedger
+	Auth          *auth.Manager
+	// Ingress schaltet die Anmeldung über Home Assistant ein (Add-on). nil heisst: aus.
+	Ingress            *IngressOptions
 	SystemActions      SystemActionExecutor
 	DeviceFilter       *devicefilter.Store
 	DeviceActions      DeviceActioner
@@ -346,7 +348,12 @@ func NewRouterWithStorageHealthAndRuntimeCache(reg *registry.Registry, configs *
 }
 
 func NewAuthenticatedRouter(reg *registry.Registry, configs *config.Manager, store *settings.Store, probe tinytuya.Prober, credentialStore *tinytuya.CredentialStore, publisher CommandPublisher, storageProvider storagehealth.Provider, cache runtimecache.StatusProvider, dependencies RouterDependencies) http.Handler {
-	return authMiddleware(dependencies.Auth, store, dependencies.AdminAuthWarningKey, NewRouterWithDependencies(reg, configs, store, probe, credentialStore, publisher, storageProvider, cache, dependencies))
+	localUsers := dependencies.FeatureSet.Has(features.LocalUsers)
+	handler := authMiddleware(dependencies.Auth, store, dependencies.AdminAuthWarningKey, localUsers, NewRouterWithDependencies(reg, configs, store, probe, credentialStore, publisher, storageProvider, cache, dependencies))
+	if dependencies.Ingress != nil {
+		handler = ingressAuth(dependencies.Auth, *dependencies.Ingress, handler)
+	}
+	return handler
 }
 
 func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, store *settings.Store, probe tinytuya.Prober, credentialStore *tinytuya.CredentialStore, publisher CommandPublisher, storageProvider storagehealth.Provider, cache runtimecache.StatusProvider, dependencies RouterDependencies) *http.ServeMux {
@@ -614,7 +621,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	return g.ServeMux()
 }
 
-func authMiddleware(manager *auth.Manager, store *settings.Store, adminAuthWarningKey string, next http.Handler) http.Handler {
+func authMiddleware(manager *auth.Manager, store *settings.Store, adminAuthWarningKey string, localUsers bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if manager == nil || strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/i18n/") || strings.HasPrefix(r.URL.Path, "/api/v1/auth/") || strings.HasPrefix(r.URL.Path, companionPrefix) {
 			next.ServeHTTP(w, r)
@@ -633,7 +640,7 @@ func authMiddleware(manager *auth.Manager, store *settings.Store, adminAuthWarni
 			}
 		}
 		if r.URL.Path == "/" && r.Method == http.MethodGet {
-			webui.Login(!secureRequest, store, adminAuthWarningKey, manager.CompanionStatus().Paired, manager.GuestAccessEnabled()).ServeHTTP(w, r)
+			webui.Login(!secureRequest, store, adminAuthWarningKey, manager.CompanionStatus().Paired, manager.GuestAccessEnabled(), localUsers).ServeHTTP(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {

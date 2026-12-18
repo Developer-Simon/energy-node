@@ -31,6 +31,13 @@ var (
 // The start page reads Features, the routes read FeatureSet.
 func newPageTestRouter(t *testing.T, set features.Set) http.Handler {
 	t.Helper()
+	router, _ := pageTestRouter(t, set)
+	return router
+}
+
+// pageTestRouter is newPageTestRouter and also returns the manager of the router.
+func pageTestRouter(t *testing.T, set features.Set) (http.Handler, *auth.Manager) {
+	t.Helper()
 	manager, err := auth.NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +45,7 @@ func newPageTestRouter(t *testing.T, set features.Set) http.Handler {
 	client := netmgr.NewClient(nil, "/usr/local/bin/energy-node-dashboard-system-action", t.TempDir())
 	auth.SetFeatureCheck(func(f string) bool { return set.Has(features.Feature(f)) })
 	t.Cleanup(func() { auth.SetFeatureCheck(nil) })
-	return NewAuthenticatedRouter(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, nil, nil, nil, nil, RouterDependencies{Auth: manager, Network: client, FeatureSet: set, Features: set.Map()})
+	return NewAuthenticatedRouter(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, nil, nil, nil, nil, RouterDependencies{Auth: manager, Network: client, FeatureSet: set, Features: set.Map()}), manager
 }
 
 // settingsSubpageNames reads the keys of settingsSubpagePages from the webui source.
@@ -96,8 +103,8 @@ func TestPagesUseOnlyAvailableRoutes(t *testing.T) {
 	for _, form := range []features.Form{features.FormPi, features.FormAddon, features.FormCompose} {
 		t.Run(string(form), func(t *testing.T) {
 			set := features.Build(features.Inputs{Form: form})
-			router := newPageTestRouter(t, set)
-			cookie, _ := sessionFor(t, router, "admin", usersAdminPassword)
+			router, manager := pageTestRouter(t, set)
+			cookie, _ := directSession(t, manager, "admin", usersAdminPassword)
 
 			start := getPage(t, router, cookie, "/")
 			bodies := []string{start}

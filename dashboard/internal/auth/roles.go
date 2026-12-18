@@ -111,7 +111,7 @@ var roleCatalog = []RoleInfo{
 	{Key: RoleBackupImport, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleBackupSecrets, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleStorageManage, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "storage"},
-	{Key: RoleHTTPLogin, Category: CategorySystem},
+	{Key: RoleHTTPLogin, Category: CategorySystem, Feature: "local_users"},
 }
 
 // featureCheck sagt, ob eine Funktion auf diesem Knoten angeboten wird. nil
