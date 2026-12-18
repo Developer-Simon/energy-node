@@ -74,7 +74,7 @@ sys.exit(0 if json.load(sys.stdin)["job"]["err"] == "" else 1)
 '; then
       echo "  OK   Einrichten ist ohne Fehler durchgelaufen"
     else
-      echo "  FEHL Einrichten meldet einen Fehler"; FAILED=1; return
+      echo "  FEHL Einrichten meldet einen Fehler: $(api "$BASE/api/v1/storage/status" | python3 -c 'import json, sys; print(json.load(sys.stdin)["job"])')"; FAILED=1; return
     fi
   else
     echo "  FEHL Einrichten ist nach 120 s nicht fertig"; FAILED=1; return
