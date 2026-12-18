@@ -951,3 +951,99 @@ test('learningCategory() names habit, energy and reliability by the group names,
   assert.equal(made.page.learningCategory('switch_time'), de['performance.js.learning.category_other']);
   assert.equal(made.page.learningCategory('brand_new'), de['performance.js.learning.category_other']);
 });
+
+// ---- Compute time per round ------------------------------------------------
+
+const ROUND_LEARNING = { ...LEARNING, round_setting: 0, round_s: 2, round_suggest: 0 };
+
+test('pickRound() only drafts the round: reset() drops it and changed() follows it', async () => {
+  const made = await loadedPage({ learning: ROUND_LEARNING });
+  assert.equal(made.page.changed(), false);
+  made.page.pickRound(10);
+  assert.equal(made.page.roundSel, 10);
+  assert.equal(made.page.roundChanged(), true);
+  assert.equal(made.page.changed(), true);
+  made.page.reset();
+  assert.equal(made.page.roundSel, null);
+  assert.equal(made.page.changed(), false);
+  made.page.pickRound(0);
+  assert.equal(made.page.roundChanged(), false, 'automatic is the saved value, so no change');
+});
+
+test('apply() with a level and a round draft writes both fields in one PUT', async () => {
+  const calls = [];
+  const { fetchImpl } = learningRoutes(calls);
+  const made = createPerformancePage({ fetchImpl });
+  await made.page.load();
+  made.page.pickLearning('full');
+  made.page.pickRound(20);
+  await made.page.requestApply();
+  const puts = calls.filter((call) => call.method === 'PUT');
+  assert.equal(puts.length, 1, 'one settings write');
+  assert.deepEqual(JSON.parse(puts[0].body), { ...SETTINGS_DOC, learning_level: 'full', learning_round_seconds: 20 });
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 0);
+  assert.equal(made.page.roundSel, null, 'the round draft is cleared after the save');
+});
+
+test('apply() with a round draft alone writes only learning_round_seconds', async () => {
+  const calls = [];
+  const { fetchImpl } = learningRoutes(calls);
+  const made = createPerformancePage({ fetchImpl });
+  await made.page.load();
+  made.page.pickRound(5);
+  await made.page.requestApply();
+  const puts = calls.filter((call) => call.method === 'PUT');
+  assert.equal(puts.length, 1);
+  assert.deepEqual(JSON.parse(puts[0].body), { ...SETTINGS_DOC, learning_round_seconds: 5 });
+  assert.equal(made.page.confirming, false);
+});
+
+test('apply() with a round draft and no setup right writes nothing and keeps the draft', async () => {
+  const calls = [];
+  const { fetchImpl } = learningRoutes(calls, { csrf_token: 'tok', edit_setup: false });
+  const made = createPerformancePage({ fetchImpl });
+  await made.page.load();
+  made.page.pickRound(10);
+  await made.page.apply();
+  assert.equal(calls.filter((call) => call.method === 'PUT').length, 0);
+  assert.equal(made.page.roundSel, 10, 'the draft stays for a later try');
+  assert.equal(made.stores.toasts.items.at(-1).severity, 'critical');
+});
+
+test('learningEstimate() with a round draft scales by the budget ratio, a fixed round makes a level change factor 1', async () => {
+  const made = await loadedPage({ learning: { ...LEARNING, setting: 'eco', level: 'eco', share: 0.01 } });
+  made.page.pickRound(10);
+  const estimate = made.page.learningEstimate();
+  assert.ok(Math.abs(estimate.estimate - 0.05) < 1e-9, 'eco 2 s to 10 s is factor 5');
+  const fixed = await loadedPage({ learning: { ...LEARNING, setting: 'eco', level: 'eco', round_setting: 10, share: 0.01 } });
+  fixed.page.pickLearning('full');
+  assert.equal(fixed.page.learningEstimate().estimate, 0.01, 'a fixed round is the same budget on every level');
+});
+
+test('roundSteps() lists automatic with the budget of the resolved level, then the fixed seconds', async () => {
+  const made = await loadedPage({ learning: { ...ROUND_LEARNING, round_suggest: 10 } });
+  const steps = made.page.roundSteps();
+  assert.equal(JSON.stringify(steps.map((step) => step.id)), '[0,2,5,10,20,45]');
+  assert.equal(steps[0].label, de['performance.js.learning.round.auto'].replace('{seconds}', '2'));
+  assert.equal(steps[3].label, de['performance.js.learning.round.value'].replace('{seconds}', '10'));
+  assert.equal(made.page.roundSuggest(), 10);
+  assert.equal(made.page.roundSuggestText(), de['performance.js.learning.round.suggest']);
+  const none = await loadedPage({ learning: ROUND_LEARNING });
+  assert.equal(none.page.roundSuggest(), null, 'no suggestion, no marked button');
+  assert.equal(none.page.roundSuggestText(), '');
+});
+
+test('overloadNote() is empty without overload, names each detector once and gives the seconds only with a suggestion', async () => {
+  const none = await loadedPage({ learning: { ...LEARNING, overload: [] } });
+  assert.equal(none.page.overloadNote(), '');
+  const overload = [
+    { detector: 'switch_time', device: 'a', need_ms: 900 },
+    { detector: 'switch_time', device: 'b', need_ms: 800 },
+    { detector: 'baseload', device: '', need_ms: 0 },
+  ];
+  const names = `${de['automations.learn.detector.switch_time']}, ${de['automations.learn.detector.baseload']}`;
+  const withSuggest = await loadedPage({ learning: { ...LEARNING, overload, round_setting: 2, round_s: 2, round_suggest: 10 } });
+  assert.equal(withSuggest.page.overloadNote(), de['performance.js.learning.overload'].replace('{names}', names).replace('{seconds}', '10'));
+  const max = await loadedPage({ learning: { ...LEARNING, overload } });
+  assert.equal(max.page.overloadNote(), de['performance.js.learning.overload_max'].replace('{names}', names));
+});

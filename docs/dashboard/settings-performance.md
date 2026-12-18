@@ -104,3 +104,16 @@ so, and the choice stays possible.
 When the share stays below half of the target for 7 days in a row, the page marks
 the next higher level as suggested. Selecting it puts it into the draft like any
 other level.
+
+Below the levels, the row **Compute time per round** sets how many seconds one
+learning round may compute. **Automatic** takes the budget of the level, which is
+2 seconds on Economical, 10 seconds on Balanced and 60 seconds on Full. The fixed
+values are 2, 5, 10, 20 and 45 seconds. A fixed value is the same on every level,
+so a higher level does not raise the estimate then. The round is saved with
+**Apply** like the level.
+
+When an evaluation does not fit into a round, the learning pauses it and the page
+names it under the rows. If a larger round would let all of them fit, the button
+of that value is marked, and its title says that this value fits every evaluation
+again. Without such a value, the page says that these evaluations need more time
+than this node can give per round.

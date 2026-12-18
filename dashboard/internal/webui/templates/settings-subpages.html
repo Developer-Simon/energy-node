@@ -152,7 +152,7 @@
           <div class="pf-row-name">
             <div class="pf-row-head">
               <span class="pf-row-title">{{t "performance.ui.learning.title"}}</span>
-              <span class="pf-pill" x-show="learningChanged()">{{t "performance.ui.learning.changed"}}</span>
+              <span class="pf-pill" x-show="learningChanged() || roundChanged()">{{t "performance.ui.learning.changed"}}</span>
             </div>
             <span class="pf-row-sub" x-text="learningSummary()"></span>
           </div>
@@ -169,8 +169,23 @@
               </button>
             </template>
           </div>
+          <span class="pf-row-sub">{{t "performance.ui.learning.round"}}</span>
+          <div class="pf-steps pf-steps-levels pf-steps-round" role="group" x-bind:aria-label="$t('performance.ui.learning.round')" data-tour="performance-learning-round">
+            <template x-for="step in roundSteps()" x-bind:key="step.id">
+              <button type="button" class="pf-step pf-step-level"
+                      x-bind:class="{ 'pf-step-sel': step.id === roundSetting() }"
+                      x-bind:aria-pressed="step.id === roundSetting() ? 'true' : 'false'"
+                      x-bind:title="step.id === roundSuggest() ? roundSuggestText() : null"
+                      x-bind:aria-label="step.id === roundSuggest() ? step.label + '. ' + roundSuggestText() : null"
+                      x-on:click="pickRound(step.id)">
+                <span x-text="step.label"></span>
+                <span class="pf-step-dot" x-show="step.id === roundSuggest()" aria-hidden="true"></span>
+              </button>
+            </template>
+          </div>
           <div class="pf-notes">
             <span data-tone="warn" x-show="learningOverNote()" x-text="learningOverNote()"></span>
+            <span data-tone="warn" x-show="overloadNote()" x-text="overloadNote()"></span>
           </div>
         </div>
       </div>
