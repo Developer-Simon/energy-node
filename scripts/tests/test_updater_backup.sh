@@ -72,7 +72,7 @@ run_case() {
   EN_UPDATER_JOB_DIR="$dir" EN_UPDATER_VERIFY="$verify_stub" EN_UPDATER_PUBKEY="$pubkey" \
     EN_UPDATER_STATE_DIR="$dir/state" EN_UPDATER_TARGET="$tmp/absent-target.json" \
     EN_ROOT="$tmp/root" \
-    bash "$repo/dashboard/energy-node-updater.sh" \
+    bash "$repo/dashboard/system/bin/energy-node-updater.sh" \
     || fail "updater exited non-zero ($name): $(cat "$dir/log" 2>/dev/null)"
 }
 

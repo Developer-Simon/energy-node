@@ -111,7 +111,7 @@ test('labels come from the catalog; an unknown kind or group type falls back gra
 });
 
 test('every commit type the generator can produce has a group label in both catalogs', () => {
-  // scripts/generate_changelog.sh LABELS: feat fix refactor perf docs test style chore dev build ci other
+  // scripts/release/generate_changelog.sh LABELS: feat fix refactor perf docs test style chore dev build ci other
   for (const lang of ['de', 'en']) {
     const catalog = realCatalog(lang);
     for (const type of ['feat', 'fix', 'refactor', 'perf', 'docs', 'test', 'style', 'chore', 'dev', 'build', 'ci', 'other']) {

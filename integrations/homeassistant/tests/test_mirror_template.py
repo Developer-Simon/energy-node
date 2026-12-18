@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "release"))
 import check_mirror_manifest
 
 
@@ -59,7 +59,7 @@ def test_validate_workflow_runs_hacs_and_hassfest(component):
 def test_check_mirror_manifest_passes(component):
     import subprocess
     result = subprocess.run(
-        [sys.executable, "scripts/check_mirror_manifest.py", "--component", component],
+        [sys.executable, "scripts/release/check_mirror_manifest.py", "--component", component],
         cwd=Path(__file__).resolve().parents[3],
         capture_output=True,
     )

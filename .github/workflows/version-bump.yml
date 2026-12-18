@@ -5,7 +5,7 @@ name: Version bump
 #   1. the per-component patch bump (scripts/version/bump-patch.sh), committed
 #      as "chore(release): bump component versions" -- the bump the pre-commit
 #      hook used to do before `main` became PR-protected;
-#   2. the per-component CHANGELOG.md files (scripts/generate_changelog.sh),
+#   2. the per-component CHANGELOG.md files (scripts/release/generate_changelog.sh),
 #      committed as "docs(changelog): update changelogs".
 #   3. the English (copied from its changelog entries when missing) and German highlight texts of the PR description
 #      (changelog/highlights/<PR>.json, scripts/build/highlight_translations.py
@@ -56,7 +56,7 @@ jobs:
       # the job still runs, in check-only mode.
       HAS_TOKEN: ${{ secrets.BUMP_TOKEN != '' }}
       BASE_REF: origin/${{ github.event.pull_request.base.ref }}
-      # The PR's own changelog entry (scripts/generate_changelog.sh, "PR-Kontext"):
+      # The PR's own changelog entry (scripts/release/generate_changelog.sh, "PR-Kontext"):
       # the squash commit does not exist yet, so number, title and description
       # stand in for it. Passed through env, never interpolated into a script.
       CHANGELOG_PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -65,7 +65,7 @@ jobs:
       EVENT_ACTION: ${{ github.event.action }}
       # generate_changelog.sh targets. "ha-integration" is intentionally left
       # out: its version stream is manifest.json (v0.2.x) and it has its own
-      # HACS/mirror release flow (scripts/publish_mirror.sh); the repo-wide
+      # HACS/mirror release flow (scripts/release/publish_mirror.sh); the repo-wide
       # v0.5.x tags would otherwise carve bogus sections into its changelog.
       CHANGELOG_TARGETS: >-
         dashboard common battery_soc_core
@@ -118,9 +118,9 @@ jobs:
           echo "::warning::BUMP_TOKEN secret is not set - running in check-only mode." \
             "Create a fine-grained PAT (contents: write) and save it as BUMP_TOKEN" \
             "so this workflow can push the changelog and version bump automatically."
-          for t in $CHANGELOG_TARGETS; do scripts/generate_changelog.sh "$t"; done
+          for t in $CHANGELOG_TARGETS; do scripts/release/generate_changelog.sh "$t"; done
           git diff --quiet -- '*CHANGELOG.md' \
-            || echo "::warning::component changelogs are stale - run scripts/generate_changelog.sh"
+            || echo "::warning::component changelogs are stale - run scripts/release/generate_changelog.sh"
           git checkout -- '*CHANGELOG.md'
           scripts/version/bump-patch.sh --check "$BASE_REF"
 
@@ -146,7 +146,7 @@ jobs:
           # highlight texts of the PR description go into the same
           # commit (changelog/highlights/<PR>.json), so the guard above still
           # recognises it as a bot commit.
-          for t in $CHANGELOG_TARGETS; do scripts/generate_changelog.sh "$t"; done
+          for t in $CHANGELOG_TARGETS; do scripts/release/generate_changelog.sh "$t"; done
           python3 scripts/build/highlight_translations.py sync --repo . \
             --pr "$CHANGELOG_PR_NUMBER" --body-file "$CHANGELOG_PR_BODY_FILE"
           git add -- '*CHANGELOG.md' changelog/highlights

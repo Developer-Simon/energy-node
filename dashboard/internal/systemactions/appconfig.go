@@ -11,7 +11,7 @@ import (
 
 // StagedAppConfigName ist der Dateiname, unter dem das Dashboard das neue
 // config.json in data_dir ablegt. Der root-eigene Helper-Verb apply-app-config
-// (dashboard/energy-node-dashboard-system-action) liest exakt diesen Pfad,
+// (dashboard/system/bin/energy-node-dashboard-system-action) liest exakt diesen Pfad,
 // beide Seiten muessen uebereinstimmen.
 const StagedAppConfigName = "energy-node.config.staged.json"
 

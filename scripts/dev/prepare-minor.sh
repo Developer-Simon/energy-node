@@ -170,7 +170,7 @@ git add -A
 git commit -q --allow-empty -F "${commit_file}"
 
 for target in "${CHANGELOG_TARGETS[@]}"; do
-  "${REPO_ROOT}/scripts/generate_changelog.sh" "${target}" > /dev/null
+  "${REPO_ROOT}/scripts/release/generate_changelog.sh" "${target}" > /dev/null
 done
 
 git add -A

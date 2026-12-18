@@ -90,7 +90,8 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
     # 18
     (re.compile(r"^dashboard/test/|^dashboard/package(-lock)?\.json$"), frozenset({"dashboard_js"})),
     # 19
-    (re.compile(r"^dashboard/energy-node-(updater\.sh|dashboard-system-action(\.sudoers)?)$"),
+    (re.compile(r"^dashboard/system/bin/energy-node-(updater\.sh|dashboard-system-action)$"
+                r"|^dashboard/system/energy-node-dashboard-system-action\.sudoers$"),
      DASH_ALL | frozenset({"shell", "bootstrap"})),
     # Cache-bust: die ?v=-Marken prüft dashboard-js (scripts/dev/cache_bust.py check).
     # webui.go trägt Marken und muss deshalb vor der Go-Regel 20 greifen.
@@ -153,9 +154,9 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
     # 38
     (re.compile(r"^scripts/build/"), frozenset({"shell", "bootstrap"})),
     # 39
-    (re.compile(r"^scripts/version/|^scripts/generate_changelog\.sh$"), frozenset({"python", "shell"})),
+    (re.compile(r"^scripts/version/|^scripts/release/generate_changelog\.sh$"), frozenset({"python", "shell"})),
     # 40
-    (re.compile(r"^scripts/(vendor_(core|card)|render_ha_descriptions)\.py$|^scripts/icons/"),
+    (re.compile(r"^scripts/ha/(vendor_(core|card)|render_ha_descriptions)\.py$|^scripts/icons/"),
      frozenset({"vendored"})),
     # Cache-bust: das Skript läuft in dashboard-js (check) und ist Python.
     (re.compile(r"^scripts/dev/cache_bust\.py$"), frozenset({"python", "dashboard_js"})),

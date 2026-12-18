@@ -1,6 +1,6 @@
 // AUTOMATISCH ERZEUGT - nicht von Hand aendern.
 // Quelle: dashboard/internal/webui/static/js/battery-card-core.js
-// Erneuern mit: .venv/bin/python scripts/vendor_card.py
+// Erneuern mit: .venv/bin/python scripts/ha/vendor_card.py
 // Hostunabhaengiger Kern der Batterie-Statuskarte. Er rechnet, er baut DOM -
 // und er kennt weder das Dashboard noch Home Assistant.
 //

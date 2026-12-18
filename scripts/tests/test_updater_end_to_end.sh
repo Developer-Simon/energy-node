@@ -101,7 +101,7 @@ job="$tmp/job"
 stage_job "$job"
 EN_UPDATER_JOB_DIR="$job" EN_UPDATER_VERIFY="$repo/scripts/bootstrap/verify_bundle.sh" \
   EN_UPDATER_PUBKEY="$pub" EN_UPDATER_STATE_DIR="$tmp/state" \
-  bash "$repo/dashboard/energy-node-updater.sh" \
+  bash "$repo/dashboard/system/bin/energy-node-updater.sh" \
   || fail "updater exited non-zero on a valid job" "$(cat "$job/log" 2>/dev/null)"
 grep -q '"result":"ok"' "$job/status.json" 2>/dev/null \
   || fail "an untouched, correctly signed bundle must run to completion" "$(cat "$job/status.json" 2>/dev/null)"
@@ -127,7 +127,7 @@ PY
 
 if EN_UPDATER_JOB_DIR="$job2" EN_UPDATER_VERIFY="$repo/scripts/bootstrap/verify_bundle.sh" \
    EN_UPDATER_PUBKEY="$pub" EN_UPDATER_STATE_DIR="$tmp/state2" \
-   bash "$repo/dashboard/energy-node-updater.sh"; then
+   bash "$repo/dashboard/system/bin/energy-node-updater.sh"; then
   fail "a tampered manifest.json must be rejected"
 fi
 if [ -f "$job2/log" ] && grep -q '##STEP' "$job2/log"; then
@@ -185,7 +185,7 @@ openssl pkeyutl -sign -inkey "$key" -rawin -in "$job3/bundle/manifest.json" \
 EN_WHEEL_HOSTS_TEST=127.0.0.1 EN_UPDATER_JOB_DIR="$job3" \
   EN_UPDATER_VERIFY="$repo/scripts/bootstrap/verify_bundle.sh" \
   EN_UPDATER_PUBKEY="$pub" EN_UPDATER_STATE_DIR="$tmp/state" \
-  bash "$repo/dashboard/energy-node-updater.sh" \
+  bash "$repo/dashboard/system/bin/energy-node-updater.sh" \
   || fail "updater failed with a changed wheel pin" "$(cat "$job3/log" 2>/dev/null)"
 grep -q '"result":"ok"' "$job3/status.json" 2>/dev/null \
   || fail "changed wheel pin must run to completion" "$(cat "$job3/status.json" 2>/dev/null)"

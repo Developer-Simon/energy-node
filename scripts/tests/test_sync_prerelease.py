@@ -354,7 +354,7 @@ def test_generator_failure_after_commit_resets_own_merge(tmp_path):
     # The prerelease side ships a broken generator, so it only fails after the merge commit exists.
     repo = _setup(
         tmp_path,
-        ours={"scripts/generate_changelog.sh": "#!/usr/bin/env bash\necho generator broke >&2\nexit 1\n"},
+        ours={"scripts/release/generate_changelog.sh": "#!/usr/bin/env bash\necho generator broke >&2\nexit 1\n"},
         theirs={"dashboard/other.txt": "main\n"},
     )
     head_before = _git(repo, "rev-parse", "HEAD")

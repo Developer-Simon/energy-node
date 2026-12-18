@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Test for dashboard/energy-node-dashboard-system-action wifi-connect, wifi-forget
+# Test for dashboard/system/bin/energy-node-dashboard-system-action wifi-connect, wifi-forget
 # and wifi-switch-run
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-helper_src="$here/../../dashboard/energy-node-dashboard-system-action"
+helper_src="$here/../../dashboard/system/bin/energy-node-dashboard-system-action"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -331,7 +331,7 @@ grep -qxF 'nmcli connection up id energy-node-hotspot' "$CALL_LOG" || fail "hots
 if grep -q ' connection up uuid uuid-prev' "$CALL_LOG"; then fail "hotspot: a previous WLAN connection was brought up" "$(cat "$CALL_LOG")"; fi
 
 # Case 10: wifi-switch-run is not allowed through sudo, only systemd-run starts it.
-if grep -q 'wifi-switch-run' "$here/../../dashboard/energy-node-dashboard-system-action.sudoers"; then
+if grep -q 'wifi-switch-run' "$here/../../dashboard/system/energy-node-dashboard-system-action.sudoers"; then
   fail "wifi-switch-run is in the sudoers file"
 fi
 

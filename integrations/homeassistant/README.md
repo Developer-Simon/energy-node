@@ -18,7 +18,7 @@ Where each surface gets the icon from:
 
 The vendored core is at `custom_components/battery_soc/battery_soc_core/` — see `_VENDORED.md` there. Do not edit it directly; Plan 3 automates syncs from `libs/battery_soc_core`.
 
-Field descriptions that the MQTT service offers too (capacity, cell count, calibration tunables, ...) come from `services/battery_soc/battery_soc_devices.schema.json`. `strings.json` and `translations/en.json` only hold a placeholder such as `[%schema:bank_a_capacity_ah%]`, optionally followed by an HA-only sentence. Edit the text in the schema. `scripts/publish_mirror.sh` renders the placeholders into the mirror, and the mirror's release workflow refuses to release while one is left. `.venv/bin/python scripts/render_ha_descriptions.py --check` (also run by the HA test suite and CI) checks that every shared field uses its placeholder and that each one resolves. Descriptions of HA-only fields and the German translation are maintained in the integration.
+Field descriptions that the MQTT service offers too (capacity, cell count, calibration tunables, ...) come from `services/battery_soc/battery_soc_devices.schema.json`. `strings.json` and `translations/en.json` only hold a placeholder such as `[%schema:bank_a_capacity_ah%]`, optionally followed by an HA-only sentence. Edit the text in the schema. `scripts/release/publish_mirror.sh` renders the placeholders into the mirror, and the mirror's release workflow refuses to release while one is left. `.venv/bin/python scripts/ha/render_ha_descriptions.py --check` (also run by the HA test suite and CI) checks that every shared field uses its placeholder and that each one resolves. Descriptions of HA-only fields and the German translation are maintained in the integration.
 
 ## Running Tests
 
@@ -103,7 +103,7 @@ Drift guards ensure the icon set stays in sync:
 
 ## Manifest
 
-Each integration's `manifest.json` carries the real public identifiers. `scripts/publish_mirror.sh` re-applies them from the component's `mirror/COMPONENT/release.env` when it assembles the HACS mirror.
+Each integration's `manifest.json` carries the real public identifiers. `scripts/release/publish_mirror.sh` re-applies them from the component's `mirror/COMPONENT/release.env` when it assembles the HACS mirror.
 
 ---
 
@@ -116,7 +116,7 @@ The user documentation of all three integrations lives on GitHub Pages under
 listed in [`docs/_data/nav.yml`](../../docs/_data/nav.yml). The mirror READMEs
 (`mirror/COMPONENT/README.md`) show the features and link there. Their images
 come from [`docs/images/`](../../docs/images/) through the Pages URL, so the
-mirror carries no `docs/` of its own. `scripts/check_mirror_manifest.py` fails
+mirror carries no `docs/` of its own. `scripts/release/check_mirror_manifest.py` fails
 when a README links to a Pages URL without a source file in `docs/`.
 
 ---
@@ -147,7 +147,7 @@ with a guest session and answers backfill requests from the HA recorder.
   Series with incompatible units are skipped.
 - **Distribution:** users install it through HACS from the public mirror
   `Developer-Simon/ha-energy-node-companion`, assembled by
-  `scripts/publish_mirror.sh --component energy_node_companion` or the **HA Mirror
+  `scripts/release/publish_mirror.sh --component energy_node_companion` or the **HA Mirror
   Release** workflow (see `docs/_internal/ha-mirror-release.md`).
 
 ### Dashboard in the sidebar

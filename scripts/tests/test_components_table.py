@@ -35,7 +35,7 @@ def _bash_changelog_targets():
 def _generator_targets():
     # usage() schreibt nach stderr und endet mit "|all]".
     proc = subprocess.run(
-        ["bash", str(REPO / "scripts/generate_changelog.sh"), "--help"],
+        ["bash", str(REPO / "scripts/release/generate_changelog.sh"), "--help"],
         capture_output=True, text=True,
     )
     match = re.search(r"\] \[([^\]]*)\|all\]", proc.stderr)

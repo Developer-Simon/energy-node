@@ -171,7 +171,7 @@ header. Without it, only guest access is left.
 
 `proxy_buffering off` is needed for the event stream `/api/v1/events`, for the
 same reason as the `not path /api/v1/events` exception in the
-[Caddyfile](https://github.com/Developer-Simon/energy-node/blob/main/dashboard/Caddyfile).
+[Caddyfile](https://github.com/Developer-Simon/energy-node/blob/main/dashboard/system/Caddyfile).
 Buffered SSE never reaches the browser and the live updates stop.
 
 The trailing slash in `proxy_pass http://…:8080/` already removes `/node` from

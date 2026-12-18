@@ -143,6 +143,7 @@ sys.exit(0 if "manifest" in data and any(a["area"] == "settings" for a in data["
     echo "  OK   unbeschaedigtes Archiv gibt eine Vorschau mit Bereich settings"
   else
     echo "  FEHL unbeschaedigtes Archiv: HTTP $code, keine Vorschau mit settings"; FAILED=1
+    head -c 600 "$WORK/import-good.json" | sed 's/^/       /'; echo
   fi
 
   # 5. Passwort: ohne Passwort 409, falsches 422, richtiges 200 als Vorschau.

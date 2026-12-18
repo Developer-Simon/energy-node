@@ -159,5 +159,5 @@ branch. CI (`.github/workflows/ci.yml`, the *Vendored artefacts in sync* job)
 also fails a PR that leaves the vendored `battery_soc_core` copy under
 `integrations/homeassistant/`, the vendored `battery-card-core.js` in the
 Lovelace card, or the generated `energy-node-icons.js` out of sync with their
-sources — run `.venv/bin/python scripts/vendor_core.py` / `scripts/vendor_card.py` /
+sources — run `.venv/bin/python scripts/ha/vendor_core.py` / `scripts/ha/vendor_card.py` /
 `scripts/icons/flatten_icons.py` and commit the result if any fires.

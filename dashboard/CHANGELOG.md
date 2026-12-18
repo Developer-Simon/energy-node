@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.2 (2026-12-13)
+## v0.12.3 (2026-12-18)
 
 ### Fixes
 
@@ -11,6 +11,16 @@
 - **dashboard:** report the open forecast of today (06aecb0)
 - **dashboard:** draw warmup days and today's forecast (f4ffbd3)
 - **dashboard:** show the progress of the forecast check from the first day (c013f6b)
+
+### Refactors
+
+- **dashboard:** move system files into dashboard/system (80bab04)
+- **scripts:** group release and HA scripts into folders (1d1f259)
+- move dashboard system files and group release and HA scripts (#342)
+
+### Tests
+
+- **smoke:** print the response body when the backup preview fails (f106649)
 
 ## v0.12.0 (2026-12-02)
 

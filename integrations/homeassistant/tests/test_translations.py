@@ -5,7 +5,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 BASE = Path(__file__).resolve().parents[1] / "custom_components/battery_soc"
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "scripts" / "ha"))
 import render_ha_descriptions  # noqa: E402
 
 SCHEMA_DESCRIPTIONS = render_ha_descriptions.schema_descriptions(

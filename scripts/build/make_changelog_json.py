@@ -30,7 +30,7 @@ from changelog_history import parse_version  # noqa: F401  (re-exported)
 
 SCHEMA_VERSION = 1
 
-# Umkehrung von LABELS in scripts/generate_changelog.sh.
+# Umkehrung von LABELS in scripts/release/generate_changelog.sh.
 TYPE_BY_LABEL = {
     "Features": "feat", "Fixes": "fix", "Refactors": "refactor",
     "Performance": "perf", "Documentation": "docs", "Tests": "test",
@@ -98,7 +98,7 @@ def mark_highlights(releases):
     Highlights sind, was ein Betreiber lesen soll; der Rest sind Details.
     Traegt ein Release Eintraege mit PR-Nummer, sind das seine Squash-Merges
     (bzw. die eigene Highlight-Zeile aus der PR-Nachricht, siehe
-    scripts/generate_changelog.sh): Highlight ist ein PR-Eintrag vom Typ
+    scripts/release/generate_changelog.sh): Highlight ist ein PR-Eintrag vom Typ
     feat/fix/perf. Ohne jede PR-Nummer (Abschnitte aus dem Vorgaenger-Repo)
     zaehlt jeder feat/fix/perf-Eintrag. Ein Breaking Change ist immer eins.
     """
