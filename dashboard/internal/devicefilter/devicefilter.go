@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -49,6 +50,12 @@ type Store struct {
 	path    string
 	records map[string]DeviceRecord
 	epoch   map[string]map[string]bool
+	// epochActive is true between BeginPresenceEpoch and CompletePresenceEpoch.
+	// Real changes inside an epoch only set dirty; one save happens at the end.
+	epochActive bool
+	dirty       bool
+	// saves counts successful writes of the ignore list (tests only).
+	saves int
 }
 
 func NewStore(dataDir string) *Store {
@@ -173,19 +180,29 @@ func (s *Store) MarkPresent(discovery registry.Discovery) error {
 			break
 		}
 	}
+	fresh := discoveryRecord(discovery, true, seen)
+	changed := index < 0 || !sameDiscovery(record.Discoveries[index], fresh)
 	if index < 0 {
-		record.Discoveries = append(record.Discoveries, discoveryRecord(discovery, true, seen))
+		record.Discoveries = append(record.Discoveries, fresh)
 	} else {
-		record.Discoveries[index] = discoveryRecord(discovery, true, seen)
+		record.Discoveries[index] = fresh
 	}
 	normalizeRecord(&record)
 	s.records[record.DeviceID] = record
+	if !changed {
+		return nil
+	}
+	if s.epochActive {
+		s.dirty = true
+		return nil
+	}
 	return s.saveLocked()
 }
 
 func (s *Store) BeginPresenceEpoch() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.epochActive = true
 	s.epoch = make(map[string]map[string]bool, len(s.records))
 	for deviceID, record := range s.records {
 		pending := make(map[string]bool, len(record.Discoveries))
@@ -200,6 +217,7 @@ func (s *Store) BeginPresenceEpoch() error {
 func (s *Store) CompletePresenceEpoch() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.epochActive = false
 	changed := false
 	for deviceID, pending := range s.epoch {
 		record, ok := s.records[deviceID]
@@ -219,7 +237,7 @@ func (s *Store) CompletePresenceEpoch() error {
 		s.records[deviceID] = record
 	}
 	s.epoch = make(map[string]map[string]bool)
-	if !changed {
+	if !changed && !s.dirty {
 		return nil
 	}
 	return s.saveLocked()
@@ -339,7 +357,24 @@ func (s *Store) saveLocked() error {
 	if err := temporary.Close(); err != nil {
 		return err
 	}
-	return os.Rename(temporaryName, s.path)
+	if err := os.Rename(temporaryName, s.path); err != nil {
+		return err
+	}
+	s.saves++
+	s.dirty = false
+	return nil
+}
+
+// sameDiscovery reports whether two discovery entries differ in anything
+// other than LastSeen. A timestamp-only refresh is not a real change.
+func sameDiscovery(stored, fresh DiscoveryRecord) bool {
+	return stored.Topic == fresh.Topic &&
+		stored.UniqueID == fresh.UniqueID &&
+		stored.Component == fresh.Component &&
+		stored.ObjectID == fresh.ObjectID &&
+		stored.EntityName == fresh.EntityName &&
+		stored.Present == fresh.Present &&
+		slices.Equal(stored.StateTopics, fresh.StateTopics)
 }
 
 func discoveryRecord(discovery registry.Discovery, present bool, seen time.Time) DiscoveryRecord {
