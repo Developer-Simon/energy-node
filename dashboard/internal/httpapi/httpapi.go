@@ -488,13 +488,13 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 				exists = err == nil && note != nil
 				return exists, example.Active(dependencies.DataDir, store)
 			}
-			onboardingInstalledServices := onboardingInstalled(dependencies.InstalledServices)
+			onboardingFeatures := dependencies.FeatureSet.Map()
 			var tourTargets map[string]bool
 			if dependencies.TourTargets != nil {
 				tourTargets = dependencies.TourTargets()
 			}
-			g.HandleFunc("/api/v1/onboarding", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingInstalledServices, stateDir, tourTargets, exampleState))
-			g.HandleFunc("/api/v1/onboarding/", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingInstalledServices, stateDir, tourTargets, exampleState))
+			g.HandleFunc("/api/v1/onboarding", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingFeatures, stateDir, tourTargets, exampleState))
+			g.HandleFunc("/api/v1/onboarding/", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingFeatures, stateDir, tourTargets, exampleState))
 		}
 	}
 	if dependencies.SystemActions != nil {
