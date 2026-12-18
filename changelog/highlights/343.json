@@ -1,0 +1,29 @@
+{
+  "de": {
+    "*": "Langsame Lernverfahren blockieren die anderen nicht mehr, die Rundenzeit lässt sich erhöhen"
+  },
+  "en": {
+    "*": "Slow learning methods no longer block the others, and the round time can be raised"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "view_diagnostics",
+          "page": "performance",
+          "panel": "settings-panel",
+          "target": "performance-learning-round",
+          "text": {
+            "de": "Braucht ein Lernverfahren länger als eine Runde, wird es nach drei Versuchen pausiert und blockiert die anderen nicht mehr. Hier wählst du, wie viel Rechenzeit eine Lernrunde bekommt. Das Dashboard empfiehlt die kleinste Zeit, mit der die pausierten Verfahren wieder laufen.",
+            "en": "When a learning method needs longer than one round, it is paused after three tries and no longer blocks the others. Here you choose how much compute time a learning round gets. The dashboard recommends the smallest time that lets the paused methods run again."
+          },
+          "title": {
+            "de": "Rechenzeit der Lernrunde",
+            "en": "Compute time of a learning round"
+          }
+        }
+      ]
+    }
+  }
+}

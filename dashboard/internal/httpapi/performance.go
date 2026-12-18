@@ -70,6 +70,9 @@ type PerformanceDeps struct {
 type PerformanceLearning struct {
 	Load  func() autolearn.Stats
 	State func() learnrec.State
+	// Overload gives the detectors paused because they never fit the round.
+	// Nil answers overload as an empty list.
+	Overload func() []autolearn.Blocked
 }
 
 // performanceBreakdownLimit is the number of items shown per automation group.
@@ -118,11 +121,28 @@ type performanceLearning struct {
 	PerRunMs int64                      `json:"per_run_ms"`
 	Top      []performanceLearningEntry `json:"top"`
 	Suggest  string                     `json:"suggest,omitempty"`
+	// RoundSetting is the saved round budget in seconds, 0 for the level's own.
+	RoundSetting int `json:"round_setting"`
+	// RoundS is the round budget in seconds that takes effect.
+	RoundS int `json:"round_s"`
+	// RoundSuggest is the round budget in seconds the paused detectors need,
+	// left out without a recommendation.
+	RoundSuggest int `json:"round_suggest,omitempty"`
+	// Overload lists the paused detectors, never null.
+	Overload []performanceLearningOverload `json:"overload"`
 }
 
 type performanceLearningEntry struct {
 	Detector string `json:"detector"`
 	Ms       int64  `json:"ms"`
+}
+
+// performanceLearningOverload is a detector paused because it never fit the
+// round. NeedMs is its measured run time, 0 when unknown.
+type performanceLearningOverload struct {
+	Detector string `json:"detector"`
+	Device   string `json:"device"`
+	NeedMs   int64  `json:"need_ms"`
 }
 
 // performanceLearningPart is the learning engine as a part of the dashboard
@@ -351,9 +371,13 @@ func performanceLearningBody(store *settings.Store, deps *PerformanceDeps, snap 
 		return nil, nil
 	}
 	setting := settings.LearningLevelAuto
+	round := 0
 	if store != nil {
-		if value, err := store.LoadSettings(); err == nil && value.LearningLevel != "" {
-			setting = value.LearningLevel
+		if value, err := store.LoadSettings(); err == nil {
+			if value.LearningLevel != "" {
+				setting = value.LearningLevel
+			}
+			round = value.LearningRoundSeconds
 		}
 	}
 	var state learnrec.State
@@ -367,12 +391,24 @@ func performanceLearningBody(store *settings.Store, deps *PerformanceDeps, snap 
 		share = recorded
 	}
 
+	budget := learnrec.LimitsFor(level, snap.Cores).WithRound(round).Budget
+	blocked := []autolearn.Blocked{}
+	if deps.Learning.Overload != nil {
+		blocked = append(blocked, deps.Learning.Overload()...)
+	}
 	body := &performanceLearning{
-		Setting: setting,
-		Level:   string(level),
-		Share:   share,
-		Target:  learnrec.TargetShare(level),
-		Top:     []performanceLearningEntry{},
+		Setting:      setting,
+		Level:        string(level),
+		Share:        share,
+		Target:       learnrec.TargetShare(level),
+		Top:          []performanceLearningEntry{},
+		RoundSetting: round,
+		RoundS:       int(budget / time.Second),
+		RoundSuggest: autolearn.RecommendRound(blocked, budget),
+		Overload:     make([]performanceLearningOverload, 0, len(blocked)),
+	}
+	for _, b := range blocked {
+		body.Overload = append(body.Overload, performanceLearningOverload{Detector: b.Detector, Device: b.Device, NeedMs: b.Need.Milliseconds()})
 	}
 	var total time.Duration
 	entries := make([]performanceLearningEntry, 0, len(stats.Took))
@@ -394,7 +430,8 @@ func performanceLearningBody(store *settings.Store, deps *PerformanceDeps, snap 
 		entries = entries[:performanceLearningTop]
 	}
 	body.Top = append(body.Top, entries...)
-	if next, ok := learnrec.SuggestUp(state, level, now); ok {
+	// A level change does not help while a detector is paused for the round.
+	if next, ok := learnrec.SuggestUp(state, level, now); ok && len(blocked) == 0 {
 		body.Suggest = string(next)
 	}
 	return body, part

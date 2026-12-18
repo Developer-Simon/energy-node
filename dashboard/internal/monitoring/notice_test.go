@@ -232,3 +232,64 @@ func TestCollectWithoutLocationFlagHasNoLocationNotice(t *testing.T) {
 		}
 	}
 }
+
+func findNotice(t *testing.T, got []Notice, id string) Notice {
+	t.Helper()
+	for _, n := range got {
+		if n.ID == id {
+			return n
+		}
+	}
+	t.Fatalf("no notice %q in %v", id, got)
+	return Notice{}
+}
+
+func TestCollectAddsOverloadNotice(t *testing.T) {
+	blocked := []autolearn.Blocked{
+		{Detector: "pv_model", Device: "hp", DeviceName: "Wärmepumpe", Need: 4100 * time.Millisecond},
+		{Detector: "temperature", Device: "outdoor", Need: 0},
+	}
+	got := Collect(Input{Overload: &Overload{Blocked: blocked, RoundS: 2, Suggest: 6}})
+	n := findNotice(t, got, "learn:overload")
+	if n.Source != "learn" || n.Severity != "warn" || n.Code != "overload" {
+		t.Fatalf("notice = %+v, want learn/warn/overload", n)
+	}
+	if n.Params["count"] != 2 || n.Params["round_s"] != 2.0 || n.Params["suggest"] != 6 {
+		t.Errorf("params = %v", n.Params)
+	}
+	items, ok := n.Params["items"].([]map[string]any)
+	if !ok || len(items) != 2 {
+		t.Fatalf("items = %#v", n.Params["items"])
+	}
+	if items[0]["detector"] != "pv_model" || items[0]["device"] != "Wärmepumpe" || items[0]["need_s"] != 4.1 {
+		t.Errorf("item 0 = %v", items[0])
+	}
+	if items[1]["device"] != "outdoor" || items[1]["need_s"] != 0.0 {
+		t.Errorf("item 1 = %v", items[1])
+	}
+	if want := []Step{{Code: "raise_round", Target: "performance"}}; !reflect.DeepEqual(n.Steps, want) {
+		t.Errorf("steps = %+v, want %+v", n.Steps, want)
+	}
+}
+
+func TestCollectOverloadWithoutSuggestionIsMax(t *testing.T) {
+	blocked := []autolearn.Blocked{{Detector: "pv_model", Device: "hp", DeviceName: "Wärmepumpe", Need: 0}}
+	got := Collect(Input{Overload: &Overload{Blocked: blocked, RoundS: 60, Suggest: 0}})
+	n := findNotice(t, got, "learn:overload")
+	if n.Code != "overload_max" {
+		t.Fatalf("code = %q, want overload_max", n.Code)
+	}
+	if want := []Step{{Code: "round_max"}}; !reflect.DeepEqual(n.Steps, want) {
+		t.Errorf("steps = %+v, want %+v", n.Steps, want)
+	}
+}
+
+func TestCollectOverloadNilOrEmptyHasNoNotice(t *testing.T) {
+	for _, in := range []Input{{}, {Overload: &Overload{}}, {Overload: &Overload{Blocked: []autolearn.Blocked{}, RoundS: 2}}} {
+		for _, n := range Collect(in) {
+			if n.ID == "learn:overload" || n.ID == "learn:overload_max" {
+				t.Errorf("unexpected overload notice %+v", n)
+			}
+		}
+	}
+}

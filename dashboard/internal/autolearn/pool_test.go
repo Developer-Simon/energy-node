@@ -159,3 +159,19 @@ func TestRunPoolRecoversPanic(t *testing.T) {
 		t.Fatalf("took has no entry for the panicking task: %v", took)
 	}
 }
+
+func TestPoolUnfinishedReportsRan(t *testing.T) {
+	tasks := []Task{blockTask("first"), blockTask("second")}
+
+	_, unfinished, _ := RunPool(context.Background(), 1, 20*time.Millisecond, tasks)
+
+	if len(unfinished) != 2 {
+		t.Fatalf("unfinished = %d tasks, want 2", len(unfinished))
+	}
+	if unfinished[0].Ran < 18*time.Millisecond {
+		t.Fatalf("started task Ran = %v, want at least 18ms", unfinished[0].Ran)
+	}
+	if unfinished[1].Ran != 0 {
+		t.Fatalf("never started task Ran = %v, want 0", unfinished[1].Ran)
+	}
+}

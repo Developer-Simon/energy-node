@@ -282,3 +282,12 @@ test('Bei pausierter Aufzeichnung steht der Hinweis paused_now in der Karte', ()
   assert.ok(note, 'Hinweis paused_now fehlt');
   assert.equal(note.getAttribute('x-show'), 'minutesMeta.paused');
 });
+
+test('payload() sends a loaded learning_round_seconds unchanged when another part of the page is saved', async () => {
+  const { dom, component } = createPanel(loadFetch({ learning_round_seconds: 10 }));
+  await component.load();
+  component.chainLearningDisabled = true;
+  const payload = JSON.parse(JSON.stringify(component.payload()));
+  assert.equal(payload.learning_round_seconds, 10);
+  dom.window.close();
+});

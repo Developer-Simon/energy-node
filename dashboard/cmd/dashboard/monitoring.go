@@ -57,6 +57,20 @@ func (m *monitoringRunner) Save() error {
 	return m.store.Save()
 }
 
+// monitoringOverload turns the paused learning evaluations into the overload
+// of the notice: the round budget in seconds and the round that fits them. It
+// returns nil when nothing is paused.
+func monitoringOverload(blocked []autolearn.Blocked, budget time.Duration) *monitoring.Overload {
+	if len(blocked) == 0 {
+		return nil
+	}
+	return &monitoring.Overload{
+		Blocked: blocked,
+		RoundS:  budget.Seconds(),
+		Suggest: autolearn.RecommendRound(blocked, budget),
+	}
+}
+
 // monitoringEffects keeps the effects of the rules and scenarios that still came
 // from a learned suggestion, and returns their names by ID. Without a readable
 // rule document every effect stays, without names.

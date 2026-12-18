@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.4-pre.15 (2026-12-07)
+## v0.12.5-pre.15 (2026-12-07)
 
 ### Features
 
@@ -17,6 +17,7 @@
 - **dashboard:** Select, text and button entities from Home Assistant discovery can be operated in the device view (#337) (ce0a5f5)
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** add a switch for the companion port (702b29b)
 - **dashboard:** add the read routes for the system page (36ad901)
 - **dashboard:** let the system helper set the time zone (f9dd953)

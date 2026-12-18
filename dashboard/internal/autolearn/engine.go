@@ -20,17 +20,14 @@ const (
 	// which on a catch-up is due.
 	engineCatchUpAfter = 5 * time.Minute
 	engineDailyMaxAge  = 24 * time.Hour
-	// engineStreak is the number of overruns in a row that asks for a downgrade.
+	// engineStreak is the number of overruns in a row after which a detector is
+	// paused, see blockedTask.
 	engineStreak = 3
 	// engineWindow is the window for the overrun count and the compute share.
 	engineWindow = 24 * time.Hour
 	// engineHistoryDays is how far back the detectors read the day profiles.
 	// The day store prunes itself to its own retention.
 	engineHistoryDays = 366
-	// engineShareEco and engineShareOther are the compute shares of one core
-	// over the window that ask for a downgrade (eco and the other levels).
-	engineShareEco   = 0.05
-	engineShareOther = 0.10
 )
 
 // Detector is one learning step. Light detectors run every LightEvery, the
@@ -91,12 +88,21 @@ type Engine struct {
 	dailyDay  string
 	// last[detector][device] is the result of the last finished run of that
 	// device, "" for a detector without devices.
-	last      map[string]map[string][]Candidate
-	streak    map[string]int
-	overruns  []time.Time
-	spend     []spend
-	now       time.Time
-	downgrade bool
+	last     map[string]map[string][]Candidate
+	overruns []time.Time
+	spend    []spend
+	now      time.Time
+	// fails counts the overruns in a row of each detector and device, by key
+	// (detector, NUL, device).
+	fails map[string]int
+	// blocked holds the paused detectors by key, see blockedTask.
+	blocked map[string]blockedTask
+	// probes holds the last measuring run of each detector and device by key.
+	probes map[string]probeResult
+	// tripAt is the time of the last alarm. The compute share counts from there.
+	tripAt      time.Time
+	probeBudget time.Duration
+	downgrade   bool
 }
 
 // NewEngine builds an engine without detectors. The functions are read on
@@ -106,15 +112,18 @@ func NewEngine(days *DayStore, reactions *Reactions, readDoc func() ([]byte, err
 		loc = time.Local
 	}
 	return &Engine{
-		days:      days,
-		reactions: reactions,
-		readDoc:   readDoc,
-		devices:   devices,
-		limits:    limits,
-		loc:       loc,
-		catchUp:   engineCatchUpAfter,
-		last:      map[string]map[string][]Candidate{},
-		streak:    map[string]int{},
+		days:        days,
+		reactions:   reactions,
+		readDoc:     readDoc,
+		devices:     devices,
+		limits:      limits,
+		loc:         loc,
+		catchUp:     engineCatchUpAfter,
+		last:        map[string]map[string][]Candidate{},
+		fails:       map[string]int{},
+		blocked:     map[string]blockedTask{},
+		probes:      map[string]probeResult{},
+		probeBudget: engineProbeBudget,
 	}
 }
 
@@ -166,6 +175,8 @@ func (e *Engine) Tick(now time.Time, groups map[string]bool) {
 	}
 	detectors := append([]Detector(nil), e.detectors...)
 	prep := e.prep
+	e.dropBlockedLocked(groups, devices)
+	e.requeueChangedLocked(limits)
 	queue := e.queue
 	e.queue = nil
 	lightDue := e.lastLight.IsZero() || now.Sub(e.lastLight) >= limits.LightEvery
@@ -198,6 +209,12 @@ func (e *Engine) Tick(now time.Time, groups map[string]bool) {
 		e.queue = queue
 		queue = nil
 	}
+	// A paused detector is skipped, but a daily round retries it at the end.
+	blocked := e.blockedSetLocked()
+	var retry []pending
+	if dailyDue {
+		retry = e.blockedPendingLocked()
+	}
 	e.mu.Unlock()
 	// A daily round is the heavy run. The preparer wraps it, before and after.
 	if dailyDue && prep != nil {
@@ -218,17 +235,25 @@ func (e *Engine) Tick(now time.Time, groups map[string]bool) {
 	for _, p := range queue {
 		add(p)
 	}
+	addDue := func(p pending) {
+		if !blocked[p.det.Name+"\x00"+p.device] {
+			add(p)
+		}
+	}
 	for _, d := range detectors {
 		if !(d.Light && lightDue || !d.Light && dailyDue) {
 			continue
 		}
 		if !d.PerDevice {
-			add(pending{det: d})
+			addDue(pending{det: d})
 			continue
 		}
 		for _, id := range sortedDeviceIDs(devices) {
-			add(pending{det: d, device: id})
+			addDue(pending{det: d, device: id})
 		}
+	}
+	for _, p := range retry {
+		add(p)
 	}
 	if len(work) == 0 {
 		return
@@ -239,6 +264,7 @@ func (e *Engine) Tick(now time.Time, groups map[string]bool) {
 	// for the finished tasks, a late task writes its own slot and is ignored.
 	outs := make([][]Candidate, len(work))
 	tasks := make([]Task, len(work))
+	var lightIdx, dailyIdx []int
 	for i, p := range work {
 		i, p := i, p
 		tasks[i] = Task{Detector: p.det.Name, Device: p.device, Run: func(ctx context.Context) []Candidate {
@@ -249,8 +275,27 @@ func (e *Engine) Tick(now time.Time, groups map[string]bool) {
 			outs[i] = out
 			return out
 		}}
+		if p.det.Light {
+			lightIdx = append(lightIdx, i)
+		} else {
+			dailyIdx = append(dailyIdx, i)
+		}
 	}
-	_, unfinished, took := RunPool(context.Background(), limits.Workers, limits.Budget, tasks)
+	// The light work runs in its own pool before the daily work, each with the
+	// full budget, so a slow daily detector cannot starve the light ones.
+	var unfinished []Task
+	took := map[string]time.Duration{}
+	for _, idx := range [][]int{lightIdx, dailyIdx} {
+		pool := make([]Task, len(idx))
+		for j, i := range idx {
+			pool[j] = tasks[i]
+		}
+		_, unf, tookPart := RunPool(context.Background(), limits.Workers, limits.Budget, pool)
+		unfinished = append(unfinished, unf...)
+		for name, d := range tookPart {
+			took[name] += d
+		}
+	}
 	lost := map[string]bool{}
 	for _, t := range unfinished {
 		lost[t.Detector+"\x00"+t.Device] = true
@@ -262,54 +307,64 @@ func (e *Engine) Tick(now time.Time, groups map[string]bool) {
 		}
 	}
 	e.record(now, limits, devices, work, unfinished, results, took)
+	e.probeOne(now, in, limits)
 }
 
 // record stores the results of a round, the unfinished work, the overruns and
 // the compute time, and sets the downgrade signal when a limit is hit. results
 // holds the candidates of every finished run by detector and device key. A
 // device that did not finish keeps its last result, and a device that no longer
-// exists is dropped.
+// exists is dropped. A run that misses the budget counts as a failure of its
+// detector and device. After engineStreak failures in a row the detector is
+// paused, see blockedTask.
 func (e *Engine) record(now time.Time, limits learnrec.Limits, devices map[string]DeviceInfo, work []pending, unfinished []Task, results map[string][]Candidate, took map[string]time.Duration) {
 	byKey := map[string]pending{}
-	ran := map[string]bool{}
 	for _, p := range work {
 		byKey[p.det.Name+"\x00"+p.device] = p
-		ran[p.det.Name] = true
 	}
 	late := map[string]bool{}
-	var carry []pending
-	for _, t := range unfinished {
-		late[t.Detector] = true
-		carry = append(carry, byKey[t.Detector+"\x00"+t.Device])
-	}
+	// Work that never started goes first, the cancelled work behind it, so a
+	// detector that ran out the budget does not block the others.
+	var carry, cancelled []pending
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.queue = carry
-	for name := range ran {
-		if late[name] {
-			e.streak[name]++
-			e.overruns = append(e.overruns, now)
+	tripped := false
+	for _, t := range unfinished {
+		key := t.Detector + "\x00" + t.Device
+		p := byKey[key]
+		if _, paused := e.blocked[key]; paused {
+			// A failed daily retry stays paused and does not count again.
 			continue
 		}
-		e.streak[name] = 0
+		late[t.Detector] = true
+		if t.Ran >= 9*limits.Budget/10 {
+			e.fails[key]++
+		}
+		if e.fails[key] >= engineStreak {
+			e.blocked[key] = blockedTask{p: p, limits: limits, need: e.probes[key].need, since: now}
+			tripped = true
+			continue
+		}
+		if t.Ran == 0 {
+			carry = append(carry, p)
+		} else {
+			cancelled = append(cancelled, p)
+		}
 	}
-	// The finished devices of a late round are kept as well.
+	e.queue = append(carry, cancelled...)
+	for range late {
+		e.overruns = append(e.overruns, now)
+	}
 	for _, p := range work {
-		cands, finished := results[p.det.Name+"\x00"+p.device]
+		key := p.det.Name + "\x00" + p.device
+		cands, finished := results[key]
 		if !finished {
 			continue
 		}
-		devs := e.last[p.det.Name]
-		if devs == nil {
-			devs = map[string][]Candidate{}
-			e.last[p.det.Name] = devs
-		}
-		if len(cands) == 0 {
-			delete(devs, p.device)
-		} else {
-			devs[p.device] = cands
-		}
+		delete(e.fails, key)
+		delete(e.blocked, key)
+		e.storeLocked(p.det.Name, p.device, cands)
 	}
 	for _, devs := range e.last {
 		for dev := range devs {
@@ -321,20 +376,14 @@ func (e *Engine) record(now time.Time, limits learnrec.Limits, devices map[strin
 	e.spend = append(e.spend, spend{at: now, took: took})
 	e.pruneLocked(now)
 
-	tripped := false
-	for name := range late {
-		if e.streak[name] >= engineStreak {
-			tripped = true
-		}
-	}
 	if e.shareLocked(now) > shareLimit(limits) {
 		tripped = true
 	}
 	if tripped {
+		// The overruns and the spend stay. The share counts from here on, so the
+		// same compute time does not trip a second time.
 		e.downgrade = true
-		e.streak = map[string]int{}
-		e.spend = nil
-		e.overruns = nil
+		e.tripAt = now
 	}
 }
 
@@ -463,8 +512,8 @@ func (e *Engine) RequestDaily() {
 }
 
 // Downgrade reports whether the load asked for a lower level since the last
-// call. The signal is read once: the caller lowers the level, the engine
-// starts counting again from zero.
+// call. The signal is read once: the caller lowers the level. The overruns and
+// the spend stay, the share counts from the trip on.
 func (e *Engine) Downgrade() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -646,12 +695,16 @@ func (e *Engine) pruneLocked(now time.Time) {
 	e.overruns = keptOver
 }
 
-// shareLocked is the compute share of one core over the window.
+// shareLocked is the compute share of one core over the window, counted from
+// the last alarm when that is later.
 func (e *Engine) shareLocked(now time.Time) float64 {
 	cutoff := now.Add(-engineWindow)
+	if e.tripAt.After(cutoff) {
+		cutoff = e.tripAt
+	}
 	var total time.Duration
 	for _, s := range e.spend {
-		if s.at.Before(cutoff) {
+		if !s.at.After(cutoff) {
 			continue
 		}
 		for _, d := range s.took {
@@ -661,13 +714,9 @@ func (e *Engine) shareLocked(now time.Time) float64 {
 	return total.Seconds() / engineWindow.Seconds()
 }
 
-// shareLimit is the compute share that asks for a downgrade. eco is the level
-// with the limits of one core, the others get the larger share.
+// shareLimit is the compute share that asks for a downgrade, by level (Spec 5.7).
 func shareLimit(limits learnrec.Limits) float64 {
-	if limits == learnrec.LimitsFor(learnrec.LevelEco, 1) {
-		return engineShareEco
-	}
-	return engineShareOther
+	return learnrec.TargetShare(limits.Level)
 }
 
 // anyEnabled reports whether a detector of the given kind (light or daily) is
@@ -697,6 +746,8 @@ func (e *Engine) Reset() error {
 	defer e.mu.Unlock()
 	e.last = map[string]map[string][]Candidate{}
 	e.queue = nil
-	e.streak = map[string]int{}
+	e.fails = map[string]int{}
+	e.blocked = map[string]blockedTask{}
+	e.probes = map[string]probeResult{}
 	return nil
 }

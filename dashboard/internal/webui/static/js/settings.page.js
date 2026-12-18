@@ -100,6 +100,7 @@
     learningHaReconcileDisabled: false,
     learningAcknowledged: [],
     learningLevel: '',
+    learningRoundSeconds: 0,
     energyStatsRecording: 'always',
     energyStats: null,
     energyStatsError: '',
@@ -226,6 +227,7 @@
         this.learningHaReconcileDisabled = Boolean(value.learning_ha_reconcile_disabled);
         this.learningAcknowledged = Array.isArray(value.learning_acknowledged) ? [...value.learning_acknowledged] : [];
         this.learningLevel = typeof value.learning_level === 'string' ? value.learning_level : '';
+        this.learningRoundSeconds = Number(value.learning_round_seconds) || 0;
         window.dispatchEvent(new CustomEvent('settings-learning-loaded', {detail: {ids: [...this.learningExcludedDevices]}}));
         this.energyStatsRecording = ['always', 'pause_with_companion', 'off'].includes(value.energy_stats_recording) ? value.energy_stats_recording : 'always';
         this.historyViews = Array.isArray(value.history_views) ? [...value.history_views] : [];
@@ -680,6 +682,7 @@
         learning_ha_reconcile_disabled: Boolean(this.learningHaReconcileDisabled),
         learning_acknowledged: [...this.learningAcknowledged],
         learning_level: this.learningLevel,
+        learning_round_seconds: this.learningRoundSeconds,
         history_views: [...this.historyViews],
         energy_stats_recording: this.energyStatsRecording,
         update_check_disabled: Boolean(this.updateCheckDisabled),

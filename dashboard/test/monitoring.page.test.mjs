@@ -176,3 +176,28 @@ test('the location step opens the automations tab and asks it to open the locati
   assert.deepEqual(seen, ['tab', 'location']);
   assert.equal(window.__automationLocationRequest__, true);
 });
+
+test('rights() grants view_diagnostics from the session roles', async () => {
+  const granted = createPanel({ roles: ['view_diagnostics'] }).component;
+  await granted.load();
+  assert.equal(granted.rights().view_diagnostics, true);
+  const plain = createPanel({ roles: [] }).component;
+  await plain.load();
+  assert.equal(plain.rights().view_diagnostics, false);
+});
+
+test('the raise_round step opens the performance settings page', async () => {
+  const notices = [{ id: 'learn:overload', source: 'learn', severity: 'warn', code: 'overload', params: { count: 1, round_s: 2, suggest: 6, items: [{ detector: 'pv_model', device: '', need_s: 4.1 }] }, steps: [{ code: 'raise_round', target: 'performance' }], first_seen: NOW, ack: null }];
+  const { component, window } = createPanel({ roles: ['view_diagnostics'], notices });
+  await component.load();
+  const seen = [];
+  const tab = window.document.createElement('button');
+  tab.setAttribute('role', 'tab');
+  tab.setAttribute('aria-controls', 'settings-panel');
+  tab.addEventListener('click', () => seen.push('tab'));
+  window.document.body.appendChild(tab);
+  window.addEventListener('settings-page-open', (event) => seen.push('page ' + event.detail.page));
+  component.runStep(component.notices[0], 0);
+  assert.deepEqual(seen, ['page performance', 'tab']);
+  assert.equal(window.__settingsPageRequest__, 'performance');
+});

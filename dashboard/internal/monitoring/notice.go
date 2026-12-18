@@ -57,6 +57,16 @@ type Input struct {
 	// LocationMissing is set when the rules have no site location, although a
 	// PV plant is assigned. Then the location notice asks for it.
 	LocationMissing bool
+	// Overload is set when learning evaluations never fit the round budget.
+	Overload *Overload
+}
+
+// Overload are the paused learning evaluations. RoundS is the round budget in
+// seconds, Suggest the round in seconds that fits them, 0 when none does.
+type Overload struct {
+	Blocked []autolearn.Blocked
+	RoundS  float64
+	Suggest int
 }
 
 // Collect baut die Meldungen in fester Reihenfolge: energy, chain, learn,
@@ -66,6 +76,7 @@ func Collect(in Input) []Notice {
 	out = append(out, energyNotices(in)...)
 	out = append(out, chainNotices(in.Snapshot)...)
 	out = append(out, learnNotices(in.Findings)...)
+	out = append(out, overloadNotices(in.Overload)...)
 	if in.LocationMissing {
 		out = append(out, Notice{
 			ID:       "learn:no_location",
@@ -280,6 +291,45 @@ func learnNotices(findings []autolearn.Finding) []Notice {
 		out = append(out, n)
 	}
 	return out
+}
+
+// overloadNotices reports the learning evaluations that never fit the round
+// budget. The step raises the round on the performance page, or says that
+// nothing can be done when no round fits them.
+func overloadNotices(o *Overload) []Notice {
+	if o == nil || len(o.Blocked) == 0 {
+		return nil
+	}
+	items := make([]map[string]any, 0, len(o.Blocked))
+	for _, b := range o.Blocked {
+		device := b.DeviceName
+		if device == "" {
+			device = b.Device
+		}
+		items = append(items, map[string]any{
+			"detector": b.Detector,
+			"device":   device,
+			"need_s":   b.Need.Seconds(),
+		})
+	}
+	n := Notice{
+		ID:       "learn:overload",
+		Source:   "learn",
+		Severity: "warn",
+		Code:     "overload",
+		Params: map[string]any{
+			"count":   len(o.Blocked),
+			"round_s": o.RoundS,
+			"suggest": o.Suggest,
+			"items":   items,
+		},
+		Steps: []Step{{Code: "raise_round", Target: "performance"}},
+	}
+	if o.Suggest <= 0 {
+		n.Code = "overload_max"
+		n.Steps = []Step{{Code: "round_max"}}
+	}
+	return []Notice{n}
 }
 
 // effectNotices turns the measured effects into notices. They check an adopted

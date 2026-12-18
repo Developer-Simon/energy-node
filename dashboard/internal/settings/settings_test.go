@@ -15,6 +15,7 @@ import (
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/learnrec"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/uierror"
 )
 
@@ -501,14 +502,12 @@ func TestSchemaDeclaresDashboardDefaults(t *testing.T) {
 
 func TestSchemaDeclaresDeviceViewModeEnum(t *testing.T) {
 	var schema struct {
-		Properties map[string]struct {
-			Enum []string `json:"enum"`
-		} `json:"properties"`
+		Properties map[string]json.RawMessage `json:"properties"`
 	}
 	if err := json.Unmarshal(settingsSchema, &schema); err != nil {
 		t.Fatal(err)
 	}
-	mode := schema.Properties["device_view_mode"].Enum
+	mode := stringEnum(t, schema.Properties["device_view_mode"])
 	if len(mode) != 2 || mode[0] != DeviceViewModeControl || mode[1] != DeviceViewModeCompact {
 		t.Fatalf("device_view_mode enum = %v", mode)
 	}
@@ -736,14 +735,12 @@ func TestStorePersistsTheme(t *testing.T) {
 
 func TestSchemaDeclaresThemeEnum(t *testing.T) {
 	var schema struct {
-		Properties map[string]struct {
-			Enum []string `json:"enum"`
-		} `json:"properties"`
+		Properties map[string]json.RawMessage `json:"properties"`
 	}
 	if err := json.Unmarshal(settingsSchema, &schema); err != nil {
 		t.Fatal(err)
 	}
-	theme := schema.Properties["theme"].Enum
+	theme := stringEnum(t, schema.Properties["theme"])
 	want := []string{ThemeMint, ThemeStromblau, ThemeSignalgelb, ThemeTageslicht}
 	if len(theme) != len(want) {
 		t.Fatalf("theme enum = %#v", theme)
@@ -3372,4 +3369,77 @@ func TestDeviceMapLayoutValidates(t *testing.T) {
 	if !reflect.DeepEqual(layout, cloneLayout(layout)) {
 		t.Fatal("cloneLayout verliert device_map-Felder")
 	}
+}
+
+func TestLearningRoundSeconds(t *testing.T) {
+	for _, seconds := range []int{0, 2, 5, 10, 20, 45} {
+		value := Default()
+		value.LearningRoundSeconds = seconds
+		if err := validateSettings(value); err != nil {
+			t.Fatalf("learning_round_seconds %d rejected: %v", seconds, err)
+		}
+	}
+	for _, seconds := range []int{3, 60} {
+		value := Default()
+		value.LearningRoundSeconds = seconds
+		if err := validateSettings(value); err == nil {
+			t.Fatalf("learning_round_seconds %d accepted, want rejection", seconds)
+		}
+	}
+}
+
+func TestLearningRoundSecondsMissingLoadsAsZero(t *testing.T) {
+	dir := t.TempDir()
+	doc := map[string]any{}
+	data, err := json.Marshal(Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc, "learning_round_seconds")
+	data, err = json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewStore(dir).LoadSettings()
+	if err != nil {
+		t.Fatalf("LoadSettings without learning_round_seconds: %v", err)
+	}
+	if got.LearningRoundSeconds != 0 {
+		t.Fatalf("learning_round_seconds = %d, want 0", got.LearningRoundSeconds)
+	}
+}
+
+func TestSchemaRoundStepsMatchLearnrec(t *testing.T) {
+	var schema struct {
+		Properties struct {
+			Round struct {
+				Enum []int `json:"enum"`
+			} `json:"learning_round_seconds"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(settingsSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	want := append([]int{0}, learnrec.RoundSteps...)
+	if !slices.Equal(schema.Properties.Round.Enum, want) {
+		t.Fatalf("learning_round_seconds enum = %v, want %v", schema.Properties.Round.Enum, want)
+	}
+}
+
+// stringEnum decodes the enum of one schema property that holds strings.
+func stringEnum(t *testing.T, raw json.RawMessage) []string {
+	t.Helper()
+	var prop struct {
+		Enum []string `json:"enum"`
+	}
+	if err := json.Unmarshal(raw, &prop); err != nil {
+		t.Fatal(err)
+	}
+	return prop.Enum
 }

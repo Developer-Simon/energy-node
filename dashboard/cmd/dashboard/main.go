@@ -483,10 +483,12 @@ func main() {
 	learnLimits := func() learnrec.Limits {
 		cores := runtime.NumCPU()
 		level := settings.LearningLevelAuto
+		round := 0
 		if value, err := settingsStore.LoadSettings(); err == nil {
 			level = value.LearningLevel
+			round = value.LearningRoundSeconds
 		}
-		return learnrec.LimitsFor(learnrec.ResolveLevel(level, cores, learnStateNow().AutoLevel), cores)
+		return learnrec.LimitsFor(learnrec.ResolveLevel(level, cores, learnStateNow().AutoLevel), cores).WithRound(round)
 	}
 	learnHub := learnrec.NewHub(time.Local, learnLimits, log.Printf)
 	// Abgleich mit dem Companion: holt fehlende Minuten- und 5-Minuten-Werte
@@ -683,6 +685,10 @@ func main() {
 		}
 		learnStateMu.Lock()
 		defer learnStateMu.Unlock()
+		// Already at eco: nothing to lower, so no log line and no write.
+		if learnrec.AutoLevel(runtime.NumCPU(), learnState.AutoLevel) == learnrec.LevelEco {
+			return
+		}
 		st, err := learnrec.LowerAutoLevel(learnStatePath, learnState, runtime.NumCPU())
 		learnState = st
 		log.Printf("autolearn: load too high, automatic learning level is now %s", learnrec.ResolveLevel("auto", runtime.NumCPU(), st.AutoLevel))
@@ -744,6 +750,7 @@ func main() {
 		}
 		if effectsOn() {
 			in.Effects, in.RuleNames = monitoringEffects(effectStore.Measured(time.Now()), doc, ok)
+			in.Overload = monitoringOverload(automationEngine.Overload(), learnLimits().Budget)
 		}
 		in.LocationMissing = locationMissing(effectsOn(), ok, doc, in.Config.Assignments)
 		return in
@@ -1640,7 +1647,7 @@ func main() {
 			Provider:      perfProvider,
 			Rates:         performanceRates,
 			Automation:    performanceAutomation,
-			Learning:      &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow},
+			Learning:      &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow, Overload: automationEngine.Overload},
 			Floors:        perfFloors,
 			Changes:       perfMonitor,
 			Auth:          authManager,

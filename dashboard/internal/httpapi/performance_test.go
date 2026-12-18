@@ -415,7 +415,15 @@ type learningBlockBody struct {
 			Detector string `json:"detector"`
 			Ms       int64  `json:"ms"`
 		} `json:"top"`
-		Suggest *string `json:"suggest"`
+		Suggest      *string `json:"suggest"`
+		RoundSetting int     `json:"round_setting"`
+		RoundS       int     `json:"round_s"`
+		RoundSuggest *int    `json:"round_suggest"`
+		Overload     []struct {
+			Detector string `json:"detector"`
+			Device   string `json:"device"`
+			NeedMs   int64  `json:"need_ms"`
+		} `json:"overload"`
 	} `json:"learning"`
 }
 
@@ -573,6 +581,99 @@ func TestPerformanceLearningFollowsChangedSetting(t *testing.T) {
 	}
 	if body.Learning == nil || body.Learning.Setting != "full" || body.Learning.Level != "full" {
 		t.Fatalf("learning block %+v, want full after the change", body.Learning)
+	}
+}
+
+func TestPerformanceLearningOverload(t *testing.T) {
+	stats := performanceLearningStats()
+	store := settings.NewStore(t.TempDir())
+	value, err := store.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	value.LearningLevel = "eco"
+	if err := store.SaveSettings(value); err != nil {
+		t.Fatal(err)
+	}
+	router, manager := performanceRouterWithStore(t, store, performanceTestSnapshot(), func(deps *PerformanceDeps) {
+		deps.Learning = &PerformanceLearning{
+			Load:  func() autolearn.Stats { return stats },
+			State: func() learnrec.State { return learnrec.State{} },
+			Overload: func() []autolearn.Blocked {
+				return []autolearn.Blocked{{Detector: "runtime", Device: "plug", Need: 4 * time.Second}}
+			},
+		}
+	})
+	var body learningBlockBody
+	if err := json.Unmarshal(getPerformance(t, router, manager), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Learning == nil {
+		t.Fatal("learning block missing")
+	}
+	if body.Learning.RoundSetting != 0 || body.Learning.RoundS != 2 {
+		t.Fatalf("round_setting %d round_s %d, want 0 and 2 on eco", body.Learning.RoundSetting, body.Learning.RoundS)
+	}
+	// Four seconds need a round of 1.5 times that, the next step is 10 seconds.
+	if body.Learning.RoundSuggest == nil || *body.Learning.RoundSuggest != 10 {
+		t.Fatalf("round_suggest = %v, want 10", body.Learning.RoundSuggest)
+	}
+	if len(body.Learning.Overload) != 1 {
+		t.Fatalf("overload = %+v, want one entry", body.Learning.Overload)
+	}
+	got := body.Learning.Overload[0]
+	if got.Detector != "runtime" || got.Device != "plug" || got.NeedMs != 4000 {
+		t.Fatalf("overload[0] = %+v", got)
+	}
+}
+
+func TestPerformanceLearningNoLevelSuggestWhileOverloaded(t *testing.T) {
+	now := time.Now()
+	stats := performanceLearningStats()
+	store := settings.NewStore(t.TempDir())
+	value, err := store.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	value.LearningLevel = "eco"
+	if err := store.SaveSettings(value); err != nil {
+		t.Fatal(err)
+	}
+	router, manager := performanceRouterWithStore(t, store, performanceTestSnapshot(), func(deps *PerformanceDeps) {
+		deps.Learning = &PerformanceLearning{
+			Load:  func() autolearn.Stats { return stats },
+			State: func() learnrec.State { return learnrec.State{DailyShare: learningDayShares(now, 7, 0.02)} },
+			Overload: func() []autolearn.Blocked {
+				return []autolearn.Blocked{{Detector: "runtime", Device: "plug"}}
+			},
+		}
+	})
+	var body learningBlockBody
+	if err := json.Unmarshal(getPerformance(t, router, manager), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Learning == nil || body.Learning.Level != "eco" {
+		t.Fatalf("learning block %+v, want eco", body.Learning)
+	}
+	if body.Learning.Suggest != nil {
+		t.Fatalf("suggest = %q while a detector is overloaded, want none", *body.Learning.Suggest)
+	}
+}
+
+func TestPerformanceLearningOverloadEmptyArrayWithoutFunc(t *testing.T) {
+	stats := performanceLearningStats()
+	router, manager := performanceRouterWithDeps(t, performanceTestSnapshot(), func(deps *PerformanceDeps) {
+		deps.Learning = &PerformanceLearning{
+			Load:  func() autolearn.Stats { return stats },
+			State: func() learnrec.State { return learnrec.State{} },
+		}
+	})
+	raw := string(getPerformance(t, router, manager))
+	if !strings.Contains(raw, `"overload":[]`) {
+		t.Fatalf("overload is not an empty array: %s", raw)
+	}
+	if strings.Contains(raw, `"round_suggest"`) {
+		t.Fatal("round_suggest present without a suggestion")
 	}
 }
 

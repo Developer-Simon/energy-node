@@ -124,6 +124,8 @@ type Settings struct {
 	LearningProfileDays        int      `json:"learning_profile_days"`
 	LearningAcknowledged       []string `json:"learning_acknowledged"`
 	LearningLevel              string   `json:"learning_level"`
+	// LearningRoundSeconds is the compute budget per learning round, 0 keeps the level's own budget.
+	LearningRoundSeconds int `json:"learning_round_seconds"`
 	// LearningMinutesMode, LearningMinutesLocation und LearningMinutesDays
 	// steuern die Minutenaufzeichnung. Modus auto folgt dem Lernen, Ort auto
 	// folgt der Lage (Laufwerk, wenn eingerichtet, sonst RAM). Leer heisst auto.
