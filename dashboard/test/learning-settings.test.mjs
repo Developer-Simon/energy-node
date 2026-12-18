@@ -5,15 +5,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
 import { attachStores, fakeModalStore, fakeToastStore } from './helpers/notify-stores.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const source = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', 'learning-settings.js'), 'utf8');
-const settingsFieldSource = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', 'settings-field.js'), 'utf8');
+const source = fs.readFileSync(jsPath('learning-settings.js'), 'utf8');
+const settingsFieldSource = fs.readFileSync(jsPath('settings-field.js'), 'utf8');
 
 // The catalog keys of settings.learning.* come with the next part. Until then
 // this stub carries the German wording the tests expect, with the same

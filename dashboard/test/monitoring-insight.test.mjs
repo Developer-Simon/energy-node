@@ -4,15 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const modelSource = fs.readFileSync(path.join(jsDir, 'monitoring-insight-model.js'), 'utf8');
-const componentSource = fs.readFileSync(path.join(jsDir, 'monitoring-insight.js'), 'utf8');
+const modelSource = fs.readFileSync(jsPath('monitoring-insight-model.js'), 'utf8');
+const componentSource = fs.readFileSync(jsPath('monitoring-insight.js'), 'utf8');
 
 const FORECAST_PATH = '/api/v1/monitoring/forecast';
 

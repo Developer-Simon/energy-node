@@ -5,13 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'layout-fill.js'),
+  jsPath('layout-fill.js'),
   'utf8',
 );
 

@@ -8,15 +8,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { attachStores } from './helpers/notify-stores.mjs';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'layout-editor.js'),
+  jsPath('layout-editor.js'),
   'utf8',
 );
 
@@ -2088,7 +2086,7 @@ test('ein Darstellungswechsel im Modal setzt item.display und data-display an de
 // nur eine Ebene tiefer verschoben.
 test('keine Toolbox-Miniatur traegt eine feste Farbe', () => {
   const { factory } = loadLayoutPage();
-  const baseCSS = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'base.css'), 'utf8');
+  const baseCSS = fs.readFileSync(webuiPath('static', 'css', 'base.css'), 'utf8');
   for (const [type, svg] of Object.entries(factory.THUMB)) {
     assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(svg), false, `${type} enthaelt einen Hex-Wert`);
     assert.equal(/rgb\(|hsl\(/.test(svg), false, `${type} enthaelt eine rgb/hsl-Farbe`);

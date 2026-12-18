@@ -5,16 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { installI18n } from './helpers/i18n.mjs';
+import { jsPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const scriptDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const source = fs.readFileSync(path.join(scriptDir, 'onboarding.js'), 'utf8');
-const modelSource = fs.readFileSync(path.join(scriptDir, 'onboarding-model.js'), 'utf8');
-const stepsSource = fs.readFileSync(path.join(scriptDir, 'onboarding-steps.js'), 'utf8');
+const source = fs.readFileSync(jsPath('onboarding.js'), 'utf8');
+const modelSource = fs.readFileSync(jsPath('onboarding-model.js'), 'utf8');
+const stepsSource = fs.readFileSync(jsPath('onboarding-steps.js'), 'utf8');
 
 // Die Schritte des Servers (setup.items), ohne tailscale, weil der Dienst fehlt.
 const ITEMS = [

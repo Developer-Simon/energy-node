@@ -5,15 +5,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { catalog, installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const jsDir = path.join(here, '..', 'internal', 'webui', 'static', 'js');
-const modelSource = fs.readFileSync(path.join(jsDir, 'monitoring-model.js'), 'utf8');
-const pageSource = fs.readFileSync(path.join(jsDir, 'monitoring.page.js'), 'utf8');
+const modelSource = fs.readFileSync(jsPath('monitoring-model.js'), 'utf8');
+const pageSource = fs.readFileSync(jsPath('monitoring.page.js'), 'utf8');
 
 const NOW = Math.floor(Date.now() / 1000);
 
@@ -107,7 +104,7 @@ test('a failed monitoring load sets the failed flag and shows no groups', async 
 
 test('the load error text is in the catalog and the template shows it on failure', () => {
   assert.equal(catalog('de')['monitoring.load_failed'], 'Monitoring konnte nicht geladen werden.');
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'monitoring.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'monitoring.html'), 'utf8');
   assert.match(template, /x-show="failed"[^>]*>\{\{t "monitoring\.load_failed"\}\}</);
   assert.match(template, /x-if="loaded && !failed && !list\(\)\.length"/);
 });

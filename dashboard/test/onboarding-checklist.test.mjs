@@ -5,13 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { catalog, installI18n } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const read = (name) => fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'js', name), 'utf8');
+const read = (name) => fs.readFileSync(jsPath(name), 'utf8');
 const sources = ['onboarding-steps.js', 'onboarding-model.js', 'onboarding.js', 'onboarding-checklist.js'].map((name) => [name, read(name)]);
 
 // Schritte des Servers mit tailscale (installiert), in Katalogreihenfolge.
@@ -230,7 +228,7 @@ test('a seen highlight without a tour but with details offers Lesen and only tog
 });
 
 test('the checklist row hides the chevron and the expand state for a highlight with only one sentence', () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   assert.match(template, /x-bind:aria-expanded="isStale\(item\) \|\| isMarkOnly\(item\) \? null : \(isReading\(item\) \? 'true' : 'false'\)"/);
   assert.match(template, /<svg viewBox="0 0 24 24" aria-hidden="true" x-show="!isStale\(item\) && !isMarkOnly\(item\)"/);
   assert.match(template, /<template x-if="item\.details">\s*<div class="ob-cl-detail" x-show="isReading\(item\)" x-collapse>/);
@@ -264,14 +262,14 @@ test('each version card links to its release notes on the versions page', async 
 });
 
 test('the checklist template shows the shared highlight details and the release notes link', () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   assert.match(template, /\{\{template "highlightDetailsBody"\}\}/);
   assert.match(template, /x-bind:href="releaseHref\(version\)"/);
   assert.match(template, /\{\{t "onboarding\.checklist\.release_notes"\}\}/);
 });
 
 test('the checklist reads a highlight directly: body only, no details wrapper, doc link shown', () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   const start = template.indexOf('class="ob-cl-detail"');
   const end = template.indexOf('</li>', start);
   assert.ok(start > 0 && end > start, 'the ob-cl-detail block exists');
@@ -280,12 +278,12 @@ test('the checklist reads a highlight directly: body only, no details wrapper, d
   assert.doesNotMatch(detail, /<summary/);
   assert.doesNotMatch(detail, /<details/);
   assert.doesNotMatch(detail, /\{\{template "highlightDetails"\}\}/);
-  const partial = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'highlight-details.html'), 'utf8');
+  const partial = fs.readFileSync(webuiPath('templates', 'highlight-details.html'), 'utf8');
   assert.match(partial, /<a class="whatsnew-link" x-bind:href="entry\.details\.doc" target="_blank" rel="noopener">\{\{t "settings\.whatsnew\.doc_link"\}\}<\/a>/);
 });
 
 test('the checklist detail has no placeholder doc link, the real doc link comes from the shared body', () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   const start = template.indexOf('class="ob-cl-detail"');
   const end = template.indexOf('</li>', start);
   const detail = template.slice(start, end);
@@ -295,7 +293,7 @@ test('the checklist detail has no placeholder doc link, the real doc link comes 
 });
 
 test('the shared body shows the doc link only when showDoc is set, the versions page keeps the details wrapper', () => {
-  const partial = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'highlight-details.html'), 'utf8');
+  const partial = fs.readFileSync(webuiPath('templates', 'highlight-details.html'), 'utf8');
   const body = partial.slice(partial.indexOf('{{define "highlightDetailsBody"}}'), partial.indexOf('{{define "highlightDetails"}}'));
   assert.match(partial, /\{\{define "highlightDetailsBody"\}\}/);
   assert.match(body, /<template x-if="entry\.details\.doc && showDoc">/);
@@ -312,7 +310,7 @@ test('the German doc link hint says the guide is English only', () => {
 });
 
 test('the explore part has no all-versions row, each card keeps its release notes chip', () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   assert.doesNotMatch(template, /all=1/);
   assert.doesNotMatch(template, /onboarding\.checklist\.all_versions/);
   assert.match(template, /<a class="ob-crosslink ob-crosslink--chip" x-bind:href="releaseHref\(version\)">/);
@@ -536,7 +534,7 @@ test('a component section gets a subheadline with its label and version, the das
 });
 
 test('the explore part keeps every card in the DOM and shows it with x-show, stale tour buttons stay greyed out', () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   assert.match(template, /x-for="version in versions"/);
   assert.match(template, /x-show="cardShown\(version\)"/);
   assert.match(template, /x-on:click="toggleOlder\(\)"/);
@@ -547,7 +545,7 @@ test('the explore part keeps every card in the DOM and shows it with x-show, sta
 });
 
 test('the card has one list per component section and the subheadline is shown for every section but the dashboard', () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   assert.match(template, /<template x-for="section in version\.sections" x-bind:key="section\.id">/);
   assert.match(template, /<p class="ob-cl-subhead" x-show="section\.id !== 'dashboard'" x-text="sectionHead\(section\)"><\/p>/);
   assert.doesNotMatch(template, /x-for="item in version\.items"/);
@@ -555,7 +553,7 @@ test('the card has one list per component section and the subheadline is shown f
 });
 
 test('the older cards enter and leave with the ob-cl-card classes, staggered and capped at five', async () => {
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   assert.match(template, /x-transition:enter="ob-cl-card-enter" x-transition:enter-start="ob-cl-card-enter-start" x-transition:enter-end="ob-cl-card-enter-end"/);
   assert.match(template, /x-transition:leave="ob-cl-card-leave" x-transition:leave-start="ob-cl-card-leave-start" x-transition:leave-end="ob-cl-card-leave-end"/);
   assert.match(template, /x-bind:style="\{ '--ob-delay': enterDelay\(version\) \}"/);
@@ -575,7 +573,7 @@ test('the older cards enter and leave with the ob-cl-card classes, staggered and
 });
 
 test('the explore motion is transform and opacity only, reduced motion keeps the fade', () => {
-  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'onboarding.css'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'onboarding.css'), 'utf8');
   assert.match(css, /\.ob-cl-card-enter\s*\{\s*transition: opacity 200ms cubic-bezier\(0\.23, 1, 0\.32, 1\) var\(--ob-delay, 0ms\), transform 200ms cubic-bezier\(0\.23, 1, 0\.32, 1\) var\(--ob-delay, 0ms\);/);
   assert.match(css, /\.ob-cl-card-enter-start\s*\{\s*opacity: 0;\s*transform: translateY\(8px\);\s*\}/);
   assert.match(css, /\.ob-cl-card-leave\s*\{\s*transition: opacity 150ms ease-out, transform 150ms ease-out;\s*\}/);
@@ -586,8 +584,8 @@ test('the explore motion is transform and opacity only, reduced motion keeps the
 });
 
 test('the toggle presses to 0.97 and hovers only with a fine pointer, its chevron turns without moving the layout', () => {
-  const css = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'static', 'css', 'onboarding.css'), 'utf8');
-  const template = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const css = fs.readFileSync(webuiPath('static', 'css', 'onboarding.css'), 'utf8');
+  const template = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   assert.match(css, /\.ob-cl-older:active\s*\{\s*transform: scale\(\.97\);\s*\}/);
   assert.match(css, /@media \(hover: hover\) and \(pointer: fine\)\s*\{[^}]*\.ob-cl-older:hover/);
   assert.match(css, /\.ob-cl-older-chev\.is-open\s*\{\s*transform: rotate\(90deg\);\s*\}/);
@@ -669,7 +667,7 @@ test('an archived card is labelled as an earlier version, the toggle is hidden w
 });
 
 test('the checklist template has the archive toggle next to the older toggle', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   assert.match(html, /x-show="archiveToggleShown"[^>]*x-on:click="toggleArchive\(\)"/);
 });
 
@@ -729,13 +727,13 @@ test('the catch-up state ignores items without a tour and stale tours', async ()
 });
 
 test('the checklist template puts the catch-up button next to the release notes chip', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   assert.match(html, /<div class="ob-cl-card-links">\s*<button type="button" class="ob-crosslink ob-crosslink--chip ob-crosslink--tour" x-bind:class="\{ 'is-primary': !catchUpDone\(version\) \}" data-tour="checklist-catch-up" x-show="catchUpShown\(version\)" x-on:click="catchUp\(version\)">/);
   assert.match(html, /catch_up/);
 });
 
 test('the toggles for older and earlier versions sit in their own card below the version cards', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'internal', 'webui', 'templates', 'checklist.html'), 'utf8');
+  const html = fs.readFileSync(webuiPath('templates', 'checklist.html'), 'utf8');
   const summary = html.slice(html.indexOf('ob-cl-summary" data-tour="checklist-explore"'), html.indexOf('x-for="version in versions"'));
   assert.doesNotMatch(summary, /toggleOlder|toggleArchive/);
   const more = html.slice(html.indexOf('class="setting-card ob-cl-more" data-tour="checklist-more"'));

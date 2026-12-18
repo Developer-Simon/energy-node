@@ -5,12 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installI18n, catalog } from './helpers/i18n.mjs';
+import { webuiPath, dashboardPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const cases = JSON.parse(fs.readFileSync(path.join(here, '..', 'internal', 'numfmt', 'testdata', 'cases.json'), 'utf8'));
+const cases = JSON.parse(fs.readFileSync(dashboardPath('internal', 'numfmt', 'testdata', 'cases.json'), 'utf8'));
 
 const fresh = () => new JSDOM('<!doctype html><html><head></head><body></body></html>', { runScripts: 'outside-only' }).window;
 
@@ -68,7 +67,7 @@ test('compare sorts with the language collation', () => {
 });
 
 test('every catalog has number separators that match its own locale', () => {
-  const dir = path.join(here, '..', 'internal', 'webui', 'catalogs');
+  const dir = webuiPath('catalogs');
   for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.json'))) {
     const entries = catalog(path.basename(file, '.json'));
     assert.ok(entries['meta.locale'], `${file}: meta.locale missing`);

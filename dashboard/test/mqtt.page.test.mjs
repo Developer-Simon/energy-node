@@ -9,15 +9,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { attachStores } from './helpers/notify-stores.mjs';
 import { installI18n, catalog } from './helpers/i18n.mjs';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptSource = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'mqtt.page.js'),
+  jsPath('mqtt.page.js'),
   'utf8',
 );
 
@@ -746,7 +744,7 @@ test('chain sensor options get chain labels', () => {
 test('chain sensor switch hides while the energy device is off', () => {
   // The switch lives in the template, so check its markup directly.
   const template = fs.readFileSync(
-    path.join(here, '..', 'internal', 'webui', 'templates', 'mqtt.html'),
+    webuiPath('templates', 'mqtt.html'),
     'utf8',
   );
   const match = template.match(/<label class="switch-row" for="mqtt-publish-chain-sensors"[^>]*>/);

@@ -4,13 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { jsPath, webuiPath } from './helpers/paths.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'static', 'js', 'onboarding-model.js'),
+  jsPath('onboarding-model.js'),
   'utf8',
 );
 
@@ -29,7 +27,7 @@ const AREAS = [
 
 // ctx.t liest den echten Katalog und fuellt die {name}-Platzhalter.
 const catalog = JSON.parse(fs.readFileSync(
-  path.join(here, '..', 'internal', 'webui', 'catalogs', 'de.json'),
+  webuiPath('catalogs', 'de.json'),
   'utf8',
 ));
 const t = (key, params = {}) => catalog[key].replace(/\{(\w+)\}/g, (_, name) => String(params[name]));
