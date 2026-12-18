@@ -173,7 +173,8 @@ func (m *Manager) UpdateUser(actor, username string, roles []string, disabled bo
 	if disabled && strings.EqualFold(actor, name) {
 		return User{}, ErrSelfProtection
 	}
-	normalized, err := validateRoles(roles)
+	// Rechte, die diese Form nicht anbietet, bleiben am Konto erhalten.
+	normalized, err := validateRoles(KeepUnavailable(current.Roles, roles))
 	if err != nil {
 		return User{}, err
 	}
