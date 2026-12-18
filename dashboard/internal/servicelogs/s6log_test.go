@@ -186,3 +186,26 @@ func TestS6LogSkipsLinesWithoutTimestamp(t *testing.T) {
 		t.Fatalf("entries = %+v, want only kept", res.Entries)
 	}
 }
+
+func TestS6LogTimeoutReleasesSlot(t *testing.T) {
+	dir := t.TempDir()
+	writeS6(t, dir, "dashboard", "current", s6Line(s6Now.Add(-1*time.Minute), "x"))
+	r := newS6Test(dir)
+	r.timeout = time.Nanosecond
+
+	_, err := r.Read(context.Background(), Query{Unit: "dashboard", SinceMinutes: 60, Lines: 200})
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("Read() with passed deadline error = %v, want ErrTimeout", err)
+	}
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.timeout = QueryTimeout
+	if _, err := r.Read(cancelled, Query{Unit: "dashboard", SinceMinutes: 60, Lines: 200}); err == nil {
+		t.Fatal("Read() with cancelled context error = nil, want an error")
+	}
+
+	if _, err := r.Read(context.Background(), Query{Unit: "dashboard", SinceMinutes: 60, Lines: 200}); err != nil {
+		t.Fatalf("Read() after timeouts error = %v, want nil (slot must be released)", err)
+	}
+}

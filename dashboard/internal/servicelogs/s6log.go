@@ -3,6 +3,7 @@ package servicelogs
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,25 +29,27 @@ var (
 // S6LogReader reads the s6-log folders below dir in the same shape as the
 // journal Reader: one folder per unit, archives first, then current.
 type S6LogReader struct {
-	dir string
-	now func() time.Time
-	sem chan struct{}
+	dir     string
+	now     func() time.Time
+	timeout time.Duration
+	sem     chan struct{}
 }
 
 // NewS6LogReader reads the s6-log folders below dir. Only units in Units
 // with a folder below dir are valid.
 func NewS6LogReader(dir string) *S6LogReader {
 	return &S6LogReader{
-		dir: dir,
-		now: time.Now,
-		sem: make(chan struct{}, MaxConcurrent),
+		dir:     dir,
+		now:     time.Now,
+		timeout: QueryTimeout,
+		sem:     make(chan struct{}, MaxConcurrent),
 	}
 }
 
 // Read validates the query, reads the unit's folder and returns the matching
 // entries. Without a cursor it gives the newest lines of the last SinceMinutes,
 // with a cursor the lines after it, oldest first, at most Lines of them.
-func (r *S6LogReader) Read(_ context.Context, q Query) (Result, error) {
+func (r *S6LogReader) Read(ctx context.Context, q Query) (Result, error) {
 	checked := q
 	checked.Cursor = ""
 	if err := checked.ValidateWith(nil); err != nil {
@@ -72,9 +75,12 @@ func (r *S6LogReader) Read(_ context.Context, q Query) (Result, error) {
 		return Result{}, ErrBusy
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+
 	now := r.now()
 	cutoff := now.Add(-time.Duration(q.SinceMinutes) * time.Minute)
-	kept, err := readS6Folder(folder)
+	kept, err := readS6Folder(ctx, folder)
 	if err != nil {
 		return Result{}, err
 	}
@@ -115,19 +121,19 @@ type s6Record struct {
 
 // readS6Folder reads the archives in name order, then current, and returns
 // the lines with a valid timestamp in file order.
-func readS6Folder(folder string) ([]s6Record, error) {
+func readS6Folder(ctx context.Context, folder string) ([]s6Record, error) {
 	archives, _ := filepath.Glob(filepath.Join(folder, "@*.s"))
 	sort.Strings(archives)
 	files := append(archives, filepath.Join(folder, "current"))
 
 	lines := []s6Record{}
 	for _, path := range files {
-		fileLines, err := readS6File(path)
+		fileLines, err := readS6File(ctx, path)
 		if err != nil {
 			if os.IsNotExist(err) {
 				continue
 			}
-			return nil, fmt.Errorf("%w: %s", ErrJournal, err)
+			return nil, s6ReadError(err)
 		}
 		lines = append(lines, fileLines...)
 	}
@@ -136,7 +142,7 @@ func readS6Folder(folder string) ([]s6Record, error) {
 
 // readS6File returns the lines of one s6-log file that start with a valid
 // timestamp. Other lines are skipped.
-func readS6File(path string) ([]s6Record, error) {
+func readS6File(ctx context.Context, path string) ([]s6Record, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -147,6 +153,9 @@ func readS6File(path string) ([]s6Record, error) {
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 0, 64*1024), maxScanLine)
 	for scanner.Scan() {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		raw := scanner.Text()
 		stamp, text, _ := strings.Cut(raw, " ")
 		ts, err := time.ParseInLocation(s6TimeLayout, stamp, time.Local)
@@ -159,6 +168,15 @@ func readS6File(path string) ([]s6Record, error) {
 		return nil, err
 	}
 	return lines, nil
+}
+
+// s6ReadError maps a failed read to the package errors: a passed deadline is
+// ErrTimeout as in the journal Reader, anything else is ErrJournal.
+func s6ReadError(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return ErrTimeout
+	}
+	return fmt.Errorf("%w: %s", ErrJournal, err)
 }
 
 // s6Entry builds the entry of one line: priority from the level words, the
