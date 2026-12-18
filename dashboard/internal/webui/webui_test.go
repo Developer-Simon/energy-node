@@ -183,7 +183,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 	}
 	for path, script := range map[string]string{
 		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history/history-export.js?v=3,/static/js/energy/energy-model.js?v=5,/static/js/history/history-chart.js?v=5,/static/js/history/history.js?v=21",
-		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=5,/static/js/shared/settings-field.js?v=1,/static/js/settings/settings.page.js?v=47",
+		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=6,/static/js/shared/settings-field.js?v=1,/static/js/settings/settings.page.js?v=47",
 	} {
 		if !strings.Contains(body, `id="`+path+`"`) {
 			t.Fatalf("page is missing %s", path)
@@ -2840,7 +2840,7 @@ func TestOverviewMarksConfiguredCompactCards(t *testing.T) {
 
 func TestOverviewHidesDeselectedTabsAndSubpages(t *testing.T) {
 	reg := registry.New()
-	installed := map[string]bool{"automation": false, "tailscale": false, "tuya": true}
+	installed := map[string]bool{"automation": false, "tailscale": false, "tinytuya": true}
 	handler := OverviewWithDeviceFilterAndEngine(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), installed)
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -2896,7 +2896,7 @@ func TestOverviewShowsEverythingWithoutInstalledServices(t *testing.T) {
 // ihren eigenen, ungegateten Fall bereits vorleben).
 func TestOverviewAutomationsFragmentGatedWhenDeselected(t *testing.T) {
 	reg := registry.New()
-	installed := map[string]bool{"automation": false, "tailscale": true, "tuya": true}
+	installed := map[string]bool{"automation": false, "tailscale": true, "tinytuya": true}
 	handler := OverviewWithDeviceFilterAndEngine(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), installed)
 
 	rec := httptest.NewRecorder()
@@ -4115,7 +4115,7 @@ func TestInitialPanelFollowsViewPermissions(t *testing.T) {
 		{"nothing allowed falls back", allowed(), true, true, "settings-panel"},
 	}
 	for _, tc := range cases {
-		if got := initialPanel(tc.can, tc.manager, tc.automation, false); got != tc.want {
+		if got := initialPanel(tc.can, tc.manager, tc.automation, false, true); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -4236,10 +4236,10 @@ func TestHasChainsAttribute(t *testing.T) {
 
 func TestInitialPanelEfficiency(t *testing.T) {
 	can := map[string]bool{auth.RoleViewEfficiency: true}
-	if got := initialPanel(can, true, false, true); got != "efficiency-panel" {
+	if got := initialPanel(can, true, false, true, true); got != "efficiency-panel" {
 		t.Fatalf("nur view_efficiency, Manager, Ketten: got %q, want efficiency-panel", got)
 	}
-	if got := initialPanel(can, true, false, false); got != "settings-panel" {
+	if got := initialPanel(can, true, false, false, true); got != "settings-panel" {
 		t.Fatalf("ohne Ketten: got %q, want settings-panel", got)
 	}
 }
@@ -4643,7 +4643,7 @@ func TestExampleNoteHiddenWithoutPermission(t *testing.T) {
 // findet die Fuehrung das Ziel nicht oder zeigt es doppelt. Gerendert wird als
 // Admin mit allen Diensten, die Seiten zusammen wie im Browser.
 func TestSetupStepTargetsCarryDataTourOnce(t *testing.T) {
-	installed := map[string]bool{"automation": true, "tailscale": true, "tuya": true}
+	installed := map[string]bool{"automation": true, "tailscale": true, "tinytuya": true}
 	reg := registry.New()
 	handler := OverviewWithDeviceFilterAndEngine(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), installed)
 	admin := auth.User{Username: "admin", Roles: auth.AllRoles()}
@@ -5028,29 +5028,29 @@ func TestSettingsSubpageAllowed(t *testing.T) {
 		}
 		return m
 	}
-	installedAll := roles("tailscale", "tuya")
+	installedAll := roles("tailscale", "tinytuya", "mqtt_page", "local_users", "storage", "network")
 	none := map[string]bool{}
 	tests := []struct {
 		name           string
 		page           string
-		installed      map[string]bool
+		has            map[string]bool
 		can            map[string]bool
 		canManageUsers bool
 		hasUser        bool
 		hasOwnAccount  bool
 		want           bool
 	}{
-		{"mqtt always allowed", "mqtt", none, none, false, false, false, true},
-		{"versions always allowed", "versions", none, none, false, false, false, true},
-		{"checklist always allowed", "checklist", none, none, false, false, false, true},
-		{"system always allowed", "system", none, none, false, false, false, true},
+		{"mqtt always allowed", "mqtt", installedAll, none, false, false, false, true},
+		{"versions always allowed", "versions", installedAll, none, false, false, false, true},
+		{"checklist always allowed", "checklist", installedAll, none, false, false, false, true},
+		{"system always allowed", "system", installedAll, none, false, false, false, true},
 		{"tailscale installed", "tailscale", installedAll, none, false, false, false, true},
-		{"tailscale not installed", "tailscale", roles("tuya"), none, false, false, false, false},
+		{"tailscale not installed", "tailscale", roles("tinytuya"), none, false, false, false, false},
 		{"tiny-tuya installed", "tiny-tuya", installedAll, none, false, false, false, true},
 		{"tiny-tuya not installed", "tiny-tuya", roles("tailscale"), none, false, false, false, false},
-		{"users with user management", "users", none, none, true, false, false, true},
-		{"users with a user", "users", none, none, false, true, false, true},
-		{"users without user", "users", none, none, false, false, false, false},
+		{"users with user management", "users", installedAll, none, true, false, false, true},
+		{"users with a user", "users", installedAll, none, false, true, false, true},
+		{"users without user", "users", installedAll, none, false, false, false, false},
 		{"backup with export", "backup", none, roles("backup_export"), false, true, false, true},
 		{"backup with import", "backup", none, roles("backup_import"), false, true, false, true},
 		{"backup without right", "backup", none, roles("backup_secrets"), false, true, false, false},
@@ -5059,7 +5059,7 @@ func TestSettingsSubpageAllowed(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := settingsSubpageAllowed(tc.page, tc.installed, tc.can, tc.can, tc.canManageUsers, tc.hasUser, tc.hasOwnAccount)
+			got := settingsSubpageAllowed(tc.page, tc.has, tc.can, tc.can, tc.canManageUsers, tc.hasUser, tc.hasOwnAccount)
 			if got != tc.want {
 				t.Fatalf("settingsSubpageAllowed(%q) = %v, want %v", tc.page, got, tc.want)
 			}
@@ -5189,7 +5189,7 @@ func TestMonitoringFragmentNeedsTheRight(t *testing.T) {
 
 func TestInitialPanelMonitoringOnly(t *testing.T) {
 	can := map[string]bool{auth.RoleViewMonitoring: true}
-	if got := initialPanel(can, false, false, false); got != "monitoring-panel" {
+	if got := initialPanel(can, false, false, false, true); got != "monitoring-panel" {
 		t.Fatalf("nur view_monitoring: got %q, want monitoring-panel", got)
 	}
 }

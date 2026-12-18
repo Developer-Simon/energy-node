@@ -1,0 +1,104 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"path/filepath"
+	"testing"
+
+	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/netmgr"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
+)
+
+// newFeatureTestRouter builds an authenticated router whose node offers the
+// given feature set.
+func newFeatureTestRouter(t *testing.T, set features.Set) (http.Handler, *auth.Manager) {
+	t.Helper()
+	manager, err := auth.NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The network routes exist only with a network client, the feature gate
+	// must still answer them first.
+	client := netmgr.NewClient(nil, "/usr/local/bin/energy-node-dashboard-system-action", t.TempDir())
+	router := NewAuthenticatedRouter(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, nil, nil, nil, nil, RouterDependencies{Auth: manager, Network: client, FeatureSet: set})
+	return router, manager
+}
+
+func addonFeatureSet() features.Set {
+	return features.Build(features.Inputs{Form: features.FormAddon})
+}
+
+// wantFeatureMissing checks the answer of a route whose feature the node lacks.
+func wantFeatureMissing(t *testing.T, body []byte, code int) {
+	t.Helper()
+	if code != http.StatusNotFound {
+		t.Fatalf("status %d, want 404: %s", code, body)
+	}
+	var answer struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer.Code != "feature_not_available" {
+		t.Fatalf("code %q, want feature_not_available", answer.Code)
+	}
+}
+
+func TestMissingFeatureAnswers404BeforeTheViewGate(t *testing.T) {
+	router, manager := newFeatureTestRouter(t, addonFeatureSet())
+	cookie, _ := loginWithRoles(t, router, manager, "nora", nil)
+
+	recorder := usersCall(router, http.MethodGet, "/api/v1/network/status", "", cookie, "", true)
+	wantFeatureMissing(t, recorder.Body.Bytes(), recorder.Code)
+}
+
+func TestPiKeepsEveryRoute(t *testing.T) {
+	available := availablePatterns(features.Default())
+	if len(available) != len(routeTable) {
+		t.Fatalf("available %d patterns, routeTable has %d", len(available), len(routeTable))
+	}
+	for pattern := range routeTable {
+		if !available[pattern] {
+			t.Errorf("pattern %s is missing on the Pi form", pattern)
+		}
+	}
+}
+
+func TestEveryRouteFeatureIsKnown(t *testing.T) {
+	known := features.Default().Map()
+	for pattern, access := range routeTable {
+		if access.feature == "" {
+			continue
+		}
+		if _, ok := known[string(access.feature)]; !ok {
+			t.Errorf("pattern %s names unknown feature %q", pattern, access.feature)
+		}
+	}
+}
+
+func TestBrokerWriteNeedsBrokerEdit(t *testing.T) {
+	router, manager := newFeatureTestRouter(t, addonFeatureSet())
+	cookie, csrf := loginWithRoles(t, router, manager, "nora", nil)
+
+	put := usersCall(router, http.MethodPut, "/api/v1/mqtt/broker", `{"host":"10.0.0.2","port":1883}`, cookie, csrf, true)
+	wantFeatureMissing(t, put.Body.Bytes(), put.Code)
+
+	get := usersCall(router, http.MethodGet, "/api/v1/mqtt/broker", "", cookie, csrf, true)
+	if get.Code == http.StatusNotFound {
+		t.Fatalf("GET /api/v1/mqtt/broker answered 404: %s", get.Body.String())
+	}
+}
+
+func TestDiscoveryDeleteNeedsFeature(t *testing.T) {
+	router, manager := newFeatureTestRouter(t, addonFeatureSet())
+	cookie, csrf := loginWithRoles(t, router, manager, "nora", []string{auth.RoleViewOverview})
+
+	recorder := usersCall(router, http.MethodPost, "/api/v1/devices/sensor.x/discovery-delete", `{"confirm":true}`, cookie, csrf, true)
+	wantFeatureMissing(t, recorder.Body.Bytes(), recorder.Code)
+}

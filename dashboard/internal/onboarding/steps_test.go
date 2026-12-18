@@ -58,7 +58,7 @@ func TestCatalogExampleNeedsNote(t *testing.T) {
 	if slices.Contains(stepIDs(Catalog(map[string]bool{"example": false})), "example") {
 		t.Fatal("example step present with example=false")
 	}
-	steps := Catalog(map[string]bool{"example": true})
+	steps := Catalog(map[string]bool{"example": true, "device_services": true})
 	idx := slices.IndexFunc(steps, func(step Step) bool { return step.ID == "example" })
 	if idx < 0 {
 		t.Fatal("example step missing although the note exists")
@@ -84,7 +84,7 @@ func TestDetectExampleEndedIsDone(t *testing.T) {
 }
 
 func TestCatalogOrderAndAreas(t *testing.T) {
-	steps := Catalog(map[string]bool{"tailscale": true, "automation": true})
+	steps := Catalog(map[string]bool{"tailscale": true, "automation": true, "local_users": true, "companion": true, "device_services": true, "update_check": true, "node_metrics": true})
 	wantIDs := []string{
 		"users", "guest", "tailscale", "companion",
 		"theme", "title", "statusbar", "tabwidth", "tiles",

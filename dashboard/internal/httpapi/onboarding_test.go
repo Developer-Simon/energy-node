@@ -741,13 +741,13 @@ func TestExploreItemCarriesTextAndDetails(t *testing.T) {
 func TestTourIsStaleWhenAnOpenEntryIsUnknown(t *testing.T) {
 	targets := map[string]bool{"known": true}
 	user := auth.User{Roles: []string{auth.RoleViewOverview}}
-	stale := onboardingTourFor(user, &versions.HighlightTour{Steps: []versions.TourStep{
+	stale := onboardingTourFor(user, piHas(), &versions.HighlightTour{Steps: []versions.TourStep{
 		{Target: "known", Device: "any", Open: []string{"gone"}},
 	}}, targets, anyTourCondition)
 	if stale == nil || !stale.Stale {
 		t.Fatalf("tour = %+v, want stale for an unknown open entry", stale)
 	}
-	fresh := onboardingTourFor(user, &versions.HighlightTour{Steps: []versions.TourStep{
+	fresh := onboardingTourFor(user, piHas(), &versions.HighlightTour{Steps: []versions.TourStep{
 		{Target: "known", Device: "any", Open: []string{"known"}},
 	}}, targets, anyTourCondition)
 	if fresh == nil || fresh.Stale {
@@ -761,17 +761,17 @@ func TestTourLimitedWhenPermissionsHideEveryStep(t *testing.T) {
 	}}
 	without := auth.User{Roles: []string{auth.RoleViewOverview}}
 	with := auth.User{Roles: []string{auth.RoleViewOverview, auth.RoleViewAutomations, auth.RoleAutomations}}
-	if item := (onboardingExploreItem{Tour: onboardingTourFor(without, needsAutomations, nil, anyTourCondition), TourLimited: tourLimitedFor(without, needsAutomations)}); item.Tour != nil || !item.TourLimited {
+	if item := (onboardingExploreItem{Tour: onboardingTourFor(without, piHas(), needsAutomations, nil, anyTourCondition), TourLimited: tourLimitedFor(without, piHas(), needsAutomations)}); item.Tour != nil || !item.TourLimited {
 		t.Fatalf("item = %+v, want no tour and limited for a user without the role", item)
 	}
-	if tourLimitedFor(with, needsAutomations) {
+	if tourLimitedFor(with, piHas(), needsAutomations) {
 		t.Fatal("limited for a user with the role, want not limited")
 	}
-	if tourLimitedFor(without, nil) {
+	if tourLimitedFor(without, piHas(), nil) {
 		t.Fatal("limited without a tour, want not limited")
 	}
 	exempt := &versions.HighlightTour{Exempt: "Only the backend changed"}
-	if tourLimitedFor(without, exempt) {
+	if tourLimitedFor(without, piHas(), exempt) {
 		t.Fatal("limited for an exempt tour, want not limited")
 	}
 }
@@ -779,7 +779,7 @@ func TestTourLimitedWhenPermissionsHideEveryStep(t *testing.T) {
 // replacementEntry builds an explore item and its unfiltered source tour the
 // way onboardingExplore does.
 func replacementEntry(id string, pr int, user auth.User, tour *versions.HighlightTour, targets map[string]bool) (onboardingExploreItem, *versions.HighlightTour) {
-	return onboardingExploreItem{ID: id, PR: pr, Tour: onboardingTourFor(user, tour, targets, anyTourCondition)}, tour
+	return onboardingExploreItem{ID: id, PR: pr, Tour: onboardingTourFor(user, piHas(), tour, targets, anyTourCondition)}, tour
 }
 
 func TestReplacementPointsAtTheAllowedStep(t *testing.T) {
@@ -794,7 +794,7 @@ func TestReplacementPointsAtTheAllowedStep(t *testing.T) {
 		{Target: "known", Device: "any"},
 	}}, targets)
 	items := []onboardingExploreItem{staleItem, newItem}
-	resolveReplacements(items, []*versions.HighlightTour{staleSource, newSource}, user)
+	resolveReplacements(items, []*versions.HighlightTour{staleSource, newSource}, user, piHas())
 	if items[0].Tour.Replacement == nil || *items[0].Tour.Replacement != (onboardingReplacement{ID: "h20", Index: 1}) {
 		t.Fatalf("replacement = %+v, want h20 at index 1", items[0].Tour.Replacement)
 	}
@@ -806,7 +806,7 @@ func TestReplacementPointsAtTheAllowedStep(t *testing.T) {
 	}}, targets)
 	staleItem, staleSource = replacementEntry("h10", 10, user, staleSource, targets)
 	items = []onboardingExploreItem{staleItem, newItem}
-	resolveReplacements(items, []*versions.HighlightTour{staleSource, newSource}, user)
+	resolveReplacements(items, []*versions.HighlightTour{staleSource, newSource}, user, piHas())
 	if items[0].Tour.Replacement == nil || *items[0].Tour.Replacement != (onboardingReplacement{ID: "h20", Index: 0}) {
 		t.Fatalf("replacement = %+v, want h20 at index 0", items[0].Tour.Replacement)
 	}
@@ -826,7 +826,7 @@ func TestReplacementNeedsAnAllowedStep(t *testing.T) {
 		{Target: "known", Device: "any", Need: auth.RoleUserManagement},
 	}}, targets)
 	items := []onboardingExploreItem{staleItem, newItem}
-	resolveReplacements(items, []*versions.HighlightTour{staleSource, newSource}, user)
+	resolveReplacements(items, []*versions.HighlightTour{staleSource, newSource}, user, piHas())
 	if items[0].Tour.Replacement != nil {
 		t.Fatalf("replacement = %+v, want none when the step is not allowed", items[0].Tour.Replacement)
 	}
@@ -837,7 +837,7 @@ func TestReplacementNeedsAnAllowedStep(t *testing.T) {
 	}}, targets)
 	staleItem, staleSource = replacementEntry("h10", 10, user, staleTour, targets)
 	items = []onboardingExploreItem{staleItem, newItem}
-	resolveReplacements(items, []*versions.HighlightTour{staleSource, newSource}, user)
+	resolveReplacements(items, []*versions.HighlightTour{staleSource, newSource}, user, piHas())
 	if items[0].Tour.Replacement != nil {
 		t.Fatalf("replacement = %+v, want none when the replacement is stale", items[0].Tour.Replacement)
 	}
@@ -845,7 +845,7 @@ func TestReplacementNeedsAnAllowedStep(t *testing.T) {
 	// No listed highlight has the PR.
 	staleItem, staleSource = replacementEntry("h10", 10, user, staleTour, targets)
 	items = []onboardingExploreItem{staleItem}
-	resolveReplacements(items, []*versions.HighlightTour{staleSource}, user)
+	resolveReplacements(items, []*versions.HighlightTour{staleSource}, user, piHas())
 	if items[0].Tour.Replacement != nil {
 		t.Fatalf("replacement = %+v, want none without a listed PR 20", items[0].Tour.Replacement)
 	}
@@ -857,15 +857,15 @@ func TestTourStepWithWhenCompanionIsMarkedUnmetWithoutAPairedCompanion(t *testin
 		{Target: "companion", Device: "any"},
 		{Target: "companion-http", Device: "any", When: "companion"},
 	}}
-	unpaired := onboardingTourFor(user, tour, nil, tourConditions{})
+	unpaired := onboardingTourFor(user, piHas(), tour, nil, tourConditions{})
 	if unpaired == nil || len(unpaired.Steps) != 2 || unpaired.Steps[0].Unmet || !unpaired.Steps[1].Unmet {
 		t.Fatalf("unpaired tour = %+v, want both steps with only the second unmet", unpaired)
 	}
-	paired := onboardingTourFor(user, tour, nil, tourConditions{Companion: true})
+	paired := onboardingTourFor(user, piHas(), tour, nil, tourConditions{Companion: true})
 	if paired == nil || len(paired.Steps) != 2 || paired.Steps[1].Unmet {
 		t.Fatalf("paired tour = %+v, want both steps met", paired)
 	}
-	if tourLimitedFor(user, tour) {
+	if tourLimitedFor(user, piHas(), tour) {
 		t.Fatal("limited by a when condition, want only permissions to limit")
 	}
 }

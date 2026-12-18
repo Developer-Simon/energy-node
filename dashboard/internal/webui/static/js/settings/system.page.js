@@ -36,8 +36,8 @@
   // The system actions of the page: route, confirmation, and whether it is danger.
   const SYSTEM_ACTIONS = {
     'restart-dashboard': { path: '/api/v1/system/restart-dashboard', title: 'settings.system.confirm.dashboard.title', body: 'settings.system.confirm.dashboard.body', label: 'settings.system.confirm.dashboard.label', danger: false },
-    reboot: { path: '/api/v1/system/reboot', title: 'settings.system.confirm.reboot.title', body: 'settings.system.confirm.reboot.body', label: 'settings.system.confirm.reboot.label', danger: true },
-    poweroff: { path: '/api/v1/system/poweroff', title: 'settings.system.confirm.poweroff.title', body: 'settings.system.confirm.poweroff.body', label: 'settings.system.confirm.poweroff.label', danger: true },
+    reboot: { feature: 'host_power', path: '/api/v1/system/reboot', title: 'settings.system.confirm.reboot.title', body: 'settings.system.confirm.reboot.body', label: 'settings.system.confirm.reboot.label', danger: true },
+    poweroff: { feature: 'host_power', path: '/api/v1/system/poweroff', title: 'settings.system.confirm.poweroff.title', body: 'settings.system.confirm.poweroff.body', label: 'settings.system.confirm.poweroff.label', danger: true },
   };
 
   // Repair mode when the schema is missing or the file has fields it does not know.
@@ -157,11 +157,13 @@
       async load() {
         this.loading = true;
         try {
+          // Without the timezone_edit feature the time zone card is not on the page.
+          const zonePath = window.apiIf('timezone_edit', '/api/v1/system/timezone');
           const [document, schema, session, zone] = await Promise.all([
             requestJSON('/api/v1/system/config'),
             requestJSON('/api/v1/system/config/schema').catch(() => null),
             requestJSON('/api/v1/auth/session').catch(() => null),
-            requestJSON('/api/v1/system/timezone').catch(() => null),
+            zonePath ? requestJSON(zonePath).catch(() => null) : Promise.resolve(null),
           ]);
           this.schema = schema;
           this.session = session;
@@ -657,6 +659,7 @@
       async run(action) {
         const spec = SYSTEM_ACTIONS[action];
         if (!spec || !this.may) return;
+        if (spec.feature && !window.hasFeature(spec.feature)) return;
         const confirmed = await this.$store.modal.confirm({
           title: t(spec.title),
           body: t(spec.body),

@@ -841,6 +841,9 @@ func TrustedFromContext(ctx context.Context) (trusted bool, ok bool) {
 }
 
 func HasRole(user User, role string) bool {
+	if !RoleAvailable(role) {
+		return false
+	}
 	if info, ok := RoleByKey(role); ok && info.Requires != "" && !containsRole(user.Roles, info.Requires) {
 		return false
 	}
@@ -865,6 +868,9 @@ func EffectiveUser(session Session, secure bool) User {
 	roles := make([]string, 0, len(user.Roles))
 	for _, key := range Normalize(user.Roles) {
 		if info, _ := RoleByKey(key); withholdHTTPSOnly && info.HTTPSOnly {
+			continue
+		}
+		if !RoleAvailable(key) {
 			continue
 		}
 		roles = append(roles, key)

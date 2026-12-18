@@ -104,6 +104,7 @@
       </template>
     </div>
   </template>
+  {{if index .Has "system_packages"}}
   <div class="setting-card" data-tour="versions-system" x-show="system.length" x-cloak>
     <h3 class="setting-card-title">{{t "settings.versions.system.title"}}</h3>
     <template x-for="entry in system" :key="entry.id">
@@ -119,5 +120,6 @@
       </div>
     </template>
   </div>
+  {{end}}
 </section>
 {{end}}

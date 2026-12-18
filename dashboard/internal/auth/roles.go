@@ -1,6 +1,9 @@
 package auth
 
-import "sort"
+import (
+	"sort"
+	"sync"
+)
 
 // Kategorien der Berechtigungen. Sie bestimmen nur die Gruppierung in der
 // Oberflaeche, die Texte kommen aus dem i18n-Katalog.
@@ -62,6 +65,9 @@ type RoleInfo struct {
 	// Elevated markiert die erhöhten Berechtigungen, die die Oberfläche
 	// hervorhebt.
 	Elevated bool
+	// Feature ist der Funktionsschluessel aus internal/features, von dem das
+	// Recht abhaengt. Leer heisst: keine Formbindung.
+	Feature string
 }
 
 // roleCatalog steht in Anzeigereihenfolge, wie die Tabelle in der Spec,
@@ -75,7 +81,7 @@ var roleCatalog = []RoleInfo{
 	{Key: RoleViewEfficiency, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleViewDeviceMap, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleViewMonitoring, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
-	{Key: RoleViewConfig, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
+	{Key: RoleViewConfig, Category: CategoryView, GuestAllowed: true, HAAllowed: true, Feature: "device_services"},
 	{Key: RoleViewEnergy, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleViewDiagnostics, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleViewAutomations, Category: CategoryView, GuestAllowed: true, HAAllowed: true},
@@ -88,38 +94,86 @@ var roleCatalog = []RoleInfo{
 	{Key: "automations", Category: CategorySetup, Requires: RoleViewAutomations, GuestAllowed: true, HAAllowed: true},
 	{Key: "edit_energy", Category: CategorySetup, Requires: RoleViewEnergy, GuestAllowed: true, HAAllowed: true},
 	{Key: "edit_device_map", Category: CategorySetup, Requires: RoleViewDeviceMap, GuestAllowed: true, HAAllowed: true},
-	{Key: RoleEditConfig, Category: CategorySetup, Requires: RoleViewConfig, GuestAllowed: true, HAAllowed: true},
-	{Key: "delete_device_discovery", Category: CategorySetup, Requires: RoleViewDevices, GuestAllowed: true, HAAllowed: true},
+	{Key: RoleEditConfig, Category: CategorySetup, Requires: RoleViewConfig, GuestAllowed: true, HAAllowed: true, Feature: "device_services"},
+	{Key: "delete_device_discovery", Category: CategorySetup, Requires: RoleViewDevices, GuestAllowed: true, HAAllowed: true, Feature: "discovery_delete"},
 	{Key: "mqtt_config", Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleEditSetup, Category: CategorySetup, GuestAllowed: true, HAAllowed: true},
-	{Key: RoleSetupTinyTuya, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true},
-	{Key: RoleTailscale, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true},
-	{Key: RoleNetwork, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true},
-	{Key: "check_updates", Category: CategoryUpdates, GuestAllowed: true, HAAllowed: true},
-	{Key: RoleInstallUpdates, Category: CategoryUpdates, HAAllowed: true},
-	{Key: RoleUpdateSettings, Category: CategoryUpdates, HTTPSOnly: true, HAAllowed: true, Elevated: true},
+	{Key: RoleSetupTinyTuya, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "tinytuya"},
+	{Key: RoleTailscale, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "tailscale"},
+	{Key: RoleNetwork, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "network"},
+	{Key: "check_updates", Category: CategoryUpdates, GuestAllowed: true, HAAllowed: true, Feature: "update_check"},
+	{Key: RoleInstallUpdates, Category: CategoryUpdates, HAAllowed: true, Feature: "update_install"},
+	{Key: RoleUpdateSettings, Category: CategoryUpdates, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "update_install"},
 	{Key: RoleViewLogs, Category: CategorySystem, Requires: RoleViewDiagnostics, HTTPSOnly: true, HAAllowed: true},
 	{Key: "system_actions", Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
-	{Key: RoleUserManagement, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
+	{Key: RoleUserManagement, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "local_users"},
 	{Key: RoleBackupExport, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleBackupImport, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleBackupSecrets, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
-	{Key: RoleStorageManage, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
+	{Key: RoleStorageManage, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "storage"},
 	{Key: RoleHTTPLogin, Category: CategorySystem},
 }
 
-// Roles liefert eine Kopie des Katalogs in Anzeigereihenfolge.
+// featureCheck sagt, ob eine Funktion auf diesem Knoten angeboten wird. nil
+// heisst: alles erlaubt.
+var (
+	featureCheckMu sync.RWMutex
+	featureCheck   func(feature string) bool
+)
+
+// SetFeatureCheck setzt die Funktionspruefung einmal beim Start. Rechte, deren
+// Funktion fehlt, verschwinden aus Roles, AllRoles und ViewRoles, bleiben aber
+// gespeichert. nil erlaubt alles.
+func SetFeatureCheck(allowed func(feature string) bool) {
+	featureCheckMu.Lock()
+	defer featureCheckMu.Unlock()
+	featureCheck = allowed
+}
+
+// RoleAvailable meldet, ob das Recht auf diesem Knoten vergeben werden kann.
+func RoleAvailable(key string) bool {
+	info, _ := RoleByKey(key)
+	if info.Feature == "" {
+		return true
+	}
+	featureCheckMu.RLock()
+	check := featureCheck
+	featureCheckMu.RUnlock()
+	return check == nil || check(info.Feature)
+}
+
+// KeepUnavailable liefert die eingereichten Rechte plus alle gespeicherten
+// Rechte, die auf diesem Knoten nicht verfuegbar sind, normalisiert. So geht
+// ein Recht beim Speichern nicht verloren, das die Form nicht anbietet.
+func KeepUnavailable(stored, submitted []string) []string {
+	out := append([]string(nil), submitted...)
+	for _, key := range stored {
+		if !RoleAvailable(key) {
+			out = append(out, key)
+		}
+	}
+	return Normalize(out)
+}
+
+// Roles liefert eine Kopie des Katalogs in Anzeigereihenfolge, ohne die
+// Rechte, die auf diesem Knoten nicht verfuegbar sind.
 func Roles() []RoleInfo {
-	out := make([]RoleInfo, len(roleCatalog))
-	copy(out, roleCatalog)
+	out := make([]RoleInfo, 0, len(roleCatalog))
+	for _, info := range roleCatalog {
+		if RoleAvailable(info.Key) {
+			out = append(out, info)
+		}
+	}
 	return out
 }
 
-// AllRoles liefert alle Schluessel in Katalogreihenfolge.
+// AllRoles liefert die verfuegbaren Schluessel in Katalogreihenfolge.
 func AllRoles() []string {
 	out := make([]string, 0, len(roleCatalog))
 	for _, info := range roleCatalog {
-		out = append(out, info.Key)
+		if RoleAvailable(info.Key) {
+			out = append(out, info.Key)
+		}
 	}
 	return out
 }
@@ -165,7 +219,7 @@ func Normalize(roles []string) []string {
 func ViewRoles() []string {
 	out := make([]string, 0, len(roleCatalog))
 	for _, info := range roleCatalog {
-		if info.Category == CategoryView {
+		if info.Category == CategoryView && RoleAvailable(info.Key) {
 			out = append(out, info.Key)
 		}
 	}

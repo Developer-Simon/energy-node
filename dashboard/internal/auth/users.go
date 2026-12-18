@@ -173,7 +173,8 @@ func (m *Manager) UpdateUser(actor, username string, roles []string, disabled bo
 	if disabled && strings.EqualFold(actor, name) {
 		return User{}, ErrSelfProtection
 	}
-	normalized, err := validateRoles(roles)
+	// Rechte, die diese Form nicht anbietet, bleiben am Konto erhalten.
+	normalized, err := validateRoles(KeepUnavailable(current.Roles, roles))
 	if err != nil {
 		return User{}, err
 	}
@@ -606,7 +607,11 @@ func (m *Manager) GuestRoles() []string {
 func (m *Manager) SetGuestRoles(actor string, roles []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	normalized, err := validateRoles(roles)
+	if _, err := validateRoles(roles); err != nil {
+		return err
+	}
+	// Gespeicherte Rechte, die diese Form nicht anbietet, bleiben in der Vorgabe.
+	normalized, err := validateRoles(KeepUnavailable(m.guestRoles, roles))
 	if err != nil {
 		return err
 	}

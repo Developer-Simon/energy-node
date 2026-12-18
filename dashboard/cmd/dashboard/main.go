@@ -43,6 +43,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energydiscovery"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energystats"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/httpapi"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/learnrec"
@@ -202,6 +203,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("energy-node-dashboard: %v", err)
 	}
+	set, err := loadFeatureSet(os.Getenv, cfg)
+	if err != nil {
+		log.Fatalf("energy-node-dashboard: %v", err)
+	}
+	log.Printf("energy-node-dashboard: Form %s", set.Form())
+	auth.SetFeatureCheck(func(f string) bool { return set.FormAllows(features.Feature(f)) })
 	if err := validateNodeDeviceID(cfg.Dashboard.NodeDeviceID, *configPath); err != nil {
 		log.Fatalf("energy-node-dashboard: %v", err)
 	}
@@ -284,8 +291,10 @@ func main() {
 		}
 	}
 	// Der Beispiel-Seed aus dem Bootstrap gilt ebenfalls einmal beim Start.
-	if err := example.ApplySeed(dataDir, settingsStore); err != nil {
-		log.Printf("energy-node-dashboard: Beispiel aus %s nicht vollständig übernommen: %v", example.SeedFileName, err)
+	if set.Has(features.Example) {
+		if err := example.ApplySeed(dataDir, settingsStore); err != nil {
+			log.Printf("energy-node-dashboard: Beispiel aus %s nicht vollständig übernommen: %v", example.SeedFileName, err)
+		}
 	}
 	// Nur ein echter Reader im Interface, sonst waere ServiceLogs nie nil.
 	var serviceLogs httpapi.ServiceLogReader
@@ -399,7 +408,7 @@ func main() {
 	tailscaleClient := tailscale.NewClient(tailscaleBin, systemactions.ExecOutputRunner{}, time.Duration(cfg.Tailscale.StatusTimeoutS)*time.Second)
 	// WLAN and LAN page: nur mit System-Action-Helper, sonst fehlen die Routen.
 	var networkClient *netmgr.Client
-	if cfg.Dashboard.SystemActionHelper != "" {
+	if cfg.Dashboard.SystemActionHelper != "" && set.Has(features.Network) {
 		networkClient = netmgr.NewClient(nil, cfg.Dashboard.SystemActionHelper, dataDir)
 	}
 	runtimeStore := runtimecache.NewStore(cfg.RuntimePath(dataDir, ""))
@@ -914,7 +923,9 @@ func main() {
 	automationEngine.SetSteps(minutes.steps.Steps)
 	// Die gezeigten Vorschläge, damit eine Schaltzeit ihre ID behält.
 	automationEngine.SetShown(func() map[string]bool { return shownIDs(suggestionState.Shown()) })
-	go runStorageResume(ctx, storageService)
+	if set.Has(features.Storage) {
+		go runStorageResume(ctx, storageService)
+	}
 	// Die Belegung der Systemplatte: in der Demo feste Werte, sonst eine Messung
 	// im Hintergrund, die alle zehn Minuten erneuert wird.
 	var storageUsage *storageusage.Meter
@@ -1230,6 +1241,9 @@ func main() {
 	// mqtt.json frisch, damit ein "Speichern" im MQTT-Tab sofort greift; ein
 	// fehlender Schluessel (auch: unlesbare Datei) bedeutet "an".
 	metricEnabled := func(metric string) bool {
+		if !set.Has(features.NodeMetrics) {
+			return false
+		}
 		if stored, err := settingsStore.LoadMQTT(); err == nil {
 			return stored.MetricEnabled(metric)
 		}
@@ -1457,6 +1471,9 @@ func main() {
 	}()
 
 	go func() {
+		if !set.Has(features.UpdateCheck) {
+			return
+		}
 		// Once a day, not at a fixed clock time: an hourly tick just asks
 		// "has it been >=24h since the last successful check (or has there
 		// never been one)", which survives restarts without drifting or
@@ -1536,6 +1553,7 @@ func main() {
 		cfg.TinyTuya.ProbeScript,
 		probeTimeout,
 	), credentialStore, client, storageProvider, runtimeStore, httpapi.RouterDependencies{
+		FeatureSet: set,
 		PerformanceStatus: diagnostics.PerformanceStatusFunc(func(now time.Time) (diagnostics.OverBudget, bool) {
 			info, ok := perfMonitor.OverBudget(now)
 			return diagnostics.OverBudget{
@@ -1613,14 +1631,10 @@ func main() {
 				return monitoringForecast(forecastCheck, seasonStore, suggestions.currentDoc, now)
 			},
 		},
-		CommandObserver: origin.observeCommand,
-		StorageFallback: storageFallback,
-		HistorySampler:  historySampler,
-		InstalledServices: map[string]bool{
-			"automation": cfg.ServiceInstalled("automation"),
-			"tailscale":  cfg.ServiceInstalled("tailscale"),
-			"tuya":       cfg.ServiceInstalled("tuya"),
-		},
+		CommandObserver:  origin.observeCommand,
+		StorageFallback:  storageFallback,
+		HistorySampler:   historySampler,
+		Features:         set.Map(),
 		ServiceInstalled: cfg.ServiceInstalled,
 		MQTTBase:         mqttBase,
 		NodeAgent:        nodeAgent,
@@ -2122,4 +2136,15 @@ func locationMissing(patternsOn, docOK bool, doc autolearn.Doc, assignments map[
 		}
 	}
 	return false
+}
+
+// loadFeatureSet liest die Form aus der Umgebung und baut daraus die
+// Funktionsliste des Knotens. installed_services aus der Konfiguration
+// entscheidet ueber die Dienste, die nur mit installiertem Dienst gelten.
+func loadFeatureSet(getenv func(string) string, cfg appconfig.Config) (features.Set, error) {
+	form, err := features.ParseForm(getenv(features.EnvVar))
+	if err != nil {
+		return features.Set{}, err
+	}
+	return features.Build(features.Inputs{Form: form, Installed: cfg.ServiceInstalled}), nil
 }

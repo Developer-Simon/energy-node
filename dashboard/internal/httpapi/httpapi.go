@@ -39,6 +39,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energydiscovery"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energystats"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/mqttclient"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/netmgr"
@@ -133,6 +134,9 @@ const (
 )
 
 type RouterDependencies struct {
+	// FeatureSet sagt, welche Funktionen dieser Knoten anbietet. Der Nullwert
+	// heisst: wie die Pi-Form mit allen Funktionen.
+	FeatureSet features.Set
 	// StorageFallback liefert den Ausweichmodus der Laufzeitdaten, "" solange
 	// das Datenlaufwerk genutzt wird. Der Befund storage_drive_missing haengt daran.
 	StorageFallback func() string
@@ -207,12 +211,10 @@ type RouterDependencies struct {
 	// ServiceLogs liefert /api/v1/system/logs. nil heisst "nicht verfuegbar":
 	// die Routen fehlen dann ganz (404), etwa ohne System-Action-Helper.
 	ServiceLogs ServiceLogReader
-	// InstalledServices ist die aufgeloeste installed_services-Sicht aus
-	// appconfig.Config (Installer-Spec E7) fuer die drei Tabs/Unterseiten,
-	// die das Dashboard je nach Auswahl ausblendet: automation, tailscale,
-	// tuya. main.go fuellt sie ueber Config.ServiceInstalled; nil heisst
-	// hier wie dort "alles an".
-	InstalledServices map[string]bool
+	// Features ist die Funktionsliste des Knotens (features.Build, Map), die
+	// die Seiten nach Form und installed_services ausblenden. nil heisst "alles
+	// an" (features.Default).
+	Features map[string]bool
 	// ServiceInstalled ist dieselbe Auswahl als Funktion, fuer den Health-
 	// Befund service_down: nicht installierte Dienste melden nichts. main.go
 	// fuellt sie ueber Config.ServiceInstalled; nil heisst "alles installiert".
@@ -346,7 +348,7 @@ func NewAuthenticatedRouter(reg *registry.Registry, configs *config.Manager, sto
 }
 
 func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, store *settings.Store, probe tinytuya.Prober, credentialStore *tinytuya.CredentialStore, publisher CommandPublisher, storageProvider storagehealth.Provider, cache runtimecache.StatusProvider, dependencies RouterDependencies) *http.ServeMux {
-	g := &guardedMux{mux: http.NewServeMux()}
+	g := &guardedMux{mux: http.NewServeMux(), features: dependencies.FeatureSet}
 	commands := newCommandHistory()
 	engine := diagnostics.NewEngine(reg, store)
 	engine.SetConfigManager(configs)
@@ -395,7 +397,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	if dependencies.ChainMonitor != nil {
 		engine.SetChainFindings(dependencies.ChainMonitor.AllFindings)
 	}
-	g.HandleFunc("/api/v1/devices/", handleDevice(reg, engine, store, dependencies.Reloader, now, commands, configs, dependencies.Auth, dependencies.DeviceFilter, dependencies.DeviceActions))
+	g.HandleFunc("/api/v1/devices/", handleDevice(reg, engine, store, dependencies.Reloader, now, commands, configs, dependencies.Auth, dependencies.DeviceFilter, dependencies.DeviceActions, dependencies.FeatureSet))
 	g.HandleFunc("/api/v1/discovery", handleDiscovery(reg))
 	// /api/v1/discovery ist ohne Schraegstrich registriert, hat also keinen
 	// Unterrouter, mit dem diese Route kollidieren koennte.
@@ -484,13 +486,13 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 				exists = err == nil && note != nil
 				return exists, example.Active(dependencies.DataDir, store)
 			}
-			onboardingInstalledServices := onboardingInstalled(dependencies.InstalledServices)
+			onboardingFeatures := dependencies.FeatureSet.Map()
 			var tourTargets map[string]bool
 			if dependencies.TourTargets != nil {
 				tourTargets = dependencies.TourTargets()
 			}
-			g.HandleFunc("/api/v1/onboarding", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingInstalledServices, stateDir, tourTargets, exampleState))
-			g.HandleFunc("/api/v1/onboarding/", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingInstalledServices, stateDir, tourTargets, exampleState))
+			g.HandleFunc("/api/v1/onboarding", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingFeatures, stateDir, tourTargets, exampleState))
+			g.HandleFunc("/api/v1/onboarding/", handleOnboarding(dependencies.Auth, dependencies.Onboarding, store, onboardingFeatures, stateDir, tourTargets, exampleState))
 		}
 	}
 	if dependencies.SystemActions != nil {
@@ -557,7 +559,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/device/prefs", handleDevicePrefs(store))
 		g.HandleFunc("/api/v1/device/prefs/", handleDevicePrefsEntry(store, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt", handleMQTTConfig(store, dependencies.DataDir, dependencies.AppConfigPath, dependencies.MQTTCredentials, dependencies.MQTTBase, dependencies.EnergySensorOptions))
-		brokerEnv := mqttBrokerEnv{configPath: dependencies.AppConfigPath, dataDir: dependencies.DataDir, executor: dependencies.SystemActions, ledger: dependencies.RestartLedger}
+		brokerEnv := mqttBrokerEnv{configPath: dependencies.AppConfigPath, dataDir: dependencies.DataDir, executor: dependencies.SystemActions, ledger: dependencies.RestartLedger, featureSet: dependencies.FeatureSet}
 		g.HandleFunc("/api/v1/mqtt/broker", handleMQTTBroker(brokerEnv, dependencies.Auth))
 		g.HandleFunc("/api/v1/mqtt/legacy", handleMQTTLegacy(brokerEnv, dependencies.Auth, dependencies.MQTTCredentials))
 		g.HandleFunc("/api/v1/mqtt/energy-device", handleMQTTEnergyDevice(store, dependencies.Auth))
@@ -603,7 +605,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		setupPending = func() bool { return !dependencies.Onboarding.Load().SetupDone }
 	}
 	exampleActive := func() bool { return example.Active(dependencies.DataDir, store) }
-	g.HandleFunc("/", webui.OverviewWithOnboarding(reg, configs, store, dependencies.DeviceFilter, engine, dependencies.InstalledServices, setupPending, exampleActive))
+	g.HandleFunc("/", webui.OverviewWithOnboarding(reg, configs, store, dependencies.DeviceFilter, engine, dependencies.Features, setupPending, exampleActive))
 	return g.ServeMux()
 }
 
@@ -1811,7 +1813,7 @@ func handleIgnoredDevices(store *devicefilter.Store) http.HandlerFunc {
 	}
 }
 
-func handleDevice(reg *registry.Registry, engine *diagnostics.Engine, store *settings.Store, reloader DeviceReloader, now func() time.Time, history *commandHistory, configs *config.Manager, authManager *auth.Manager, filter *devicefilter.Store, actions DeviceActioner) http.HandlerFunc {
+func handleDevice(reg *registry.Registry, engine *diagnostics.Engine, store *settings.Store, reloader DeviceReloader, now func() time.Time, history *commandHistory, configs *config.Manager, authManager *auth.Manager, filter *devicefilter.Store, actions DeviceActioner, featureSet features.Set) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1/devices/")
 		parts := strings.Split(strings.TrimSuffix(path, "/"), "/")
@@ -1907,6 +1909,10 @@ func handleDevice(reg *registry.Registry, engine *diagnostics.Engine, store *set
 		if len(parts) == 2 && parts[1] == "discovery-delete" {
 			if r.Method != http.MethodPost {
 				methodNotAllowed(w, http.MethodPost)
+				return
+			}
+			if !featureSet.Has(features.DiscoveryDelete) {
+				featureMissing(w, r)
 				return
 			}
 			if !requireDeviceMutation(w, r, authManager, true, true) {

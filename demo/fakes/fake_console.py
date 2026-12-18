@@ -26,6 +26,7 @@ Unbekannte Tabs oder Pfade antworten mit 404 und JSON.
                             [--storage-dir DIR] [--performance-state FILE]
                             [--automation-rules FILE] [--data-dir DIR]
                             [--highlights-repo DIR]
+                            [--form-state FILE --form-request FILE]
 
 PORT       Standard aus DASHBOARD_SMOKE_CONSOLE_PORT, sonst 18102.
 --storage-dir  Speicherordner der Demo (Reiter Speicher, plugged.json, mount/).
@@ -44,6 +45,8 @@ PORT       Standard aus DASHBOARD_SMOKE_CONSOLE_PORT, sonst 18102.
 --highlights-repo  Repo-Wurzel, aus deren changelog/ und docs/images der Reiter
              Highlights die Neuerungen rendert. Mit --installer-state schreibt er
              den Changelog auch dorthin (Seite Neu erkunden).
+--form-state, --form-request  Datei der aktuellen Form und Anfragedatei des Supervisors
+             (Reiter Form, nur mit beiden Argumenten).
 """
 import argparse
 import errno
@@ -244,6 +247,9 @@ def build_tabs(args: argparse.Namespace, log: Log) -> list[Tab]:
     if args.performance_state:
         from console_performance import PerformanceTab
         tabs.append(PerformanceTab(log, Path(args.performance_state)))
+    if args.form_state and args.form_request:
+        from console_form import FormTab
+        tabs.append(FormTab(log, Path(args.form_state), Path(args.form_request)))
     if args.automation_rules or args.data_dir:
         from console_autolearn import AutolearnTab
         autolearn = AutolearnTab(log, Path(args.automation_rules) if args.automation_rules else None,
@@ -279,6 +285,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--automation-rules", default="")
     parser.add_argument("--data-dir", default="")
     parser.add_argument("--highlights-repo", default="")
+    parser.add_argument("--form-state", default="")
+    parser.add_argument("--form-request", default="")
     args = parser.parse_args(argv)
 
     log = Log()

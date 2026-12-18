@@ -29,34 +29,40 @@
           </tbody>
         </table>
         <p class="setting-note">{{t "mqtt.broker.scope"}}</p>
+        {{if index .Has "broker_edit"}}
         <template x-if="canEditBroker">
           <div class="toolbar">
             <button type="button" x-on:click="startEdit()">{{t "mqtt.broker.edit"}}</button>
           </div>
         </template>
+        {{end}}
       </div>
     </template>
 
     <template x-if="editing">
       <div>
         <div class="form-grid">
-          <label for="mqtt-broker-host">{{t "mqtt.broker.address.label"}}</label><input id="mqtt-broker-host" type="text" autocomplete="off" x-model.trim="brokerForm.host">
+          <label for="mqtt-broker-host">{{t "mqtt.broker.address.label"}}</label><input id="mqtt-broker-host" type="text" autocomplete="off" {{if not (index .Has "broker_edit")}}disabled{{end}} x-model.trim="brokerForm.host">
           <label class="stepper-row" for="mqtt-broker-port" id="lbl-mqtt-broker-port">{{t "mqtt.port.label"}}
             <span class="stepper" role="group" aria-labelledby="lbl-mqtt-broker-port">
-              <button type="button" class="stepper-btn" aria-label="{{t "mqtt.port.decrease"}}" x-on:click="stepField('port', -1)" x-on:pointerdown="startRepeat('port', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">&minus;</button>
-              <input id="mqtt-broker-port" class="stepper-input" type="number" min="1" max="65535" x-model.number="brokerForm.port">
-              <button type="button" class="stepper-btn" aria-label="{{t "mqtt.port.increase"}}" x-on:click="stepField('port', 1)" x-on:pointerdown="startRepeat('port', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">+</button>
+              <button type="button" class="stepper-btn" aria-label="{{t "mqtt.port.decrease"}}" {{if not (index .Has "broker_edit")}}disabled{{end}} x-on:click="stepField('port', -1)" x-on:pointerdown="startRepeat('port', -1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">&minus;</button>
+              <input id="mqtt-broker-port" class="stepper-input" type="number" min="1" max="65535" {{if not (index .Has "broker_edit")}}disabled{{end}} x-model.number="brokerForm.port">
+              <button type="button" class="stepper-btn" aria-label="{{t "mqtt.port.increase"}}" {{if not (index .Has "broker_edit")}}disabled{{end}} x-on:click="stepField('port', 1)" x-on:pointerdown="startRepeat('port', 1)" x-on:pointerup="releaseStep()" x-on:pointerleave="releaseStep()" x-on:pointercancel="releaseStep()">+</button>
             </span>
           </label>
-          <label for="mqtt-broker-username">{{t "mqtt.username.label"}}</label><input id="mqtt-broker-username" type="text" autocomplete="off" x-model.trim="brokerForm.username">
-          <label for="mqtt-broker-password">{{t "mqtt.password.label"}}</label><input id="mqtt-broker-password" type="password" autocomplete="new-password" x-model="brokerForm.password" x-bind:placeholder="$t('mqtt.broker.password.placeholder')">
+          <label for="mqtt-broker-username">{{t "mqtt.username.label"}}</label><input id="mqtt-broker-username" type="text" autocomplete="off" {{if not (index .Has "broker_edit")}}disabled{{end}} x-model.trim="brokerForm.username">
+          <label for="mqtt-broker-password">{{t "mqtt.password.label"}}</label><input id="mqtt-broker-password" type="password" autocomplete="new-password" {{if not (index .Has "broker_edit")}}disabled{{end}} x-model="brokerForm.password" x-bind:placeholder="$t('mqtt.broker.password.placeholder')">
         </div>
         <p class="setting-note">{{t "mqtt.broker.local_note"}}</p>
         <p class="setting-note" role="status" x-cloak x-show="testResult && testResult.ok" x-text="testResult && testResult.ok ? $t('mqtt.test.success', {duration_ms: testResult.duration_ms, discovery_messages_seen: testResult.discovery_messages_seen}) : ''"></p>
         <p class="setting-note" role="alert" x-cloak x-show="testResult && !testResult.ok" x-text="testErrorText(testResult)"></p>
         <div class="setting-actionbar">
+          {{if index .Has "broker_edit"}}
           <button type="button" x-on:click="testBroker()" x-bind:disabled="busy || !brokerValid" x-text="busy === 'test' ? $t('mqtt.test.loading') : $t('mqtt.test')"></button>
+          {{end}}
+          {{if index .Has "broker_edit"}}
           <button class="primary" type="button" x-on:click="saveBroker()" x-bind:disabled="busy || !brokerValid" x-text="busy === 'save' ? $t('mqtt.save.loading') : $t('common.save')"></button>
+          {{end}}
           <button type="button" x-on:click="cancelEdit()" x-bind:disabled="busy">{{t "common.cancel"}}</button>
         </div>
       </div>
@@ -157,6 +163,7 @@
     <p class="setting-note" x-show="!canConfigure">{{t "mqtt.metrics.read_only"}}</p>
   </div>
 
+  {{if index .Has "bridge"}}
   <section id="settings-mqtt-bridge" data-tour="mqtt-bridge" class="settings-cards setting-card--wide" x-data="mqttBridgePanel()" x-init="load()">
     <details class="settings-help-panel setting-card--wide" open x-show="canConfigure">
       <summary>{{t "bridge.help.title"}}</summary>
@@ -281,5 +288,6 @@
     </div>
     <p class="setting-note" x-cloak x-show="busy === 'apply' || busy === 'restart'">{{t "bridge.apply.note"}}</p>
   </section>
+  {{end}}
 </section>
 {{end}}

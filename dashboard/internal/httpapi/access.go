@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 )
 
 // routeGroup says which view permission a route needs before it is served.
@@ -21,8 +22,11 @@ const (
 
 // routeAccess is the access rule of one route pattern. resolve is set only for
 // groupPage routes whose permission depends on the path; otherwise view applies.
+// feature names the dashboard feature the route belongs to; empty means the
+// route is offered on every form.
 type routeAccess struct {
 	group   routeGroup
+	feature features.Feature
 	view    string
 	resolve func(r *http.Request) string
 }
@@ -42,18 +46,18 @@ var routeTable = map[string]routeAccess{
 	"/api/v1/versions":                 {group: groupOpen},
 	"/api/v1/changelog":                {group: groupOpen},
 	"/api/v1/changelog/highlights":     {group: groupOpen},
-	"/api/v1/updates/status":           {group: groupOpen},
-	"/api/v1/updates/check":            {group: groupOpen},
-	"/api/v1/updates/progress":         {group: groupOpen},
-	"/api/v1/updates/install":          {group: groupOpen},
+	"/api/v1/updates/status":           {group: groupOpen, feature: features.UpdateCheck},
+	"/api/v1/updates/check":            {group: groupOpen, feature: features.UpdateCheck},
+	"/api/v1/updates/progress":         {group: groupOpen, feature: features.UpdateInstall},
+	"/api/v1/updates/install":          {group: groupOpen, feature: features.UpdateInstall},
 	"/api/v1/auth/login":               {group: groupOpen},
 	"/api/v1/auth/guest":               {group: groupOpen},
 	"/api/v1/auth/session":             {group: groupOpen},
 	"/api/v1/auth/logout":              {group: groupOpen},
-	"/api/v1/companion/":               {group: groupOpen},
+	"/api/v1/companion/":               {group: groupOpen, feature: features.Companion},
 	"/api/v1/system/restart-dashboard": {group: groupOpen},
-	"/api/v1/system/reboot":            {group: groupOpen},
-	"/api/v1/system/poweroff":          {group: groupOpen},
+	"/api/v1/system/reboot":            {group: groupOpen, feature: features.HostPower},
+	"/api/v1/system/poweroff":          {group: groupOpen, feature: features.HostPower},
 	"/api/v1/system/services/restart":  {group: groupOpen},
 	"/api/v1/system/logs":              {group: groupOpen},
 	"/api/v1/system/logs/units":        {group: groupOpen},
@@ -61,45 +65,45 @@ var routeTable = map[string]routeAccess{
 	"/api/v1/system/config/schema":     {group: groupOpen},
 	"/api/v1/system/config/revisions/": {group: groupOpen},
 	"/api/v1/system/services/status":   {group: groupOpen},
-	"/api/v1/system/timezone":          {group: groupOpen},
-	"/api/v1/health/storage":           {group: groupOpen},
+	"/api/v1/system/timezone":          {group: groupOpen, feature: features.TimezoneEdit},
+	"/api/v1/health/storage":           {group: groupOpen, feature: features.StorageHealth},
 	"/api/v1/settings":                 {group: groupOpen},
 	"/api/v1/settings/":                {group: groupOpen},
 	"/api/v1/mqtt":                     {group: groupOpen},
 	"/api/v1/mqtt/energy-device":       {group: groupOpen},
 	"/api/v1/mqtt/node-settings":       {group: groupOpen},
-	"/api/v1/example/stop":             {group: groupOpen},
-	"/api/v1/mqtt/test":                {group: groupOpen},
+	"/api/v1/example/stop":             {group: groupOpen, feature: features.Example},
+	"/api/v1/mqtt/test":                {group: groupOpen, feature: features.BrokerEdit},
 	"/api/v1/mqtt/broker":              {group: groupOpen},
 	"/api/v1/mqtt/legacy":              {group: groupOpen},
 	"/api/v1/mqtt/status":              {group: groupOpen},
-	"/api/v1/mqtt/bridge":              {group: groupOpen},
-	"/api/v1/mqtt/bridge/":             {group: groupOpen},
-	"/api/v1/mqtt/bridge/apply":        {group: groupOpen},
-	"/api/v1/mqtt/bridge/credentials":  {group: groupOpen},
-	"/api/v1/mqtt/bridge/restart":      {group: groupOpen},
-	"/api/v1/mqtt/bridge/status":       {group: groupOpen},
-	"/api/v1/tailscale/status":         {group: groupOpen},
-	"/api/v1/tailscale/prereqs":        {group: groupOpen},
-	"/api/v1/tailscale/login":          {group: groupOpen},
-	"/api/v1/tailscale/logout":         {group: groupOpen},
-	"/api/v1/tailscale/restart":        {group: groupOpen},
-	"/api/v1/network/status":           {group: groupOpen},
-	"/api/v1/network/wifi/scan":        {group: groupOpen},
-	"/api/v1/network/wifi/connect":     {group: groupOpen},
-	"/api/v1/network/wifi/forget":      {group: groupOpen},
-	"/api/v1/network/settings":         {group: groupOpen},
-	"/api/v1/network/hotspot-secret":   {group: groupOpen},
-	"/api/v1/tiny-tuya/devices":        {group: groupOpen},
-	"/api/v1/tiny-tuya/status":         {group: groupOpen},
-	"/api/v1/tiny-tuya/configure":      {group: groupOpen},
-	"/api/v1/tiny-tuya/credentials":    {group: groupOpen},
-	"/api/v1/users":                    {group: groupOpen},
-	"/api/v1/users/":                   {group: groupOpen},
+	"/api/v1/mqtt/bridge":              {group: groupOpen, feature: features.Bridge},
+	"/api/v1/mqtt/bridge/":             {group: groupOpen, feature: features.Bridge},
+	"/api/v1/mqtt/bridge/apply":        {group: groupOpen, feature: features.BridgeApply},
+	"/api/v1/mqtt/bridge/credentials":  {group: groupOpen, feature: features.BridgeApply},
+	"/api/v1/mqtt/bridge/restart":      {group: groupOpen, feature: features.BridgeApply},
+	"/api/v1/mqtt/bridge/status":       {group: groupOpen, feature: features.Bridge},
+	"/api/v1/tailscale/status":         {group: groupOpen, feature: features.Tailscale},
+	"/api/v1/tailscale/prereqs":        {group: groupOpen, feature: features.Tailscale},
+	"/api/v1/tailscale/login":          {group: groupOpen, feature: features.Tailscale},
+	"/api/v1/tailscale/logout":         {group: groupOpen, feature: features.Tailscale},
+	"/api/v1/tailscale/restart":        {group: groupOpen, feature: features.Tailscale},
+	"/api/v1/network/status":           {group: groupOpen, feature: features.Network},
+	"/api/v1/network/wifi/scan":        {group: groupOpen, feature: features.Network},
+	"/api/v1/network/wifi/connect":     {group: groupOpen, feature: features.Network},
+	"/api/v1/network/wifi/forget":      {group: groupOpen, feature: features.Network},
+	"/api/v1/network/settings":         {group: groupOpen, feature: features.Network},
+	"/api/v1/network/hotspot-secret":   {group: groupOpen, feature: features.Network},
+	"/api/v1/tiny-tuya/devices":        {group: groupOpen, feature: features.TinyTuya},
+	"/api/v1/tiny-tuya/status":         {group: groupOpen, feature: features.TinyTuya},
+	"/api/v1/tiny-tuya/configure":      {group: groupOpen, feature: features.TinyTuya},
+	"/api/v1/tiny-tuya/credentials":    {group: groupOpen, feature: features.TinyTuya},
+	"/api/v1/users":                    {group: groupOpen, feature: features.LocalUsers},
+	"/api/v1/users/":                   {group: groupOpen, feature: features.LocalUsers},
 	"/api/v1/onboarding":               {group: groupOpen},
 	"/api/v1/onboarding/":              {group: groupOpen},
-	"/api/v1/user-sessions":            {group: groupOpen},
-	"/api/v1/user-sessions/":           {group: groupOpen},
+	"/api/v1/user-sessions":            {group: groupOpen, feature: features.LocalUsers},
+	"/api/v1/user-sessions/":           {group: groupOpen, feature: features.LocalUsers},
 	"/api/v1/history/exchange":         {group: groupOpen},
 	"/api/v1/history/exchange/stream":  {group: groupOpen},
 	"/api/v1/history/exchange/offer":   {group: groupOpen},
@@ -115,13 +119,13 @@ var routeTable = map[string]routeAccess{
 	"/api/v1/backup/import/unlock":     {group: groupOpen},
 	"/api/v1/backup/import/apply":      {group: groupOpen},
 	"/api/v1/backup/import/result":     {group: groupOpen},
-	"/api/v1/storage/status":           {group: groupOpen},
-	"/api/v1/storage/recheck":          {group: groupOpen},
-	"/api/v1/storage/drives":           {group: groupOpen},
-	"/api/v1/storage/setup":            {group: groupOpen},
-	"/api/v1/storage/fallback":         {group: groupOpen},
-	"/api/v1/storage/remove":           {group: groupOpen},
-	"/api/v1/storage/replace":          {group: groupOpen},
+	"/api/v1/storage/status":           {group: groupOpen, feature: features.Storage},
+	"/api/v1/storage/recheck":          {group: groupOpen, feature: features.Storage},
+	"/api/v1/storage/drives":           {group: groupOpen, feature: features.Storage},
+	"/api/v1/storage/setup":            {group: groupOpen, feature: features.Storage},
+	"/api/v1/storage/fallback":         {group: groupOpen, feature: features.Storage},
+	"/api/v1/storage/remove":           {group: groupOpen, feature: features.Storage},
+	"/api/v1/storage/replace":          {group: groupOpen, feature: features.Storage},
 	"/api/v1/performance/apply":        {group: groupOpen},
 	"/api/v1/learning/reset":           {group: groupOpen},
 	"/api/v1/performance/rollback":     {group: groupOpen},
@@ -160,10 +164,10 @@ var routeTable = map[string]routeAccess{
 	"/api/v1/diagnostics/rules":            {group: groupPage, view: auth.RoleViewDiagnostics},
 	"/api/v1/diagnostics/health":           {group: groupPage, view: auth.RoleViewDiagnostics},
 	"/api/v1/performance":                  {group: groupPage, view: auth.RoleViewDiagnostics},
-	"/api/v1/topics":                       {group: groupPage, view: auth.RoleViewConfig},
-	"/api/v1/topics/samples":               {group: groupPage, view: auth.RoleViewConfig},
-	"/api/v1/shelly/presets":               {group: groupPage, view: auth.RoleViewConfig},
-	"/api/v1/configurations":               {group: groupPage, view: auth.RoleViewConfig},
+	"/api/v1/topics":                       {group: groupPage, feature: features.DeviceServices, view: auth.RoleViewConfig},
+	"/api/v1/topics/samples":               {group: groupPage, feature: features.DeviceServices, view: auth.RoleViewConfig},
+	"/api/v1/shelly/presets":               {group: groupPage, feature: features.DeviceServices, view: auth.RoleViewConfig},
+	"/api/v1/configurations":               {group: groupPage, feature: features.DeviceServices, view: auth.RoleViewConfig},
 	"/api/v1/configurations/":              {group: groupPage, resolve: configurationView},
 	"/api/v1/automation/history":           {group: groupPage, view: auth.RoleViewAutomations},
 	"/api/v1/automation/state":             {group: groupPage, view: auth.RoleViewAutomations},
@@ -208,6 +212,7 @@ type routeRegistrar interface {
 type guardedMux struct {
 	mux      *http.ServeMux
 	patterns []string
+	features features.Set
 }
 
 // HandleFunc registers handler under pattern, behind its view gate.
@@ -215,18 +220,37 @@ func (g *guardedMux) HandleFunc(pattern string, handler func(http.ResponseWriter
 	g.Handle(pattern, http.HandlerFunc(handler))
 }
 
-// Handle registers handler under pattern, behind its view gate. It panics when
-// pattern has no entry in routeTable.
+// Handle registers handler under pattern, behind its view gate. A route whose
+// feature the node lacks answers featureMissing instead, before any view gate.
+// It panics when pattern has no entry in routeTable.
 func (g *guardedMux) Handle(pattern string, handler http.Handler) {
 	access, ok := routeTable[pattern]
 	if !ok {
 		panic("httpapi: route without access group: " + pattern)
 	}
 	g.patterns = append(g.patterns, pattern)
-	if access.group != groupOpen {
+	switch {
+	case access.feature != "" && !g.features.Has(access.feature):
+		handler = http.HandlerFunc(featureMissing)
+	case access.group != groupOpen:
 		handler = viewGate(access, handler)
 	}
 	g.mux.Handle(pattern, handler)
+}
+
+// featureMissing answers a request for a function this form does not offer.
+func featureMissing(w http.ResponseWriter, r *http.Request) {
+	writeErrorKey(w, http.StatusNotFound, "feature_not_available", "error.feature_not_available", nil, "Diese Funktion gibt es in dieser Form von Energy Node nicht.")
+}
+
+// availablePatterns reports for every routeTable pattern whether the feature
+// set offers it.
+func availablePatterns(set features.Set) map[string]bool {
+	out := make(map[string]bool, len(routeTable))
+	for pattern, access := range routeTable {
+		out[pattern] = access.feature == "" || set.Has(access.feature)
+	}
+	return out
 }
 
 // ServeMux returns the mux with every route registered through g.

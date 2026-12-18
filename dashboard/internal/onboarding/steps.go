@@ -10,8 +10,9 @@ import (
 )
 
 // Step beschreibt einen Schritt der Einrichtungsführung. Installer markiert die
-// Schritte, die auch im Installer vorkommen. Needs nennt den Dienst aus
-// installed_services, ohne den der Schritt entfällt.
+// Schritte, die auch im Installer vorkommen. Needs nennt die Funktion
+// (features.Feature), ohne die der Schritt entfällt, leer heißt immer
+// vorhanden.
 type Step struct {
 	ID        string
 	Area      string
@@ -19,41 +20,37 @@ type Step struct {
 	Needs     string
 }
 
-// Catalog liefert die Schritte in Anzeigereihenfolge. Die Schritte tailscale,
-// example und automations entfallen, wenn ihr Dienst nicht installiert ist.
-// Der Schritt example steht, solange das Beispiel existiert.
-func Catalog(installed map[string]bool) []Step {
+// Catalog liefert die Schritte in Anzeigereihenfolge. Ein Schritt mit Needs
+// entfällt, wenn has[Needs] nicht gesetzt ist. Der Schritt example steht,
+// solange das Beispiel existiert, der Aufrufer setzt has["example"] dafür.
+func Catalog(has map[string]bool) []Step {
 	steps := []Step{
-		{ID: "users", Area: "access", Installer: true},
-		{ID: "guest", Area: "access", Installer: true},
+		{ID: "users", Area: "access", Installer: true, Needs: "local_users"},
+		{ID: "guest", Area: "access", Installer: true, Needs: "local_users"},
+		{ID: "tailscale", Area: "access", Needs: "tailscale"},
+		{ID: "companion", Area: "access", Needs: "companion"},
+		{ID: "theme", Area: "display", Installer: true},
+		{ID: "title", Area: "display", Installer: true},
+		{ID: "statusbar", Area: "display", Installer: true},
+		{ID: "tabwidth", Area: "display", Installer: true},
+		{ID: "tiles", Area: "display"},
+		{ID: "updates", Area: "system", Installer: true, Needs: "update_check"},
+		{ID: "metrics", Area: "system", Installer: true, Needs: "node_metrics"},
+		{ID: "example", Area: "devices", Needs: "example"},
+		{ID: "configservice", Area: "devices", Needs: "device_services"},
+		{ID: "config", Area: "devices", Needs: "device_services"},
+		{ID: "devices", Area: "devices"},
+		{ID: "roles", Area: "devices"},
+		{ID: "devicemap", Area: "devices"},
+		{ID: "automations", Area: "devices", Needs: "automation"},
 	}
-	if installed["tailscale"] {
-		steps = append(steps, Step{ID: "tailscale", Area: "access", Needs: "tailscale"})
+	kept := steps[:0]
+	for _, step := range steps {
+		if step.Needs == "" || has[step.Needs] {
+			kept = append(kept, step)
+		}
 	}
-	steps = append(steps,
-		Step{ID: "companion", Area: "access"},
-		Step{ID: "theme", Area: "display", Installer: true},
-		Step{ID: "title", Area: "display", Installer: true},
-		Step{ID: "statusbar", Area: "display", Installer: true},
-		Step{ID: "tabwidth", Area: "display", Installer: true},
-		Step{ID: "tiles", Area: "display"},
-		Step{ID: "updates", Area: "system", Installer: true},
-		Step{ID: "metrics", Area: "system", Installer: true},
-	)
-	if installed["example"] {
-		steps = append(steps, Step{ID: "example", Area: "devices", Needs: "example"})
-	}
-	steps = append(steps,
-		Step{ID: "configservice", Area: "devices"},
-		Step{ID: "config", Area: "devices"},
-		Step{ID: "devices", Area: "devices"},
-		Step{ID: "roles", Area: "devices"},
-		Step{ID: "devicemap", Area: "devices"},
-	)
-	if installed["automation"] {
-		steps = append(steps, Step{ID: "automations", Area: "devices", Needs: "automation"})
-	}
-	return steps
+	return kept
 }
 
 // DetectInput is everything Detect reads. GuestAccess is the state of the

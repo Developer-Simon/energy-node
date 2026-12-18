@@ -15,6 +15,7 @@ import (
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/appconfig"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/mqttclient"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/systemactions"
@@ -120,6 +121,9 @@ type mqttBrokerEnv struct {
 	dataDir    string
 	executor   SystemActionExecutor
 	ledger     *RestartLedger
+	// featureSet entscheidet, ob PUT /api/v1/mqtt/broker auf diesem Knoten
+	// angeboten wird (Funktion broker_edit).
+	featureSet features.Set
 }
 
 // validateBrokerFields prüft Host, Port, Benutzer und Passwort. Der erste
@@ -279,6 +283,10 @@ func handleMQTTBroker(env mqttBrokerEnv, authManager *auth.Manager) http.Handler
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPut {
 			methodNotAllowed(w, http.MethodPut)
+			return
+		}
+		if !env.featureSet.Has(features.BrokerEdit) {
+			featureMissing(w, r)
 			return
 		}
 		if !requireHTTPS(w, r) {

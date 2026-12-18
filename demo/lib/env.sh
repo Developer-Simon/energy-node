@@ -459,6 +459,9 @@ env_start_console() {
     args+=(--system-state "$WORK/fake-system.json" --system-events "$WORK/fake-system-events.jsonl"
            --journal-epoch "$WORK/journal-epoch")
   fi
+  if [[ "${FORM_TAB:-0}" == "1" ]]; then
+    args+=(--form-state "$WORK/form-current" --form-request "$WORK/form-request")
+  fi
   args+=(--storage-dir "$WORK/storage" --performance-state "$WORK/fake-performance.json"
          --automation-rules "$WORK/devices/automation_rules.json" --data-dir "$WORK/data"
          --highlights-repo "$REPO_DIR")

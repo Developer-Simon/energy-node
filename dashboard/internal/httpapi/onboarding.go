@@ -58,16 +58,6 @@ type onboardingItem struct {
 	State     string `json:"state"`
 }
 
-// onboardingInstalled resolves the installed services for the step catalog.
-// A missing key counts as installed, as it does for the dashboard tabs.
-func onboardingInstalled(services map[string]bool) map[string]bool {
-	installed := map[string]bool{"tailscale": true}
-	for key, value := range services {
-		installed[key] = value
-	}
-	return installed
-}
-
 // onboardingExploreMinors is how many minor releases "Neu erkunden" lists per
 // component: the installed one and the two before it.
 const onboardingExploreMinors = 3
@@ -129,7 +119,7 @@ type onboardingReplacement struct {
 // Highlights older than the window follow the window's items as archive, see
 // onboardingExploreArchiveMinors. If that wider read fails the archive stays empty.
 // Stale tours that name a replacement get it resolved, see resolveReplacements.
-func onboardingExplore(stateDir string, user auth.User, targets map[string]bool, conds tourConditions) (string, []onboardingExploreItem, bool) {
+func onboardingExplore(stateDir string, user auth.User, has map[string]bool, targets map[string]bool, conds tourConditions) (string, []onboardingExploreItem, bool) {
 	items := []onboardingExploreItem{}
 	sources := []*versions.HighlightTour{}
 	view, err := versions.Releases(stateDir, onboardingExploreMinors)
@@ -155,8 +145,8 @@ func onboardingExplore(stateDir string, user auth.User, targets map[string]bool,
 				Text:             entry.Text,
 				I18n:             entry.I18n,
 				Details:          entry.Details,
-				Tour:             onboardingTourFor(user, entry.Tour, targets, conds),
-				TourLimited:      tourLimitedFor(user, entry.Tour),
+				Tour:             onboardingTourFor(user, has, entry.Tour, targets, conds),
+				TourLimited:      tourLimitedFor(user, has, entry.Tour),
 			})
 		}
 	}
@@ -187,22 +177,22 @@ func onboardingExplore(stateDir string, user auth.User, targets map[string]bool,
 					Text:             entry.Text,
 					I18n:             entry.I18n,
 					Details:          entry.Details,
-					Tour:             onboardingTourFor(user, entry.Tour, targets, conds),
-					TourLimited:      tourLimitedFor(user, entry.Tour),
+					Tour:             onboardingTourFor(user, has, entry.Tour, targets, conds),
+					TourLimited:      tourLimitedFor(user, has, entry.Tour),
 				})
 			}
 		}
 	}
-	resolveReplacements(items, sources, user)
+	resolveReplacements(items, sources, user, has)
 	return view.To, items, true
 }
 
 // resolveReplacements gives every stale tour that names a replacement the
 // step of that highlight. The replacement is the listed highlight with the
-// PR, it must not be stale itself, and the named step must exist and be
-// allowed for the user. Index counts the allowed steps before that step. The
+// PR, it must not be stale itself, and the named step must exist, be
+// allowed for the user and be offered by the node. Index counts the allowed steps before that step. The
 // sources hold the unfiltered tour of each item, index by index.
-func resolveReplacements(items []onboardingExploreItem, sources []*versions.HighlightTour, user auth.User) {
+func resolveReplacements(items []onboardingExploreItem, sources []*versions.HighlightTour, user auth.User, has map[string]bool) {
 	for i := range items {
 		if items[i].Tour == nil || !items[i].Tour.Stale || sources[i] == nil || sources[i].ReplacedBy == nil {
 			continue
@@ -216,12 +206,12 @@ func resolveReplacements(items []onboardingExploreItem, sources []*versions.High
 			if ref.Step < 1 || ref.Step > len(steps) {
 				continue
 			}
-			if !tourStepAllowed(user, steps[ref.Step-1]) {
+			if !tourStepShown(user, has, steps[ref.Step-1]) {
 				continue
 			}
 			index := 0
 			for _, before := range steps[:ref.Step-1] {
-				if tourStepAllowed(user, before) {
+				if tourStepShown(user, has, before) {
 					index++
 				}
 			}
@@ -234,8 +224,8 @@ func resolveReplacements(items []onboardingExploreItem, sources []*versions.High
 // tourLimitedFor reports whether the highlight has steps and the user's
 // permissions allow none of them. An exempt tour has no steps and is not
 // limited, a missing tour is not either.
-func tourLimitedFor(user auth.User, tour *versions.HighlightTour) bool {
-	return tour != nil && len(tour.Steps) > 0 && onboardingTourFor(user, tour, nil, anyTourCondition) == nil
+func tourLimitedFor(user auth.User, has map[string]bool, tour *versions.HighlightTour) bool {
+	return tour != nil && len(tour.Steps) > 0 && onboardingTourFor(user, has, tour, nil, anyTourCondition) == nil
 }
 
 // tourConditions are the facts of the installation a step can ask for with
@@ -253,22 +243,56 @@ func tourStepAllowed(user auth.User, step versions.TourStep) bool {
 	return step.Need == "" || auth.HasRole(user, step.Need)
 }
 
+// tourPageFeatures maps the settings pages a tour step can point at to the
+// feature that page needs. A page without an entry needs nothing.
+var tourPageFeatures = map[string]string{
+	"tailscale": "tailscale",
+	"tiny-tuya": "tinytuya",
+	"users":     "local_users",
+	"storage":   "storage",
+	"network":   "network",
+	"mqtt":      "mqtt_page",
+}
+
+// tourStepExists reports whether the node offers what the step points at: the
+// role the step needs, its settings page and the config panel that needs
+// device_services. has is the feature map of the node.
+func tourStepExists(step versions.TourStep, has map[string]bool) bool {
+	if step.Need != "" && !auth.RoleAvailable(step.Need) {
+		return false
+	}
+	if feature, ok := tourPageFeatures[step.Page]; ok && !has[feature] {
+		return false
+	}
+	if step.Panel == "config" && !has["device_services"] {
+		return false
+	}
+	return true
+}
+
+// tourStepShown reports whether the user may walk the step and the node offers
+// its target.
+func tourStepShown(user auth.User, has map[string]bool, step versions.TourStep) bool {
+	return tourStepAllowed(user, step) && tourStepExists(step, has)
+}
+
 // tourStepUnmet reports whether the when condition of the step does not hold.
 func tourStepUnmet(step versions.TourStep, conds tourConditions) bool {
 	return step.When == "companion" && !conds.Companion
 }
 
-// onboardingTourFor keeps the steps whose permission the user holds. A step whose when does not hold stays and is marked Unmet. An
+// onboardingTourFor keeps the steps whose permission the user holds and whose
+// target the node offers, see tourStepShown. A step whose when does not hold stays and is marked Unmet. An
 // exemption or a tour without any allowed step gives nil. The tour is stale
 // when one of the kept steps or one of its open entries names a target
 // outside targets; without targets nothing is stale.
-func onboardingTourFor(user auth.User, tour *versions.HighlightTour, targets map[string]bool, conds tourConditions) *onboardingTour {
+func onboardingTourFor(user auth.User, has map[string]bool, tour *versions.HighlightTour, targets map[string]bool, conds tourConditions) *onboardingTour {
 	if tour == nil {
 		return nil
 	}
 	steps := []versions.TourStep{}
 	for _, step := range tour.Steps {
-		if tourStepAllowed(user, step) {
+		if tourStepShown(user, has, step) {
 			step.Unmet = tourStepUnmet(step, conds)
 			steps = append(steps, step)
 		}
@@ -316,13 +340,13 @@ func onboardingSeed(user auth.User, role string, fresh bool, ids, olderIDs []str
 // progress of the caller (GET), the setup steps of the installation (PUT step,
 // POST setup/complete, admins only) and the progress of the caller's own
 // account (PUT me). The middleware has already checked the session, the user
-// comes from the request context. settingsStore and installed feed the setup
+// comes from the request context. settingsStore and has feed the setup
 // items that are detected from the current configuration, stateDir holds the
 // changelog for "Neu erkunden", tourTargets the data-tour targets of the web UI
 // that mark a tour as stale. exampleState reports whether the example note
 // exists and whether the example still runs. It is called per request, nil
 // means no note.
-func handleOnboarding(manager *auth.Manager, store *onboarding.Store, settingsStore *settings.Store, installed map[string]bool, stateDir string, tourTargets map[string]bool, exampleState func() (exists, active bool)) http.HandlerFunc {
+func handleOnboarding(manager *auth.Manager, store *onboarding.Store, settingsStore *settings.Store, has map[string]bool, stateDir string, tourTargets map[string]bool, exampleState func() (exists, active bool)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := auth.UserFromContext(r.Context())
 		if !ok {
@@ -336,7 +360,7 @@ func handleOnboarding(manager *auth.Manager, store *onboarding.Store, settingsSt
 				methodNotAllowed(w, http.MethodGet)
 				return
 			}
-			handleOnboardingGet(manager, store, settingsStore, installed, stateDir, tourTargets, user, exampleState)(w, r)
+			handleOnboardingGet(manager, store, settingsStore, has, stateDir, tourTargets, user, exampleState)(w, r)
 		case "step":
 			if r.Method != http.MethodPut {
 				methodNotAllowed(w, http.MethodPut)
@@ -399,7 +423,7 @@ func requireOnboardingAdmin(w http.ResponseWriter, r *http.Request, manager *aut
 	return true
 }
 
-func handleOnboardingGet(manager *auth.Manager, store *onboarding.Store, settingsStore *settings.Store, installed map[string]bool, stateDir string, tourTargets map[string]bool, user auth.User, exampleState func() (exists, active bool)) http.HandlerFunc {
+func handleOnboardingGet(manager *auth.Manager, store *onboarding.Store, settingsStore *settings.Store, has map[string]bool, stateDir string, tourTargets map[string]bool, user auth.User, exampleState func() (exists, active bool)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Der Beispiel-Zustand ändert sich zur Laufzeit, deshalb pro Anfrage.
 		var exampleExists, exampleActive bool
@@ -407,7 +431,7 @@ func handleOnboardingGet(manager *auth.Manager, store *onboarding.Store, setting
 			exampleExists, exampleActive = exampleState()
 		}
 		role := onboardingRoleOf(user)
-		currentVersion, exploreItems, readable := onboardingExplore(stateDir, user, tourTargets, tourConditions{Companion: manager != nil && manager.CompanionStatus().Paired})
+		currentVersion, exploreItems, readable := onboardingExplore(stateDir, user, has, tourTargets, tourConditions{Companion: manager != nil && manager.CompanionStatus().Paired})
 		ids := make([]string, 0, len(exploreItems))
 		olderIDs := []string{}
 		for _, item := range exploreItems {
@@ -446,12 +470,12 @@ func handleOnboardingGet(manager *auth.Manager, store *onboarding.Store, setting
 		states := onboarding.Merge(onboardingDetected(settingsStore, manager, exampleExists && !exampleActive), progress.SetupSteps)
 		// Der Schritt example steht, solange die Notiz existiert. Die Karte
 		// der Aufrufer bleibt unverändert.
-		catalogInstalled := maps.Clone(installed)
-		if catalogInstalled == nil {
-			catalogInstalled = map[string]bool{}
+		catalogHas := maps.Clone(has)
+		if catalogHas == nil {
+			catalogHas = map[string]bool{}
 		}
-		catalogInstalled["example"] = exampleExists
-		catalog := onboarding.Catalog(catalogInstalled)
+		catalogHas["example"] = catalogHas["example"] && exampleExists
+		catalog := onboarding.Catalog(catalogHas)
 		items := make([]onboardingItem, 0, len(catalog))
 		for _, step := range catalog {
 			items = append(items, onboardingItem{

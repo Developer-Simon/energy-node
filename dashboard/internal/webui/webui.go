@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/devicefilter"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/diagnostics"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/localize"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/numfmt"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
@@ -800,7 +802,7 @@ var panelViewRole = map[string]string{
 // erlaubt, sonst der erste erlaubte Reiter in fester Reihenfolge, zuletzt die
 // Einstellungen. config, energy und devicemap gibt es nur mit Manager,
 // automations nur mit installiertem Dienst, efficiency nur mit Messketten.
-func initialPanel(can map[string]bool, manager, automationsInstalled, hasChains bool) string {
+func initialPanel(can map[string]bool, manager, automationsInstalled, hasChains, deviceServices bool) string {
 	if can[auth.RoleViewOverview] {
 		return "overview-panel"
 	}
@@ -812,7 +814,7 @@ func initialPanel(can map[string]bool, manager, automationsInstalled, hasChains 
 		{"history-panel", auth.RoleViewHistory, true},
 		{"stats-panel", auth.RoleViewStats, true},
 		{"efficiency-panel", auth.RoleViewEfficiency, manager && hasChains},
-		{"config-panel", auth.RoleViewConfig, manager},
+		{"config-panel", auth.RoleViewConfig, manager && deviceServices},
 		{"energy-panel", auth.RoleViewEnergy, manager},
 		{"devicemap-panel", auth.RoleViewDeviceMap, manager},
 		{"monitoring-panel", auth.RoleViewMonitoring, true},
@@ -867,28 +869,43 @@ var settingsSubpagePages = map[string]bool{
 }
 
 // settingsSubpageAllowed sagt, ob eine Unterseite der Einstellungen für diesen
-// Abruf existiert. Ein Dienst muss installiert sein, Benutzer braucht ein
+// Abruf existiert. Die Funktion muss in der Feature-Liste stehen, Benutzer braucht ein
 // Konto mit Benutzerverwaltung oder ein eigenes, Sicherung ein Export- oder
 // Importrecht, Leistung das Recht view_diagnostics. Alle übrigen Seiten sind
 // immer erlaubt.
-func settingsSubpageAllowed(page string, installed map[string]bool, can map[string]bool, backupSee map[string]bool, canManageUsers, hasUser, hasOwnAccount bool) bool {
+func settingsSubpageAllowed(page string, has map[string]bool, can map[string]bool, backupSee map[string]bool, canManageUsers, hasUser, hasOwnAccount bool) bool {
 	switch page {
+	case "mqtt":
+		return has["mqtt_page"]
 	case "tailscale":
-		return installed["tailscale"]
+		return has["tailscale"]
 	case "tiny-tuya":
-		return installed["tuya"]
+		return has["tinytuya"]
 	case "users":
-		return canManageUsers || hasUser
+		return has["local_users"] && (canManageUsers || hasUser)
 	case "backup":
 		return backupSee[auth.RoleBackupExport] || backupSee[auth.RoleBackupImport]
 	case "storage":
-		return can[auth.RoleStorageManage]
+		return has["storage"] && can[auth.RoleStorageManage]
 	case "network":
-		return can[auth.RoleNetwork]
+		return has["network"] && can[auth.RoleNetwork]
 	case "performance":
 		return can[auth.RoleViewDiagnostics]
 	}
 	return true
+}
+
+// featureNames returns the names of the features that are true, sorted, joined
+// by commas. The body's data-features attribute carries it to features.js.
+func featureNames(has map[string]bool) string {
+	names := make([]string, 0, len(has))
+	for name, on := range has {
+		if on {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return strings.Join(names, ",")
 }
 
 func OverviewWithDeviceFilter(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store) http.HandlerFunc {
@@ -896,13 +913,11 @@ func OverviewWithDeviceFilter(reg *registry.Registry, configs *config.Manager, s
 }
 
 // OverviewWithDeviceFilterAndEngine is OverviewWithDeviceFilter with an
-// explicit diagnostics engine and a resolved installed-services map.
-// installedServices is nil-safe: a nil or missing key renders as installed,
-// matching appconfig.Config.ServiceInstalled's default (Installer-Spec E7) -
-// callers that don't care (e.g. Overview/OverviewWithDeviceFilter above,
-// and every existing test) can keep passing nil.
-func OverviewWithDeviceFilterAndEngine(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, installedServices map[string]bool) http.HandlerFunc {
-	return OverviewWithOnboarding(reg, configs, store, ignored, engine, installedServices, nil, nil)
+// explicit diagnostics engine and the feature list of the node (has, keyed by
+// features.Feature names). nil means features.Default(): the Pi form with
+// everything installed, so callers that don't care can keep passing nil.
+func OverviewWithDeviceFilterAndEngine(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, has map[string]bool) http.HandlerFunc {
+	return OverviewWithOnboarding(reg, configs, store, ignored, engine, has, nil, nil)
 }
 
 // OverviewWithOnboarding is OverviewWithDeviceFilterAndEngine plus setupPending,
@@ -911,7 +926,11 @@ func OverviewWithDeviceFilterAndEngine(reg *registry.Registry, configs *config.M
 // exampleActive reports whether the example is running (example.Active). It
 // shows the example note to accounts with mqtt_config, also during the setup.
 // nil means no example note.
-func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, installedServices map[string]bool, setupPending func() bool, exampleActive func() bool) http.HandlerFunc {
+func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, has map[string]bool, setupPending func() bool, exampleActive func() bool) http.HandlerFunc {
+	if has == nil {
+		has = features.Default().Map()
+	}
+	featureList := featureNames(has)
 	resolver := energy.NewResolver(nil)
 	var resolverMu sync.Mutex
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -1055,17 +1074,9 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 
 		lang := localize.Resolve(r, translator.Languages())
 
-		resolvedInstalledServices := map[string]bool{
-			"automation": true,
-			"tailscale":  true,
-			"tuya":       true,
-		}
-		for key, value := range installedServices {
-			resolvedInstalledServices[key] = value
-		}
 		// Eine Unterseite der Einstellungen ohne ihr Recht oder ihren Dienst
 		// gibt es nicht. Ihr Abruf braucht keine Daten (wie "settings").
-		if page, isSubpage := strings.CutPrefix(templateName, "settings-sub-"); isSubpage && !settingsSubpageAllowed(page, resolvedInstalledServices, can, backupSee, canManageUsers, hasUser, hasOwnAccount) {
+		if page, isSubpage := strings.CutPrefix(templateName, "settings-sub-"); isSubpage && !settingsSubpageAllowed(page, has, can, backupSee, canManageUsers, hasUser, hasOwnAccount) {
 			http.NotFound(w, r)
 			return
 		}
@@ -1078,7 +1089,7 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 				hasChains = len(value.Chains) > 0
 			}
 		}
-		initial := initialPanel(can, manager, resolvedInstalledServices["automation"], hasChains)
+		initial := initialPanel(can, manager, has["automation"], hasChains, has["device_services"])
 		if noViewAccess {
 			initial = "no-access-panel"
 		}
@@ -1107,7 +1118,8 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 			"Theme":              theme,
 			"IgnoredDevices":     []devicefilter.Summary{},
 			"WidePanels":         strings.Join(widePanels, ","),
-			"InstalledServices":  resolvedInstalledServices,
+			"Has":                has,
+			"FeatureList":        featureList,
 			"Lang":               lang,
 			"Languages":          translator.Options(lang),
 			"CatalogVersion":     translator.Version(),

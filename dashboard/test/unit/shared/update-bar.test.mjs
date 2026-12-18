@@ -11,9 +11,12 @@ import { installI18n } from '../../helpers/i18n.mjs';
 import { jsPath, webuiPath } from '../../helpers/paths.mjs';
 
 const source = fs.readFileSync(jsPath('update-bar.js'), 'utf8');
+const featuresSource = fs.readFileSync(jsPath('features.js'), 'utf8');
 
-function load({ fetchImpl, storage = {} } = {}) {
+function load({ fetchImpl, storage = {}, features = 'update_check,update_install' } = {}) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'http://localhost/' });
+  dom.window.document.body.dataset.features = features;
+  vm.runInContext(featuresSource, dom.getInternalVMContext());
   installI18n(dom.window);
   const factories = {};
   // magic: i18n.js registers $t on alpine:init, which this loader dispatches.
@@ -308,4 +311,37 @@ test('polling recovers from restarting into ok', async () => {
   assert.equal(bar.restarting, false);
   assert.equal(bar.view.kind, 'ok');
   assert.equal(timers.at(-1).ms, 30000);
+});
+
+test('init without update_check sends no status request', async () => {
+  const urls = [];
+  const { factories } = load({
+    features: 'update_install',
+    fetchImpl: async (url) => {
+      urls.push(url);
+      if (url.endsWith('/api/v1/auth/session')) return { ok: true, status: 200, json: async () => ({ install_updates: true, csrf_token: 't' }) };
+      return { ok: true, status: 200, json: async () => ({ state: 'idle' }) };
+    },
+  });
+  const bar = factories.updateBar();
+  await bar.init();
+  assert.equal(urls.some((url) => url.endsWith('/api/v1/updates/status')), false);
+  assert.equal(bar.status, null);
+  assert.equal(bar.view.kind, 'hidden');
+});
+
+test('without update_install the bar offers no install button even with the session right', async () => {
+  const { factories } = load({
+    features: 'update_check',
+    fetchImpl: async (url) => {
+      if (url.endsWith('/api/v1/auth/session')) return { ok: true, status: 200, json: async () => ({ install_updates: true, update_settings: true }) };
+      if (url.endsWith('/api/v1/updates/status')) return { ok: true, status: 200, json: async () => ({ available: true, latest: 'v0.9.1', current: 'v0.9.0' }) };
+      return { ok: true, status: 200, json: async () => ({ state: 'idle' }) };
+    },
+  });
+  const bar = factories.updateBar();
+  await bar.init();
+  assert.equal(bar.canInstallDirect, false);
+  assert.equal(bar.canOpenInstaller, true);
+  assert.equal(bar.view.kind, 'available');
 });
