@@ -1,0 +1,21 @@
+name: Energy Node
+version: "0.0.0"            # setzt publish_addon_mirror.sh
+slug: energy_node
+description: Energiebilanz, Statistik und Automationen für Home Assistant
+url: https://github.com/Developer-Simon/energy-node
+arch: [amd64, aarch64]
+image: ghcr.io/developer-simon/{arch}-energy-node
+stage: experimental
+init: false
+ingress: true
+ingress_port: 8099
+panel_admin: false
+panel_icon: mdi:lightning-bolt
+hassio_api: true
+homeassistant_api: true
+services: ["mqtt:need"]
+backup_exclude: ["logs/*"]
+options:
+  admin_users: []
+schema:
+  admin_users: ["str"]

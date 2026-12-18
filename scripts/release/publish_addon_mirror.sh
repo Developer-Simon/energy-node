@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+#
+# Assemble the public add-on repository tree from container/addon/. The
+# monorepo stays the single source of truth; the add-on mirror is a derived
+# artifact, like the HACS mirrors written by publish_mirror.sh.
+#
+# The tree written to --mirror-path:
+#   energy_node/          container/addon/ without repository.yaml and release.env,
+#                         config.yaml with version set to --version
+#   energy_node/CHANGELOG.md  the "## vX.Y.Z" section of the changelog appended
+#   repository.yaml       container/addon/repository.yaml at the mirror root
+#
+# Nothing is committed, tagged or pushed here. The mirror workflow does that.
+set -euo pipefail
+
+usage() {
+  cat >&2 <<EOF
+publish_addon_mirror.sh --version X.Y.Z --mirror-path PATH [--changelog FILE] [--dry-run]
+
+--version      the add-on version to publish, bare semver (the tag without "v")
+--mirror-path  the add-on repository checkout, created if missing
+--changelog    changelog to take the version section from
+               (default: container/addon/CHANGELOG.md)
+--dry-run      check everything and print the plan, write nothing
+
+Refuses a version that is already in the mirror: its energy_node/config.yaml or
+energy_node/CHANGELOG.md carries it, or the mirror has the tag vX.Y.Z.
+EOF
+  exit 2
+}
+
+version=""
+mirror_path=""
+changelog=""
+dry_run=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --version) version="${2:?--version needs a value}"; shift 2 ;;
+    --mirror-path) mirror_path="${2:?--mirror-path needs a value}"; shift 2 ;;
+    --changelog) changelog="${2:?--changelog needs a value}"; shift 2 ;;
+    --dry-run) dry_run=1; shift ;;
+    -h|--help) usage ;;
+    *) echo "unknown argument: $1" >&2; usage ;;
+  esac
+done
+
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "error: --version must be X.Y.Z (got '${version}')." >&2
+  exit 2
+fi
+if [[ -z "$mirror_path" ]]; then
+  echo "error: --mirror-path is required." >&2
+  exit 2
+fi
+
+repo_root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
+src="${repo_root}/container/addon"
+changelog="${changelog:-${src}/CHANGELOG.md}"
+
+for required in "${src}/config.yaml" "${src}/repository.yaml" "$changelog"; do
+  if [[ ! -f "$required" ]]; then
+    echo "error: ${required} not found." >&2
+    exit 1
+  fi
+done
+
+# Checks first, so a refused run leaves the mirror untouched.
+section_file="$(mktemp)"
+trap 'rm -f "$section_file"' EXIT
+awk -v ver="v${version}" '
+  $0 ~ "^## " ver "( |$|\\()" { grab = 1 }
+  grab && /^## / && $0 !~ "^## " ver "( |$|\\()" { exit }
+  grab { print }
+' "$changelog" > "$section_file"
+if ! grep -q '[^[:space:]]' "$section_file"; then
+  echo "error: ${changelog} has no \"## v${version}\" section." >&2
+  exit 1
+fi
+
+dest="${mirror_path}/energy_node"
+if [[ -f "${dest}/config.yaml" ]] \
+   && grep -qx "version: \"${version}\"" "${dest}/config.yaml"; then
+  echo "error: ${version} is already in the mirror (${dest}/config.yaml)." >&2
+  exit 1
+fi
+if [[ -f "${dest}/CHANGELOG.md" ]] \
+   && grep -qE "^## v${version}( |\$|\()" "${dest}/CHANGELOG.md"; then
+  echo "error: ${version} is already in the mirror (${dest}/CHANGELOG.md)." >&2
+  exit 1
+fi
+if [[ -d "$mirror_path" ]] && git -C "$mirror_path" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+   && git -C "$mirror_path" rev-parse -q --verify "refs/tags/v${version}" >/dev/null; then
+  echo "error: tag v${version} already exists in ${mirror_path}." >&2
+  exit 1
+fi
+
+if [[ "$dry_run" -eq 1 ]]; then
+  echo "dry run: would publish ${version} to ${mirror_path}"
+  echo "  energy_node/ from ${src}/ (without repository.yaml, release.env, CHANGELOG.md)"
+  echo "  energy_node/config.yaml version \"${version}\""
+  echo "  energy_node/CHANGELOG.md gets the v${version} section from ${changelog}"
+  echo "  repository.yaml at ${mirror_path}/"
+  exit 0
+fi
+
+mkdir -p "$dest"
+mirror_path="$(cd "$mirror_path" && pwd)"
+dest="${mirror_path}/energy_node"
+
+rsync -a --delete \
+  --exclude repository.yaml --exclude release.env --exclude CHANGELOG.md \
+  "${src}/" "${dest}/"
+sed -i -E "s/^version: .*/version: \"${version}\"/" "${dest}/config.yaml"
+grep -qx "version: \"${version}\"" "${dest}/config.yaml" \
+  || { echo "error: could not set the version in ${dest}/config.yaml." >&2; exit 1; }
+
+if [[ -s "${dest}/CHANGELOG.md" ]]; then echo >> "${dest}/CHANGELOG.md"; fi
+cat "$section_file" >> "${dest}/CHANGELOG.md"
+
+cp "${src}/repository.yaml" "${mirror_path}/repository.yaml"
+
+echo "assembled add-on ${version} in ${mirror_path}"

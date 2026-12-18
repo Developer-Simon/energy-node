@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Test for scripts/release/publish_addon_mirror.sh
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script="$here/../release/publish_addon_mirror.sh"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+fail() { echo "FAIL: $1"; [ -n "${2:-}" ] && printf '%s\n' "$2"; exit 1; }
+
+# Changelog fixture: the script takes the section of the requested version.
+cl="$tmp/CHANGELOG.md"
+cat > "$cl" <<'EOF'
+# Changelog
+
+## v2.0.0
+
+- Dritte Version
+
+## v1.2.4
+
+- Zweite Version
+
+## v1.2.3
+
+- Erste Version
+
+## v1.2.2
+
+- Vorgaenger
+EOF
+
+# --- first run: the tree lands in the mirror ----------------------------------
+mirror="$tmp/mirror"
+"$script" --version 1.2.3 --mirror-path "$mirror" --changelog "$cl" >/dev/null \
+  || fail "first run failed"
+
+[ -f "$mirror/repository.yaml" ] || fail "repository.yaml is not at the mirror root"
+[ ! -e "$mirror/energy_node/repository.yaml" ] || fail "repository.yaml was copied into energy_node/"
+[ ! -e "$mirror/energy_node/release.env" ] || fail "release.env was copied into energy_node/"
+for f in config.yaml DOCS.md README.md icon.png logo.png translations/de.yaml translations/en.yaml; do
+  [ -f "$mirror/energy_node/$f" ] || fail "missing energy_node/$f"
+done
+
+grep -qx 'version: "1.2.3"' "$mirror/energy_node/config.yaml" \
+  || fail "config.yaml version was not set" "$(grep '^version' "$mirror/energy_node/config.yaml")"
+grep -q '^## v1.2.3' "$mirror/energy_node/CHANGELOG.md" \
+  || fail "changelog section for v1.2.3 is missing"
+! grep -q '^## v1.2.2' "$mirror/energy_node/CHANGELOG.md" \
+  || fail "changelog section of another version leaked into the mirror"
+
+# --- a second version appends to the mirror changelog -------------------------
+"$script" --version 1.2.4 --mirror-path "$mirror" --changelog "$cl" >/dev/null 2>&1 \
+  || fail "run with a new version was refused"
+grep -q '^## v1.2.3' "$mirror/energy_node/CHANGELOG.md" \
+  || fail "earlier changelog section was dropped"
+
+# --- the same version again is refused ----------------------------------------
+if "$script" --version 1.2.3 --mirror-path "$mirror" --changelog "$cl" >/dev/null 2>&1; then
+  fail "second run with the same version was accepted"
+fi
+
+# --- a version without changelog section is refused ---------------------------
+if "$script" --version 9.9.9 --mirror-path "$tmp/nochangelog" --changelog "$cl" >/dev/null 2>&1; then
+  fail "a version without changelog section was accepted"
+fi
+
+# --- dry run writes nothing ----------------------------------------------------
+dry="$tmp/dry"
+"$script" --version 2.0.0 --mirror-path "$dry" --changelog "$cl" --dry-run >/dev/null \
+  || fail "dry run failed"
+[ ! -e "$dry" ] || fail "dry run wrote into the mirror path"
+
+echo "ok: publish_addon_mirror.sh"
