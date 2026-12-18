@@ -869,24 +869,26 @@ var settingsSubpagePages = map[string]bool{
 }
 
 // settingsSubpageAllowed sagt, ob eine Unterseite der Einstellungen für diesen
-// Abruf existiert. Ein Dienst muss installiert sein, Benutzer braucht ein
+// Abruf existiert. Die Funktion muss in der Feature-Liste stehen, Benutzer braucht ein
 // Konto mit Benutzerverwaltung oder ein eigenes, Sicherung ein Export- oder
 // Importrecht, Leistung das Recht view_diagnostics. Alle übrigen Seiten sind
 // immer erlaubt.
-func settingsSubpageAllowed(page string, installed map[string]bool, can map[string]bool, backupSee map[string]bool, canManageUsers, hasUser, hasOwnAccount bool) bool {
+func settingsSubpageAllowed(page string, has map[string]bool, can map[string]bool, backupSee map[string]bool, canManageUsers, hasUser, hasOwnAccount bool) bool {
 	switch page {
+	case "mqtt":
+		return has["mqtt_page"]
 	case "tailscale":
-		return installed["tailscale"]
+		return has["tailscale"]
 	case "tiny-tuya":
-		return installed["tuya"]
+		return has["tinytuya"]
 	case "users":
-		return canManageUsers || hasUser
+		return has["local_users"] && (canManageUsers || hasUser)
 	case "backup":
 		return backupSee[auth.RoleBackupExport] || backupSee[auth.RoleBackupImport]
 	case "storage":
-		return can[auth.RoleStorageManage]
+		return has["storage"] && can[auth.RoleStorageManage]
 	case "network":
-		return can[auth.RoleNetwork]
+		return has["network"] && can[auth.RoleNetwork]
 	case "performance":
 		return can[auth.RoleViewDiagnostics]
 	}
@@ -1072,16 +1074,9 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 
 		lang := localize.Resolve(r, translator.Languages())
 
-		// Die Vorlagen fragen noch installed_services-Namen (tuya heisst in
-		// der Feature-Liste tinytuya).
-		resolvedInstalledServices := map[string]bool{
-			"automation": has["automation"],
-			"tailscale":  has["tailscale"],
-			"tuya":       has["tinytuya"],
-		}
 		// Eine Unterseite der Einstellungen ohne ihr Recht oder ihren Dienst
 		// gibt es nicht. Ihr Abruf braucht keine Daten (wie "settings").
-		if page, isSubpage := strings.CutPrefix(templateName, "settings-sub-"); isSubpage && !settingsSubpageAllowed(page, resolvedInstalledServices, can, backupSee, canManageUsers, hasUser, hasOwnAccount) {
+		if page, isSubpage := strings.CutPrefix(templateName, "settings-sub-"); isSubpage && !settingsSubpageAllowed(page, has, can, backupSee, canManageUsers, hasUser, hasOwnAccount) {
 			http.NotFound(w, r)
 			return
 		}
@@ -1094,7 +1089,7 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 				hasChains = len(value.Chains) > 0
 			}
 		}
-		initial := initialPanel(can, manager, resolvedInstalledServices["automation"], hasChains, has["device_services"])
+		initial := initialPanel(can, manager, has["automation"], hasChains, has["device_services"])
 		if noViewAccess {
 			initial = "no-access-panel"
 		}
@@ -1123,7 +1118,6 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 			"Theme":              theme,
 			"IgnoredDevices":     []devicefilter.Summary{},
 			"WidePanels":         strings.Join(widePanels, ","),
-			"InstalledServices":  resolvedInstalledServices,
 			"Has":                has,
 			"FeatureList":        featureList,
 			"Lang":               lang,

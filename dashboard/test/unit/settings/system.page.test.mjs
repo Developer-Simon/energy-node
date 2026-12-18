@@ -426,7 +426,9 @@ const templateSource = fs.readFileSync(
 
 test('the cards follow the spec order, from the actions to the technical details', () => {
   const start = templateSource.indexOf('{{define "settings-system"}}');
-  const block = templateSource.slice(start, templateSource.indexOf('{{end}}', start));
+  // Die Karten haben verschachtelte {{if}}-Bloecke (Feature-Gates), das Ende
+  // des define steht allein am Zeilenanfang.
+  const block = templateSource.slice(start, templateSource.indexOf('\n{{end}}', start));
   const headings = [...block.matchAll(/<h3 class="setting-card-title"[^>]*>\{\{t "([^"]+)"\}\}<\/h3>/g)].map((m) => m[1]);
   assert.deepEqual(headings, [
     'settings.system.card.actions',

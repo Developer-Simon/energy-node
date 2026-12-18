@@ -5028,29 +5028,29 @@ func TestSettingsSubpageAllowed(t *testing.T) {
 		}
 		return m
 	}
-	installedAll := roles("tailscale", "tuya")
+	installedAll := roles("tailscale", "tinytuya", "mqtt_page", "local_users", "storage", "network")
 	none := map[string]bool{}
 	tests := []struct {
 		name           string
 		page           string
-		installed      map[string]bool
+		has            map[string]bool
 		can            map[string]bool
 		canManageUsers bool
 		hasUser        bool
 		hasOwnAccount  bool
 		want           bool
 	}{
-		{"mqtt always allowed", "mqtt", none, none, false, false, false, true},
-		{"versions always allowed", "versions", none, none, false, false, false, true},
-		{"checklist always allowed", "checklist", none, none, false, false, false, true},
-		{"system always allowed", "system", none, none, false, false, false, true},
+		{"mqtt always allowed", "mqtt", installedAll, none, false, false, false, true},
+		{"versions always allowed", "versions", installedAll, none, false, false, false, true},
+		{"checklist always allowed", "checklist", installedAll, none, false, false, false, true},
+		{"system always allowed", "system", installedAll, none, false, false, false, true},
 		{"tailscale installed", "tailscale", installedAll, none, false, false, false, true},
-		{"tailscale not installed", "tailscale", roles("tuya"), none, false, false, false, false},
+		{"tailscale not installed", "tailscale", roles("tinytuya"), none, false, false, false, false},
 		{"tiny-tuya installed", "tiny-tuya", installedAll, none, false, false, false, true},
 		{"tiny-tuya not installed", "tiny-tuya", roles("tailscale"), none, false, false, false, false},
-		{"users with user management", "users", none, none, true, false, false, true},
-		{"users with a user", "users", none, none, false, true, false, true},
-		{"users without user", "users", none, none, false, false, false, false},
+		{"users with user management", "users", installedAll, none, true, false, false, true},
+		{"users with a user", "users", installedAll, none, false, true, false, true},
+		{"users without user", "users", installedAll, none, false, false, false, false},
 		{"backup with export", "backup", none, roles("backup_export"), false, true, false, true},
 		{"backup with import", "backup", none, roles("backup_import"), false, true, false, true},
 		{"backup without right", "backup", none, roles("backup_secrets"), false, true, false, false},
@@ -5059,7 +5059,7 @@ func TestSettingsSubpageAllowed(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := settingsSubpageAllowed(tc.page, tc.installed, tc.can, tc.can, tc.canManageUsers, tc.hasUser, tc.hasOwnAccount)
+			got := settingsSubpageAllowed(tc.page, tc.has, tc.can, tc.can, tc.canManageUsers, tc.hasUser, tc.hasOwnAccount)
 			if got != tc.want {
 				t.Fatalf("settingsSubpageAllowed(%q) = %v, want %v", tc.page, got, tc.want)
 			}

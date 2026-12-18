@@ -57,6 +57,32 @@ func TestAddonRendersWithoutMissingPages(t *testing.T) {
 	if strings.Contains(","+list+",", ",network,") {
 		t.Errorf("data-features = %q, network gibt es im addon nicht", list)
 	}
+	if code, _ := renderFeatureRequest(t, has, "/?fragment=settings-page&page=network"); code != http.StatusNotFound {
+		t.Errorf("addon page=network: Status %d, erwartet 404", code)
+	}
+	_, system := renderFeatureRequest(t, has, "/?fragment=settings-page&page=system")
+	if strings.Contains(system, `data-tour="system-timezone"`) {
+		t.Error("addon: Zeitzonen-Karte darf nicht da sein")
+	}
+	if strings.Contains(system, "run('reboot')") {
+		t.Error("addon: Neustart des Geräts darf nicht da sein")
+	}
+}
+
+func TestComposeHidesHostCards(t *testing.T) {
+	has := features.Build(features.Inputs{Form: features.FormCompose}).Map()
+
+	_, system := renderFeatureRequest(t, has, "/?fragment=settings-page&page=system")
+	if !strings.Contains(system, `data-tour="system-access"`) {
+		t.Error("compose: Zugriffs-Karte fehlt")
+	}
+	if strings.Contains(system, `data-tour="system-timezone"`) {
+		t.Error("compose: Zeitzonen-Karte darf nicht da sein")
+	}
+	_, mqtt := renderFeatureRequest(t, has, "/?fragment=settings-page&page=mqtt")
+	if !strings.Contains(mqtt, `id="settings-mqtt-bridge"`) {
+		t.Error("compose: Bridge-Bereich fehlt auf der MQTT-Seite")
+	}
 }
 
 func TestPiRendersAsBefore(t *testing.T) {

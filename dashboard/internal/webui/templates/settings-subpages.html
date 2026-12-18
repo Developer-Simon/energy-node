@@ -640,14 +640,18 @@
             <span class="setting-row-label">{{t "settings.system.action.services"}}<span class="setting-row-unit">{{t "settings.system.action.services_sub"}}</span></span>
             <button type="button" class="sy-btn" aria-label="{{t "settings.system.action.services_label"}}" x-on:click="restartServices()" x-bind:disabled="!may">{{t "settings.system.action.restart_button"}}</button>
           </div>
+          {{if index .Has "host_power"}}
           <div class="sy-action">
             <span class="setting-row-label">{{t "settings.system.action.device"}}<span class="setting-row-unit">{{t "settings.system.action.device_sub"}}</span></span>
             <button type="button" class="sy-btn" aria-label="{{t "settings.system.action.device_label"}}" x-on:click="run('reboot')" x-bind:disabled="!may">{{t "settings.system.action.restart_button"}}</button>
           </div>
+          {{end}}
+          {{if index .Has "host_power"}}
           <div class="sy-action">
             <span class="setting-row-label">{{t "settings.system.action.power"}}<span class="setting-row-unit">{{t "settings.system.action.power_sub"}}</span></span>
             <button type="button" class="sy-btn sy-danger" aria-label="{{t "settings.system.action.power_label"}}" x-on:click="run('poweroff')" x-bind:disabled="!may">{{t "settings.system.action.power_button"}}</button>
           </div>
+          {{end}}
         </div>
         <p class="setting-note" role="status" x-show="waitingDashboard">{{t "settings.system.restart.wait"}}</p>
         <p class="setting-note" role="status" x-show="restartLink">{{t "settings.system.restart.link"}} <a x-bind:href="restartLink" x-text="restartLink"></a></p>
@@ -661,6 +665,7 @@
         <p class="setting-note">{{t "settings.system.repair.help"}}</p>
       </section>
 
+      {{if index .Has "listen_settings"}}
       <!-- Zugriff -->
       <section class="setting-card" aria-labelledby="sy-acc-title" data-tour="system-access" x-show="!repair">
         <div class="sy-head">
@@ -712,6 +717,8 @@
         <p class="sy-error" x-show="errors['dashboard.node_device_name']" x-text="errorText(errors['dashboard.node_device_name'])"></p>
       </section>
 
+      {{end}}
+      {{if index .Has "timezone_edit"}}
       <!-- Zeitzone -->
       <section class="setting-card" aria-labelledby="sy-tz-title" data-tour="system-timezone" x-show="!repair">
         <div class="sy-head">
@@ -724,6 +731,7 @@
         </select>
       </section>
 
+      {{end}}
       <!-- Dienste: der Takt ist eingeklappt darunter -->
       <section class="setting-card setting-card--wide" aria-labelledby="sy-svc-title" data-tour="system-services" x-show="!repair">
         <h3 class="setting-card-title" id="sy-svc-title">{{t "settings.system.card.services"}}</h3>
