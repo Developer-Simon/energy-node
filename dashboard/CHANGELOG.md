@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.6-pre.19 (2026-12-07)
+## v0.12.6-pre.20 (2026-12-07)
 
 ### Features
 
@@ -18,11 +18,13 @@
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
 - **dashboard:** add the feature list per form (#348) (ac61d12)
+- **dashboard:** allow secret files below /data/secrets in the containers (2eabe91)
+- **dashboard:** read service logs from s6-log in the containers (a7efb5c)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **config:** add an optional exchange broker section (9bd7319)
 - **dashboard:** add address prefix helpers for the source connection (455e30f)
 - **dashboard:** give source addresses an origin prefix (c9aa5dc)
 - **dashboard:** add a publish router and the exchange connection config (9fd2242)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** run system actions through s6 in the container forms (7171745)
 - **dashboard:** read the service state from systemd or s6 (43a40bd)
 - **dashboard:** pick the system backend by form (eec8aed)
@@ -97,10 +99,12 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
-- **dashboard:** keep a foreign energy node out of the own balance (f3bad2d)
+- **dashboard:** bound the s6-log read with the query timeout (e7ae685)
+- **dashboard:** parse the real s6-log timestamp format (e32b975)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** keep a foreign energy node out of the own balance (f3bad2d)
 - **dashboard:** report an unreadable s6 service directory (1f30e75)
 - **dashboard:** keep unavailable permissions in the guest and HA presets (fedaf70)
 - **dashboard:** keep the runtime sweep running on every form (830c353)
@@ -141,7 +145,7 @@
 
 - **webui:** area folders for scripts and tests (#345) (b708941)
 - **dashboard:** run system actions and service state through backends (#349) (1b6c3fe)
-- **dashboard:** split device source and exchange connections (#350)
+- **dashboard:** split device source and exchange connections (#350) (670f915)
 - move dashboard system files and group release and HA scripts (#342) (fceffaf)
 - **dashboard:** move the helper calls behind a systemd backend (c9b199e)
 - **webui:** move scripts into area folders (56bb7c2)
@@ -211,6 +215,10 @@
 - **dashboard:** update the cache-bust history for the rebased branch (7b8a82c)
 - **demo:** seed an expert-mode port so the badge is visible (9d982c0)
 - **dashboard:** bump asset versions and document the device map card (fa9b369)
+
+### Build
+
+- **container:** add the image with s6, the internal broker and the log reader (#351)
 
 ## v0.12.0 (2026-12-02)
 

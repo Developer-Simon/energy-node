@@ -79,9 +79,24 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
 
+  # Vorabversionen (-rc, -b) bekommen kein Image, bis das Add-on existiert.
+  container:
+    name: Container image
+    needs: release
+    if: ${{ !contains(github.ref_name, '-rc') && !contains(github.ref_name, '-b') }}
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/container-release.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
+
   publish:
     name: Publish release
-    needs: [bundles, installer]
+    needs: [bundles, installer, container]
+    # A skipped container job (prerelease tags) must not block the publish.
+    if: ${{ !cancelled() && needs.bundles.result == 'success' && needs.installer.result == 'success' && needs.container.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - name: Publish the draft

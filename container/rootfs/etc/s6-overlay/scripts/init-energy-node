@@ -1,0 +1,66 @@
+#!/command/with-contenv bash
+# shellcheck shell=bash
+# One-shot start-up for the container form. Runs before the services.
+set -euo pipefail
+
+DATA=/data
+CONFIG="$DATA/config.json"
+PASSWORD_FILE="$DATA/secrets/exchange.pw"
+MOSQUITTO_PASSWD=/run/energy-node/mosquitto.passwd
+S6_SERVICE_DIR=/run/service
+
+# 1. Data folders. The restored /data may be owned by root, so the owners are set again.
+mkdir -p "$DATA/secrets" "$DATA/dashboard" "$DATA/devices" \
+    "$DATA/logs/mosquitto" "$DATA/logs/dashboard" "$DATA/logs/automation" \
+    "$DATA/manifests" /run/energy-node
+chown -R energynode:energynode "$DATA/secrets" "$DATA/dashboard" "$DATA/devices" \
+    "$DATA/logs" "$DATA/manifests"
+chmod 0700 "$DATA/secrets"
+chown energynode:energynode /run/energy-node
+
+# 2. Broker password for the exchange account, new on every start.
+pw=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+(
+    umask 077
+    printf '%s' "$pw" > "$PASSWORD_FILE"
+)
+chown energynode:energynode "$PASSWORD_FILE"
+chmod 0600 "$PASSWORD_FILE"
+rm -f "$MOSQUITTO_PASSWD"
+mosquitto_passwd -b -c "$MOSQUITTO_PASSWD" energy-node "$pw"
+chown energynode:energynode "$MOSQUITTO_PASSWD"
+unset pw
+
+# 3. Manifests of the bundled services.
+cp -f /opt/energy-node/manifests/*.json "$DATA/manifests/"
+chown -R energynode:energynode "$DATA/manifests"
+
+# 4. config.json: created once from the template, the container keys are set on every start.
+if [ ! -f "$CONFIG" ]; then
+    cp /etc/energy-node/config.template.json "$CONFIG"
+fi
+tmp=$(mktemp "$DATA/config.json.XXXXXX")
+jq '
+    .exchange = {host: "127.0.0.1", port: 1884, username: "energy-node", password_file: "/data/secrets/exchange.pw"}
+    | .paths.data_dir = "/data/dashboard"
+    | .paths.devices_dir = "/data/devices"
+    | .dashboard.port = 8099
+    | .installed_services.automation = true
+' "$CONFIG" > "$tmp"
+chown energynode:energynode "$tmp"
+mv -f "$tmp" "$CONFIG"
+chown energynode:energynode "$CONFIG"
+
+# 5. Services that the config disables get a down file, so s6 does not start them.
+while IFS= read -r id; do
+    if [ -d "$S6_SERVICE_DIR/$id" ]; then
+        : > "$S6_SERVICE_DIR/$id/down"
+    fi
+done < <(jq -r '(.services // {}) | to_entries[] | select(.value.enabled == false) | .key' "$CONFIG")
+
+# 6. The group energynode may control and read the dashboard and automation services.
+for id in dashboard automation; do
+    if [ -d "$S6_SERVICE_DIR/$id" ]; then
+        s6-svperms -G energynode "$S6_SERVICE_DIR/$id"
+    fi
+done

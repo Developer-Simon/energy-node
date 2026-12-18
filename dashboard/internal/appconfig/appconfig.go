@@ -40,6 +40,17 @@ var schemaJSON []byte
 // einer config.json in seinem Arbeitsverzeichnis.
 var secretPathPrefixes = []string{"/etc/energy-node/", "/etc/energy-node-dashboard/"}
 
+// AllowContainerSecrets erweitert die erlaubten Pfade um /data/secrets/, wo
+// der Container seine Secrets ablegt. Aufruf nur, wenn die Form nicht pi ist.
+func AllowContainerSecrets() {
+	for _, prefix := range secretPathPrefixes {
+		if prefix == "/data/secrets/" {
+			return
+		}
+	}
+	secretPathPrefixes = append(secretPathPrefixes, "/data/secrets/")
+}
+
 type Config struct {
 	SchemaVersion int         `json:"schema_version"`
 	MQTT          MQTTSection `json:"mqtt"`

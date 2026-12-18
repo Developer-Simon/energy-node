@@ -47,6 +47,7 @@ jobs:
       vendored: ${{ steps.filter.outputs.vendored }}
       ha: ${{ steps.filter.outputs.ha }}
       docs_scripts: ${{ steps.filter.outputs.docs_scripts }}
+      container: ${{ steps.filter.outputs.container }}
       # Diff base for the cache-bust check in dashboard-js (empty = no check).
       base_sha: ${{ steps.filter.outputs.base_sha }}
       # prerelease PRs may raise ?v= by more than one step (--lenient).
@@ -629,6 +630,21 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: bash scripts/tests/bootstrap_container.sh
 
+  # The image embeds the dashboard, the webui, the automations and the common
+  # lib. Builds it for amd64 and runs the smoke test. Nothing is pushed here,
+  # that happens in container-release.yml on a release tag.
+  container:
+    name: Container image
+    needs: changes
+    if: needs.changes.outputs.container == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build --platform linux/amd64 -t energy-node:ci -f container/Dockerfile .
+      - name: Smoke test the image
+        run: scripts/ci/container_smoke.sh energy-node:ci
+
   # Always runs; passes only when every job above either succeeded or was
   # legitimately skipped by the path filter. Its commit status CI is the single
   # required status check of the `main` branch protection, so a missing tour
@@ -660,6 +676,7 @@ jobs:
       - highlight-translations
       - no-prerelease-versions
       - bootstrap-chain
+      - container
       - vendored-artefacts
       - home-assistant-integration
     runs-on: ubuntu-latest

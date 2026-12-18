@@ -27,6 +27,7 @@ AREAS: tuple[str, ...] = (
     "vendored",
     "ha",
     "docs_scripts",
+    "container",
 )
 
 DASH_ALL = frozenset({"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored"})
@@ -43,6 +44,10 @@ FORCE_ALL = re.compile(r"^\.github/workflows/(?!pages\.yml$)|^scripts/ci/")
 # Imager prüft. Anderer Host-Code läuft dort erst nach dem Merge (push startet alle Jobs).
 # 21: Die bisherige Dashboard-Breite ist ein sicherer Rückfall für Dateien wie Caddyfile und Service-Units.
 # 19: energy-node-updater.sh löste bisher den Shell-Job nicht aus, obwohl dieser shellcheck und test_updater*.sh darauf laufen lässt.
+# container: Das Container-Image bettet das Dashboard-Binary, das webui-Modul (replace), die Automationen und die
+# gemeinsame Lib ein. CONTAINER_PATHS ergänzt die Bereiche der ersten Regel, auch für *_test.go unter dashboard/ (gewollt).
+# Markdown und VERSION unter dashboard/ bleiben ohne Bereich (Regel 1), sonst würde jeder Versions-Commit das Image bauen.
+# Die Manifeste der Dienste kopiert das Dockerfile in das Image, daher löst jede services/*/manifest.json den Bereich aus.
 RULES: list[tuple[re.Pattern, frozenset[str]]] = [
     # 1
     (re.compile(r"\.md$|(^|/)VERSION$|^changelog/"), frozenset()),
@@ -166,11 +171,23 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
 ]
 
 
-def areas_for(path: str) -> frozenset[str]:
+CONTAINER_PATHS = re.compile(
+    r"^(container/|dashboard/(?!test/|.*\.md$|(.*/)?VERSION$)|installer/webui/|services/automation/|services/[^/]+/manifest\.json$|libs/energy_node_common/|\.dockerignore$)"
+)
+
+
+def _rule_areas(path: str) -> frozenset[str]:
     for pattern, areas in RULES:
         if pattern.search(path):
             return areas
     return frozenset()
+
+
+def areas_for(path: str) -> frozenset[str]:
+    areas = _rule_areas(path)
+    if CONTAINER_PATHS.search(path):
+        areas = areas | {"container"}
+    return areas
 
 
 def detect(paths: Iterable[str]) -> dict[str, bool]:

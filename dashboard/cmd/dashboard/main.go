@@ -208,6 +208,9 @@ func main() {
 		log.Fatalf("energy-node-dashboard: %v", err)
 	}
 	log.Printf("energy-node-dashboard: Form %s", set.Form())
+	if set.Form() != features.FormPi {
+		appconfig.AllowContainerSecrets()
+	}
 	auth.SetFeatureCheck(func(f string) bool { return set.FormAllows(features.Feature(f)) })
 	if err := validateNodeDeviceID(cfg.Dashboard.NodeDeviceID, *configPath); err != nil {
 		log.Fatalf("energy-node-dashboard: %v", err)
@@ -308,8 +311,11 @@ func main() {
 	}
 	// Nur ein echter Reader im Interface, sonst waere ServiceLogs nie nil.
 	var serviceLogs httpapi.ServiceLogReader
-	if set.Form() == features.FormPi && cfg.Dashboard.SystemActionHelper != "" {
+	switch {
+	case set.Form() == features.FormPi && cfg.Dashboard.SystemActionHelper != "":
 		serviceLogs = servicelogs.NewReader(nil, cfg.Dashboard.SystemActionHelper)
+	case set.Form() != features.FormPi:
+		serviceLogs = servicelogs.NewS6LogReader(servicelogs.DefaultS6LogDir)
 	}
 
 	candidateDir := filepath.Join(dataDir, "redeploy-candidate")

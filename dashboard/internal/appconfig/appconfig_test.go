@@ -499,3 +499,30 @@ func TestExchangeSectionIsRead(t *testing.T) {
 		t.Fatalf("ExchangePassword = %q, %v", password, err)
 	}
 }
+
+// Im Container liegen die Secrets unter /data/secrets/. Erst nach
+// AllowContainerSecrets() darf ein *_file-Feld dorthin zeigen; andere Pfade
+// unter /data bleiben abgelehnt.
+func TestContainerSecretsOnlyAfterAllowContainerSecrets(t *testing.T) {
+	t.Cleanup(appconfig.ResetSecretPathsForTest)
+
+	check := func(path string) error {
+		document := validDocument()
+		document["mqtt"].(map[string]any)["password_file"] = path
+		raw, _ := json.Marshal(document)
+		return appconfig.ValidateSecretPaths(raw)
+	}
+
+	if err := check("/data/secrets/mqtt.pw"); err == nil {
+		t.Fatal("/data/secrets/mqtt.pw vor AllowContainerSecrets abgelehnt werden muss")
+	}
+
+	appconfig.AllowContainerSecrets()
+
+	if err := check("/data/secrets/mqtt.pw"); err != nil {
+		t.Fatalf("/data/secrets/mqtt.pw nach AllowContainerSecrets abgelehnt: %v", err)
+	}
+	if err := check("/data/other.pw"); err == nil {
+		t.Fatal("/data/other.pw haette auch nach AllowContainerSecrets abgelehnt werden muessen")
+	}
+}
