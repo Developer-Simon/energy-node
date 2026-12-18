@@ -273,6 +273,10 @@ env_start_dashboard "$WORK/bin/dashboard"
 env_wait_dashboard || exit 1
 env_start_fake_companion
 COMPANION_PID="${ENV_PIDS[-1]}"
+# Reiter Form der Konsole: aktuelle Form und Anfrage fuer einen Wechsel (siehe supervise_dashboard).
+FORM_TAB=1
+rm -f "$WORK/form-request"
+printf '%s\n' "${ENERGY_NODE_FORM:-pi}" | tr '[:upper:]' '[:lower:]' > "$WORK/form-current"
 env_start_console
 if [[ "$MODE" == example ]]; then
   env_start_example_services
@@ -341,28 +345,55 @@ echo "Abbruch mit Strg-C."
 # Der Fake des Systemhelfers legt bei einem Neustart eine Anfrage ab. Dann startet
 # die Schleife das Dashboard neu, damit gestagte Konfiguration und Laufwerke greifen.
 # Ohne Anfrage endet die Demo mit dem Dashboard.
+# Startet das Dashboard neu: alten Prozess beenden, dann mit der aktuellen Umgebung starten.
+restart_dashboard() {
+  local pid="$DASHBOARD_PID"
+  kill "$pid" 2>/dev/null
+  for _ in $(seq 1 50); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.2
+  done
+  kill -9 "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+  env_start_dashboard "$WORK/bin/dashboard"
+  env_wait_dashboard
+}
+
+# Nimmt die Formanfrage der Konsole auf. Gueltige Form: ENERGY_NODE_FORM setzen, form-current
+# schreiben, Erfolg (0). Unbekannte Form wird verworfen (1). Die Anfrage wird immer geloescht.
+take_form_request() {
+  local form=""
+  read -r form < "$WORK/form-request" 2>/dev/null || true
+  rm -f "$WORK/form-request"
+  form="$(printf '%s' "$form" | tr '[:upper:]' '[:lower:]')"
+  case "$form" in
+    pi|addon|compose) ;;
+    *) echo "Unbekannte Form '$form', Anfrage verworfen"; return 1 ;;
+  esac
+  export ENERGY_NODE_FORM="$form"
+  printf '%s\n' "$form" > "$WORK/form-current"
+  echo "Form wird auf $form gewechselt"
+}
+
 supervise_dashboard() {
-  local request="$WORK/restart-request" pid
+  local request="$WORK/restart-request" form_request="$WORK/form-request" form_switch
   while true; do
-    while kill -0 "$DASHBOARD_PID" 2>/dev/null && [[ ! -f "$request" ]]; do
+    while kill -0 "$DASHBOARD_PID" 2>/dev/null && [[ ! -f "$request" && ! -f "$form_request" ]]; do
       sleep 1
     done
-    if [[ ! -f "$request" ]]; then
+    if [[ ! -f "$request" && ! -f "$form_request" ]]; then
       wait "$DASHBOARD_PID" 2>/dev/null
       return 0
     fi
+    # Eine Formanfrage startet nur neu, wenn die Form gueltig ist.
+    form_switch=0
+    if [[ -f "$form_request" ]] && take_form_request; then form_switch=1; fi
+    if [[ ! -f "$request" && "$form_switch" == 0 ]]; then
+      continue
+    fi
     rm -f "$request"
     echo "Dashboard wird neu gestartet"
-    pid="$DASHBOARD_PID"
-    kill "$pid" 2>/dev/null
-    for _ in $(seq 1 50); do
-      kill -0 "$pid" 2>/dev/null || break
-      sleep 0.2
-    done
-    kill -9 "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    env_start_dashboard "$WORK/bin/dashboard"
-    env_wait_dashboard || return 1
+    restart_dashboard || return 1
   done
 }
 supervise_dashboard || exit 1
