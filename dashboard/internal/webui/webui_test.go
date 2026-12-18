@@ -4657,8 +4657,8 @@ func TestBackupAssetsAreRegisteredOnTheShell(t *testing.T) {
 	if !strings.Contains(renderPanel(t, "settings"), `data-subpage-css="/static/css/backup.css?v=2"`) {
 		t.Fatal("backup.css ist nicht als Stylesheet der Unterseite Backup eingetragen")
 	}
-	if !strings.Contains(page, "static/js/settings.page.js?v=45") {
-		t.Fatal("settings.page.js ist nicht auf v=44 hochgezaehlt")
+	if !strings.Contains(page, "static/js/settings.page.js?v=46") {
+		t.Fatal("settings.page.js ist nicht auf v=46 hochgezaehlt")
 	}
 }
 
