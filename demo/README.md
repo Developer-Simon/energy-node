@@ -20,6 +20,7 @@ demo/demo.sh --example          # fresh empty node with the example set and its 
 demo/demo.sh --no-simulate      # PV, grid, battery and load stay still
 demo/demo.sh --new-cert         # create a new TLS certificate, the state stays
 demo/demo.sh --devices DIR      # extra device configurations, the later source wins
+demo/demo.sh --form addon       # node form: pi (default), addon or compose
 ```
 
 Stop everything with Ctrl-C. The dashboard and all fakes end with it.

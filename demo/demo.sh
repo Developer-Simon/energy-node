@@ -10,6 +10,7 @@
 #   demo/demo.sh --no-simulate       # PV, Netz, Batterie und Last bleiben stehen
 #   demo/demo.sh --new-cert          # TLS-Zertifikat neu erzeugen, Zustand bleibt
 #   demo/demo.sh --devices DIR       # zusaetzliche Konfigurationen, spaetere Quelle gewinnt
+#   demo/demo.sh --form addon        # Form des Knotens: pi (Standard), addon oder compose
 #   demo/demo.sh --stop              # laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
 #
 # Abbruch mit Strg-C beendet Dashboard und alle Fakes.
@@ -23,6 +24,7 @@ source "$SCRIPT_DIR/lib/env.sh"
 usage() {
   cat >&2 <<'EOT'
 Aufruf: demo/demo.sh [--reset] [--new-cert] [--docs | --example] [--no-simulate] [--devices DIR]...
+        demo/demo.sh [--form <pi|addon|compose>]
         demo/demo.sh --stop [--docs | --example]
         demo/demo.sh -h | --help
 
@@ -33,6 +35,7 @@ Optionen:
   --example        frischer leerer Node mit Beispiel-Set, Zustand in demo/.run/example
   --no-simulate    PV, Netz, Batterie und Last bleiben stehen
   --devices DIR    zusaetzliche Konfigurationen, mehrfach moeglich, spaetere Quelle gewinnt
+  --form FORM      Form des Knotens: pi (Standard), addon oder compose
   --stop           laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
   -h, --help       diese Hilfe
 
@@ -82,6 +85,17 @@ while [[ $# -gt 0 ]]; do
         exit 2
       fi
       EXTRA_DEVICES+=("$dir")
+      shift 2
+      ;;
+    --form)
+      if [[ $# -lt 2 ]]; then
+        echo "FEHLER: --form braucht eine Form (pi, addon, compose)" >&2
+        exit 2
+      fi
+      case "$2" in
+        pi|addon|compose) export ENERGY_NODE_FORM="$2" ;;
+        *) echo "FEHLER: unbekannte Form $2, erlaubt: pi, addon, compose" >&2; exit 2 ;;
+      esac
       shift 2
       ;;
     -h|--help) usage; exit 0 ;;
