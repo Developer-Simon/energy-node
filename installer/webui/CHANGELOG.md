@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.1 (2026-12-14)
+
+_No changes yet._
+
 ## v0.4.0 (2026-12-02)
 
 ### Features

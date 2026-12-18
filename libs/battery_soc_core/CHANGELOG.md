@@ -4,8 +4,8 @@
 
 ### Refactors
 
+- **battery_soc_core:** src layout and service name scheme (#341) (7c7f111)
 - **battery_soc_core:** move the package to the src layout (63a986d)
-- **battery_soc_core:** src layout and service name scheme (#341)
 
 ## v0.2.3 (2026-11-06)
 
