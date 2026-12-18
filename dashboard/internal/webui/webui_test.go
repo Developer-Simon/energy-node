@@ -140,12 +140,12 @@ func TestDeviceModalRendersControlFragments(t *testing.T) {
 func TestManagerAssetsLoadIndependently(t *testing.T) {
 	assets := map[string][]string{
 		"/static/js/settings/config.page.js":    {"configPanel", "/api/v1/configurations", "/api/v1/topics", "/api/v1/shelly/presets", "applyShellyPreset", "shelly_devices", "confirmSave", "initActionBar", "editorDirty"},
-		"/static/js/shared/revisions.js":      {"revisionPanel", "diff-cropped"},
-		"/static/js/energy/energy.page.js":    {"energyRolesPanel", "/api/v1/energy/roles", "/api/v1/energy"},
-		"/static/js/pages/layout-editor.js":  {"layoutEditor", "/api/v1/layout", "newID"},
+		"/static/js/shared/revisions.js":        {"revisionPanel", "diff-cropped"},
+		"/static/js/energy/energy.page.js":      {"energyRolesPanel", "/api/v1/energy/roles", "/api/v1/energy"},
+		"/static/js/pages/layout-editor.js":     {"layoutEditor", "/api/v1/layout", "newID"},
 		"/static/js/settings/tailscale.page.js": {"tailscalePanel", "/api/v1/tailscale/status", "/api/v1/tailscale/prereqs", "/api/v1/tailscale/login", "/api/v1/tailscale/logout", "/api/v1/tailscale/restart"},
 		"/static/js/settings/versions.page.js":  {"versionsPanel", "/api/v1/versions", "/api/v1/changelog"},
-		"/static/css/manager.css":      {".schema-form", ".energy-role-row", ".energy-actionbar-dock", ".checkbox-list", ".config-actionbar", ".config-json"},
+		"/static/css/manager.css":               {".schema-form", ".energy-role-row", ".energy-actionbar-dock", ".checkbox-list", ".config-actionbar", ".config-json"},
 	}
 	for path, markers := range assets {
 		recorder := httptest.NewRecorder()
