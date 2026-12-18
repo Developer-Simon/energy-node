@@ -208,6 +208,9 @@ func main() {
 		log.Fatalf("energy-node-dashboard: %v", err)
 	}
 	log.Printf("energy-node-dashboard: Form %s", set.Form())
+	if set.Form() != features.FormPi {
+		appconfig.AllowContainerSecrets()
+	}
 	auth.SetFeatureCheck(func(f string) bool { return set.FormAllows(features.Feature(f)) })
 	if err := validateNodeDeviceID(cfg.Dashboard.NodeDeviceID, *configPath); err != nil {
 		log.Fatalf("energy-node-dashboard: %v", err)
