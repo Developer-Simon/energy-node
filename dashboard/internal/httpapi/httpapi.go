@@ -375,7 +375,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	if now == nil {
 		now = func() time.Time { return time.Now().UTC() }
 	}
-	g.HandleFunc("/api/v1/health", handleHealth(cache, storageProvider, dependencies.MQTT, dependencies.NodeAgent, dependencies.ServiceInstalled, dependencies.StartedAt, dependencies.Version, now))
+	g.HandleFunc("/api/v1/health", handleHealth(cache, storageProvider, dependencies.MQTT, dependencies.NodeAgent, dependencies.ServiceInstalled, dependencies.StartedAt, dependencies.Version, dependencies.FeatureSet.Form(), now))
 	g.HandleFunc("/api/v1/runtime-cache", handleRuntimeCache(cache))
 	g.Handle("/static/", webui.Static())
 	g.Handle("/i18n/", webui.I18nScript())
@@ -1478,12 +1478,14 @@ type healthResponse struct {
 	// Level ist der schlimmste Befund: "ok", "warn" oder "bad".
 	Level string `json:"level"`
 	// Issues listet die Befunde, schlimme zuerst. Immer ein Array.
-	Issues        []healthIssue       `json:"issues"`
-	RuntimeCache  runtimecache.Status `json:"runtime_cache"`
-	Version       string              `json:"version"`
-	UptimeSeconds *int64              `json:"uptime_seconds,omitempty"`
-	MQTT          *mqttclient.Status  `json:"mqtt,omitempty"`
-	Storage       map[string]any      `json:"storage"`
+	Issues       []healthIssue       `json:"issues"`
+	RuntimeCache runtimecache.Status `json:"runtime_cache"`
+	Version      string              `json:"version"`
+	// Form nennt die Installationsform: pi, addon oder compose.
+	Form          string             `json:"form"`
+	UptimeSeconds *int64             `json:"uptime_seconds,omitempty"`
+	MQTT          *mqttclient.Status `json:"mqtt,omitempty"`
+	Storage       map[string]any     `json:"storage"`
 	// Features nennt Faehigkeiten, die ueber den Grundbetrieb hinausgehen,
 	// mit ihrer Protokollversion. Der Verlauf-Austausch hat daneben eine
 	// eigene, ausfuehrliche Ankuendigung unter /api/v1/history/exchange -
@@ -1502,7 +1504,7 @@ type nodeStatus struct {
 }
 
 // nodeAgent is threaded through for Task 6/7 (healthResponse.Node).
-func handleHealth(cache runtimecache.StatusProvider, storageProvider storagehealth.Provider, mqttStatus mqttclient.StatusProvider, nodeAgent *nodeagent.Agent, installed func(string) bool, startedAt time.Time, version string, now func() time.Time) http.HandlerFunc {
+func handleHealth(cache runtimecache.StatusProvider, storageProvider storagehealth.Provider, mqttStatus mqttclient.StatusProvider, nodeAgent *nodeagent.Agent, installed func(string) bool, startedAt time.Time, version string, form features.Form, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w)
@@ -1519,6 +1521,7 @@ func handleHealth(cache runtimecache.StatusProvider, storageProvider storageheal
 		response := healthResponse{
 			RuntimeCache: status,
 			Version:      version,
+			Form:         string(form),
 		}
 		issueInput := healthIssueInput{Cache: status, Installed: installed}
 		if !startedAt.IsZero() {

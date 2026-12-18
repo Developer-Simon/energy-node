@@ -51,6 +51,45 @@ chown energynode:energynode "$tmp"
 mv -f "$tmp" "$CONFIG"
 chown energynode:energynode "$CONFIG"
 
+# 4b. Add-on only: the broker login comes from the Supervisor. Without a Supervisor
+# (compose, CI) nothing here runs. bashio is loaded if the base image ships it.
+bashio_ready() {
+    declare -F bashio::supervisor.ping >/dev/null && return 0
+    local lib
+    for lib in /usr/lib/bashio/bashio /usr/lib/bashio/bashio.sh; do
+        if [ -r "$lib" ]; then
+            # shellcheck source=/dev/null
+            . "$lib"
+            return 0
+        fi
+    done
+    return 1
+}
+if [ -n "${SUPERVISOR_TOKEN:-}" ] && bashio_ready \
+    && bashio::supervisor.ping >/dev/null 2>&1 && bashio::services.available mqtt; then
+    mqtt_host=$(bashio::services mqtt host)
+    mqtt_port=$(bashio::services mqtt port)
+    mqtt_username=$(bashio::services mqtt username)
+    mqtt_password=$(bashio::services mqtt password)
+    (
+        umask 077
+        printf '%s' "$mqtt_password" > "$DATA/secrets/mqtt.pw"
+    )
+    chown energynode:energynode "$DATA/secrets/mqtt.pw"
+    chmod 0600 "$DATA/secrets/mqtt.pw"
+    unset mqtt_password
+    tmp=$(mktemp "$DATA/config.json.XXXXXX")
+    jq --arg host "$mqtt_host" --arg port "$mqtt_port" --arg username "$mqtt_username" '
+        .mqtt.host = $host
+        | .mqtt.port = ($port | tonumber)
+        | .mqtt.username = $username
+        | .mqtt.password_file = "/data/secrets/mqtt.pw"
+    ' "$CONFIG" > "$tmp"
+    chown energynode:energynode "$tmp"
+    mv -f "$tmp" "$CONFIG"
+    chown energynode:energynode "$CONFIG"
+fi
+
 # 5. Services that the config disables get a down file, so s6 does not start them.
 while IFS= read -r id; do
     if [ -d "$S6_SERVICE_DIR/$id" ]; then

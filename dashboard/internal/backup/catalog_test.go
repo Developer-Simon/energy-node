@@ -42,10 +42,13 @@ var notNodeData = map[string]bool{
 	// beim Start einmal uebernommen und zur Notiz example.json.
 	"example-seed.json":                  true,
 	"scripts/bootstrap/lib/example.json": true,
-	"_devices.json":                      true,
-	"changelog.json":                     true,
-	"components.json":                    true,
-	"job.json":                           true,
+	// Optionen des Add-ons, vom Supervisor geschrieben. Sie liegen in /data, nicht
+	// im Daten- oder Geraetverzeichnis, und gehoeren nicht zu den Knotendaten.
+	"/data/options.json": true,
+	"_devices.json":      true,
+	"changelog.json":     true,
+	"components.json":    true,
+	"job.json":           true,
 	// Installer-Artefakt unter /etc/energy-node (Schritt 67), nicht in Data oder Devices.
 	// Das Backup nimmt es bewusst nicht auf (Idee P2.28).
 	"hotspot.json": true,
