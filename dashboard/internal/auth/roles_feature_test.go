@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -56,5 +57,49 @@ func TestEveryFeatureRoleNamesAKnownFeature(t *testing.T) {
 		if _, ok := known[info.Feature]; !ok {
 			t.Errorf("role %s names unknown feature %q", info.Key, info.Feature)
 		}
+	}
+}
+
+func TestGuestPresetKeepsUnavailableRoles(t *testing.T) {
+	manager, err := NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.mu.Lock()
+	manager.guestRoles = []string{RoleNetwork}
+	manager.mu.Unlock()
+
+	SetFeatureCheck(func(f string) bool { return f != "network" })
+	t.Cleanup(func() { SetFeatureCheck(nil) })
+
+	if err := manager.SetGuestRoles("admin", []string{RoleViewOverview}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{RoleNetwork, RoleViewOverview}; !reflect.DeepEqual(manager.GuestRoles(), want) {
+		t.Fatalf("guest preset = %v, want %v", manager.GuestRoles(), want)
+	}
+}
+
+func TestHAPresetKeepsUnavailableRoles(t *testing.T) {
+	manager, err := NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SetHARoles("admin", []string{RoleNetwork}, []string{RoleViewOverview}); err != nil {
+		t.Fatal(err)
+	}
+
+	SetFeatureCheck(func(f string) bool { return f != "network" })
+	t.Cleanup(func() { SetFeatureCheck(nil) })
+
+	if err := manager.SetHARoles("admin", []string{RoleViewOverview}, []string{RoleViewDevices}); err != nil {
+		t.Fatal(err)
+	}
+	admin, user, _ := manager.HARoles()
+	if want := []string{RoleNetwork, RoleViewOverview}; !reflect.DeepEqual(admin, want) {
+		t.Fatalf("HA admin preset = %v, want %v", admin, want)
+	}
+	if want := []string{RoleViewDevices}; !reflect.DeepEqual(user, want) {
+		t.Fatalf("HA user preset = %v, want %v", user, want)
 	}
 }

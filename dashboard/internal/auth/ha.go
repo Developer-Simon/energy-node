@@ -197,11 +197,22 @@ func (m *Manager) HARoles() (admin, user []string, set bool) {
 func (m *Manager) SetHARoles(actor string, admin, user []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	adminKeys, err := validateHARoles(admin)
+	// Gespeicherte Rechte, die diese Form nicht anbietet, bleiben in den Vorgaben.
+	var storedAdmin, storedUser []string
+	if m.haRoles != nil {
+		storedAdmin, storedUser = m.haRoles.Admin, m.haRoles.User
+	}
+	if _, err := validateHARoles(admin); err != nil {
+		return err
+	}
+	if _, err := validateHARoles(user); err != nil {
+		return err
+	}
+	adminKeys, err := validateHARoles(KeepUnavailable(storedAdmin, admin))
 	if err != nil {
 		return err
 	}
-	userKeys, err := validateHARoles(user)
+	userKeys, err := validateHARoles(KeepUnavailable(storedUser, user))
 	if err != nil {
 		return err
 	}

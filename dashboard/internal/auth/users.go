@@ -607,7 +607,11 @@ func (m *Manager) GuestRoles() []string {
 func (m *Manager) SetGuestRoles(actor string, roles []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	normalized, err := validateRoles(roles)
+	if _, err := validateRoles(roles); err != nil {
+		return err
+	}
+	// Gespeicherte Rechte, die diese Form nicht anbietet, bleiben in der Vorgabe.
+	normalized, err := validateRoles(KeepUnavailable(m.guestRoles, roles))
 	if err != nil {
 		return err
 	}
