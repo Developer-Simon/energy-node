@@ -307,7 +307,16 @@ the engine's share over the last 24 hours while no daily share is recorded.
 time of one round in the window, and `top` lists the three most expensive
 detectors in descending order with their `ms` in the window. `suggest` is only
 present when the load stayed under half the target for seven days, and names
-the level to move up to. Without the learning dependencies the block is `null`.
+the level to move up to. It is left out while a detector is paused. Without the
+learning dependencies the block is `null`.
+
+The round budget has four fields. `round_setting` is the saved budget in seconds,
+`0` for the level's own budget. `round_s` is the budget in seconds that takes
+effect. `round_suggest` is the budget in seconds the paused detectors need, and is
+left out without a recommendation. `overload` lists the detectors that are paused
+because they never fit the round, each with `detector`, `device` and `need_ms`,
+the measured run time in milliseconds (`0` when unknown). It is an empty array,
+never `null`.
 
 The learning engine runs inside the dashboard process, so its load is part of
 the dashboard unit. It is not a unit of its own. In `breakdown.dashboard.parts`
@@ -324,7 +333,8 @@ when the dashboard has no split.
 ```json
 {"setting":"auto","level":"eco","share":0.021,"target":0.05,"per_run_ms":840,
  "top":[{"detector":"switch_time","ms":420},{"detector":"runtime","ms":210}],
- "suggest":"balanced"}
+ "suggest":"balanced","round_setting":0,"round_s":2,"round_suggest":10,
+ "overload":[{"detector":"runtime","device":"plug-kueche","need_ms":4000}]}
 ```
 
 ```json

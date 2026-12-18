@@ -1597,7 +1597,7 @@ func main() {
 			Provider:   perfProvider,
 			Rates:      performanceRates,
 			Automation: performanceAutomation,
-			Learning:   &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow},
+			Learning:   &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow, Overload: automationEngine.Overload},
 			Floors:     perfFloors,
 			Changes:    perfMonitor,
 			Auth:       authManager,
