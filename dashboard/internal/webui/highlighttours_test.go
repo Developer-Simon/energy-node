@@ -200,3 +200,16 @@ func TestHighlightToursPointAtKnownTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestToursFollowTheHomeAssistantPage(t *testing.T) {
+	refs, err := collectTourRefs(filepath.Join("..", "..", "..", "changelog", "highlights"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := map[string]bool{"companion": true, "companion-http": true, "mqtt-sensors": true, "mqtt-chain-sensors": true, "metrics": true}
+	for _, ref := range refs {
+		if moved[ref.Target] && ref.Page != "homeassistant" {
+			t.Errorf("%s #%s %s step %d: target %q lives on the page homeassistant, not %q", ref.File, ref.PR, ref.Key, ref.Step, ref.Target, ref.Page)
+		}
+	}
+}
