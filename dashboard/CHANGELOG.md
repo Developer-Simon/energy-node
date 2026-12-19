@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.5 (2026-12-18)
+## v0.12.6 (2026-12-19)
 
 ### Features
 
@@ -17,6 +17,7 @@
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
+- **dashboard:** skip temp files when backing up or moving data (#356)
 - **dashboard:** write the ignore list once per connect instead of once per entity (0f55a0b)
 - **dashboard:** make the epoch dirty tests prove the dirty flag (50a9535)
 - **learning:** keep a slow detector from starving the others (aee7e4a)
