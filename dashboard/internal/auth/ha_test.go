@@ -430,3 +430,73 @@ func TestIngressSessionIsTrustedOverHTTP(t *testing.T) {
 		t.Fatal("local session must not be trusted over HTTP")
 	}
 }
+
+// Im Add-on gibt es keine Benutzerverwaltung. HA-Admins brauchen die erhöhten
+// Rechte deshalb schon aus der Vorgabe.
+func TestEnableIngressAdminDefaultsUpgradesStoredPresetAndSessions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "users.json")
+	m, err := NewManager(path, "admin", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := m.IngressSession(HAIdentity{UserID: "ha-1", Username: "maria", Admin: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if HasRole(session.User, RoleMQTTConfig) {
+		t.Fatal("precondition: the old preset has no mqtt_config")
+	}
+	if err := m.EnableIngressAdminDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, ok := m.Session(session.CookieValue())
+	if !ok {
+		t.Fatal("session is gone")
+	}
+	for _, role := range []string{RoleMQTTConfig, RoleSystemActions, RoleBackupExport} {
+		if !HasRole(upgraded.User, role) {
+			t.Errorf("HA admin lacks %s", role)
+		}
+	}
+	other, err := m.IngressSession(HAIdentity{UserID: "ha-2", Username: "lara"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if HasRole(other.User, RoleMQTTConfig) {
+		t.Error("a HA user without admin must not get mqtt_config")
+	}
+}
+
+func TestEnableIngressAdminDefaultsOnFirstStart(t *testing.T) {
+	m, err := NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.EnableIngressAdminDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	session, err := m.IngressSession(HAIdentity{UserID: "ha-1", Username: "maria", Admin: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !HasRole(session.User, RoleMQTTConfig) {
+		t.Error("first HA admin lacks mqtt_config")
+	}
+}
+
+func TestEnableIngressAdminDefaultsKeepsAnEditedPreset(t *testing.T) {
+	m, err := NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetHARoles("admin", []string{RoleViewOverview}, []string{RoleViewDevices}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.EnableIngressAdminDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	admin, _, _ := m.HARoles()
+	if len(admin) != 1 || admin[0] != RoleViewOverview {
+		t.Fatalf("edited preset was replaced: %v", admin)
+	}
+}

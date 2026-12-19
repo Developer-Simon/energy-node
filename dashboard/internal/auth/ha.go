@@ -96,6 +96,27 @@ func (m *Manager) IngressSession(id HAIdentity) (Session, error) {
 	return m.haSessionLocked(id, ViaIngress)
 }
 
+// EnableIngressAdminDefaults gibt HA-Admins im Add-on auch die erhöhten
+// Rechte: dort gibt es keine Benutzerverwaltung, in der sie jemand vergeben
+// könnte. Eine noch unveränderte Admin-Vorgabe wird einmal ersetzt, laufende
+// Sitzungen ziehen mit. Konten mit eigenen Rechten bleiben unberührt.
+func (m *Manager) EnableIngressAdminDefaults() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	roles := &haRolesFile{Admin: ingressAdminRoles(), User: defaultHAUserRoles()}
+	if m.haRoles != nil {
+		if m.haRoles.IngressAdmin {
+			return nil
+		}
+		roles.Admin, roles.User = m.haRoles.Admin, m.haRoles.User
+		if sameRoles(roles.Admin, defaultHAAdminRoles()) {
+			roles.Admin = ingressAdminRoles()
+		}
+	}
+	roles.IngressAdmin = true
+	return m.commitHALocked(m.haAccounts, roles)
+}
+
 // haSessionLocked upserts the HA account of id, refuses a disabled one and
 // starts a session that came in over via.
 func (m *Manager) haSessionLocked(id HAIdentity, via string) (Session, error) {
@@ -235,7 +256,7 @@ func (m *Manager) SetHARoles(actor string, admin, user []string) error {
 	if err != nil {
 		return err
 	}
-	if err := m.commitHALocked(m.haAccounts, &haRolesFile{Admin: adminKeys, User: userKeys}); err != nil {
+	if err := m.commitHALocked(m.haAccounts, &haRolesFile{Admin: adminKeys, User: userKeys, IngressAdmin: m.haRoles != nil && m.haRoles.IngressAdmin}); err != nil {
 		return err
 	}
 	log.Printf("auth: %s %s %s", actor, "ha_roles", "homeassistant")

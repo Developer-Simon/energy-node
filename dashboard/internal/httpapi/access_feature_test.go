@@ -102,3 +102,18 @@ func TestDiscoveryDeleteNeedsFeature(t *testing.T) {
 	recorder := usersCall(router, http.MethodPost, "/api/v1/devices/sensor.x/discovery-delete", `{"confirm":true}`, cookie, csrf, true)
 	wantFeatureMissing(t, recorder.Body.Bytes(), recorder.Code)
 }
+
+// Ignorieren hängt nicht am Löschen der Discovery: es geht auch im Add-on.
+func TestIgnoreWorksWithoutDiscoveryDelete(t *testing.T) {
+	auth.SetFeatureCheck(func(f string) bool { return addonFeatureSet().FormAllows(features.Feature(f)) })
+	t.Cleanup(func() { auth.SetFeatureCheck(nil) })
+	router, manager := newFeatureTestRouter(t, addonFeatureSet())
+	cookie, csrf := loginWithRoles(t, router, manager, "nora", []string{auth.RoleViewDevices, auth.RoleDeleteDeviceDiscovery})
+
+	ignore := usersCall(router, http.MethodPost, "/api/v1/devices/sensor.x/ignore", "", cookie, csrf, true)
+	if ignore.Code == http.StatusForbidden {
+		t.Fatalf("ignore is forbidden: %s", ignore.Body.String())
+	}
+	preview := usersCall(router, http.MethodGet, "/api/v1/devices/sensor.x/discovery-delete/preview", "", cookie, csrf, true)
+	wantFeatureMissing(t, preview.Body.Bytes(), preview.Code)
+}

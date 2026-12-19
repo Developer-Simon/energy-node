@@ -150,10 +150,10 @@
           <span class="device-action-tooltip" x-bind:title="canDeleteDiscovery ? $t('devices.management.ignore') : $t('devices.management.ignore_forbidden')">
             <button type="button" role="menuitem" x-bind:disabled="!canDeleteDiscovery" x-bind:aria-disabled="(!canDeleteDiscovery).toString()" x-on:click="moreMenuOpen = false; ignoreDevice(selectedDeviceId)">{{t "devices.management.ignore"}}</button>
           </span>
-          <div class="device-modal-menu-sep" role="separator"></div>
+          {{if index .Has "discovery_delete"}}<div class="device-modal-menu-sep" role="separator"></div>
           <span class="device-action-tooltip" x-bind:title="canDeleteDiscovery ? $t('devices.management.delete') : $t('devices.management.delete_admin_only')">
             <button type="button" role="menuitem" class="danger" x-bind:disabled="!canDeleteDiscovery" x-bind:aria-disabled="(!canDeleteDiscovery).toString()" x-on:click="moreMenuOpen = false; openDiscoveryDelete(selectedDeviceId)">{{t "devices.management.delete"}}</button>
-          </span>
+          </span>{{end}}
         </div>
       </div>
       <button type="button" class="device-modal-topbar-close" x-on:click="closeDeviceDetail()">{{t "devices.modal.close"}}</button>

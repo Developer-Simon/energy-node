@@ -299,6 +299,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("energy-node-dashboard: auth store failed: %v", err)
 	}
+	// Im Add-on gibt es keine Benutzerverwaltung, HA-Admins bekommen daher alle
+	// HA-tauglichen Rechte aus der Vorgabe.
+	if ingress != nil {
+		if err := authManager.EnableIngressAdminDefaults(); err != nil {
+			log.Printf("energy-node-dashboard: Vorgabe für HA-Administratoren nicht gespeichert: %v", err)
+		}
+	}
 	// Die Vorgaben des Installers liegen neben auth.pw und gelten einmal beim
 	// Start. Ein Fehler darin bricht den Start nicht ab.
 	if cfg.Dashboard.AdminPasswordFile != "" {
@@ -1111,6 +1118,10 @@ func main() {
 	if err != nil {
 		log.Printf("energy-node-dashboard: manifests unreadable: %v", err)
 	}
+	// Dienste, die unter installed_services auf false stehen, gibt es auf diesem
+	// Knoten nicht. Ihr Manifest bleibt liegen, die Dienste verlangen eines je
+	// Eintrag in config.json.
+	serviceIDs = slices.DeleteFunc(serviceIDs, func(id string) bool { return !cfg.ServiceInstalled(id) })
 	nodeAgent.SetServiceCatalog(serviceIDs, cfg.Services)
 	// restartLedger merkt die Dienste, deren gespeicherte Änderung auf einen Neustart wartet.
 	// Router und Performance-Übernahme teilen sich dieselbe Instanz.
@@ -1148,6 +1159,7 @@ func main() {
 	if err != nil {
 		log.Printf("energy-node-dashboard: performance manifests unreadable: %v", err)
 	}
+	perfManifests = installedManifests(perfManifests, cfg.ServiceInstalled)
 	perfUnits := map[string]string{}
 	perfFloors := map[string]float64{}
 	for _, m := range perfManifests {
@@ -2195,6 +2207,11 @@ func loadFeatureSet(getenv func(string) string, cfg appconfig.Config) (features.
 		return features.Set{}, err
 	}
 	return features.Build(features.Inputs{Form: form, Installed: cfg.ServiceInstalled}), nil
+}
+
+// installedManifests lässt die Manifeste abgewählter Dienste weg.
+func installedManifests(all []nodeagent.ServiceManifest, installed func(string) bool) []nodeagent.ServiceManifest {
+	return slices.DeleteFunc(all, func(m nodeagent.ServiceManifest) bool { return !installed(m.ServiceID) })
 }
 
 // Festwerte des Add-ons: der Ingress-Proxy von Home Assistant, die Optionen

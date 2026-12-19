@@ -137,12 +137,37 @@ grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9:.]+[^ ]* ' <<<"$first" \
 ok "dashboard log has timestamped lines"
 info "container timezone: $("$ENGINE" exec "$NAME" date +%Z)"
 
+# 6b. Only the automation counts as installed.
+off=$("$ENGINE" exec "$NAME" jq -r '[.installed_services | to_entries[] | select(.value == false) | .key] | sort | join(" ")' /data/config.json)
+[ "$off" = "apsystems battery_soc shelly trucki tuya" ] || fail "services marked as not installed: '$off'"
+ok "only automation is installed"
+
+# 6c. The rules document and its schema exist, the automation accepts it.
+"$ENGINE" exec "$NAME" jq -e '.version == 1 and .rules == []' /data/devices/automation_rules.json >/dev/null \
+    || fail "automation_rules.json is missing or not empty"
+"$ENGINE" exec "$NAME" test -s /data/devices/automation_rules.schema.json || fail "rules schema is missing"
+if "$ENGINE" logs "$NAME" 2>&1 | grep -q 'Regeldatei abgelehnt'; then fail "automation rejects the rules file"; fi
+ok "automation rules and schema are in place"
+
+# 6d. The automation writes its messages to its own log.
+"$ENGINE" exec "$NAME" grep -q 'Automations-Dienst gestartet' /data/logs/automation/current \
+    || fail "automation log has no start message"
+ok "automation log has its messages"
+
+# 6e. The changelog state for the tours is part of the image.
+# shellcheck disable=SC2016 # expanded in the container
+"$ENGINE" exec "$NAME" sh -c 'test -s "$ENERGY_NODE_INSTALLER_STATE_DIR/installed-manifest.json" \
+    && ls "$ENERGY_NODE_INSTALLER_STATE_DIR"/changelog/*.json >/dev/null' \
+    || fail "installer state with the changelog is missing"
+ok "changelog state is in the image"
+
 # 7. Restart on existing data: a field added by the user stays, the owners are repaired.
 "$ENGINE" stop "$NAME" >/dev/null
 "$ENGINE" rm "$NAME" >/dev/null
 # Done in a throwaway container: the file belongs to the container user and may not be readable on the host.
 "$ENGINE" run --rm -u 0 -v "$DATA:/data$VOLOPT" --entrypoint sh "$IMAGE" -c \
-    "jq '.dashboard.log_level = \"debug\"' /data/config.json > /data/config.json.new \
+    "printf '{\"version\":1,\"settings\":{\"tick_interval_s\":20},\"rules\":[]}' > /data/devices/automation_rules.json \
+    && jq '.dashboard.log_level = \"debug\"' /data/config.json > /data/config.json.new \
     && mv -f /data/config.json.new /data/config.json && chown -R 0:0 /data" \
     || fail "could not add the test field to config.json and reset the owners"
 start_container
@@ -154,6 +179,9 @@ level=$("$ENGINE" exec "$NAME" jq -r '.dashboard.log_level' /data/config.json) \
 port=$("$ENGINE" exec "$NAME" jq -r '.exchange.port' /data/config.json)
 [ "$port" = 1884 ] || fail "exchange.port is '$port' after the restart, expected 1884"
 ok "config.json keeps the added field and exchange.port after the restart"
+tick=$("$ENGINE" exec "$NAME" jq -r '.settings.tick_interval_s' /data/devices/automation_rules.json)
+[ "$tick" = 20 ] || fail "the start script replaced the user's rules (tick_interval_s '$tick')"
+ok "existing rules stay after the restart"
 owners=$("$ENGINE" exec "$NAME" stat -c %U /data/secrets /data/dashboard /data/logs) \
     || fail "could not read the owners after the restart"
 [ "$(sort -u <<<"$owners")" = energynode ] \

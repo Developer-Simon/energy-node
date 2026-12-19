@@ -7,6 +7,12 @@ COPY installer/webui/ /src/installer/webui/
 COPY dashboard/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-X main.buildVersion=${VERSION}" -o /out/energy-node-dashboard ./cmd/dashboard
 
+# The installed state with the changelog, a Pi gets it from the bootstrap. The
+# Versions page and the tours read it.
+FROM python:3.12 AS state
+COPY . /repo
+RUN python3 /repo/scripts/build/make_image_state.py --repo /repo --out /out --installed automation
+
 FROM ${BUILD_FROM}
 ARG VERSION=0.0.0-dev
 ARG PAHO_MQTT_VERSION=2.2.0
@@ -23,8 +29,10 @@ COPY services/shelly/manifest.json /opt/energy-node/manifests/shelly.json
 COPY services/trucki/manifest.json /opt/energy-node/manifests/trucki.json
 COPY services/tuya_mqtt/manifest.json /opt/energy-node/manifests/tuya.json
 COPY --from=build /out/energy-node-dashboard /usr/local/bin/energy-node-dashboard
+COPY --from=state /out /opt/energy-node/state
 COPY container/config.template.json /etc/energy-node/config.template.json
 COPY container/rootfs/ /
 ENV ENERGY_NODE_FORM=addon
+ENV ENERGY_NODE_INSTALLER_STATE_DIR=/opt/energy-node/state
 ENV PATH=/command:$PATH
 LABEL io.hass.type=addon io.hass.version=${VERSION}

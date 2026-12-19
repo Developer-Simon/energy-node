@@ -111,3 +111,18 @@ func TestPiRendersAsBefore(t *testing.T) {
 		}
 	}
 }
+
+func TestAddonOffersIgnoreButNotDiscoveryDelete(t *testing.T) {
+	has := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	_, body := renderFeatureRequest(t, has, "/?fragment=panel&panel=devices")
+	if !strings.Contains(body, "ignoreDevice(selectedDeviceId)") {
+		t.Fatal("addon: Ignorieren fehlt")
+	}
+	if strings.Contains(body, "openDiscoveryDelete(selectedDeviceId)") {
+		t.Error("addon: Löschen darf nicht da sein")
+	}
+	_, pi := renderFeatureRequest(t, nil, "/?fragment=panel&panel=devices")
+	if !strings.Contains(pi, "openDiscoveryDelete(selectedDeviceId)") {
+		t.Error("Pi: Löschen fehlt")
+	}
+}

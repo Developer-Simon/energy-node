@@ -95,7 +95,7 @@ var roleCatalog = []RoleInfo{
 	{Key: "edit_energy", Category: CategorySetup, Requires: RoleViewEnergy, GuestAllowed: true, HAAllowed: true},
 	{Key: "edit_device_map", Category: CategorySetup, Requires: RoleViewDeviceMap, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleEditConfig, Category: CategorySetup, Requires: RoleViewConfig, GuestAllowed: true, HAAllowed: true, Feature: "device_services"},
-	{Key: "delete_device_discovery", Category: CategorySetup, Requires: RoleViewDevices, GuestAllowed: true, HAAllowed: true, Feature: "discovery_delete"},
+	{Key: "delete_device_discovery", Category: CategorySetup, Requires: RoleViewDevices, GuestAllowed: true, HAAllowed: true},
 	{Key: "mqtt_config", Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleEditSetup, Category: CategorySetup, GuestAllowed: true, HAAllowed: true},
 	{Key: RoleSetupTinyTuya, Category: CategorySetup, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "tinytuya"},

@@ -1910,6 +1910,10 @@ func handleDevice(reg *registry.Registry, engine *diagnostics.Engine, store *set
 				methodNotAllowed(w, http.MethodGet)
 				return
 			}
+			if !featureSet.Has(features.DiscoveryDelete) {
+				featureMissing(w, r)
+				return
+			}
 			if !requireDeviceMutation(w, r, authManager, true, false) {
 				return
 			}

@@ -103,6 +103,9 @@ type companionFile struct {
 type haRolesFile struct {
 	Admin []string `json:"admin"`
 	User  []string `json:"user"`
+	// IngressAdmin merkt, dass die Admin-Vorgabe schon auf die des Add-ons
+	// gehoben wurde. Danach bleibt eine eigene Wahl bestehen.
+	IngressAdmin bool `json:"ingress_admin,omitempty"`
 }
 
 type userFile struct {
