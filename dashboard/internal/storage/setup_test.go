@@ -309,7 +309,7 @@ func TestSetupFormatFailureKeepsReasonOnOneLine(t *testing.T) {
 func TestSetupVerifiesBeforeSwitching(t *testing.T) {
 	f := newSetupFixture(t)
 	f.hookFn = func(name string) error {
-		if name == "verify" {
+		if name == "verify_final" {
 			// Same size, different content: only the SHA-256 comparison can catch it.
 			writeTestFile(t, filepath.Join(DriveRuntimeDir(f.svc.Paths), "a.json"), "ALPHA")
 		}
@@ -321,8 +321,8 @@ func TestSetupVerifiesBeforeSwitching(t *testing.T) {
 		t.Fatalf("Setup error code = %q (%v), want %q", got, err, CodeVerifyFailed)
 	}
 	assertJob(t, f.svc, CodeVerifyFailed)
-	if f.stopped != 0 {
-		t.Fatalf("services stopped before the copy was verified")
+	if f.started != 1 {
+		t.Fatalf("services started %d times after the abort, want 1", f.started)
 	}
 	if len(f.applied) != 0 {
 		t.Fatalf("runtime_dir applied before the copy was verified: %v", f.applied)
@@ -613,7 +613,7 @@ func TestSetupLegacyAbortLeavesLegacyUntouched(t *testing.T) {
 func TestSetupLegacyVerifiesBeforeMovingFiles(t *testing.T) {
 	f := newLegacySetupFixture(t)
 	f.hookFn = func(name string) error {
-		if name == "verify" {
+		if name == "verify_final" {
 			// Same size, different content on the drive copy of the runtime cache.
 			writeTestFile(t, filepath.Join(DriveRuntimeDir(f.svc.Paths), "runtime.json"), "CACHE")
 		}
@@ -623,8 +623,8 @@ func TestSetupLegacyVerifiesBeforeMovingFiles(t *testing.T) {
 	if got := CodeOf(err); got != CodeVerifyFailed {
 		t.Fatalf("Setup error code = %q (%v), want %q", got, err, CodeVerifyFailed)
 	}
-	if f.stopped != 0 {
-		t.Fatal("services stopped before the legacy copy was verified")
+	if f.started != 1 {
+		t.Fatalf("services started %d times after the abort, want 1", f.started)
 	}
 	f.assertLegacyUntouched()
 }

@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Laufwerk einrichten bricht nicht mehr ab, während Werte geschrieben werden"
+  },
+  "en": {
+    "*": "Hold dashboard writes while a drive job copies the data"
+  }
+}

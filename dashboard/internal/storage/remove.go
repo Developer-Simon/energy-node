@@ -63,8 +63,11 @@ func (s *Service) runRemove(ctx context.Context, cfg Config) (err error) {
 	if err = s.step("verify"); err != nil {
 		return fail(CodeVerifyFailed, err)
 	}
-	if err = verifyPairs(pairs); err != nil {
-		return fail(CodeVerifyFailed, err)
+	// With the runtime data the trees still change, see runSetup.
+	if !cfg.UseData {
+		if err = verifyPairs(pairs); err != nil {
+			return fail(CodeVerifyFailed, err)
+		}
 	}
 
 	if cfg.UseData {
@@ -77,6 +80,8 @@ func (s *Service) runRemove(ctx context.Context, cfg Config) (err error) {
 		if err = s.Deps.StopServices(); err != nil {
 			return fail(CodeStopFailed, err)
 		}
+		s.holdWrites()
+		undo = append(undo, s.releaseWrites)
 
 		if err = s.step("copy_final"); err != nil {
 			return fail(CodeCopyFailed, err)
@@ -143,6 +148,9 @@ func (s *Service) runRemove(ctx context.Context, cfg Config) (err error) {
 		if err = writePending(s.DataDir, pendingRemove); err != nil {
 			return fail(CodeRestartFailed, err)
 		}
+		// The old process writes once more when it stops, see
+		// mergeLeftoverEnergyStats. That write carries the held data.
+		s.releaseWrites()
 		if err = s.Deps.RestartDashboard(ctx); err != nil {
 			return fail(CodeRestartFailed, err)
 		}
