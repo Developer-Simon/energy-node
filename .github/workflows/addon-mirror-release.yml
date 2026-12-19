@@ -14,7 +14,8 @@ name: Add-on Mirror Release
 #
 # With "prerelease_branch" set it publishes a beta of the branch the workflow
 # runs on, without a release tag: it builds the images itself, then puts
-# version X.Y.Z-bN (dashboard version, next free N) on that mirror branch.
+# the dashboard version plus the next free beta number (v0.12.7-pre.23 gives
+# 0.12.7.23-b1) on that mirror branch.
 # Home Assistant adds it as repository URL "<mirror URL>#<branch>". The
 # mirror's main stays untouched, so betas may run from any monorepo branch.
 on:
@@ -26,7 +27,7 @@ on:
         default: ""
         type: string
       prerelease_branch:
-        description: "Beta: mirror branch for a X.Y.Z-bN build of this branch, e.g. beta (empty = release of the tag)"
+        description: "Beta: mirror branch for a beta build of this branch, e.g. beta (empty = release of the tag)"
         required: false
         default: ""
         type: string

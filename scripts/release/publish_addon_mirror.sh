@@ -17,14 +17,15 @@ set -euo pipefail
 
 usage() {
   cat >&2 <<EOF
-publish_addon_mirror.sh --version X.Y.Z[-pre.N|-bN] --mirror-path PATH [--changelog FILE] [--dry-run]
+publish_addon_mirror.sh --version X.Y.Z[-pre.N]|X.Y.Z[.P]-bM --mirror-path PATH [--changelog FILE] [--dry-run]
 publish_addon_mirror.sh --next-beta --mirror-path PATH
 
 --version      the add-on version to publish (the tag without "v"), X.Y.Z or
-               X.Y.Z-pre.N or X.Y.Z-bN. A pre-release or beta needs no
-               changelog section.
---next-beta    print the next free X.Y.Z-bN for the dashboard version of this
-               checkout, counted from the tags in --mirror-path, and exit
+               X.Y.Z-pre.N or a beta X.Y.Z[.P]-bM. A pre-release or beta
+               needs no changelog section.
+--next-beta    print the next free beta of the dashboard version of this
+               checkout and exit: X.Y.Z-pre.P gives X.Y.Z.P-bM, X.Y.Z gives
+               X.Y.Z-bM, M counted from the tags in --mirror-path
 --mirror-path  the add-on repository checkout, created if missing
 --changelog    changelog to take the version section from
                (default: container/addon/CHANGELOG.md)
@@ -56,7 +57,8 @@ done
 if [[ "$next_beta" -eq 1 ]]; then
   [[ -n "$mirror_path" ]] || { echo "error: --mirror-path is required." >&2; exit 2; }
   root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
-  base="$(sed 's/^v//; s/-.*//' "${root}/dashboard/VERSION")"
+  # Home Assistant orders X.Y.Z.P-bM correctly, X.Y.Z-pre.P.bM not.
+  base="$(sed 's/^v//; s/-pre\./\./' "${root}/dashboard/VERSION")"
   n=1
   while git -C "$mirror_path" rev-parse -q --verify "refs/tags/v${base}-b${n}" >/dev/null; do
     n=$((n + 1))
@@ -65,8 +67,8 @@ if [[ "$next_beta" -eq 1 ]]; then
   exit 0
 fi
 
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+|-b[0-9]+)?$ ]]; then
-  echo "error: --version must be X.Y.Z, X.Y.Z-pre.N or X.Y.Z-bN (got '${version}')." >&2
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+|(\.[0-9]+)?-b[0-9]+)?$ ]]; then
+  echo "error: --version must be X.Y.Z, X.Y.Z-pre.N or X.Y.Z[.P]-bM (got '${version}')." >&2
   exit 2
 fi
 if [[ -z "$mirror_path" ]]; then

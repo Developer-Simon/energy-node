@@ -270,8 +270,8 @@ The `--component` flag defaults to `battery_soc` if not provided.
 The **Add-on Mirror Release** workflow
 (`.github/workflows/addon-mirror-release.yml`) publishes a beta of any
 monorepo branch, so the add-on can be tested in Home Assistant before a tag
-exists. It builds and pushes both images, then puts version `X.Y.Z-bN`
-(dashboard version, next free N) on a branch of the add-on mirror.
+exists. It builds and pushes both images, then puts the dashboard version
+plus the next free beta number on a branch of the add-on mirror.
 
 ```bash
 gh workflow run addon-mirror-release.yml --ref <monorepo-branch> \
@@ -282,3 +282,6 @@ In Home Assistant add `https://github.com/Developer-Simon/energy-node-ha#beta`
 as an add-on repository. Home Assistant treats it as its own repository: the
 beta is a separate add-on with its own data, next to the released one. A dry
 run (`dry_run=true`) only builds the images and assembles the tree.
+
+The dashboard version `v0.12.7-pre.23` gives the beta `0.12.7.23-b1`. Home
+Assistant would not order `0.12.7-pre.23.b1` correctly against later betas.

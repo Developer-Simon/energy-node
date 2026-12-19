@@ -92,7 +92,9 @@ fi
 beta="$tmp/beta"
 git init -q "$beta"
 git -C "$beta" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
-base="$(sed 's/^v//; s/-.*//' "$here/../../dashboard/VERSION")"
+# X.Y.Z-pre.P becomes X.Y.Z.P: Home Assistant does not order pre.9 and pre.10
+# betas correctly, a fourth number it does.
+base="$(sed 's/^v//; s/-pre\./\./' "$here/../../dashboard/VERSION")"
 next="$("$script" --next-beta --mirror-path "$beta")" || fail "--next-beta failed"
 [ "$next" = "${base}-b1" ] || fail "first beta is not b1" "$next"
 git -C "$beta" tag "v${base}-b1"
