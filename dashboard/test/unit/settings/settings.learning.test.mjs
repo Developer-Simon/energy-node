@@ -36,6 +36,8 @@ function createPanel(fetchImpl) {
   dom.window.fetch = fetchImpl;
   installI18n(dom.window);
   vm.runInContext(fs.readFileSync(jsPath('settings-field.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), context);
   vm.runInContext(settingsSource, context);
   const component = factories.settingsPanel();
   attachStores(component);

@@ -55,10 +55,11 @@ test('every design control on the display page needs edit_settings', () => {
   }
 });
 
-test('the save bar lets design or setup accounts save and hints only when neither is set', () => {
+test('the save bar is the shared one and the read-only hint shows only when neither right is set', () => {
   const source = read('settings.html');
-  assert.match(source, /id="settings-save"[^>]*!canSave/);
-  assert.match(source, /settings-read-only-hint" x-show="!canSave"/);
+  assert.doesNotMatch(source, /id="settings-save"/);
+  assert.match(source, /\{\{template "save-bar" \.\}\}/);
+  assert.match(source, /<p class="setting-note"[^>]*x-show="!canSave && !loading/);
   assert.doesNotMatch(source, /tune_live|canTuneLiveUpdates/);
 });
 

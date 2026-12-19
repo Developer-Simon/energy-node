@@ -33,6 +33,8 @@
   // Wert erzeugen, den das Speichern ablehnt.
   // Wie settings.DefaultDashboardTitle in Go.
   const DEFAULT_DASHBOARD_TITLE = 'Energy Node Dashboard';
+  // A change of these shows the note that the page reloads after saving.
+  const SAVE_RELOAD_KEYS = ['ui_language', 'number_format', 'number_grouping'];
 
   const STEP_FIELDS = {
     healthScoreThreshold: {min: 10, max: 3600, step: 1},
@@ -55,7 +57,6 @@
     theme: 'mint',
     numberFormat: 'auto',
     numberGrouping: 'match',
-    loadedNumberFormat: 'auto|match',
     showConfigEntitiesOnTile: false,
     showDiagnosticEntitiesOnTile: false,
     liveUpdateIntervalSeconds: 3,
@@ -155,6 +156,10 @@
     ],
     loading: false,
     saving: false,
+    // Last document the server sent (or saved) and the payload it stands for.
+    // savedPayload stays null until load() succeeded, the bar is empty until then.
+    savedDoc: null,
+    savedPayload: null,
     storageHealth: null,
     storageHealthLoading: false,
     storageHealthError: '',
@@ -188,57 +193,65 @@
       window.dispatchEvent(new CustomEvent('nav-mode-changed', {detail: {mode: this.navMode}}));
     },
 
+    // Takes a saved document as the form state. load() and discard() use it.
+    applySettings(value) {
+          this.healthScoreThreshold = value.health_score_threshold;
+          this.sweepIntervalSeconds = value.sweep_interval_seconds;
+          this.showRuntimeStatus = value.show_runtime_status !== false;
+          this.deviceViewMode = value.device_view_mode === 'control' ? 'control' : 'compact';
+          this.theme = ['mint', 'stromblau', 'signalgelb', 'tageslicht'].includes(value.theme) ? value.theme : 'mint';
+          this.numberFormat = ['auto', 'comma', 'point'].includes(value.number_format) ? value.number_format : 'auto';
+          this.numberGrouping = ['match', 'thin'].includes(value.number_grouping) ? value.number_grouping : 'match';
+          this.showConfigEntitiesOnTile = Boolean(value.show_config_entities_on_tile);
+          this.showDiagnosticEntitiesOnTile = Boolean(value.show_diagnostic_entities_on_tile);
+          this.liveUpdateIntervalSeconds = value.live_update_interval_seconds || 3;
+          this.widePanels = Array.isArray(value.wide_panels) ? [...value.wide_panels] : [];
+          this.historySampleIntervalSeconds = value.history_sample_interval_seconds || 10;
+          this.historyRetentionMode = value.history_retention_mode === 'size' ? 'size' : 'time';
+          this.historyRetentionHours = value.history_retention_hours || 6;
+          this.historyBudgetMb = value.history_budget_mb || 512;
+          this.historyRawWindowHours = value.history_raw_window_hours || 24;
+          this.historyMinuteWindowDays = value.history_minute_window_days || 7;
+          this.historyExtraEntities = Array.isArray(value.history_extra_entities) ? [...value.history_extra_entities] : [];
+          this.historyExchangeDisabled = Boolean(value.history_exchange_disabled);
+          this.chainSuggestionsDisabled = Boolean(value.chain_suggestions_disabled);
+          this.chainLearningDisabled = Boolean(value.chain_learning_disabled);
+          this.automationPatternsDisabled = Boolean(value.automation_patterns_disabled);
+          this.automationHabitsDisabled = Boolean(value.automation_habits_disabled);
+          this.automationReliabilityDisabled = Boolean(value.automation_reliability_disabled);
+          this.automationEnergyDisabled = Boolean(value.automation_energy_disabled);
+          this.learningSeasonYearDisabled = Boolean(value.learning_season_year_disabled);
+          this.learningExcludedDevices = Array.isArray(value.learning_excluded_devices) ? [...value.learning_excluded_devices] : [];
+          this.learningProfileDays = Number(value.learning_profile_days) || 56;
+          this.learningMinutesMode = ['auto', 'always', 'pause_with_companion', 'off'].includes(value.learning_minutes_mode) ? value.learning_minutes_mode : 'auto';
+          this.learningMinutesLocation = ['auto', 'ram', 'drive', 'system'].includes(value.learning_minutes_location) ? value.learning_minutes_location : 'auto';
+          this.learningMinutesDays = Number(value.learning_minutes_days) || 60;
+          this.learningHaReconcileDisabled = Boolean(value.learning_ha_reconcile_disabled);
+          this.learningAcknowledged = Array.isArray(value.learning_acknowledged) ? [...value.learning_acknowledged] : [];
+          this.learningLevel = typeof value.learning_level === 'string' ? value.learning_level : '';
+          this.learningRoundSeconds = Number(value.learning_round_seconds) || 0;
+          window.dispatchEvent(new CustomEvent('settings-learning-loaded', {detail: {ids: [...this.learningExcludedDevices]}}));
+          this.energyStatsRecording = ['always', 'pause_with_companion', 'off'].includes(value.energy_stats_recording) ? value.energy_stats_recording : 'always';
+          this.historyViews = Array.isArray(value.history_views) ? [...value.history_views] : [];
+          this.updateCheckDisabled = Boolean(value.update_check_disabled);
+          this.changelogHistory = ['recent', 'extended', 'all'].includes(value.changelog_history) ? value.changelog_history : 'recent';
+          this.languageSwitchHidden = Boolean(value.language_switch_hidden);
+          this.dashboardTitle = typeof value.dashboard_title === 'string' ? value.dashboard_title : '';
+          this.dashboardSubtitle = typeof value.dashboard_subtitle === 'string' ? value.dashboard_subtitle : '';
+          this.dashboardTitleHidden = Boolean(value.dashboard_title_hidden);
+          this.dashboardSubtitleHidden = Boolean(value.dashboard_subtitle_hidden);
+          this.uiLanguage = window.I18n ? window.I18n.lang : this.uiLanguage;
+      this.setChoicesSelection(this.widePanelsChoices, this.widePanels);
+    },
+
     async load() {
       this.loading = true;
       try {
         const [value, session] = await Promise.all([requestJSON('/api/v1/settings'), requestJSON('/api/v1/auth/session').catch(() => null), this.loadStorageHealth()]);
-        this.healthScoreThreshold = value.health_score_threshold;
-        this.sweepIntervalSeconds = value.sweep_interval_seconds;
-        this.showRuntimeStatus = value.show_runtime_status !== false;
-        this.deviceViewMode = value.device_view_mode === 'control' ? 'control' : 'compact';
-        this.theme = ['mint', 'stromblau', 'signalgelb', 'tageslicht'].includes(value.theme) ? value.theme : 'mint';
-        this.numberFormat = ['auto', 'comma', 'point'].includes(value.number_format) ? value.number_format : 'auto';
-        this.numberGrouping = ['match', 'thin'].includes(value.number_grouping) ? value.number_grouping : 'match';
-        this.loadedNumberFormat = `${this.numberFormat}|${this.numberGrouping}`;
-        this.showConfigEntitiesOnTile = Boolean(value.show_config_entities_on_tile);
-        this.showDiagnosticEntitiesOnTile = Boolean(value.show_diagnostic_entities_on_tile);
-        this.liveUpdateIntervalSeconds = value.live_update_interval_seconds || 3;
-        this.widePanels = Array.isArray(value.wide_panels) ? [...value.wide_panels] : [];
-        this.historySampleIntervalSeconds = value.history_sample_interval_seconds || 10;
-        this.historyRetentionMode = value.history_retention_mode === 'size' ? 'size' : 'time';
-        this.historyRetentionHours = value.history_retention_hours || 6;
-        this.historyBudgetMb = value.history_budget_mb || 512;
-        this.historyRawWindowHours = value.history_raw_window_hours || 24;
-        this.historyMinuteWindowDays = value.history_minute_window_days || 7;
-        this.historyExtraEntities = Array.isArray(value.history_extra_entities) ? [...value.history_extra_entities] : [];
-        this.historyExchangeDisabled = Boolean(value.history_exchange_disabled);
-        this.chainSuggestionsDisabled = Boolean(value.chain_suggestions_disabled);
-        this.chainLearningDisabled = Boolean(value.chain_learning_disabled);
-        this.automationPatternsDisabled = Boolean(value.automation_patterns_disabled);
-        this.automationHabitsDisabled = Boolean(value.automation_habits_disabled);
-        this.automationReliabilityDisabled = Boolean(value.automation_reliability_disabled);
-        this.automationEnergyDisabled = Boolean(value.automation_energy_disabled);
-        this.learningSeasonYearDisabled = Boolean(value.learning_season_year_disabled);
-        this.learningExcludedDevices = Array.isArray(value.learning_excluded_devices) ? [...value.learning_excluded_devices] : [];
-        this.learningProfileDays = Number(value.learning_profile_days) || 56;
-        this.learningMinutesMode = ['auto', 'always', 'pause_with_companion', 'off'].includes(value.learning_minutes_mode) ? value.learning_minutes_mode : 'auto';
-        this.learningMinutesLocation = ['auto', 'ram', 'drive', 'system'].includes(value.learning_minutes_location) ? value.learning_minutes_location : 'auto';
-        this.learningMinutesDays = Number(value.learning_minutes_days) || 60;
-        this.learningHaReconcileDisabled = Boolean(value.learning_ha_reconcile_disabled);
-        this.learningAcknowledged = Array.isArray(value.learning_acknowledged) ? [...value.learning_acknowledged] : [];
-        this.learningLevel = typeof value.learning_level === 'string' ? value.learning_level : '';
-        this.learningRoundSeconds = Number(value.learning_round_seconds) || 0;
-        window.dispatchEvent(new CustomEvent('settings-learning-loaded', {detail: {ids: [...this.learningExcludedDevices]}}));
-        this.energyStatsRecording = ['always', 'pause_with_companion', 'off'].includes(value.energy_stats_recording) ? value.energy_stats_recording : 'always';
-        this.historyViews = Array.isArray(value.history_views) ? [...value.history_views] : [];
-        this.updateCheckDisabled = Boolean(value.update_check_disabled);
-        this.changelogHistory = ['recent', 'extended', 'all'].includes(value.changelog_history) ? value.changelog_history : 'recent';
-        this.languageSwitchHidden = Boolean(value.language_switch_hidden);
-        this.dashboardTitle = typeof value.dashboard_title === 'string' ? value.dashboard_title : '';
-        this.dashboardSubtitle = typeof value.dashboard_subtitle === 'string' ? value.dashboard_subtitle : '';
-        this.dashboardTitleHidden = Boolean(value.dashboard_title_hidden);
-        this.dashboardSubtitleHidden = Boolean(value.dashboard_subtitle_hidden);
-        this.uiLanguage = window.I18n ? window.I18n.lang : this.uiLanguage;
+        // The saved state: what the server holds, and the payload it stands for.
+        this.savedDoc = value;
+        this.applySettings(value);
+        this.savedPayload = this.currentPayload();
         this.loadHistoryUsage();
         this.followExchange();
         this.refreshExchangeStatus();
@@ -250,7 +263,6 @@
         this.accountHTTPLogin = Boolean(session && session.http_login);
         this.passwordMin = Number(session && session.password_min_length) || ACCOUNT_MIN_PASSWORD;
         this.csrfToken = (session && session.csrf_token) || '';
-        this.setChoicesSelection(this.widePanelsChoices, this.widePanels);
         this.loadEnergyStatsStatus();
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
@@ -360,16 +372,25 @@
       // an den Server. save() schickt die Liste hier nicht veraltet zurueck.
       window.addEventListener('learning-acknowledged', (event) => {
         this.learningAcknowledged = Array.isArray(event.detail && event.detail.ids) ? [...event.detail.ids] : [];
+        this.rememberSaved({learning_acknowledged: [...this.learningAcknowledged]});
       });
+    },
+
+    // These settings are saved on other pages. Keeping them in savedDoc lets
+    // discard() restore them without undoing what the other page saved.
+    rememberSaved(patch) {
+      if (this.savedDoc) this.savedDoc = {...this.savedDoc, ...patch};
     },
 
     followUpdateCheckSetting() {
       document.addEventListener('update-check-setting-changed', (event) => {
         this.updateCheckDisabled = Boolean(event.detail && event.detail.disabled);
+        this.rememberSaved({update_check_disabled: this.updateCheckDisabled});
       });
       document.addEventListener('changelog-history-setting-changed', (event) => {
         const value = event.detail && event.detail.value;
         this.changelogHistory = ['recent', 'extended', 'all'].includes(value) ? value : 'recent';
+        this.rememberSaved({changelog_history: this.changelogHistory});
       });
     },
 
@@ -513,7 +534,10 @@
       // das nächste Speichern der allgemeinen Seite ihn zurücksetzen.
       window.addEventListener('performance-live-update-changed', (event) => {
         const value = Number(event.detail);
-        if (Number.isFinite(value) && value > 0) this.liveUpdateIntervalSeconds = value;
+        if (Number.isFinite(value) && value > 0) {
+          this.liveUpdateIntervalSeconds = value;
+          this.rememberSaved({live_update_interval_seconds: value});
+        }
       });
     },
 
@@ -733,18 +757,50 @@
       };
     },
 
+    // The state of the shared save bar, see static/js/shared/save-bar.js.
+    barSource() {
+      const current = this.currentPayload();
+      const changes = window.SettingsModel.changes(this.savedPayload, current);
+      const error = window.SettingsModel.error(current);
+      const reload = changes.some((change) => SAVE_RELOAD_KEYS.includes(change.key));
+      const languageOnly = changes.every((change) => change.key === 'ui_language');
+      return {
+        changes,
+        title: '',
+        note: error || (reload ? t('save_bar.reload') : ''),
+        bad: Boolean(error),
+        // Language alone is never blocked: it is stored in the browser.
+        blocked: Boolean(error) || (!this.canSave && !languageOnly),
+        busy: this.saving || this.loading,
+        hidden: !['general', 'display', 'history'].includes(this.activeSettingsPage),
+        save: () => this.save(),
+        discard: () => this.discard(),
+      };
+    },
+
+    // The page state as payload(), plus the UI language that lives in the browser.
+    currentPayload() {
+      return {...this.payload(), ui_language: this.uiLanguage};
+    },
+
+    // Puts the saved state back into the form, the bar's discard.
+    discard() {
+      if (this.savedDoc) this.applySettings(this.savedDoc);
+    },
+
     async save() {
-      if (!this.valid) {
-        // critical, damit die Meldung stehen bleibt, waehrend der Nutzer die
-        // Felder korrigiert - sie steht jetzt oben rechts, nicht am Formular.
-        this.$store.toasts.push(t('settings.validation_error'), 'critical');
-        return;
-      }
+      if (this.barSource().blocked) return;
+      // Hold the state that is sent. A change made while the request runs
+      // stays in the bar afterwards.
+      const sent = this.currentPayload();
+      const patch = window.SettingsModel.patch(this.savedPayload, sent);
       this.saving = true;
       try {
-        // Health-Schwelle und Sweep-Intervall speichern Storage und MQTT selbst.
-        // saveSettingsFields liest das Dokument neu und laesst sie unveraendert.
-        await saveSettingsFields(this.payload(), requestJSON);
+        if (Object.keys(patch).length) {
+          // saveSettingsFields reads the document again and keeps the fields this page does not show.
+          this.savedDoc = await saveSettingsFields(patch, requestJSON);
+        }
+        this.savedPayload = sent;
         document.dispatchEvent(new CustomEvent('runtime-status-setting-changed', {detail: {enabled: this.showRuntimeStatus}}));
         document.dispatchEvent(new CustomEvent('device-view-mode-changed', {detail: {mode: this.deviceViewMode}}));
         document.documentElement.setAttribute('data-theme', this.theme);
@@ -770,7 +826,7 @@
         // ungespeicherte Aenderungen gingen sonst verloren.
         if (window.I18n && this.uiLanguage !== window.I18n.lang) {
           window.I18n.setLanguage(this.uiLanguage);
-        } else if (`${this.numberFormat}|${this.numberGrouping}` !== this.loadedNumberFormat) {
+        } else if ('number_format' in patch || 'number_grouping' in patch) {
           // Numbers are rendered by the server and by many scripts, a reload
           // applies a new format everywhere at once (like a language switch).
           this.reloadPage();

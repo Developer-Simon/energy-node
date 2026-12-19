@@ -56,6 +56,8 @@ function createSettingsPanel({ fetchImpl, withChoices = true } = {}) {
   if (withChoices) dom.window.Choices = FakeChoices;
   installI18n(dom.window);
   vm.runInContext(fieldSource, context);
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), context);
   vm.runInContext(scriptSource, context);
   const component = factories.settingsPanel();
   const stores = attachStores(component);
@@ -280,6 +282,8 @@ function createSettingsPage(search) {
   dom.window.fetch = async () => { throw new Error('fetch should not be called'); };
   installI18n(dom.window);
   vm.runInContext(fieldSource, dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), dom.getInternalVMContext());
   vm.runInContext(scriptSource, dom.getInternalVMContext());
   const page = factories.settingsPage();
   page.$nextTick = () => {};
@@ -314,6 +318,8 @@ function createSidebar() {
   const factories = {};
   dom.window.Alpine = { data: (name, fn) => { factories[name] = fn; } };
   vm.runInContext(fieldSource, dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), dom.getInternalVMContext());
   vm.runInContext(scriptSource, dom.getInternalVMContext());
   const component = factories.settingsPage();
   const doc = dom.window.document;
@@ -635,6 +641,8 @@ function createSubpageHarness({ search = '' } = {}) {
   dom.window.Alpine = { data: (name, fn) => { factories[name] = fn; } };
   installI18n(dom.window);
   vm.runInContext(fieldSource, dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), dom.getInternalVMContext());
   vm.runInContext(scriptSource, dom.getInternalVMContext());
   const page = factories.settingsPage();
   page.$nextTick = () => {};

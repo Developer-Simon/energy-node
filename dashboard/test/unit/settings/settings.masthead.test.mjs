@@ -51,6 +51,8 @@ function load() {
     return jsonResponse({});
   };
   vm.runInContext(fieldSource, dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), dom.getInternalVMContext());
   vm.runInContext(scriptSource, dom.getInternalVMContext());
   const component = factories.settingsPanel();
   attachStores(component);

@@ -127,6 +127,7 @@
   </template>
   <div class="settings-content">
   <div class="settings-panel-body" x-data="settingsPanel()" x-init="$nextTick(() => initChoices()); followUpdateCheckSetting(); followLearningExcluded(); load()">
+  <p class="setting-note" x-cloak x-show="!canSave && !loading && ['general', 'display', 'history'].includes(activeSettingsPage)">{{t "settings.read_only"}}</p>
   <section id="settings-general" role="tabpanel" class="settings-cards" data-tour="learning-page" x-show="activeSettingsPage === 'general'" x-data="learningPage()" x-init="load()">
     <div class="setting-card setting-card--wide learn-new-card" x-show="newHintVisible" role="status">
       <div class="learn-new-strip">
@@ -630,18 +631,12 @@
     </div>
 
   </section>
-  {{/* Eine Leiste fuer Allgemein, Darstellung und Verlaeufe, alle drei
-     speichern dasselbe Dokument. Sie steht ausserhalb der Kartenraster: ein
-     Grid-Element klebt nur innerhalb seiner eigenen Zelle. */}}
-  <div class="energy-actionbar-dock" x-show="['general', 'display', 'history'].includes(activeSettingsPage)">
-    <div class="energy-actionbar">
-      <button class="primary" id="settings-save" type="button" x-on:click="save()" x-bind:disabled="saving || loading || !canSave" x-text="saving ? $t('settings.saving') : $t('common.save')"></button>
-      <span class="settings-read-only-hint" x-show="!canSave" x-text="$t('settings.read_only')"></span>
-    </div>
-  </div>
   <div x-show="activeSettingsPage === 'general' || activeSettingsPage === 'display'">
     {{template "revisions" .}}
   </div>
+  {{/* One bar for general, display and history: they save one document. It
+     sits outside the card grids, a grid item sticks only inside its own cell. */}}
+  {{template "save-bar" .}}
   {{if and (index .Has "local_users") (or .CanManageUsers .HasOwnAccount .HasUser)}}
   <div id="settings-sub-users" class="settings-subpage" aria-busy="true"
     x-show="activeSettingsPage === 'users'"
