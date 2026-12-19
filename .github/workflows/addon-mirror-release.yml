@@ -12,12 +12,13 @@ name: Add-on Mirror Release
 # The images must exist first: the run checks that the amd64 and aarch64 images
 # of the tag are in ghcr.io (container-release.yml pushes them).
 #
-# With "prerelease_branch" set it publishes a beta of the branch the workflow
-# runs on, without a release tag: it builds the images itself, then puts
-# the dashboard version plus the next free beta number (v0.12.7-pre.23 gives
-# 0.12.7.23-b1) on that mirror branch.
-# Home Assistant adds it as repository URL "<mirror URL>#<branch>". The
-# mirror's main stays untouched, so betas may run from any monorepo branch.
+# The version picks the folder in the mirror: a release tag goes to
+# energy_node/, a -pre.N tag to energy_node_prerelease/.
+#
+# With "beta" set it publishes the branch the workflow runs on, without a
+# release tag: it builds the images itself, then puts the dashboard version
+# plus the next free beta number (v0.12.7-pre.23 gives 0.12.7.23-b1) into
+# energy_node_beta/. Betas may run from any monorepo branch.
 on:
   workflow_dispatch:
     inputs:
@@ -26,11 +27,11 @@ on:
         required: false
         default: ""
         type: string
-      prerelease_branch:
-        description: "Beta: mirror branch for a beta build of this branch, e.g. beta (empty = release of the tag)"
+      beta:
+        description: "Build this branch and publish it to energy_node_beta/ (leave the tag empty)"
         required: false
-        default: ""
-        type: string
+        default: false
+        type: boolean
       dry_run:
         description: "Dry run: assemble the tree (a beta also builds the images), push nothing"
         required: true
@@ -53,28 +54,24 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Only release from main
-        if: ${{ inputs.prerelease_branch == '' && github.ref != 'refs/heads/main' }}
+        if: ${{ !inputs.beta && github.ref != 'refs/heads/main' }}
         run: |
-          echo "::error::A release is published from main (got ${GITHUB_REF}). Set prerelease_branch for a beta."
+          echo "::error::A release is published from main (got ${GITHUB_REF}). Set beta to publish a branch."
           exit 1
 
       - name: Check the inputs and the mirror token
         env:
           TAG: ${{ inputs.tag }}
-          BRANCH: ${{ inputs.prerelease_branch }}
+          BETA: ${{ inputs.beta }}
           HA_MIRROR_TOKEN: ${{ secrets.HA_MIRROR_TOKEN }}
         run: |
           if [ -z "$HA_MIRROR_TOKEN" ]; then
             echo "::error::Secret HA_MIRROR_TOKEN is not set. Nothing is pushed without it."
             exit 1
           fi
-          if [ -n "$BRANCH" ]; then
+          if [ "$BETA" = "true" ]; then
             if [ -n "$TAG" ]; then
-              echo "::error::Set either tag or prerelease_branch, not both."
-              exit 1
-            fi
-            if [ "$BRANCH" = "main" ] || ! git check-ref-format --branch "$BRANCH" >/dev/null 2>&1; then
-              echo "::error::prerelease_branch needs a valid branch name other than main (got '${BRANCH}')."
+              echo "::error::Set either tag or beta, not both."
               exit 1
             fi
           elif [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?$ ]]; then
@@ -104,7 +101,7 @@ jobs:
   images:
     name: Beta images
     needs: prepare
-    if: ${{ inputs.prerelease_branch != '' }}
+    if: ${{ inputs.beta }}
     permissions:
       contents: read
       packages: write
@@ -142,7 +139,7 @@ jobs:
 
       # A beta dry run builds the images without pushing them.
       - name: Check that the images of the tag exist
-        if: ${{ !(inputs.dry_run && inputs.prerelease_branch != '') }}
+        if: ${{ !(inputs.dry_run && inputs.beta) }}
         env:
           VERSION: ${{ needs.prepare.outputs.tag }}
         run: |
@@ -169,13 +166,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Switch to the beta branch of the mirror
-        if: ${{ inputs.prerelease_branch != '' }}
-        working-directory: mirror
-        env:
-          BRANCH: ${{ inputs.prerelease_branch }}
-        run: git switch "$BRANCH" 2>/dev/null || git switch -c "$BRANCH"
 
       - name: Assemble the add-on tree
         working-directory: monorepo

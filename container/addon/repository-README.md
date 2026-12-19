@@ -16,6 +16,10 @@ This add-on repository brings [Energy Node](https://github.com/Developer-Simon/e
 2. Install the **Mosquitto broker** add-on if you do not have it yet.
 3. Install **Energy Node**, start it and open it from the add-on page.
 
+## Test versions
+
+The repository also holds **Energy Node (Pre-release)** and, from time to time, **Energy Node (Beta)**. They are for testing. Each is an app of its own with its own data, so stop the other one before you start it.
+
 ## Status
 
 The add-on is **experimental** and may still change. It runs on amd64 and aarch64.

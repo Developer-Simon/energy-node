@@ -265,23 +265,26 @@ commit (no tag, no changelog, no Release); add `--push` to also push the
 branch. `--release` implies publishing, so `--push` is redundant with it.
 The `--component` flag defaults to `battery_soc` if not provided.
 
-## Add-on betas without a release tag
+## Add-on folders and betas without a release tag
 
 The **Add-on Mirror Release** workflow
-(`.github/workflows/addon-mirror-release.yml`) publishes a beta of any
-monorepo branch, so the add-on can be tested in Home Assistant before a tag
-exists. It builds and pushes both images, then puts the dashboard version
-plus the next free beta number on a branch of the add-on mirror.
+(`.github/workflows/addon-mirror-release.yml`) writes one of three folders on
+`main` of the add-on mirror. Each is an app of its own in Home Assistant, with
+its own data.
+
+| Folder | Version | Source |
+| --- | --- | --- |
+| `energy_node/` | `X.Y.Z` | release tag |
+| `energy_node_prerelease/` | `X.Y.Z-pre.N` | pre-release tag |
+| `energy_node_beta/` | `X.Y.Z.P-bM` | any monorepo branch |
+
+A beta needs no tag. The run builds and pushes both images itself:
 
 ```bash
 gh workflow run addon-mirror-release.yml --ref <monorepo-branch> \
-  -f prerelease_branch=beta -f dry_run=false
+  -f beta=true -f dry_run=false
 ```
 
-In Home Assistant add `https://github.com/Developer-Simon/energy-node-ha#beta`
-as an add-on repository. Home Assistant treats it as its own repository: the
-beta is a separate add-on with its own data, next to the released one. A dry
-run (`dry_run=true`) only builds the images and assembles the tree.
-
 The dashboard version `v0.12.7-pre.23` gives the beta `0.12.7.23-b1`. Home
-Assistant would not order `0.12.7-pre.23.b1` correctly against later betas.
+Assistant would not order `0.12.7-pre.23.b1` correctly against later betas. A
+dry run (`dry_run=true`) only builds the images and assembles the tree.

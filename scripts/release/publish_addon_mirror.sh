@@ -4,13 +4,20 @@
 # monorepo stays the single source of truth; the add-on mirror is a derived
 # artifact, like the HACS mirrors written by publish_mirror.sh.
 #
+# The version picks the folder, each is an app of its own in Home Assistant:
+#   energy_node/             X.Y.Z, the releases
+#   energy_node_prerelease/  X.Y.Z-pre.N, the pre-release tags
+#   energy_node_beta/        X.Y.Z[.P]-bM, builds of a branch
+#
 # The tree written to --mirror-path:
-#   energy_node/          container/addon/ without repository.yaml,
+#   <folder>/             container/addon/ without repository.yaml,
 #                         repository-README.md and release.env,
-#                         config.yaml with version set to --version
-#   energy_node/CHANGELOG.md  the "## vX.Y.Z" section of the changelog appended
+#                         config.yaml with version set to --version, the
+#                         test folders with their own name and slug
+#   <folder>/CHANGELOG.md  the "## vX.Y.Z" section of the changelog appended
 #   repository.yaml       container/addon/repository.yaml at the mirror root
 #   README.md             container/addon/repository-README.md at the mirror root
+#                         (a beta writes these two root files only if missing)
 #
 # Nothing is committed, tagged or pushed here. The mirror workflow does that.
 set -euo pipefail
@@ -31,8 +38,8 @@ publish_addon_mirror.sh --next-beta --mirror-path PATH
                (default: container/addon/CHANGELOG.md)
 --dry-run      check everything and print the plan, write nothing
 
-Refuses a version that is already in the mirror: its energy_node/config.yaml or
-energy_node/CHANGELOG.md carries it, or the mirror has the tag vX.Y.Z.
+Refuses a version that is already in the mirror: the config.yaml or CHANGELOG.md
+of its folder carries it, or the mirror has the tag vX.Y.Z.
 EOF
   exit 2
 }
@@ -105,7 +112,13 @@ if ! grep -q '[^[:space:]]' "$section_file"; then
   exit 1
 fi
 
-dest="${mirror_path}/energy_node"
+case "$version" in
+  *-pre.*) folder="energy_node_prerelease"; label=" (Pre-release)" ;;
+  *-b*) folder="energy_node_beta"; label=" (Beta)" ;;
+  *) folder="energy_node"; label="" ;;
+esac
+
+dest="${mirror_path}/${folder}"
 if [[ -f "${dest}/config.yaml" ]] \
    && grep -qx "version: \"${version}\"" "${dest}/config.yaml"; then
   echo "error: ${version} is already in the mirror (${dest}/config.yaml)." >&2
@@ -124,16 +137,16 @@ fi
 
 if [[ "$dry_run" -eq 1 ]]; then
   echo "dry run: would publish ${version} to ${mirror_path}"
-  echo "  energy_node/ from ${src}/ (without repository.yaml, repository-README.md, release.env, CHANGELOG.md)"
-  echo "  energy_node/config.yaml version \"${version}\""
-  echo "  energy_node/CHANGELOG.md gets the v${version} section from ${changelog}"
+  echo "  ${folder}/ from ${src}/ (without repository.yaml, repository-README.md, release.env, CHANGELOG.md)"
+  echo "  ${folder}/config.yaml version \"${version}\""
+  echo "  ${folder}/CHANGELOG.md gets the v${version} section from ${changelog}"
   echo "  repository.yaml and README.md at ${mirror_path}/"
   exit 0
 fi
 
 mkdir -p "$dest"
 mirror_path="$(cd "$mirror_path" && pwd)"
-dest="${mirror_path}/energy_node"
+dest="${mirror_path}/${folder}"
 
 rsync -a --delete \
   --exclude repository.yaml --exclude repository-README.md --exclude release.env --exclude CHANGELOG.md \
@@ -141,11 +154,19 @@ rsync -a --delete \
 sed -i -E "s/^version: .*/version: \"${version}\"/" "${dest}/config.yaml"
 grep -qx "version: \"${version}\"" "${dest}/config.yaml" \
   || { echo "error: could not set the version in ${dest}/config.yaml." >&2; exit 1; }
+if [[ -n "$label" ]]; then
+  sed -i -E "s/^slug: .*/slug: ${folder}/; s/^name: .*/&${label}/" "${dest}/config.yaml"
+  grep -qx "slug: ${folder}" "${dest}/config.yaml" \
+    || { echo "error: could not set the slug in ${dest}/config.yaml." >&2; exit 1; }
+fi
 
 if [[ -s "${dest}/CHANGELOG.md" ]]; then echo >> "${dest}/CHANGELOG.md"; fi
 cat "$section_file" >> "${dest}/CHANGELOG.md"
 
-cp "${src}/repository.yaml" "${mirror_path}/repository.yaml"
-cp "${src}/repository-README.md" "${mirror_path}/README.md"
+# A branch build must not rewrite the public pages of the repository.
+if [[ "$folder" != "energy_node_beta" || ! -f "${mirror_path}/repository.yaml" ]]; then
+  cp "${src}/repository.yaml" "${mirror_path}/repository.yaml"
+  cp "${src}/repository-README.md" "${mirror_path}/README.md"
+fi
 
 echo "assembled add-on ${version} in ${mirror_path}"

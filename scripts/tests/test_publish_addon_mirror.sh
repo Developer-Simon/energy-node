@@ -80,9 +80,14 @@ dry="$tmp/dry"
 pre="$tmp/pre"
 "$script" --version 1.3.0-pre.4 --mirror-path "$pre" --changelog "$tmp/missing.md" >/dev/null 2>&1 \
   || fail "pre-release without changelog was refused"
-grep -qx 'version: "1.3.0-pre.4"' "$pre/energy_node/config.yaml" \
+[ ! -e "$pre/energy_node" ] || fail "a pre-release wrote the release folder"
+grep -qx 'slug: energy_node_prerelease' "$pre/energy_node_prerelease/config.yaml" \
+  || fail "pre-release folder has not its own slug"
+grep -qx 'name: Energy Node (Pre-release)' "$pre/energy_node_prerelease/config.yaml" \
+  || fail "pre-release folder has not its own name"
+grep -qx 'version: "1.3.0-pre.4"' "$pre/energy_node_prerelease/config.yaml" \
   || fail "config.yaml does not carry the pre-release version"
-grep -qx '## v1.3.0-pre.4' "$pre/energy_node/CHANGELOG.md" \
+grep -qx '## v1.3.0-pre.4' "$pre/energy_node_prerelease/CHANGELOG.md" \
   || fail "pre-release note is missing in the changelog"
 if "$script" --version 1.3.0-pre.4 --mirror-path "$pre" --changelog "$tmp/missing.md" >/dev/null 2>&1; then
   fail "second run with the same pre-release was accepted"
@@ -102,8 +107,17 @@ next="$("$script" --next-beta --mirror-path "$beta")" || fail "--next-beta faile
 [ "$next" = "${base}-b2" ] || fail "second beta is not b2" "$next"
 "$script" --version "$next" --mirror-path "$beta" --changelog "$tmp/missing.md" >/dev/null 2>&1 \
   || fail "a beta without changelog was refused"
-grep -qx "version: \"${next}\"" "$beta/energy_node/config.yaml" \
+grep -qx 'slug: energy_node_beta' "$beta/energy_node_beta/config.yaml" \
+  || fail "beta folder has not its own slug"
+grep -qx "version: \"${next}\"" "$beta/energy_node_beta/config.yaml" \
   || fail "config.yaml does not carry the beta version"
+
+# --- a beta leaves the other folders and the root files alone ----------------
+echo "from the release" > "$mirror/README.md"
+"$script" --version 1.3.0.5-b1 --mirror-path "$mirror" --changelog "$cl" >/dev/null 2>&1 \
+  || fail "a beta into a released mirror was refused"
+grep -qx 'version: "1.2.4"' "$mirror/energy_node/config.yaml" || fail "a beta changed the release folder"
+grep -qx "from the release" "$mirror/README.md" || fail "a beta overwrote the mirror README"
 
 # --- other suffixes get no images, so they are refused ------------------------
 if "$script" --version 1.3.0-rc1 --mirror-path "$tmp/rc" --changelog "$cl" >/dev/null 2>&1; then
