@@ -90,6 +90,8 @@
     dataAreas: [],
     auto: { beforeUpdate: true, schedule: true, every: 'week', keep: 5, secrets: false, content: { stats: true, history: true, battery: false } },
     autoSaved: '',
+    // True while the automatic settings are sent, the save bar waits for the answer.
+    autoBusy: false,
     canSecrets: false,
     // The permission is granted but withheld for this request (no HTTPS): the
     // page shows a hint, loads nothing and opens no flow. The server marks it.
@@ -229,8 +231,54 @@
     autoDirty() {
       return JSON.stringify(this.auto) !== this.autoSaved;
     },
+    // The automatic settings that differ from the saved ones, as the save bar lists them.
+    autoChanges() {
+      if (!this.settings || !this.autoSaved) return [];
+      const saved = JSON.parse(this.autoSaved);
+      const out = [];
+      const add = (key, label, from, to, text = window.SaveBar.valueText) => {
+        if (from === to) return;
+        out.push({ key, label, from: text(from), to: text(to) });
+      };
+      const everyText = (every) => t(every === 'day' ? 'backup.auto.every_day' : 'backup.auto.every_week');
+      add('beforeUpdate', t('backup.auto.before_update'), saved.beforeUpdate, this.auto.beforeUpdate);
+      add('schedule', t('backup.auto.schedule'), saved.schedule, this.auto.schedule);
+      add('every', t('backup.auto.every'), saved.every, this.auto.every, everyText);
+      add('keep', t('backup.auto.keep'), saved.keep, this.auto.keep);
+      this.dataAreas.forEach((area) => {
+        add(`content:${area.key}`, area.label, Boolean(saved.content[area.key]), Boolean(this.auto.content[area.key]));
+      });
+      add('secrets', t('backup.secrets.label'), saved.secrets, this.auto.secrets);
+      return out;
+    },
+    // An archive count outside 1 to 30, also an empty field.
+    keepOutOfRange() {
+      const keep = Number(this.auto.keep);
+      return !(Number.isInteger(keep) && keep >= 1 && keep <= 30);
+    },
+
+    // The state of the shared save bar, see static/js/shared/save-bar.js.
+    barSource() {
+      const bad = this.keepOutOfRange();
+      return {
+        changes: this.autoChanges(),
+        title: '',
+        note: bad ? t('save_bar.range', { name: t('backup.auto.keep'), min: 1, max: 30 }) : '',
+        bad,
+        blocked: bad,
+        busy: this.autoBusy,
+        hidden: this.activeSettingsPage !== 'backup' || Boolean(this.flow),
+        save: () => this.saveAuto(),
+        discard: () => this.discardAuto(),
+      };
+    },
+    // Puts the saved automatic settings back into the form, the bar's discard.
+    discardAuto() {
+      if (!this.autoSaved) return;
+      this.auto = JSON.parse(this.autoSaved);
+    },
     async saveAuto() {
-      if (!this.settings) return;
+      if (!this.settings || this.autoBusy || this.keepOutOfRange()) return;
       const body = {
         ...this.settings,
         before_update: this.auto.beforeUpdate,
@@ -242,12 +290,15 @@
         // config areas go along. The secrets area follows the automatic switch.
         content: { ...this.settings.content, ...this.auto.content, secrets: this.auto.secrets },
       };
+      this.autoBusy = true;
       try {
         await this.send('PUT', '/api/v1/backup/settings', body);
         await this.load();
         this.$store.toasts.push(t('common.saved'), 'info');
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
+      } finally {
+        this.autoBusy = false;
       }
     },
     async removeArchive(item) {

@@ -90,6 +90,7 @@ function createBackupPage({ fetchImpl, url, blocked = false } = {}) {
   dom.window.matchMedia = () => ({ matches: true });
   dom.window.fetch = fetchImpl || (async () => { throw new Error('fetch should not be called'); });
   installI18n(dom.window);
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), context);
   vm.runInContext(scriptSource, context);
   const page = factories.backupPage();
   const stores = attachStores(page, { modal: fakeModalStore({ answer: true }) });
@@ -727,4 +728,118 @@ test('a withheld page (no HTTPS) loads nothing and opens no flow', async () => {
   page.openExport();
   await page.openImport();
   assert.equal(page.flow, null, 'no flow may open while the page is blocked');
+});
+
+test('barSource() lists the changed automatic settings with old and new values', async () => {
+  const { fetchImpl } = router({
+    '/api/v1/auth/session': session(),
+    '/api/v1/backup/status': reply(200, statusBody()),
+  });
+  const { page } = createBackupPage({ fetchImpl });
+  await page.init();
+  page.activeSettingsPage = 'backup';
+
+  page.auto.keep = 7;
+  const [keep] = page.barSource().changes;
+  assert.equal(page.barSource().changes.length, 1);
+  assert.equal(keep.key, 'keep');
+  assert.equal(keep.label, de['backup.auto.keep']);
+  assert.equal(keep.from, '5');
+  assert.equal(keep.to, '7');
+
+  page.auto.every = 'day';
+  page.auto.content.battery = true;
+  const changes = page.barSource().changes;
+  assert.equal(changes.length, 3);
+  const byKey = (key) => changes.find((change) => change.key === key);
+  assert.equal(byKey('every').from, de['backup.auto.every_week']);
+  assert.equal(byKey('every').to, de['backup.auto.every_day']);
+  assert.equal(byKey('content:battery').label, de['backup.area.battery']);
+});
+
+test('barSource() discard() restores the saved automatic settings', async () => {
+  const { fetchImpl } = router({
+    '/api/v1/auth/session': session(),
+    '/api/v1/backup/status': reply(200, statusBody()),
+  });
+  const { page } = createBackupPage({ fetchImpl });
+  await page.init();
+  page.activeSettingsPage = 'backup';
+
+  page.auto.keep = 7;
+  page.auto.secrets = true;
+  page.barSource().discard();
+  assert.equal(page.auto.keep, 5);
+  assert.equal(page.auto.secrets, false);
+  assert.equal(page.barSource().changes.length, 0);
+});
+
+test('barSource() blocks the save for an archive count outside 1 to 30', async () => {
+  const { fetchImpl } = router({
+    '/api/v1/auth/session': session(),
+    '/api/v1/backup/status': reply(200, statusBody()),
+  });
+  const { page } = createBackupPage({ fetchImpl });
+  await page.init();
+  page.activeSettingsPage = 'backup';
+
+  page.auto.keep = '';
+  const source = page.barSource();
+  assert.equal(source.blocked, true);
+  assert.equal(source.bad, true);
+  assert.equal(source.note, de['save_bar.range'].replace('{name}', de['backup.auto.keep']).replace('{min}', '1').replace('{max}', '30'));
+  page.auto.keep = 31;
+  assert.equal(page.barSource().blocked, true);
+  page.auto.keep = 30;
+  assert.equal(page.barSource().blocked, false);
+});
+
+test('saveAuto() holds autoBusy until the answer arrives', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const { fetchImpl } = router({
+    '/api/v1/auth/session': session(),
+    '/api/v1/backup/status': reply(200, statusBody()),
+    'PUT /api/v1/backup/settings': reply(200, statusBody().settings),
+  });
+  const held = async (url, options) => {
+    if (options && options.method === 'PUT') await gate;
+    return fetchImpl(url, options);
+  };
+  const { page } = createBackupPage({ fetchImpl: held });
+  await page.init();
+  page.activeSettingsPage = 'backup';
+  page.auto.keep = 7;
+
+  const pending = page.saveAuto();
+  assert.equal(page.autoBusy, true);
+  assert.equal(page.barSource().busy, true);
+  release();
+  await pending;
+  assert.equal(page.autoBusy, false);
+  assert.equal(page.barSource().changes.length, 0);
+});
+
+test('barSource() is hidden outside the backup subpage and while a flow is open', async () => {
+  const { fetchImpl } = router({
+    '/api/v1/auth/session': session(),
+    '/api/v1/backup/status': reply(200, statusBody()),
+  });
+  const { page } = createBackupPage({ fetchImpl });
+  await page.init();
+  page.activeSettingsPage = 'backup';
+  assert.equal(page.barSource().hidden, false);
+  page.activeSettingsPage = 'storage';
+  assert.equal(page.barSource().hidden, true);
+  page.activeSettingsPage = 'backup';
+  page.flow = 'export';
+  assert.equal(page.barSource().hidden, true);
+});
+
+test('barSource() lists nothing on a withheld page', async () => {
+  const { fetchImpl } = router({ '/api/v1/auth/session': session() });
+  const { page } = createBackupPage({ fetchImpl, blocked: true });
+  await page.init();
+  page.activeSettingsPage = 'backup';
+  assert.equal(page.barSource().changes.length, 0);
 });

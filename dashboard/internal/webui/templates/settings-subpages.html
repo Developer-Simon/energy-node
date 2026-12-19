@@ -67,17 +67,6 @@
 
       <div class="pf-actions" x-show="(data.rows || []).some((row) => canEdit(row))">
         <button type="button" class="icon-button labeled" data-tour="performance-distribute" x-on:click="even()" x-bind:disabled="measuring()">{{t "performance.ui.actions.even"}}</button>
-        <button type="button" class="icon-button labeled" x-on:click="reset()" x-bind:disabled="!changed()">{{t "performance.ui.actions.reset"}}</button>
-        <button type="button" class="icon-button labeled pf-primary" x-on:click="requestApply()" x-bind:disabled="!changed() || applying">{{t "performance.ui.actions.apply"}}</button>
-      </div>
-
-      <!-- Messphase: Uebernehmen nur nach Bestaetigung -->
-      <div class="pf-confirm" role="alertdialog" aria-labelledby="pf-confirm-title" x-show="confirming" x-cloak>
-        <p><strong id="pf-confirm-title">{{t "performance.ui.confirm.lead"}}</strong> <span x-text="$t('performance.ui.confirm.body', { duration: $t('performance.js.duration', { hours: Math.floor(data.measured_s / 3600), minutes: Math.floor((data.measured_s % 3600) / 60) }) })"></span></p>
-        <div class="pf-confirm-actions">
-          <button type="button" class="icon-button labeled pf-primary" x-on:click="apply()">{{t "performance.ui.confirm.apply"}}</button>
-          <button type="button" class="icon-button labeled" x-on:click="confirming = false">{{t "performance.ui.confirm.cancel"}}</button>
-        </div>
       </div>
 
       <!-- Pruefung nach der Uebernahme: Wirkung gegen Erwartung, Liste der Aenderungen, Ruecknahme -->
@@ -310,6 +299,7 @@
       <p class="pf-foot">{{t "performance.ui.measure.foot"}}</p>
     </section>
   </section>
+  {{template "save-bar" .}}
 </div>
 {{end}}
 {{define "settings-sub-network"}}{{template "network" .}}{{end}}
@@ -438,7 +428,6 @@
         </div>
         <div class="bs-card-foot">
           <span class="bs-next" x-show="auto.schedule" x-text="auto.every === 'day' ? $t('backup.auto.next_day') : $t('backup.auto.next_week')"></span>
-          <button type="button" class="icon-button labeled bs-primary" x-bind:disabled="!autoDirty()" x-on:click="saveAuto()"><svg class="automation-icon" aria-hidden="true"><use href="#ico-save"></use></svg><span>{{t "backup.auto.save"}}</span></button>
         </div>
       </section>
       {{end}}
@@ -605,6 +594,7 @@
         </div>
       </div>
     </template>
+    {{if index .BackupSee "backup_export"}}{{template "save-bar" .}}{{end}}
   </div>
 {{end}}
 {{define "settings-system"}}
