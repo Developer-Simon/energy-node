@@ -34,11 +34,7 @@
   // form haelt nur die Schalter und Stepper, die ohne gueltigen Broker
   // speicherbar sind. Die Verbindung selbst steht in broker und brokerForm.
   const defaultForm = () => ({
-    publish_energy_device: true,
-    publish_chain_sensors: false,
     simulation_active: false,
-    metrics: {},
-    energy_sensors: {},
   });
 
   const defaultBrokerForm = () => ({host: '', port: 1883, username: '', password: ''});
@@ -63,10 +59,6 @@
     loading: false,
     statusLoading: false,
     busy: false,
-    metricsChoices: null,
-    energySensorOptions: [],
-    energySensorsChoices: null,
-    energySensorsChoicesSignature: '',
     // Die Bridge-Komponente, meldet sich über registerBridge() beim Laden.
     bridgePanel: null,
 
@@ -83,10 +75,6 @@
         this.canConfigure = Boolean(session && session.mqtt_config) && this.trusted;
         this.systemActions = Boolean(session && session.system_actions);
         await this.loadStatus();
-        if (this.$nextTick) this.$nextTick(() => {
-          this.initMetricsChoices();
-          this.initEnergySensorChoices();
-        });
       } catch (error) {
         this.$store.toasts.push(error.message || t('common.request_failed'), 'critical');
       } finally {
@@ -104,13 +92,8 @@
       };
       this.legacy = config.legacy || null;
       this.form = {
-        publish_energy_device: config.publish_energy_device !== false,
-        publish_chain_sensors: Boolean(config.publish_chain_sensors),
         simulation_active: Boolean(config.simulation_active),
-        metrics: config.metrics || {},
-        energy_sensors: config.energy_sensors || {},
       };
-      this.energySensorOptions = config.energy_sensor_options || [];
       this.source = config.source || '';
     },
 
@@ -347,222 +330,16 @@
       if (this.bridgePanel) this.bridgePanel.discard();
     },
 
-    // saveEnergyDevice persists form.publish_energy_device and the optional
-    // energy sensor map via their own endpoint, so the switch works whether
-    // or not the dashboard-managed connection is enabled and without a full,
-    // valid broker config. The switch fires it from its change event.
-    // Optionen: rollback macht eine fehlgeschlagene Aenderung rueckgaengig
-    // (Standard: der Schalter kippt zurueck), success ersetzt den Erfolgstext.
-    async saveEnergyDevice({rollback = null, success = null} = {}) {
-      if (!this.canConfigure) return false;
-      const desired = this.form.publish_energy_device;
-      try {
-        await requestJSON('/api/v1/mqtt/energy-device', {
-          method: 'PUT',
-          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
-          body: JSON.stringify({publish_energy_device: desired, energy_sensors: this.form.energy_sensors || {}}),
-        });
-        this.$store.toasts.push(success || (desired
-          ? t('mqtt.energy_device.enabled_toast')
-          : t('mqtt.energy_device.disabled_toast')), 'info');
-        return true;
-      } catch (error) {
-        if (rollback) rollback(); else this.form.publish_energy_device = !desired;
-        this.$store.toasts.push(error.message || t('common.request_failed'), 'critical');
-        return false;
-      }
-    },
-
-    // Hauslasten, Wallbox und Waermepumpe nutzen feste Bezeichnungen, eigene
-    // Kategorien bringen ihr Label selbst mit. Die Schluessel stehen literal
-    // da, damit der Katalog-Test sie findet.
-    energySensorLabel(option) {
-      if (option.role === 'house_load_measured') return t('mqtt.energy_sensors.house_load_measured');
-      if (option.role === 'house_load_calculated') return t('mqtt.energy_sensors.house_load_calculated');
-      if (option.role === 'wallbox') return t('energy.role_label.wallbox');
-      if (option.role === 'heat_pump') return t('energy.role_label.heat_pump');
-      // Messkette: der Name der Kette, sonst ihre ID.
-      if (option.kind) {
-        const chain = option.label || option.chain;
-        if (option.kind === 'chain_efficiency') return t('mqtt.energy_sensors.chain_efficiency', {chain});
-        if (option.kind === 'chain_loss') return t('mqtt.energy_sensors.chain_loss', {chain});
-        if (option.kind === 'chain_loss_energy') return t('mqtt.energy_sensors.chain_loss_energy', {chain});
-      }
-      // Eigene Kategorie ohne Label: die ID nach dem Praefix custom_ zeigen.
-      if (option.label) return option.label;
-      return option.key.startsWith('custom_') ? option.key.slice('custom_'.length) : option.key;
-    },
-
-    // saveChainSensors persists form.publish_chain_sensors through the energy
-    // device endpoint, which works without a full, valid broker config. That
-    // endpoint needs publish_energy_device in every request, so the current
-    // value goes along, or it would be switched off. Then the energy sensor
-    // options are loaded again, so the chain sensors show up in the list.
-    // Failure rolls the switch back.
-    async saveChainSensors() {
-      if (!this.canConfigure) return false;
-      const desired = this.form.publish_chain_sensors;
-      try {
-        await requestJSON('/api/v1/mqtt/energy-device', {
-          method: 'PUT',
-          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
-          body: JSON.stringify({
-            publish_energy_device: this.form.publish_energy_device,
-            publish_chain_sensors: desired,
-          }),
-        });
-        const config = await requestJSON('/api/v1/mqtt');
-        this.energySensorOptions = config.energy_sensor_options || [];
-        this.initEnergySensorChoices();
-        this.$store.toasts.push(t('common.saved') + '.');
-        return true;
-      } catch (error) {
-        this.form.publish_chain_sensors = !desired;
-        this.$store.toasts.push(error.message || t('common.request_failed'), 'critical');
-        return false;
-      }
-    },
-
-    // Ein fehlender Schluessel bedeutet an, wie in der Node-Konfiguration.
-    selectedEnergySensors() {
-      const map = this.form.energy_sensors || {};
-      return this.energySensorOptions
-        .filter((option) => !(option.key in map) || map[option.key] === true)
-        .map((option) => option.key);
-    },
-
-    // Schreibt jeden bekannten Sensor explizit, unbekannte Schluessel bleiben erhalten.
-    energySensorsFromSelection(selected) {
-      const map = {...(this.form.energy_sensors || {})};
-      for (const option of this.energySensorOptions) map[option.key] = selected.includes(option.key);
-      return map;
-    },
-
-    // Gleiche Choices-Einrichtung wie bei den Metriken, erst nach dem Rendern der Optionen.
-    // Bei einem erneuten load() mit geaenderten Optionen (z.B. neue Wallbox
-    // oder Kategorie) wird die Choices-Instanz abgebaut und neu gebaut. Bei
-    // unveraenderten Optionen genuegt die Auswahl neu zu setzen.
-    initEnergySensorChoices() {
-      if (!window.Choices || !this.$refs || !this.$refs.energySensorsSelect) return;
-      const signature = JSON.stringify(this.energySensorOptions);
-      if (this.energySensorsChoices) {
-        if (this.energySensorsChoicesSignature === signature) {
-          this.setEnergySensorSelection(this.selectedEnergySensors());
-          return;
-        }
-        this.energySensorsChoices.destroy();
-        this.energySensorsChoices = null;
-      }
-      this.energySensorsChoicesSignature = signature;
-      this.energySensorsChoices = new Choices(this.$refs.energySensorsSelect, {
-        removeItemButton: true, searchEnabled: true, shouldSort: false,
-        placeholderValue: t('settings.choices.placeholder'), noChoicesText: t('settings.choices.no_results'),
-      });
-      this.setEnergySensorSelection(this.selectedEnergySensors());
-      if (!this.canConfigure) this.energySensorsChoices.disable();
-    },
-
-    setEnergySensorSelection(values) {
-      if (!this.energySensorsChoices) return;
-      this.energySensorsChoices.removeActiveItems();
-      if (values.length) this.energySensorsChoices.setChoiceByValue(values);
-    },
-
-    async onEnergySensorsChange() {
-      if (!this.canConfigure || !this.energySensorsChoices) return;
-      const previous = this.form.energy_sensors || {};
-      this.form.energy_sensors = this.energySensorsFromSelection(this.energySensorsChoices.getValue(true));
-      await this.saveEnergyDevice({
-        success: t('common.saved') + '.',
-        rollback: () => {
-          this.form.energy_sensors = previous;
-          this.setEnergySensorSelection(this.selectedEnergySensors());
-        },
-      });
-    },
-
-    // metricKeys must stay word-for-word in sync with nodeagent.Metrics
-    // (order does not matter, the set does) - webui.TestMetricKeysMatchNodeagent
-    // enforces it.
-    metricKeys: ['cpu_temp', 'cpu_load', 'ram', 'disk', 'wifi_signal', 'undervoltage', 'throttled', 'last_boot', 'ip_address', 'mosquitto', 'tailscale', 'apt_updates'],
-    get metricLabels() {
-      return {
-        cpu_temp: t('mqtt.metric_labels.cpu_temp'),
-        cpu_load: t('mqtt.metric_labels.cpu_load'),
-        ram: t('mqtt.metric_labels.ram'),
-        disk: t('mqtt.metric_labels.disk'),
-        wifi_signal: t('mqtt.metric_labels.wifi_signal'),
-        undervoltage: t('mqtt.metric_labels.undervoltage'),
-        throttled: t('mqtt.metric_labels.throttled'),
-        last_boot: t('mqtt.metric_labels.last_boot'),
-        ip_address: t('mqtt.metric_labels.ip_address'),
-        mosquitto: t('mqtt.metric_labels.mosquitto'),
-        tailscale: t('mqtt.metric_labels.tailscale'),
-        apt_updates: t('mqtt.metric_labels.apt_updates'),
-      };
-    },
-
-    metricEnabled(metric) {
-      const m = this.form.metrics || {};
-      return !(metric in m) || m[metric] === true;
-    },
-
-    selectedMetrics() {
-      return this.metricKeys.filter((metric) => this.metricEnabled(metric));
-    },
-
-    // The node agent reads a missing key as enabled. Writing every known key
-    // explicitly keeps the stored map unambiguous, and keys this page does
-    // not know (other node agent version) are passed through untouched.
-    metricsFromSelection(selected) {
-      const map = {...(this.form.metrics || {})};
-      for (const metric of this.metricKeys) map[metric] = selected.includes(metric);
-      return map;
-    },
-
-    // Same Choices setup as the status bar items on the General tab. No
-    // x-model on the <select>, see settings.page.js syncFromChoices for why.
-    initMetricsChoices() {
-      if (!window.Choices || !this.$refs || !this.$refs.metricsSelect || this.metricsChoices) return;
-      this.metricsChoices = new Choices(this.$refs.metricsSelect, {
-        removeItemButton: true, searchEnabled: true, shouldSort: false,
-        placeholderValue: t('settings.choices.placeholder'), noChoicesText: t('settings.choices.no_results'),
-      });
-      this.setMetricsSelection(this.selectedMetrics());
-      if (!this.canConfigure) this.metricsChoices.disable();
-    },
-
-    setMetricsSelection(values) {
-      if (!this.metricsChoices) return;
-      this.metricsChoices.removeActiveItems();
-      if (values.length) this.metricsChoices.setChoiceByValue(values);
-    },
-
-    async onMetricsChange() {
-      if (!this.canConfigure || !this.metricsChoices) return;
-      const previous = this.form.metrics || {};
-      const selected = this.metricsChoices.getValue(true);
-      this.form.metrics = this.metricsFromSelection(selected);
-      if (!(await this.saveNodeSettings())) {
-        this.form.metrics = previous;
-        this.setMetricsSelection(this.selectedMetrics());
-      }
-    },
-
-    // saveNodeSettings persists the two node-broadcast controls
-    // (simulation_active + the metrics map) via their own endpoint, so
-    // they work without a full, valid broker config. Returns whether the
-    // save went through.
+    // saveNodeSettings persists the simulation switch via the node-settings
+    // endpoint, so it works without a full, valid broker config. Returns
+    // whether the save went through.
     async saveNodeSettings() {
       if (!this.canConfigure) return false;
       try {
         await requestJSON('/api/v1/mqtt/node-settings', {
           method: 'POST',
           headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
-          body: JSON.stringify({
-            simulation_active: this.form.simulation_active,
-            metrics: this.form.metrics || {},
-          }),
+          body: JSON.stringify({simulation_active: this.form.simulation_active}),
         });
         return true;
       } catch (error) {

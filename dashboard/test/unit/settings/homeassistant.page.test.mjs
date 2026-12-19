@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
-import { installI18n } from '../../helpers/i18n.mjs';
+import { catalog, installI18n } from '../../helpers/i18n.mjs';
 import { attachStores, fakeModalStore } from '../../helpers/notify-stores.mjs';
 import { jsPath } from '../../helpers/paths.mjs';
 
@@ -429,3 +429,18 @@ test('toggleAccountRole does nothing without mayPresets', async () => {
   assert.equal(await component.toggleAccountRole({ ha_user_id: 'u1', roles_custom: false, ha_admin: false }, 'ha_user'), false);
   assert.equal(calls.length, before);
 });
+
+test('sensorLabel() uses the role label, or the custom label for categories', () => {
+  const { component } = createPage();
+  assert.equal(component.sensorLabel({key: 'wallbox', role: 'wallbox'}), 'Wallbox');
+  assert.equal(component.sensorLabel({key: 'custom_sauna', label: 'Sauna'}), 'Sauna');
+});
+
+test('sensorLabel() names heat pumps by role and falls back to the ID of a label-less custom option', () => {
+  const { component } = createPage();
+  const catalogDe = catalog('de');
+  assert.equal(component.sensorLabel({key: 'heat_pump', role: 'heat_pump'}), catalogDe['energy.role_label.heat_pump']);
+  assert.equal(component.sensorLabel({key: 'custom_garage'}), 'garage');
+  assert.equal(component.sensorLabel({key: 'custom_sauna', label: 'Sauna'}), 'Sauna');
+});
+
