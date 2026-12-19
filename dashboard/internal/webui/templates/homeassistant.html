@@ -1,5 +1,6 @@
 {{define "homeassistant"}}
-<section id="settings-homeassistant" role="tabpanel" class="settings-cards ha-page" x-show="activeSettingsPage === 'homeassistant'" x-data="haPage()" x-cloak>
+<section id="settings-homeassistant" role="tabpanel" class="ha-page" x-show="activeSettingsPage === 'homeassistant'" x-data="haPage()" x-cloak>
+  <div class="settings-cards">
   <template x-if="state">
   <div class="ha-body">
 
@@ -225,6 +226,7 @@
 
   </div>
   </template>
+  </div>
 
   {{template "save-bar" .}}
 </section>
