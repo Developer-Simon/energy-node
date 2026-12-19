@@ -24,6 +24,8 @@ function load() {
   installI18n(dom.window);
   vm.runInContext(rollupSource, context);
   vm.runInContext(read('settings-field.js'), context);
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), context);
   vm.runInContext(settingsSource, context);
   dom.window.document.dispatchEvent(new dom.window.Event('alpine:init'));
   return {dom, factories};

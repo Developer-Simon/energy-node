@@ -62,8 +62,6 @@
       session: null,
       repair: null,
       text: '',
-      shown: [],
-      listOpen: false,
       open: '',
       taktOpen: '',
       techOpen: '',
@@ -143,13 +141,29 @@
         return JSON.stringify(this.config, null, 2);
       },
 
-      // Starts the page: the save bar follows the first change, and the text
-      // of the last change set stays while the bar fades out.
+      // The state of the shared save bar, see static/js/shared/save-bar.js.
+      barSource() {
+        const repair = Boolean(this.repair);
+        return {
+          changes: repair ? [] : this.changes.map((change) => ({
+            key: `${change.service || ''}:${change.key}`,
+            label: this.changeLabel(change),
+            from: this.valueText(change, change.from),
+            to: this.valueText(change, change.to),
+          })),
+          title: repair && this.dirty ? t('settings.system.bar.raw') : '',
+          note: this.effectText(),
+          bad: !repair && this.hasErrors,
+          blocked: !repair && this.hasErrors,
+          busy: this.busy,
+          hidden: false,
+          save: () => this.save(),
+          discard: () => this.discard(),
+        };
+      },
+
+      // Starts the page and stops the status polls when it is left.
       async init() {
-        this.$watch('changes', (list) => {
-          if (list.length) this.shown = list;
-          else this.listOpen = false;
-        });
         window.addEventListener('pagehide', () => this.stopPolls());
         await this.load();
       },
@@ -298,17 +312,14 @@
         return this.errorText(svc.fields.map((f) => this.errors[f.key]).find(Boolean));
       },
 
-      // What the save bar says: the first error, else the restart need, else "Wirkt sofort".
+      // What the save bar says: the first error, else the restart need, else
+      // empty, which the bar shows as "Wirkt sofort". The raw editor has no note.
       effectText() {
+        if (this.repair) return '';
         if (this.hasErrors) return this.errorText(Object.values(this.errors)[0]);
-        const ids = [...new Set(this.shown.flatMap((change) => change.restart))];
+        const ids = [...new Set(this.changes.flatMap((change) => change.restart))];
         if (ids.length) return t('settings.system.effect.restart', { names: ids.map((id) => this.serviceName(id)).join(', ') });
-        return t('settings.system.effect.now');
-      },
-
-      barTitle() {
-        if (this.repair) return t('settings.system.bar.raw');
-        return tn('settings.system.bar', this.shown.length, { count: this.shown.length });
+        return '';
       },
 
       changeLabel(change) {

@@ -1,0 +1,29 @@
+{
+  "de": {
+    "*": "Die Einstellungen zeigen Änderungen in einer Speicherleiste, mit Verwerfen"
+  },
+  "en": {
+    "*": "Show a save bar with discard on the settings pages"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "edit_settings",
+          "page": "display",
+          "panel": "settings-panel",
+          "target": "theme",
+          "text": {
+            "de": "Änderungen erscheinen jetzt unten in einer Leiste. Ein Tipp darauf zeigt alte und neue Werte, dort kannst du speichern oder verwerfen.",
+            "en": "Changes now show up in a bar at the bottom. Tap it to see the old and new values, and save or discard them there."
+          },
+          "title": {
+            "de": "Speicherleiste",
+            "en": "Save bar"
+          }
+        }
+      ]
+    }
+  }
+}

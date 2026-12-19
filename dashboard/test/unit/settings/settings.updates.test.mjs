@@ -35,6 +35,8 @@ function load({ fetchImpl } = {}) {
   dom.window.fetch = fetchImpl || (async () => { throw new Error('fetch should not be called'); });
   installI18n(dom.window);
   vm.runInContext(fieldSource, context);
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), context);
   vm.runInContext(scriptSource, context);
   return { dom, factories };
 }

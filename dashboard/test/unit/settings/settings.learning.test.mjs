@@ -36,6 +36,8 @@ function createPanel(fetchImpl) {
   dom.window.fetch = fetchImpl;
   installI18n(dom.window);
   vm.runInContext(fs.readFileSync(jsPath('settings-field.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), context);
   vm.runInContext(settingsSource, context);
   const component = factories.settingsPanel();
   attachStores(component);
@@ -82,6 +84,7 @@ test('save() meldet das Ende der Messketten-Aenderung auf window', async () => {
   let fired = 0;
   dom.window.addEventListener('energy-chain-suggestions-changed', () => { fired += 1; });
   component.reloadPage = () => {};
+  await component.load();
   await component.save();
   assert.equal(fired, 1);
   dom.window.close();

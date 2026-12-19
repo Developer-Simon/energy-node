@@ -47,6 +47,8 @@ function load({ saveOk = true } = {}) {
     return jsonResponse({});
   };
   vm.runInContext(fieldSource, dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), dom.getInternalVMContext());
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), dom.getInternalVMContext());
   vm.runInContext(scriptSource, dom.getInternalVMContext());
   const component = factories.settingsPanel();
   attachStores(component);
@@ -86,6 +88,8 @@ test('an unchanged language does not reload', async () => {
 test('a failed save keeps the page and its language', async () => {
   const { dom, component, switched } = load({ saveOk: false });
   await component.load();
+  // A language alone sends no PUT, so a failing PUT needs another change.
+  component.theme = 'tageslicht';
   component.uiLanguage = 'en';
   await component.save();
   assert.deepEqual(switched, []);

@@ -37,6 +37,8 @@ function createPanel() {
   dom.window.Alpine = { data: (name, fn) => { factories[name] = fn; } };
   installI18n(dom.window);
   vm.runInContext(fieldSource, context);
+  vm.runInContext(fs.readFileSync(jsPath('save-bar.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(jsPath('settings-model.js'), 'utf8'), context);
   vm.runInContext(scriptSource, context);
   const component = factories.settingsPanel();
   attachStores(component);

@@ -1,0 +1,18 @@
+{{define "save-bar"}}
+<div class="sb-dock" data-save-bar x-data="saveBar()" x-effect="sync(source())" x-show="!hidden" x-cloak x-bind:data-open="open" x-bind:inert="!open">
+  <div class="sb-bar">
+    <div class="sb-fold" x-bind:data-open="listOpen && open && hasList" x-bind:inert="!listOpen || !hasList"><div class="sb-fold-in">
+      <ul class="sb-changes"><template x-for="c in shown" x-bind:key="c.key">
+        <li><span class="sb-name" x-text="c.label"></span><span class="sb-val"><s x-show="c.from !== undefined" x-text="c.from"></s> <span x-text="c.to"></span></span></li>
+      </template></ul>
+    </div></div>
+    <div class="sb-row">
+      <button type="button" class="sb-info" x-on:click="listOpen = !listOpen" x-bind:aria-expanded="listOpen && hasList">
+        <strong x-text="heading"></strong><span x-text="note" x-bind:data-tone="bad ? 'bad' : ''"></span>
+      </button>
+      <button type="button" class="sb-btn" data-save-bar-discard x-on:click="source().discard()" x-bind:disabled="busy">{{t "save_bar.discard"}}</button>
+      <button type="button" class="sb-btn sb-primary" data-save-bar-save x-on:click="source().save()" x-bind:disabled="busy || blocked">{{t "save_bar.save"}}</button>
+    </div>
+  </div>
+</div>
+{{end}}
