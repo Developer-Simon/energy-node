@@ -5419,3 +5419,12 @@ func TestHomeAssistantPageAddonSourceAndRights(t *testing.T) {
 		}
 	}
 }
+
+// The pairing code stays invisible until its group gets is-in, so the
+// Home Assistant fragment must contain the class binding.
+func TestHomeAssistantPairingCodeHasEntryClass(t *testing.T) {
+	_, page := renderFeatureRequest(t, nil, "/?fragment=settings-page&page=homeassistant")
+	if !strings.Contains(page, "is-in") {
+		t.Fatalf("homeassistant fragment lacks the is-in class binding for the pairing code")
+	}
+}

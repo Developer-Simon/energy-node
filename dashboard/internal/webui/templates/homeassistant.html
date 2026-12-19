@@ -24,27 +24,29 @@
         </div>
       </div>
 
-      <div class="ha-stage" x-show="mayPair() && pairingStage() === 'code'">
-        <p class="setting-note" x-text="$t('users.ha.code_valid', {time: Math.floor(pairingRemaining / 60) + ':' + String(pairingRemaining % 60).padStart(2, '0')})"></p>
-        <div class="users-code">
-          <template x-for="g in [0, 1, 2]" x-bind:key="g">
-            <span class="users-code-group">
-              <template x-for="(ch, i) in codeGroup(g).split('')" x-bind:key="g * 4 + i">
-                <span class="users-code-char" x-bind:style="{ transitionDelay: ((g * 4 + i) * 35) + 'ms' }" x-text="ch"></span>
-              </template>
-            </span>
-          </template>
+      <template x-if="mayPair() && pairingStage() === 'code'">
+        <div class="ha-stage" x-data="{ on: false }" x-init="requestAnimationFrame(() => requestAnimationFrame(() => on = true))">
+          <p class="setting-note" x-text="$t('users.ha.code_valid', {time: Math.floor(pairingRemaining / 60) + ':' + String(pairingRemaining % 60).padStart(2, '0')})"></p>
+          <div class="users-code" x-bind:class="{ 'is-in': on }">
+            <template x-for="g in [0, 1, 2]" x-bind:key="g">
+              <span class="users-code-group">
+                <template x-for="(ch, i) in codeGroup(g).split('')" x-bind:key="g * 4 + i">
+                  <span class="users-code-char" x-bind:style="{ transitionDelay: ((g * 4 + i) * 35) + 'ms' }" x-text="ch"></span>
+                </template>
+              </span>
+            </template>
+          </div>
+          <div class="users-bar"><i x-bind:style="{ transform: 'scaleX(' + (pairingRemaining / 600) + ')' }"></i></div>
+          <ol class="users-steps">
+            <li>{{t "users.ha.step1"}}</li>
+            <li>{{t "users.ha.step2"}}</li>
+          </ol>
+          <div class="users-actions">
+            <button type="button" class="users-btn" x-on:click="copyPairingCode()" x-text="copyLabel"></button>
+            <button type="button" class="users-btn users-btn--ghost" x-bind:disabled="busy" x-on:click="dropPairingCode()">{{t "users.ha.drop"}}</button>
+          </div>
         </div>
-        <div class="users-bar"><i x-bind:style="{ transform: 'scaleX(' + (pairingRemaining / 600) + ')' }"></i></div>
-        <ol class="users-steps">
-          <li>{{t "users.ha.step1"}}</li>
-          <li>{{t "users.ha.step2"}}</li>
-        </ol>
-        <div class="users-actions">
-          <button type="button" class="users-btn" x-on:click="copyPairingCode()" x-text="copyLabel"></button>
-          <button type="button" class="users-btn users-btn--ghost" x-bind:disabled="busy" x-on:click="dropPairingCode()">{{t "users.ha.drop"}}</button>
-        </div>
-      </div>
+      </template>
 
       <div class="ha-stage" x-show="mayPair() && pairingStage() === 'paired'">
         <p class="setting-note" x-text="$t('users.ha.paired_info', {date: companionState().paired_at ? new Date(companionState().paired_at).toLocaleDateString() : '', seen: companionState().last_seen_at ? new Date(companionState().last_seen_at).toLocaleString() : $t('users.ha.never_seen')})"></p>
