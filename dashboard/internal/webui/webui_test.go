@@ -183,7 +183,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 	}
 	for path, script := range map[string]string{
 		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history/history-export.js?v=3,/static/js/energy/energy-model.js?v=5,/static/js/history/history-chart.js?v=5,/static/js/history/history.js?v=21",
-		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=6,/static/js/shared/settings-field.js?v=1,/static/js/settings/settings.page.js?v=48",
+		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=6,/static/js/shared/settings-field.js?v=1,/static/js/shared/save-bar.js?v=1,/static/js/settings/settings.page.js?v=48",
 	} {
 		if !strings.Contains(body, `id="`+path+`"`) {
 			t.Fatalf("page is missing %s", path)
@@ -192,7 +192,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 			t.Fatalf("%s does not declare lazy script %q", path, script)
 		}
 	}
-	if !strings.Contains(body, `data-panel-css="/static/css/choices.min.css,/static/css/choices.css?v=2,/static/css/manager.css?v=56,/static/css/settings-controls.css?v=23,/static/css/learning-settings.css?v=3"`) {
+	if !strings.Contains(body, `data-panel-css="/static/css/choices.min.css,/static/css/choices.css?v=2,/static/css/manager.css?v=56,/static/css/settings-controls.css?v=23,/static/css/learning-settings.css?v=3,/static/css/save-bar.css?v=1"`) {
 		t.Fatal("settings-panel does not declare lazy choices.css + manager.css + settings-controls.css")
 	}
 	if strings.Contains(body, `<link rel="stylesheet" href="/static/css/choices.min.css"`) {
@@ -1170,7 +1170,7 @@ func TestOverviewPrefixesEveryURLBehindAForwardedPrefix(t *testing.T) {
 		`<script src="/node/static/js/pages/dashboard.js`,
 		`<script src="/node/static/js-deps/alpine.min.js"`,
 		`data-panel-src="/node/?fragment=panel&panel=devices"`,
-		`data-panel-css="/node/static/css/choices.min.css,/node/static/css/choices.css?v=2,/node/static/css/manager.css?v=56,/node/static/css/settings-controls.css?v=23,/node/static/css/learning-settings.css?v=3"`,
+		`data-panel-css="/node/static/css/choices.min.css,/node/static/css/choices.css?v=2,/node/static/css/manager.css?v=56,/node/static/css/settings-controls.css?v=23,/node/static/css/learning-settings.css?v=3,/node/static/css/save-bar.css?v=1"`,
 	} {
 		if !strings.Contains(body, marker) {
 			t.Fatalf("proxied page does not contain %q", marker)

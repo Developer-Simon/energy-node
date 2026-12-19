@@ -1,0 +1,44 @@
+/* Speicherleiste, Präfix sb. Nur Tokens aus base.css. */
+
+/* Knöpfe, Aufklappen: eigene Kopien, die Systemseite nutzt ihre sy-Regeln */
+.sb-btn { flex: none; min-height: 2.25rem; padding: .4rem .85rem; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--panel-alt); color: var(--text-strong); font: inherit; font-size: .86rem; font-weight: 550; white-space: nowrap; cursor: pointer; transition: transform .1s var(--ease-out), background-color .15s ease, border-color .15s ease; }
+.sb-btn:active:not(:disabled) { transform: scale(.97); }
+.sb-btn:disabled { opacity: .45; cursor: not-allowed; }
+.sb-btn.sb-primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.sb-bar :is(.sb-btn, .sb-info):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .sb-btn:hover:not(:disabled) { border-color: var(--border); background: color-mix(in srgb, var(--text-strong) 7%, var(--panel-alt)); color: var(--text-strong); }
+  .sb-btn.sb-primary:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 88%, var(--text-strong)); color: var(--accent-ink); }
+  .sb-bar .sb-info:hover { background: none; color: inherit; }
+}
+.sb-fold { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows .28s var(--layout-ease), opacity .18s ease, visibility 0s linear .28s; }
+.sb-fold[data-open="true"] { grid-template-rows: 1fr; visibility: visible; opacity: 1; transition: grid-template-rows .28s var(--layout-ease), opacity .2s ease .05s, visibility 0s; }
+.sb-fold-in { min-width: 0; min-height: 0; overflow: hidden; }
+
+/* Speicherleiste: kommt von unten und geht dorthin zurück */
+.sb-dock { position: sticky; bottom: 0; z-index: 20; display: flex; justify-content: center; padding: .9rem 0 .75rem; pointer-events: none; visibility: hidden; opacity: 0; transform: translateY(100%); transition: transform .24s var(--ease-out), opacity .18s ease, visibility 0s linear .24s; }
+.sb-dock[data-open="true"] { visibility: visible; opacity: 1; transform: none; transition: transform .28s var(--ease-out), opacity .2s ease, visibility 0s; }
+.sb-bar { box-sizing: border-box; width: min(100%, 38rem); padding: .6rem .7rem; border: 1px solid var(--border-soft); border-top-color: var(--modal-edge); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--panel-alt) 82%, transparent); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); box-shadow: 0 .8rem 2rem rgba(0, 0, 0, .3); }
+.sb-dock[data-open="true"] .sb-bar { pointer-events: auto; }
+.sb-row { display: flex; align-items: center; gap: .6rem; }
+.sb-info { display: grid; flex: 1; min-width: 0; padding: .15rem .4rem; border: 0; border-radius: 8px; background: none; color: var(--text-subtle); font: inherit; font-size: .82rem; line-height: 1.4; text-align: left; cursor: pointer; }
+.sb-info strong { color: var(--text-strong); font-size: .92rem; font-weight: 600; }
+.sb-info [data-tone="bad"] { color: var(--bad); }
+.sb-changes { max-height: 14rem; margin: 0 0 .5rem; padding: .1rem .4rem .5rem; overflow-y: auto; list-style: none; border-bottom: 1px solid var(--border-soft); }
+.sb-changes li { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; font-size: .85rem; }
+.sb-name { color: var(--text); }
+.sb-val { color: var(--text-strong); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sb-val s { margin-right: .4rem; color: var(--text-muted); }
+
+@media (max-width: 34rem) {
+  .sb-row { flex-wrap: wrap; }
+  .sb-info { flex-basis: 100%; }
+  .sb-row .sb-btn { flex: 1; min-height: 2.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-fold, .sb-fold[data-open="true"] { transition: opacity .2s ease; }
+  .sb-dock, .sb-dock[data-open="true"] { transform: none; transition: opacity .2s ease; }
+  .sb-btn:active:not(:disabled) { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) { .sb-bar { background: var(--panel-alt); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { .sb-bar { border-color: var(--text-subtle); } }
