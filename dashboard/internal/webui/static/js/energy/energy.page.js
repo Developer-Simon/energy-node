@@ -8,8 +8,8 @@
   const CHAIN_LIVE_INTERVAL_MS = 5000;
   // Chain suggestions are read again this often while the chains section is open.
   const CHAIN_SUGGEST_INTERVAL_MS = 5 * 60 * 1000;
-  // Room the sticky action bar takes from a chain menu that opens downward.
-  const CHAIN_MENU_BOTTOM_GAP_PX = 80;
+  // Room the open save bar takes from a chain menu that opens downward.
+  const CHAIN_MENU_BOTTOM_GAP_PX = 150;
 
   // Das Dashboard veröffentlicht seine eigene Bilanz als HA-MQTT-Gerät und
   // liest die Discovery zurück in die Registry (internal/energydiscovery,
@@ -110,7 +110,15 @@
     _flashTimer: null,
     _groupTimer: null,
     loading: false,
+    // Loads queue behind each other, see load(). The count keeps loading on
+    // until the last queued run is done.
+    _loadQueue: Promise.resolve(),
+    _loadPending: 0,
     saving: false,
+    // The saved state the save bar compares with, and the groupWhole flags
+    // that were in place when it was saved.
+    savedState: null,
+    savedGroupWhole: {},
     interpretation: {
       gap_mode: 'unknown_consumer',
       load_mode: 'auto',
@@ -161,11 +169,12 @@
       // Die Device Map speichert Rollen per PATCH. Ohne Neuladen haette diese
       // Seite den alten Stand und schriebe ihn beim naechsten Speichern zurueck.
       // Das eigene Speichern meldet sich ebenfalls, dann ist hier schon alles aktuell.
+      // Unsaved edits of this page survive the reload, see load().
       window.addEventListener('energy-roles-changed', event => {
-        if ((event.detail || {}).source !== ENERGY_PAGE_SOURCE) this.load();
+        if ((event.detail || {}).source !== ENERGY_PAGE_SOURCE) this.load({keepDrafts: true});
       });
       // Sub-device labels come from the device map, which the map page saves.
-      window.addEventListener('device-map-changed', () => this.load());
+      window.addEventListener('device-map-changed', () => this.load({keepDrafts: true}));
       window.addEventListener('energy-focus-rows', event => this.focusRows((event.detail && event.detail.ids) || []));
       window.addEventListener('energy-focus-group', event => this.focusGroup((event.detail && event.detail.id) || ''));
       // The monitoring page sends a notice's target: rows to focus and a chain to open.
@@ -351,8 +360,25 @@
       return row.role === 'switch' && channel > 1 ? {role: row.role, channel} : {role: row.role};
     },
 
-    async load() {
+    // keepDrafts: a reload from the device map or the plant view. Unsaved
+    // edits stay where the server has not changed the unit since the last
+    // load. A plain load (first open, revision restore) drops them.
+    // Loads run one after another: a call made while one runs starts after it,
+    // so no run takes the half-replaced rows of another as its drafts. The
+    // returned promise resolves when this call's own run is done. A failing
+    // run does not block the next one.
+    load(options = {}) {
+      this._loadPending += 1;
       this.loading = true;
+      const run = this._loadQueue.then(() => this.runLoad(options));
+      this._loadQueue = run.catch(() => {});
+      return run.finally(() => {
+        this._loadPending -= 1;
+        if (this._loadPending === 0) this.loading = false;
+      });
+    },
+
+    async runLoad({keepDrafts = false} = {}) {
       try {
         const [, devices, saved, snapshot, icons, switches, deviceMap] = await Promise.all([
           this.loadSession(),
@@ -363,6 +389,9 @@
           requestJSON('/api/v1/devices/switches').catch(() => []),
           requestJSON('/api/v1/device/map').catch(() => ({})),
         ]);
+        // The page state before the fresh values replace it.
+        const draft = this.currentState();
+        const previous = this.savedState;
         const savedAssignments = saved.assignments || {};
         const resolved = Object.fromEntries((snapshot.entities || []).map(item => [item.entity_id, item.role]));
         const powerEntities = devices
@@ -402,10 +431,27 @@
           capacity_kwh: Number(entity.assignment.capacity_kwh) || 0,
           channel: this.switchChannelOf(entity.assignment),
         }]));
-        await this.reconcileHidden(saved.hidden);
         if (saved.interpretation) this.interpretation = {...this.interpretation, ...saved.interpretation};
         this.categories = JSON.parse(JSON.stringify(saved.categories || {}));
         this.groups = JSON.parse(JSON.stringify(saved.groups || {}));
+        // The fresh server state is the saved state. The drafts go back on top
+        // of it, so the bar still lists them.
+        const fresh = this.currentState();
+        this.savedState = window.EnergyChanges.snapshot(fresh);
+        if (!keepDrafts) {
+          this.groupWhole = {};
+          this.savedGroupWhole = {};
+        }
+        if (keepDrafts && previous) {
+          const merged = window.EnergyChanges.merge(previous, draft, fresh);
+          this.assignments = merged.assignments;
+          this.interpretation = {...this.interpretation, ...merged.interpretation};
+          this.categories = merged.categories;
+          this.groups = merged.groups;
+        }
+        // Last of the sync block above: the rows are replaced and the drafts
+        // are back, so no other code sees the page in between.
+        await this.reconcileHidden(saved.hidden);
         this.devicesList = devices
           .filter(device => device.id !== OWN_ENERGY_DEVICE_ID)
           .map(device => ({id: device.id, name: device.name || device.id, manufacturer: device.manufacturer || '', icon: device.icon_name || device.suggested_icon || ''}));
@@ -448,8 +494,6 @@
         this.syncChainSuggestions();
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
-      } finally {
-        this.loading = false;
       }
     },
 
@@ -851,7 +895,62 @@
       window.dispatchEvent(new CustomEvent('energy-roles-changed', {detail: {source: ENERGY_PAGE_SOURCE}}));
     },
 
+    // The page's own state, the shape the save bar compares. Hidden rows and
+    // chains save at once and are not part of it.
+    currentState() {
+      return {assignments: this.assignments, interpretation: this.interpretation, categories: this.categories, groups: this.groups};
+    },
+
+    // Names for the change list of the save bar: rows, roles, devices and groups.
+    changeNames() {
+      const roleOptions = [...this.powerRoleOptions, ...this.socRoleOptions, ...this.switchRoleOptions, ...this.customRoleOptions()];
+      return {
+        entity: id => {
+          const row = this.entities.find(entity => entity.id === id);
+          return row ? row.label : id;
+        },
+        role: value => {
+          const option = roleOptions.find(item => item.value === value);
+          return option ? option.label : value;
+        },
+        member: (kind, id) => (kind === 'group'
+          ? (this.groups[id] || {}).label || id
+          : (this.devicesList.find(device => device.id === id) || {}).name || id),
+        isSwitch: id => this.isSwitchRow(id),
+      };
+    },
+
+    // The state of the shared save bar, see static/js/shared/save-bar.js.
+    barSource() {
+      return {
+        changes: window.EnergyChanges.changes(this.savedState, this.currentState(), this.changeNames()),
+        title: '',
+        note: '',
+        bad: false,
+        blocked: !this.canEdit,
+        busy: this.saving || this.loading,
+        save: () => this.save(),
+        discard: () => this.discard(),
+      };
+    },
+
+    // Puts the saved state back into the page, the bar's discard. Chains and
+    // hidden rows save at once and stay as they are.
+    discard() {
+      if (!this.savedState) return;
+      const saved = window.EnergyChanges.snapshot(this.savedState);
+      this.assignments = saved.assignments;
+      this.interpretation = saved.interpretation;
+      this.categories = saved.categories;
+      this.groups = saved.groups;
+      this.groupWhole = {...this.savedGroupWhole};
+    },
+
     async save() {
+      if (this.barSource().blocked) return;
+      // The state that is sent. A change made while the request runs stays in the bar.
+      const sent = window.EnergyChanges.snapshot(this.currentState());
+      const sentWhole = {...this.groupWhole};
       this.saving = true;
       const {assignments, interpretation, categories, groups} = this.payload();
       try {
@@ -860,6 +959,8 @@
           headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken},
           body: JSON.stringify({assignments, interpretation, categories, groups}),
         });
+        this.savedState = sent;
+        this.savedGroupWhole = sentWhole;
         this.markSwitchesSaved(assignments);
         this.$store.toasts.push(t('energy.page.saved'));
         this.notifyRolesChanged();
@@ -907,9 +1008,13 @@
       this.chains = saved.chains || {};
       this.roleNeeded = [...(saved.role_needed || [])];
       // An answer without assignments carries no roles: the rows keep theirs.
+      // The saved role of a touched row is the new saved state, so it does not count as a change.
       if (saved.assignments) {
         for (const id of touched) {
-          if (this.assignments[id]) this.assignments[id].role = (saved.assignments[id] && saved.assignments[id].role) || '';
+          if (!this.assignments[id]) continue;
+          const role = (saved.assignments[id] && saved.assignments[id].role) || '';
+          this.assignments[id].role = role;
+          if (this.savedState && this.savedState.assignments[id]) this.savedState.assignments[id].role = role;
         }
       }
       this.notifyRolesChanged();

@@ -367,34 +367,9 @@ select.schema-control {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
-/* Sticky Materialleiste am unteren Panelrand: eine primaere Aktion statt der
-   frueheren zwei identischen Speichern-Buttons. Vorbild .config-actionbar /
-   .devicemap-toolbar - hier rein per position:sticky, kein IntersectionObserver. */
-.energy-actionbar-dock {
-  position: sticky; bottom: 0; z-index: 20;
-  display: flex; justify-content: flex-end;
-  margin: 1.5rem 0 0; padding: 1rem 0 .25rem;
-}
-.energy-actionbar-dock::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 88%, transparent));
-}
-.energy-actionbar {
-  display: flex; align-items: center; gap: .6rem;
-  padding: .5rem .6rem;
-  border: 1px solid var(--border-soft); border-top-color: rgba(255, 255, 255, .13);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 72%, transparent);
-  backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
-  box-shadow: 0 .5rem 1.75rem rgba(0, 0, 0, .34);
-}
-.energy-actionbar #energy-save { border-radius: 999px; transition: background .15s ease, transform .12s var(--energy-ease); }
-.energy-actionbar #energy-save:active:not(:disabled) { transform: scale(.97); }
+/* Die Knoepfe unten im Dialog der Kategorie-Entfernung. */
+.energy-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
 
-@media (prefers-reduced-transparency: reduce) {
-  .energy-actionbar { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; border-top-color: var(--border-soft); }
-  .energy-actionbar-dock::before { background: var(--bg); }
-}
 @media (prefers-contrast: more) {
   .energy-roles-group, .energy-role-row, .energy-acc,
   .energy-role-summary div { border-color: var(--border); }
@@ -402,10 +377,9 @@ select.schema-control {
 }
 @media (prefers-reduced-motion: reduce) {
   .energy-role-row, .energy-role-row .energy-role, .energy-role-row input[type="number"],
-  .energy-role-hide-toggle, .energy-actionbar #energy-save { transition-duration: .01ms; }
+  .energy-role-hide-toggle { transition-duration: .01ms; }
   .energy-role-row { animation: none; }
-  .energy-role-row:active, .energy-role-hide-toggle:active,
-  .energy-actionbar #energy-save:active:not(:disabled) { transform: none; }
+  .energy-role-row:active, .energy-role-hide-toggle:active { transform: none; }
 }
 /* Stage/Overlay: Toolbar, Hinweise und Kanten-Toolbar liegen als schwebende
    Materialschicht ueber dem Canvas statt im Dokumentfluss davor - Ein-/

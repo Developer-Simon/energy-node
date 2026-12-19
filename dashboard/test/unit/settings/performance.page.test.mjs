@@ -408,7 +408,7 @@ test('customProblem() also hints at a stored value under the soft floor without 
   assert.equal(made.page.customProblem('tick'), null);
 });
 
-test('requestApply() while measuring asks first and only then sends the request', async () => {
+test('requestApply() while measuring asks once through the modal, and only then sends', async () => {
   const calls = [];
   const { fetchImpl } = router({
     '/api/v1/performance': reply(200, performanceBody()),
@@ -420,13 +420,16 @@ test('requestApply() while measuring asks first and only then sends the request'
   made.page.pick('shelly', 10);
   calls.length = 0;
 
+  made.stores.modal.answer = false;
   await made.page.requestApply();
-  assert.equal(made.page.confirming, true);
-  assert.equal(calls.filter((call) => call.method === 'POST').length, 0, 'no request before the confirmation');
+  assert.equal(made.stores.modal.calls.length, 1, 'one question');
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 0, 'no request after no');
+  assert.equal(made.page.sel.shelly, 10, 'the draft stays');
 
+  made.stores.modal.answer = true;
   await made.page.requestApply();
+  assert.equal(made.stores.modal.calls.length, 2);
   assert.equal(calls.filter((call) => call.method === 'POST').length, 1);
-  assert.equal(made.page.confirming, false);
 });
 
 test('apply() posts only the changed rows, and the target only when it changed', async () => {
@@ -813,7 +816,7 @@ test('apply() with a learning level alone skips the measuring confirmation and t
   assert.equal(made.page.measuring(), true);
   made.page.pickLearning('balanced');
   await made.page.requestApply();
-  assert.equal(made.page.confirming, false, 'no confirmation for the learning level');
+  assert.equal(made.stores.modal.calls.length, 0, 'no question for the learning level');
   assert.equal(calls.filter((call) => call.method === 'POST').length, 0);
   const puts = calls.filter((call) => call.method === 'PUT');
   assert.equal(puts.length, 1);
@@ -996,7 +999,17 @@ test('apply() with a round draft alone writes only learning_round_seconds', asyn
   const puts = calls.filter((call) => call.method === 'PUT');
   assert.equal(puts.length, 1);
   assert.deepEqual(JSON.parse(puts[0].body), { ...SETTINGS_DOC, learning_round_seconds: 5 });
-  assert.equal(made.page.confirming, false);
+  assert.equal(made.stores.modal.calls.length, 0);
+});
+
+test('barChanges() words the saved automatic round with the saved level and the drafted round with the drafted level', async () => {
+  // Saved: full (60 s budget) with the automatic round. Drafted: eco and a fixed 5 s round.
+  const made = await loadedPage({ learning: { ...ROUND_LEARNING, setting: 'full', level: 'full' } });
+  made.page.pickLearning('eco');
+  made.page.pickRound(5);
+  const round = made.page.barChanges().find((change) => change.key === 'round');
+  assert.equal(round.from, de['performance.js.learning.round.auto'].replace('{seconds}', '60'), 'the saved automatic round is the full budget, not the drafted eco one');
+  assert.equal(round.to, de['performance.js.seconds'].replace('{value}', '5,0'));
 });
 
 test('apply() with a round draft and no setup right writes nothing and keeps the draft', async () => {
@@ -1047,4 +1060,54 @@ test('overloadNote() is empty without overload, names each detector once and giv
   assert.equal(withSuggest.page.overloadNote(), de['performance.js.learning.overload'].replace('{names}', names).replace('{seconds}', '10'));
   const max = await loadedPage({ learning: { ...LEARNING, overload } });
   assert.equal(max.page.overloadNote(), de['performance.js.learning.overload_max'].replace('{names}', names));
+});
+
+test('barSource() lists the changed rate, limit and learning level with old and new values', async () => {
+  const { fetchImpl } = learningRoutes([]);
+  const made = createPerformancePage({ fetchImpl });
+  await made.page.load();
+  keyStub(made);
+  made.page.pick('shelly', 10);
+  made.page.setTarget(60);
+  made.page.pickLearning('balanced');
+  const { changes } = made.page.barSource();
+  assert.equal(JSON.stringify(changes.map((change) => change.key)), JSON.stringify(['rate:shelly', 'target', 'learning']));
+  assert.ok(changes[0].from.includes('20') && changes[0].to.includes('10'), JSON.stringify(changes[0]));
+  assert.ok(changes[1].from.includes('70') && changes[1].to.includes('60'), JSON.stringify(changes[1]));
+  assert.notEqual(changes[2].from, changes[2].to);
+});
+
+test('barSource() discard() is reset()', async () => {
+  const made = await loadedPage();
+  made.page.pick('shelly', 10);
+  made.page.setTarget(60);
+  made.page.barSource().discard();
+  assert.equal(made.page.sel.shelly, 20);
+  assert.equal(made.page.targetDraft, 70);
+  assert.equal(made.page.barSource().changes.length, 0);
+});
+
+test('load() while measuring keeps the bar entries and the draft', async () => {
+  let measured = 7800;
+  const { fetchImpl } = router({ '/api/v1/performance': () => reply(200, performanceBody({ measured_s: measured })) });
+  const made = createPerformancePage({ fetchImpl });
+  await made.page.load();
+  made.page.pick('shelly', 10);
+  made.page.setTarget(60);
+  const before = JSON.stringify(made.page.barSource().changes);
+  measured = 9000;
+  await made.page.load();
+  assert.equal(JSON.stringify(made.page.barSource().changes), before);
+  assert.equal(made.page.sel.shelly, 10);
+  assert.equal(made.page.targetDraft, 60);
+});
+
+test('barSource() names the measuring state for a rate change and hides outside its own subpage', async () => {
+  const made = await loadedPage();
+  keyStub(made);
+  made.page.pick('shelly', 10);
+  assert.equal(made.page.barSource().note, 'performance.ui.confirm.lead');
+  assert.equal(made.page.barSource().hidden, false);
+  made.page.activeSettingsPage = 'backup';
+  assert.equal(made.page.barSource().hidden, true);
 });

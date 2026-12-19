@@ -186,7 +186,6 @@
     custom: {},
     savedTarget: 0,
     targetDraft: 0,
-    confirming: false,
     applying: false,
     // Rows changed since the rollback was applied, as {row: current seconds}.
     // Only set by a 409 rollback_conflict, cleared by a new change or a decision.
@@ -462,18 +461,80 @@
       this.targetDraft = this.savedTarget;
       this.learningSel = null;
       this.roundSel = null;
-      this.confirming = false;
+    },
+
+    // ---- Save bar -------------------------------------------------------
+
+    // The state of the shared save bar, see static/js/shared/save-bar.js.
+    barSource() {
+      const note = this.measuring() && this.ratesOrTargetChanged()
+        ? t('performance.ui.confirm.lead')
+        : (this.ratesChanged() ? t('performance.ui.bar.check') : '');
+      return {
+        changes: this.barChanges(),
+        title: '',
+        note,
+        bad: false,
+        blocked: false,
+        busy: this.applying,
+        hidden: this.activeSettingsPage !== 'performance',
+        save: () => this.requestApply(),
+        discard: () => this.reset(),
+      };
+    },
+    // Every drafted difference from the saved state, as the bar lists it.
+    barChanges() {
+      const out = [];
+      (this.data.rows || []).forEach((row) => {
+        if (this.selected(row.id) === this.cur[row.id]) return;
+        out.push({
+          key: `rate:${row.id}`,
+          label: this.rowLabel(row.id),
+          from: seconds(this.cur[row.id]),
+          to: seconds(this.selected(row.id)),
+        });
+      });
+      if (this.targetDraft !== this.savedTarget) {
+        out.push({ key: 'target', label: t('performance.ui.target.label'), from: pct(this.savedTarget), to: pct(this.targetDraft) });
+      }
+      const l = this.learning();
+      if (this.learningChanged()) {
+        out.push({
+          key: 'learning',
+          label: t('performance.ui.learning.group'),
+          from: t(`performance.js.learning.level.${l.setting}`),
+          to: t(`performance.js.learning.level.${this.learningSetting()}`),
+        });
+      }
+      if (this.roundChanged()) {
+        out.push({
+          key: 'round',
+          label: t('performance.ui.learning.round'),
+          from: this.roundText(this.roundSaved(), l.setting),
+          to: this.roundText(this.roundSetting(), this.learningSetting()),
+        });
+      }
+      return out;
+    },
+    // A round in seconds, 0 is the automatic round of the given level (saved or drafted).
+    roundText(round, level) {
+      if (Number(round) > 0) return seconds(round);
+      return t('performance.js.learning.round.auto', { seconds: LEARNING_BUDGET_S[this.learningResolved(level)] });
     },
 
     // ---- Apply ----------------------------------------------------------
 
-    // While measuring, the first press only asks for confirmation, but only when
-    // rates or the budget change. A learning level alone is saved at once.
-    requestApply() {
+    // While measuring, rates or the budget change only after the modal is confirmed.
+    // A learning level alone is saved at once.
+    async requestApply() {
       if (!this.changed()) return;
-      if (this.measuring() && !this.confirming && this.ratesOrTargetChanged()) {
-        this.confirming = true;
-        return;
+      if (this.measuring() && this.ratesOrTargetChanged()) {
+        const confirmed = await this.$store.modal.confirm({
+          title: t('performance.ui.confirm.lead'),
+          body: t('performance.ui.confirm.body', { duration: duration(this.data.measured_s) }),
+          confirmLabel: t('performance.ui.confirm.apply'),
+        });
+        if (!confirmed) return;
       }
       return this.apply();
     },
@@ -510,7 +571,6 @@
         // After the rates, so the settings write reads what the apply saved.
         if (writesLearning) await this.writeLearning(learning, csrfToken);
         this.$store.toasts.push(t('performance.js.applied'), 'info');
-        this.confirming = false;
         this.learningSel = null;
         this.roundSel = null;
         if (rates.live_update !== undefined) {

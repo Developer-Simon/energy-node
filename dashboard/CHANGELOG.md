@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.7-pre.24 (2026-12-07)
+## v0.12.7-pre.25 (2026-12-07)
 
 ### Features
 
@@ -19,6 +19,11 @@
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
 - **dashboard:** add the feature list per form (#348) (ac61d12)
 - **dashboard:** show a save bar with discard on the settings pages (#363) (d590e55)
+- **dashboard:** work out the unsaved changes of the energy page (b7ad1e8)
+- **dashboard:** show the save bar on the energy page (5e2e732)
+- **dashboard:** save the MQTT broker and the bridge from one save bar (5f0afdf)
+- **dashboard:** save performance and backup settings from the save bar (49ab344)
+- **dashboard:** save energy, MQTT, performance and backup from the save bar (#364)
 - **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** add the catalog texts of the shared save bar (aa94af0)
 - **dashboard:** add a shared save bar component (0e39720)
@@ -108,7 +113,12 @@
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
-- **dashboard:** make the first run of the add-on usable (#362)
+- **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
+- **dashboard:** ignore an empty group role in the energy changes (e0b80db)
+- **dashboard:** run the energy page loads one after another (aafe26d)
+- **dashboard:** correct the backup bar condition and the round change text (3599d33)
+- **dashboard:** leave room for the save bar under a chain menu (a3b6729)
+- **dashboard:** drop the empty footer of the automatic backups card (ddef8c5)
 - **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
@@ -214,6 +224,7 @@
 
 ### Chores
 
+- **dashboard:** bump cache-bust marks for the save bar pages (8e888ad)
 - **dashboard:** drop the unused save bar texts of the system page (3697844)
 - **dashboard:** bump the cache marks of the save bar assets (521e36f)
 - **dashboard:** bump the cache-bust mark of settings.page.js (546bbc4)

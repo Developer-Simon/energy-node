@@ -1,0 +1,29 @@
+{
+  "de": {
+    "*": "Speicherleiste auf den Seiten Energie, MQTT, Leistung und Sicherung"
+  },
+  "en": {
+    "*": "Save energy, MQTT, performance and backup from the save bar"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "edit_settings",
+          "page": "performance",
+          "panel": "settings-panel",
+          "target": "performance-distribute",
+          "text": {
+            "de": "Speichern und Verwerfen sitzen jetzt unten in der Leiste. Sie erscheint, sobald du etwas änderst, auch bei Energie, MQTT und Sicherung.",
+            "en": "Save and discard now sit in the bar at the bottom. It appears as soon as you change something, on Energy, MQTT and Backup too."
+          },
+          "title": {
+            "de": "Speicherleiste",
+            "en": "Save bar"
+          }
+        }
+      ]
+    }
+  }
+}

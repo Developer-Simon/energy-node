@@ -47,12 +47,8 @@
 .pf-target-row .setting-row-label { flex: 1 1 14rem; }
 .pf-target-row .setting-row-label { font-variant-numeric: tabular-nums; }
 
-/* Aktionen und Bestaetigung */
+/* Aktionen */
 .pf-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
-.pf-actions .pf-primary { margin-left: auto; }
-.pf-confirm { margin-top: .9rem; padding: .75rem .85rem; border: 1px solid var(--warn-line); border-radius: 12px; background: color-mix(in srgb, var(--warn-bg) 60%, transparent); color: var(--text); font-size: .86rem; line-height: 1.45; }
-.pf-confirm p { margin: 0; }
-.pf-confirm-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; }
 
 /* Pruefung nach der Uebernahme */
 .pf-reveal { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows .24s cubic-bezier(.32, .72, 0, 1), opacity .18s ease, visibility 0s linear .24s; }

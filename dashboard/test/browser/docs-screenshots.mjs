@@ -981,7 +981,7 @@ async function learningShot(name, width, height, run) {
   if (!want(name)) return;
   const s = await session(width, height);
   // Warnmeldungen und die schwebende Aktionsleiste stoeren in allen Lernbildern.
-  const hide = '.notification-toasts, .energy-actionbar-dock, .sb-dock { display: none !important; }';
+  const hide = '.notification-toasts, .sb-dock { display: none !important; }';
   await s.ctx.addInitScript((css) => {
     document.addEventListener('DOMContentLoaded', () => {
       const st = document.createElement('style');

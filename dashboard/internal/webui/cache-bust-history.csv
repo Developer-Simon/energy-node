@@ -1,4 +1,13 @@
 version,date,asset,v,note
+v0.12.7-pre.25,2026-12-19,css/manager.css,58,
+v0.12.7-pre.25,2026-12-19,css/performance.css,6,
+v0.12.7-pre.25,2026-12-19,css/settings-controls.css,24,
+v0.12.7-pre.25,2026-12-19,js/energy/energy-changes.js,1,
+v0.12.7-pre.25,2026-12-19,js/energy/energy.page.js,20,
+v0.12.7-pre.25,2026-12-19,js/settings/backup.page.js,5,
+v0.12.7-pre.25,2026-12-19,js/settings/mqtt-changes.js,1,
+v0.12.7-pre.25,2026-12-19,js/settings/mqtt.page.js,15,
+v0.12.7-pre.25,2026-12-19,js/settings/performance.page.js,8,
 v0.12.7-pre.23,2026-12-19,css/manager.css,57,
 v0.12.7-pre.23,2026-12-19,css/save-bar.css,1,
 v0.12.7-pre.23,2026-12-19,css/system.css,2,

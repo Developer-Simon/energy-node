@@ -19,9 +19,16 @@ shown.
 
 Select **Change** to edit the address, port, user and password. An empty password
 field keeps the saved password. **Test connection** checks the entries before
-saving. If the broker does not answer, the dashboard asks whether to save anyway.
-Changing the broker needs the MQTT configuration role, system rights and HTTPS.
-Other users see the connection but cannot change it.
+saving, and **Cancel** closes the form without changes. If the broker does not
+answer, the dashboard asks whether to save anyway. Changing the broker needs the
+MQTT configuration role, system rights and HTTPS. Other users see the connection
+but cannot change it.
+
+The broker and the bridge share one save bar at the bottom of the page. It lists
+each change with its old and new value, and tap its text to show or hide the
+list. **Save** stores all of them, and **Discard** puts back the saved values.
+The bar only appears while something is unsaved. A new password is only shown as
+changed, its text never appears in the list.
 
 A saved change takes effect after a restart. The page names the services and
 the dashboard that need one. A new password adds all of them, even when the
@@ -100,7 +107,8 @@ Users who can configure the bridge see the same steps at the top of the bridge s
    system, a unique client ID, and the user and password from step 2.
 5. In the topic table, set for each topic whether it goes to the main system
    (out), comes from it (in) or runs both ways.
-6. Save and check the preview, then apply. Applying writes the configuration to
+6. Save from the bar, check the preview, then select **Apply and restart
+   Mosquitto** in the preview card. Applying writes the configuration to
    `/etc/mosquitto/conf.d/bridge.conf` and restarts Mosquitto, which briefly
    interrupts all MQTT connections of this device, including the dashboard's.
 7. In the Mosquitto bridge status, check that the bridge connection shows as

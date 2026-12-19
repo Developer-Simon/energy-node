@@ -67,6 +67,8 @@
     energySensorOptions: [],
     energySensorsChoices: null,
     energySensorsChoicesSignature: '',
+    // Die Bridge-Komponente, meldet sich über registerBridge() beim Laden.
+    bridgePanel: null,
 
     async load() {
       this.loading = true;
@@ -216,8 +218,9 @@
     // Speichern prüft zuerst. Schlägt der Test fehl, fragt die Oberfläche nach,
     // und ohne Zustimmung geht kein Speichern an den Server. Ein leeres
     // Passwort fehlt im Body, dann bleibt das gespeicherte.
+    // Gibt true zurück, wenn der Broker gespeichert ist, sonst false.
     async saveBroker() {
-      if (!this.canEditBroker || !this.editing || !this.brokerValid || this.busy) return;
+      if (!this.canEditBroker || !this.editing || !this.brokerValid || this.busy) return false;
       this.busy = 'save';
       try {
         const result = await this.runBrokerTest();
@@ -227,7 +230,7 @@
             body: t('mqtt.broker.save_anyway'),
             confirmLabel: t('common.save'),
           });
-          if (!confirmed) return;
+          if (!confirmed) return false;
         }
         const body = {host: this.brokerForm.host, port: this.brokerForm.port, username: this.brokerForm.username};
         if (this.brokerForm.password) body.password = this.brokerForm.password;
@@ -240,8 +243,10 @@
         this.restartWarning(response.restart_pending);
         this.cancelEdit();
         await this.load();
+        return true;
       } catch (error) {
         this.$store.toasts.push(error.message || t('common.request_failed'), 'critical');
+        return false;
       } finally {
         this.busy = false;
       }
@@ -285,6 +290,61 @@
       } finally {
         this.busy = false;
       }
+    },
+
+    // Die Bridge meldet sich beim Laden an, damit die eine Speicherleiste
+    // Broker und Bridge zusammen zeigt.
+    registerBridge(bridge) {
+      this.bridgePanel = bridge;
+    },
+
+    // Der Broker-Entwurf, nur solange das Formular offen ist.
+    brokerChanges() {
+      return this.canEditBroker && this.editing ? window.MqttChanges.broker(this.broker, this.brokerForm) : [];
+    },
+
+    // Die Speicherleiste der Seite: Broker und Bridge in einer Liste, siehe mqtt-changes.js.
+    barSource() {
+      const bridge = this.bridgePanel;
+      const brokerChanges = this.brokerChanges();
+      const bridgeChanges = bridge ? bridge.changes() : [];
+      const both = brokerChanges.length > 0 && bridgeChanges.length > 0;
+      const brokerInvalid = brokerChanges.length > 0 && !this.brokerValid;
+      const bridgeInvalid = bridgeChanges.length > 0 && !bridge.valid;
+      const part = (changes, prefix) => changes.map((change) => ({...change, label: both ? prefix + change.label : change.label}));
+      let note;
+      if (bridgeInvalid) note = t('bridge.bar.invalid');
+      else if (brokerInvalid) note = t('mqtt.bar.invalid');
+      else note = brokerChanges.length ? t('mqtt.bar.restart') : t('bridge.bar.apply');
+      const bad = brokerInvalid || bridgeInvalid;
+      return {
+        changes: [
+          ...part(brokerChanges, t('mqtt.bar.broker_part')),
+          ...part(bridgeChanges, t('bridge.bar.bridge_part')),
+        ],
+        title: '',
+        note,
+        bad,
+        blocked: bad,
+        busy: Boolean(this.busy) || Boolean(bridge && bridge.busy),
+        hidden: this.activeSettingsPage !== 'mqtt',
+        save: () => this.saveAll(),
+        discard: () => this.discardAll(),
+      };
+    },
+
+    // Speichert zuerst den Broker, dann die Bridge. Scheitert der Broker oder
+    // bleibt er ungespeichert, geht kein Bridge-Schreiben an den Server.
+    async saveAll() {
+      if (this.brokerChanges().length && !(await this.saveBroker())) return false;
+      if (this.bridgePanel && this.bridgePanel.changes().length) return this.bridgePanel.save();
+      return true;
+    },
+
+    // Schließt das Broker-Formular und verwirft den Bridge-Entwurf.
+    discardAll() {
+      this.cancelEdit();
+      if (this.bridgePanel) this.bridgePanel.discard();
     },
 
     // saveEnergyDevice persists form.publish_energy_device and the optional
@@ -557,6 +617,8 @@
 
   const mqttBridgePanel = () => ({
     form: defaultBridgeForm(),
+    // Der zuletzt gespeicherte Stand, Vergleich für die Speicherleiste.
+    savedForm: null,
     password: '',
     passwordConfigured: false,
     configured: false,
@@ -618,6 +680,7 @@
         keepalive_seconds: config.keepalive_seconds || 60,
         cleansession: Boolean(config.cleansession),
       };
+      this.savedForm = JSON.parse(JSON.stringify(this.form));
       this.passwordConfigured = Boolean(config.password_configured);
       this.addressWarning = config.address_warning || '';
       this.addressWarningKey = config.address_warning_key || '';
@@ -708,15 +771,31 @@
       this.applyConfig(result);
     },
 
+    // Die Änderungen der Bridge gegen den gespeicherten Stand, für die Speicherleiste.
+    changes() {
+      if (!this.canConfigure || !this.savedForm) return [];
+      return window.MqttChanges.bridge(this.savedForm, this.form, this.password);
+    },
+
+    // Setzt den Entwurf auf den gespeicherten Stand zurück, auch das Passwortfeld.
+    discard() {
+      if (!this.savedForm) return;
+      this.form = JSON.parse(JSON.stringify(this.savedForm));
+      this.password = '';
+    },
+
+    // Gibt true zurück, wenn die Bridge gespeichert ist, sonst false.
     async save() {
-      if (!this.canConfigure || !this.valid || this.busy) return;
+      if (!this.canConfigure || !this.valid || this.busy) return false;
       this.busy = 'save';
       try {
         await this.saveInternal();
         this.$store.toasts.push(t('common.saved') + '.');
         await this.loadStatus();
+        return true;
       } catch (error) {
         this.$store.toasts.push(error.message || t('common.request_failed'), 'critical');
+        return false;
       } finally {
         this.busy = false;
       }

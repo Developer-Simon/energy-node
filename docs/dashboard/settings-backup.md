@@ -89,9 +89,14 @@ others.
   downloaded, or after one hour).
   Manual archives are never deleted by the keep count.
 
-The keep count (default 5, at least 1) is applied to each kind of automatic
-archive. When a new archive is saved, the older archives of the same kind
-beyond the count are deleted.
+The keep count (default 5) is applied to each kind of automatic archive. When a
+new archive is saved, the older archives of the same kind beyond the count are
+deleted.
+
+The automatic settings are saved from the save bar at the bottom of the page.
+The bar lists each change with its old and new value, and **Discard** puts back
+the saved settings. **Keep archives** has to be a whole number from 1 to 30. A
+value outside that range blocks saving until it is corrected.
 
 Automatic and update archives run without a password. **Automatic backups run
 without a password. The credentials are then readable in the archive.** Only
