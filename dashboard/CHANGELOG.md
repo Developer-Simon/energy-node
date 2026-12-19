@@ -18,10 +18,10 @@
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
 - **dashboard:** add the feature list per form (#348) (ac61d12)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** ask the supervisor which Home Assistant users are admins (ae38b3d)
 - **dashboard:** sign Home Assistant users in through the add-on ingress (ce44f91)
 - **container:** take the broker login from the supervisor and wire the ingress (162706c)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** allow secret files below /data/secrets in the containers (2eabe91)
 - **dashboard:** read service logs from s6-log in the containers (a7efb5c)
 - **config:** add an optional exchange broker section (9bd7319)
@@ -102,11 +102,11 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
-- **dashboard:** keep the health route reachable from other addresses in the add-on (09b3c14)
-- **dashboard:** give ingress users the role defaults without a companion pairing (6a777d6)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** keep the health route reachable from other addresses in the add-on (09b3c14)
+- **dashboard:** give ingress users the role defaults without a companion pairing (6a777d6)
 - **dashboard:** bound the s6-log read with the query timeout (e7ae685)
 - **dashboard:** parse the real s6-log timestamp format (e32b975)
 - **dashboard:** keep a foreign energy node out of the own balance (f3bad2d)
@@ -226,7 +226,7 @@
 ### Build
 
 - **container:** add the image with s6, the internal broker and the log reader (#351) (4fb1066)
-- **addon:** sign in Home Assistant users through ingress and add the add-on repository files (#352)
+- **addon:** sign in Home Assistant users through ingress and add the add-on repository files (#352) (6e6a639)
 
 ## v0.12.0 (2026-12-02)
 
