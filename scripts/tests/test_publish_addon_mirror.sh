@@ -73,4 +73,21 @@ dry="$tmp/dry"
   || fail "dry run failed"
 [ ! -e "$dry" ] || fail "dry run wrote into the mirror path"
 
+# --- a pre-release needs no changelog section, it gets a test note -------------
+pre="$tmp/pre"
+"$script" --version 1.3.0-pre.4 --mirror-path "$pre" --changelog "$tmp/missing.md" >/dev/null 2>&1 \
+  || fail "pre-release without changelog was refused"
+grep -qx 'version: "1.3.0-pre.4"' "$pre/energy_node/config.yaml" \
+  || fail "config.yaml does not carry the pre-release version"
+grep -qx '## v1.3.0-pre.4' "$pre/energy_node/CHANGELOG.md" \
+  || fail "pre-release note is missing in the changelog"
+if "$script" --version 1.3.0-pre.4 --mirror-path "$pre" --changelog "$tmp/missing.md" >/dev/null 2>&1; then
+  fail "second run with the same pre-release was accepted"
+fi
+
+# --- other suffixes get no images, so they are refused ------------------------
+if "$script" --version 1.3.0-rc1 --mirror-path "$tmp/rc" --changelog "$cl" >/dev/null 2>&1; then
+  fail "an rc version was accepted"
+fi
+
 echo "ok: publish_addon_mirror.sh"
