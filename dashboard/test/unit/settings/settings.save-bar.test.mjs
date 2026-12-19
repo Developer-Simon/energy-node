@@ -103,7 +103,21 @@ test('a failed GET leaves the bar empty and save() sends nothing', async () => {
   assert.deepEqual(plain(component.barSource().changes), []);
   await component.save();
   assert.deepEqual(server.puts, []);
+  assert.equal(component.savedPayload, null);
   assert.equal(stores.toasts.criticals.length, 1);
+});
+
+test('discard() after a save shows no phantom change for a field the server changed', async () => {
+  const server = makeServer();
+  const { component } = createPanel(server);
+  await component.load();
+  server.settings = { ...server.settings, history_retention_hours: 48 };
+  component.theme = 'tageslicht';
+  await component.save();
+  component.theme = 'mint';
+  component.discard();
+  assert.deepEqual(plain(component.barSource().changes), []);
+  assert.equal(component.historyRetentionHours, 48);
 });
 
 test('the bar is shown on general, display and history only', async () => {

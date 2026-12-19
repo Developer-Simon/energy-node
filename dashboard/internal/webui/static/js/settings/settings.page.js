@@ -195,52 +195,52 @@
 
     // Takes a saved document as the form state. load() and discard() use it.
     applySettings(value) {
-          this.healthScoreThreshold = value.health_score_threshold;
-          this.sweepIntervalSeconds = value.sweep_interval_seconds;
-          this.showRuntimeStatus = value.show_runtime_status !== false;
-          this.deviceViewMode = value.device_view_mode === 'control' ? 'control' : 'compact';
-          this.theme = ['mint', 'stromblau', 'signalgelb', 'tageslicht'].includes(value.theme) ? value.theme : 'mint';
-          this.numberFormat = ['auto', 'comma', 'point'].includes(value.number_format) ? value.number_format : 'auto';
-          this.numberGrouping = ['match', 'thin'].includes(value.number_grouping) ? value.number_grouping : 'match';
-          this.showConfigEntitiesOnTile = Boolean(value.show_config_entities_on_tile);
-          this.showDiagnosticEntitiesOnTile = Boolean(value.show_diagnostic_entities_on_tile);
-          this.liveUpdateIntervalSeconds = value.live_update_interval_seconds || 3;
-          this.widePanels = Array.isArray(value.wide_panels) ? [...value.wide_panels] : [];
-          this.historySampleIntervalSeconds = value.history_sample_interval_seconds || 10;
-          this.historyRetentionMode = value.history_retention_mode === 'size' ? 'size' : 'time';
-          this.historyRetentionHours = value.history_retention_hours || 6;
-          this.historyBudgetMb = value.history_budget_mb || 512;
-          this.historyRawWindowHours = value.history_raw_window_hours || 24;
-          this.historyMinuteWindowDays = value.history_minute_window_days || 7;
-          this.historyExtraEntities = Array.isArray(value.history_extra_entities) ? [...value.history_extra_entities] : [];
-          this.historyExchangeDisabled = Boolean(value.history_exchange_disabled);
-          this.chainSuggestionsDisabled = Boolean(value.chain_suggestions_disabled);
-          this.chainLearningDisabled = Boolean(value.chain_learning_disabled);
-          this.automationPatternsDisabled = Boolean(value.automation_patterns_disabled);
-          this.automationHabitsDisabled = Boolean(value.automation_habits_disabled);
-          this.automationReliabilityDisabled = Boolean(value.automation_reliability_disabled);
-          this.automationEnergyDisabled = Boolean(value.automation_energy_disabled);
-          this.learningSeasonYearDisabled = Boolean(value.learning_season_year_disabled);
-          this.learningExcludedDevices = Array.isArray(value.learning_excluded_devices) ? [...value.learning_excluded_devices] : [];
-          this.learningProfileDays = Number(value.learning_profile_days) || 56;
-          this.learningMinutesMode = ['auto', 'always', 'pause_with_companion', 'off'].includes(value.learning_minutes_mode) ? value.learning_minutes_mode : 'auto';
-          this.learningMinutesLocation = ['auto', 'ram', 'drive', 'system'].includes(value.learning_minutes_location) ? value.learning_minutes_location : 'auto';
-          this.learningMinutesDays = Number(value.learning_minutes_days) || 60;
-          this.learningHaReconcileDisabled = Boolean(value.learning_ha_reconcile_disabled);
-          this.learningAcknowledged = Array.isArray(value.learning_acknowledged) ? [...value.learning_acknowledged] : [];
-          this.learningLevel = typeof value.learning_level === 'string' ? value.learning_level : '';
-          this.learningRoundSeconds = Number(value.learning_round_seconds) || 0;
-          window.dispatchEvent(new CustomEvent('settings-learning-loaded', {detail: {ids: [...this.learningExcludedDevices]}}));
-          this.energyStatsRecording = ['always', 'pause_with_companion', 'off'].includes(value.energy_stats_recording) ? value.energy_stats_recording : 'always';
-          this.historyViews = Array.isArray(value.history_views) ? [...value.history_views] : [];
-          this.updateCheckDisabled = Boolean(value.update_check_disabled);
-          this.changelogHistory = ['recent', 'extended', 'all'].includes(value.changelog_history) ? value.changelog_history : 'recent';
-          this.languageSwitchHidden = Boolean(value.language_switch_hidden);
-          this.dashboardTitle = typeof value.dashboard_title === 'string' ? value.dashboard_title : '';
-          this.dashboardSubtitle = typeof value.dashboard_subtitle === 'string' ? value.dashboard_subtitle : '';
-          this.dashboardTitleHidden = Boolean(value.dashboard_title_hidden);
-          this.dashboardSubtitleHidden = Boolean(value.dashboard_subtitle_hidden);
-          this.uiLanguage = window.I18n ? window.I18n.lang : this.uiLanguage;
+      this.healthScoreThreshold = value.health_score_threshold;
+      this.sweepIntervalSeconds = value.sweep_interval_seconds;
+      this.showRuntimeStatus = value.show_runtime_status !== false;
+      this.deviceViewMode = value.device_view_mode === 'control' ? 'control' : 'compact';
+      this.theme = ['mint', 'stromblau', 'signalgelb', 'tageslicht'].includes(value.theme) ? value.theme : 'mint';
+      this.numberFormat = ['auto', 'comma', 'point'].includes(value.number_format) ? value.number_format : 'auto';
+      this.numberGrouping = ['match', 'thin'].includes(value.number_grouping) ? value.number_grouping : 'match';
+      this.showConfigEntitiesOnTile = Boolean(value.show_config_entities_on_tile);
+      this.showDiagnosticEntitiesOnTile = Boolean(value.show_diagnostic_entities_on_tile);
+      this.liveUpdateIntervalSeconds = value.live_update_interval_seconds || 3;
+      this.widePanels = Array.isArray(value.wide_panels) ? [...value.wide_panels] : [];
+      this.historySampleIntervalSeconds = value.history_sample_interval_seconds || 10;
+      this.historyRetentionMode = value.history_retention_mode === 'size' ? 'size' : 'time';
+      this.historyRetentionHours = value.history_retention_hours || 6;
+      this.historyBudgetMb = value.history_budget_mb || 512;
+      this.historyRawWindowHours = value.history_raw_window_hours || 24;
+      this.historyMinuteWindowDays = value.history_minute_window_days || 7;
+      this.historyExtraEntities = Array.isArray(value.history_extra_entities) ? [...value.history_extra_entities] : [];
+      this.historyExchangeDisabled = Boolean(value.history_exchange_disabled);
+      this.chainSuggestionsDisabled = Boolean(value.chain_suggestions_disabled);
+      this.chainLearningDisabled = Boolean(value.chain_learning_disabled);
+      this.automationPatternsDisabled = Boolean(value.automation_patterns_disabled);
+      this.automationHabitsDisabled = Boolean(value.automation_habits_disabled);
+      this.automationReliabilityDisabled = Boolean(value.automation_reliability_disabled);
+      this.automationEnergyDisabled = Boolean(value.automation_energy_disabled);
+      this.learningSeasonYearDisabled = Boolean(value.learning_season_year_disabled);
+      this.learningExcludedDevices = Array.isArray(value.learning_excluded_devices) ? [...value.learning_excluded_devices] : [];
+      this.learningProfileDays = Number(value.learning_profile_days) || 56;
+      this.learningMinutesMode = ['auto', 'always', 'pause_with_companion', 'off'].includes(value.learning_minutes_mode) ? value.learning_minutes_mode : 'auto';
+      this.learningMinutesLocation = ['auto', 'ram', 'drive', 'system'].includes(value.learning_minutes_location) ? value.learning_minutes_location : 'auto';
+      this.learningMinutesDays = Number(value.learning_minutes_days) || 60;
+      this.learningHaReconcileDisabled = Boolean(value.learning_ha_reconcile_disabled);
+      this.learningAcknowledged = Array.isArray(value.learning_acknowledged) ? [...value.learning_acknowledged] : [];
+      this.learningLevel = typeof value.learning_level === 'string' ? value.learning_level : '';
+      this.learningRoundSeconds = Number(value.learning_round_seconds) || 0;
+      window.dispatchEvent(new CustomEvent('settings-learning-loaded', {detail: {ids: [...this.learningExcludedDevices]}}));
+      this.energyStatsRecording = ['always', 'pause_with_companion', 'off'].includes(value.energy_stats_recording) ? value.energy_stats_recording : 'always';
+      this.historyViews = Array.isArray(value.history_views) ? [...value.history_views] : [];
+      this.updateCheckDisabled = Boolean(value.update_check_disabled);
+      this.changelogHistory = ['recent', 'extended', 'all'].includes(value.changelog_history) ? value.changelog_history : 'recent';
+      this.languageSwitchHidden = Boolean(value.language_switch_hidden);
+      this.dashboardTitle = typeof value.dashboard_title === 'string' ? value.dashboard_title : '';
+      this.dashboardSubtitle = typeof value.dashboard_subtitle === 'string' ? value.dashboard_subtitle : '';
+      this.dashboardTitleHidden = Boolean(value.dashboard_title_hidden);
+      this.dashboardSubtitleHidden = Boolean(value.dashboard_subtitle_hidden);
+      this.uiLanguage = window.I18n ? window.I18n.lang : this.uiLanguage;
       this.setChoicesSelection(this.widePanelsChoices, this.widePanels);
     },
 
@@ -785,10 +785,14 @@
 
     // Puts the saved state back into the form, the bar's discard.
     discard() {
-      if (this.savedDoc) this.applySettings(this.savedDoc);
+      if (!this.savedDoc) return;
+      this.applySettings(this.savedDoc);
+      // savedDoc can differ from savedPayload (fields another browser changed).
+      this.savedPayload = this.currentPayload();
     },
 
     async save() {
+      if (this.savedPayload === null) return;
       if (this.barSource().blocked) return;
       // Hold the state that is sent. A change made while the request runs
       // stays in the bar afterwards.
