@@ -12,6 +12,20 @@ and it shows how the house consumption is derived. To see where that energy
 flows, open the [device map](device-map.md). Roles, groups and categories are
 shared between both tabs, so a change on one shows up on the other right away.
 
+## Saving
+
+Roles, groups, categories and the interpretation are drafts until you save them.
+A save bar at the bottom of the page lists each change with its old and new
+value. Tap the text of the bar to show or hide the list. **Save** stores all
+changes, and **Discard** puts back the saved state. The bar only appears while
+something is unsaved.
+
+Measurement chains and hidden rows do not wait for the bar. They save at once.
+
+If the device map saves while you have unsaved edits on this tab, the tab takes
+in the new data but keeps your edits. The only exception is an item that the
+server changed in the meantime. For that item the saved value counts.
+
 ## Plant live
 
 ![Plant live on the Energy tab](../images/dashboard-energy-plant.png)

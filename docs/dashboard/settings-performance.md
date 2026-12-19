@@ -7,17 +7,32 @@ title: "Settings: Performance"
 ![The Performance page with the budget and the polling rates](../images/dashboard-settings-performance.png)
 
 The tab **Performance** under *Settings*. Viewing it needs the permission
-`view_diagnostics`. **Apply** works only over HTTPS, and each row needs the
+`view_diagnostics`. **Save** works only over HTTPS, and each row needs the
 right of what it changes: `edit_setup` for the budget, the live update and
 the learning level, `automations` for the rule checks and the regulator,
 `system_actions` for the node agent and the device services.
+
+## Save bar
+
+The budget, the polling rates, the learning level and the compute time are
+drafts until you save them. A bar at the bottom of the page lists every change
+with its old and new value. Tap the text of the bar to show or hide the list.
+**Save** applies all drafts at once, and **Discard** puts back the saved values.
+The bar only appears while something is unsaved.
+
+**Distribute evenly** stays in the card of the polling rates. It only fills the
+draft, so the bar still has to be saved.
+
+While the measurement is running, a change of a rate or the limit first opens a
+dialog. It says that the measurement is not finished yet and how long it has
+run. The change only goes through with **Apply anyway** in the dialog.
 
 ## Budget and polling rates
 
 Settings, Performance reads `/proc` and the cgroups of the node services every
 15 seconds and keeps six hours of samples in memory only. After a restart the
-measurement starts again. Proposals need six hours of measurement, until then
-the page asks for a confirmation before it applies anything.
+measurement starts again. Proposals need six hours of measurement. Until then
+the dialog described above appears before a rate or the limit changes.
 
 The budget is the share of the CPU the node may use. The default limit is 60 %
 on one core and 70 % from two cores. Warning signals such as throttling, high
@@ -29,7 +44,7 @@ is the device limit of the service, for example 2 s for Shelly. The limit is sto
 `poll_floor_s` in the manifest of each service. The page of each service
 states the source of its value.
 
-Nothing changes without a click. After you apply, the page records the change
+Nothing changes without a click. After you save, the page records the change
 and checks it for 15 minutes. If the 95th percentile of the measured load then
 stays below the available budget, the check passes. If it does not, the page
 shows the measurement instead of the estimate and makes the rollback the main
@@ -88,8 +103,8 @@ rest of the measurement.
 
 The card Polling rates has the row **Learning features**. The level is one of
 Automatic, Economical, Balanced and Full. Automatic lets the node choose. A
-click on a level only changes the draft. **Apply** saves it together with the
-polling rates.
+click on a level only changes the draft. **Save** in the bar saves it together
+with the polling rates.
 
 The effort of learning is part of the total load at the top. The measured share
 is already counted there. When the draft level is higher or lower, the total
@@ -110,7 +125,7 @@ learning round may compute. **Automatic** takes the budget of the level, which i
 2 seconds on Economical, 10 seconds on Balanced and 60 seconds on Full. The fixed
 values are 2, 5, 10, 20 and 45 seconds. A fixed value is the same on every level,
 so a higher level does not raise the estimate then. The round is saved with
-**Apply** like the level.
+**Save** like the level.
 
 When an evaluation does not fit into a round, the learning pauses it and the page
 names it under the rows. If a larger round would let all of them fit, the button
