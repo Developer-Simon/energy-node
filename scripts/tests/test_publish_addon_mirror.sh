@@ -88,6 +88,21 @@ if "$script" --version 1.3.0-pre.4 --mirror-path "$pre" --changelog "$tmp/missin
   fail "second run with the same pre-release was accepted"
 fi
 
+# --- betas of a branch: numbered from the mirror tags ------------------------
+beta="$tmp/beta"
+git init -q "$beta"
+git -C "$beta" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+base="$(sed 's/^v//; s/-.*//' "$here/../../dashboard/VERSION")"
+next="$("$script" --next-beta --mirror-path "$beta")" || fail "--next-beta failed"
+[ "$next" = "${base}-b1" ] || fail "first beta is not b1" "$next"
+git -C "$beta" tag "v${base}-b1"
+next="$("$script" --next-beta --mirror-path "$beta")" || fail "--next-beta failed"
+[ "$next" = "${base}-b2" ] || fail "second beta is not b2" "$next"
+"$script" --version "$next" --mirror-path "$beta" --changelog "$tmp/missing.md" >/dev/null 2>&1 \
+  || fail "a beta without changelog was refused"
+grep -qx "version: \"${next}\"" "$beta/energy_node/config.yaml" \
+  || fail "config.yaml does not carry the beta version"
+
 # --- other suffixes get no images, so they are refused ------------------------
 if "$script" --version 1.3.0-rc1 --mirror-path "$tmp/rc" --changelog "$cl" >/dev/null 2>&1; then
   fail "an rc version was accepted"

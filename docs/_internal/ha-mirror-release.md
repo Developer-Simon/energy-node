@@ -264,3 +264,21 @@ Without `--release` the script only syncs the tree into the mirror as a plain
 commit (no tag, no changelog, no Release); add `--push` to also push the
 branch. `--release` implies publishing, so `--push` is redundant with it.
 The `--component` flag defaults to `battery_soc` if not provided.
+
+## Add-on betas without a release tag
+
+The **Add-on Mirror Release** workflow
+(`.github/workflows/addon-mirror-release.yml`) publishes a beta of any
+monorepo branch, so the add-on can be tested in Home Assistant before a tag
+exists. It builds and pushes both images, then puts version `X.Y.Z-bN`
+(dashboard version, next free N) on a branch of the add-on mirror.
+
+```bash
+gh workflow run addon-mirror-release.yml --ref <monorepo-branch> \
+  -f prerelease_branch=beta -f dry_run=false
+```
+
+In Home Assistant add `https://github.com/Developer-Simon/energy-node-ha#beta`
+as an add-on repository. Home Assistant treats it as its own repository: the
+beta is a separate add-on with its own data, next to the released one. A dry
+run (`dry_run=true`) only builds the images and assembles the tree.

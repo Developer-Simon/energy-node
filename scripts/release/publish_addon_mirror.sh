@@ -17,10 +17,14 @@ set -euo pipefail
 
 usage() {
   cat >&2 <<EOF
-publish_addon_mirror.sh --version X.Y.Z[-pre.N] --mirror-path PATH [--changelog FILE] [--dry-run]
+publish_addon_mirror.sh --version X.Y.Z[-pre.N|-bN] --mirror-path PATH [--changelog FILE] [--dry-run]
+publish_addon_mirror.sh --next-beta --mirror-path PATH
 
 --version      the add-on version to publish (the tag without "v"), X.Y.Z or
-               X.Y.Z-pre.N. A pre-release needs no changelog section.
+               X.Y.Z-pre.N or X.Y.Z-bN. A pre-release or beta needs no
+               changelog section.
+--next-beta    print the next free X.Y.Z-bN for the dashboard version of this
+               checkout, counted from the tags in --mirror-path, and exit
 --mirror-path  the add-on repository checkout, created if missing
 --changelog    changelog to take the version section from
                (default: container/addon/CHANGELOG.md)
@@ -36,19 +40,33 @@ version=""
 mirror_path=""
 changelog=""
 dry_run=0
+next_beta=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) version="${2:?--version needs a value}"; shift 2 ;;
     --mirror-path) mirror_path="${2:?--mirror-path needs a value}"; shift 2 ;;
     --changelog) changelog="${2:?--changelog needs a value}"; shift 2 ;;
     --dry-run) dry_run=1; shift ;;
+    --next-beta) next_beta=1; shift ;;
     -h|--help) usage ;;
     *) echo "unknown argument: $1" >&2; usage ;;
   esac
 done
 
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?$ ]]; then
-  echo "error: --version must be X.Y.Z or X.Y.Z-pre.N (got '${version}')." >&2
+if [[ "$next_beta" -eq 1 ]]; then
+  [[ -n "$mirror_path" ]] || { echo "error: --mirror-path is required." >&2; exit 2; }
+  root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
+  base="$(sed 's/^v//; s/-.*//' "${root}/dashboard/VERSION")"
+  n=1
+  while git -C "$mirror_path" rev-parse -q --verify "refs/tags/v${base}-b${n}" >/dev/null; do
+    n=$((n + 1))
+  done
+  echo "${base}-b${n}"
+  exit 0
+fi
+
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+|-b[0-9]+)?$ ]]; then
+  echo "error: --version must be X.Y.Z, X.Y.Z-pre.N or X.Y.Z-bN (got '${version}')." >&2
   exit 2
 fi
 if [[ -z "$mirror_path" ]]; then
@@ -77,7 +95,7 @@ if [[ -f "$changelog" ]]; then
     grab { print }
   ' "$changelog" > "$section_file"
 fi
-if [[ "$version" == *-pre.* ]] && ! grep -q '[^[:space:]]' "$section_file"; then
+if [[ "$version" == *-* ]] && ! grep -q '[^[:space:]]' "$section_file"; then
   printf '## v%s\n\nTest version of the prerelease line.\n' "$version" > "$section_file"
 fi
 if ! grep -q '[^[:space:]]' "$section_file"; then

@@ -172,7 +172,7 @@ RULES: list[tuple[re.Pattern, frozenset[str]]] = [
 
 
 CONTAINER_PATHS = re.compile(
-    r"^(container/|scripts/build/make_image_state\.py$|dashboard/(?!test/|.*\.md$|(.*/)?VERSION$)|installer/webui/|services/automation/|services/[^/]+/manifest\.json$|libs/energy_node_common/|\.dockerignore$)"
+    r"^(container/|scripts/build/make_image_state\.py$|dashboard/(?!test/|.*\.md$|(.*/)?VERSION$)|installer/webui/|services/automation/|services/[^/]+/manifest\.json$|libs/energy_node_common/)"
 )
 
 
