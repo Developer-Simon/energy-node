@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.7-pre.23 (2026-12-07)
+## v0.12.7-pre.24 (2026-12-07)
 
 ### Features
 
@@ -18,12 +18,12 @@
 - **dashboard:** use one MQTT broker for the dashboard and all services (#338) (e354749)
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
 - **dashboard:** add the feature list per form (#348) (ac61d12)
+- **dashboard:** show a save bar with discard on the settings pages (#363) (d590e55)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** add the catalog texts of the shared save bar (aa94af0)
 - **dashboard:** add a shared save bar component (0e39720)
 - **dashboard:** work out the changed fields of the general settings (40b86a5)
 - **dashboard:** show the save bar on the learning, display and history settings (18df125)
-- **dashboard:** show a save bar with discard on the settings pages (#363)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** ask the supervisor which Home Assistant users are admins (ae38b3d)
 - **dashboard:** sign Home Assistant users in through the add-on ingress (ce44f91)
 - **container:** take the broker login from the supervisor and wire the ingress (162706c)
@@ -108,12 +108,13 @@
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
-- **dashboard:** keep the saved state consistent when discarding settings (dcc6656)
-- **dashboard:** register the save bar when Alpine already runs (9247e64)
+- **dashboard:** make the first run of the add-on usable (#362)
 - **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** keep the saved state consistent when discarding settings (dcc6656)
+- **dashboard:** register the save bar when Alpine already runs (9247e64)
 - **dashboard:** keep the health route reachable from other addresses in the add-on (09b3c14)
 - **dashboard:** give ingress users the role defaults without a companion pairing (6a777d6)
 - **dashboard:** bound the s6-log read with the query timeout (e7ae685)
@@ -160,8 +161,8 @@
 - **webui:** area folders for scripts and tests (#345) (b708941)
 - **dashboard:** run system actions and service state through backends (#349) (1b6c3fe)
 - **dashboard:** split device source and exchange connections (#350) (670f915)
-- **dashboard:** extract the save bar of the system page into a shared component (0213318)
 - move dashboard system files and group release and HA scripts (#342) (fceffaf)
+- **dashboard:** extract the save bar of the system page into a shared component (0213318)
 - **dashboard:** move the helper calls behind a systemd backend (c9b199e)
 - **webui:** move scripts into area folders (56bb7c2)
 - **dashboard:** remove the routes that changed the dashboard's own broker connection (b4cc556)
