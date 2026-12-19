@@ -407,19 +407,10 @@ test('step() moves to the next step in the direction and keeps the ends', async 
   assert.equal(component.atEnd(field, 1), true);
 });
 
-// Stubs Alpine's $watch for the component: init() registers the changes
-// watcher, and the returned sync() fires it when the change set moved.
+// Starts the page without a load of its own: init() only wires the pagehide
+// listener and loads, the save bar reads barSource() when it renders.
 async function startPage(component) {
-  const watch = { callback: null, last: '[]' };
-  component.$watch = (name, callback) => { if (name === 'changes') watch.callback = callback; };
   await component.init();
-  return () => {
-    const key = JSON.stringify(plain(component.changes));
-    if (key !== watch.last) {
-      watch.last = key;
-      watch.callback(component.changes);
-    }
-  };
 }
 
 const templateSource = fs.readFileSync(
@@ -444,40 +435,54 @@ test('the cards follow the spec order, from the actions to the technical details
   ]);
 });
 
-test('init() shows the first change with its effect and keeps the text after discard', async () => {
+test('barSource() lists the changes with their effect and is empty after discard', async () => {
   const { component } = createPanel();
-  const sync = await startPage(component);
+  await startPage(component);
 
   component.form['logging.level'] = 'DEBUG';
-  sync();
-  assert.equal(component.shown.length, 1);
-  assert.equal(component.effectText(), 'Wirkt sofort');
+  assert.equal(component.barSource().changes.length, 1);
+  assert.equal(component.barSource().note, '', 'an empty note means: takes effect at once');
+  assert.equal(component.effectText(), '');
 
   component.form['dashboard.port'] = '8090';
-  sync();
   assert.equal(component.effectText(), 'Neustart nötig: Dashboard');
+  assert.equal(component.barSource().note, 'Neustart nötig: Dashboard');
 
   component.discard();
-  sync();
-  assert.deepEqual(plain(component.changes), [], 'the save bar is gone after discard');
-  assert.equal(component.shown.length, 2, 'the last change set stays for the fade out');
+  assert.deepEqual(plain(component.barSource().changes), [], 'the save bar is gone after discard');
+  assert.equal(component.barSource().title, '');
+});
+
+test('the raw editor shows its title only when dirty and never blocks the save', async () => {
+  const { component } = createPanel({ config: { ...clone(CONFIG), surprise: { on: true } } });
+  await startPage(component);
+  assert.equal(component.repair.reason, 'unknown');
+  assert.equal(component.barSource().title, '', 'a clean editor keeps the bar closed');
+
+  component.text = '{}';
+  const source = component.barSource();
+  assert.equal(source.title, 'Editor geändert');
+  assert.deepEqual(plain(source.changes), []);
+  assert.equal(source.blocked, false);
+  assert.equal(source.bad, false);
 });
 
 test('a bad port locks the save bar until it is fixed or discarded', async () => {
   const { component, calls, t } = createPanel();
-  const sync = await startPage(component);
+  await startPage(component);
 
   component.form['dashboard.port'] = '0';
-  sync();
   assert.equal(component.hasErrors, true);
   assert.equal(component.effectText(), t('settings.system.error.port_range'));
+  assert.equal(component.barSource().bad, true);
+  assert.equal(component.barSource().blocked, true);
   await component.save();
   assert.deepEqual(writesOf(calls), [], 'a locked save bar writes nothing');
 
   component.discard();
-  sync();
   assert.equal(component.hasErrors, false);
-  assert.deepEqual(plain(component.changes), []);
+  assert.equal(component.barSource().blocked, false);
+  assert.deepEqual(plain(component.barSource().changes), []);
 });
 
 test('a service that is not installed counts out of the total and carries its tag', async () => {

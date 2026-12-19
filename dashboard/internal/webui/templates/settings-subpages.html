@@ -923,26 +923,7 @@
       </section>
     </div>
 
-    <!-- Speicherleiste: erscheint mit der ersten Änderung -->
-    <div class="sy-dock" x-bind:data-open="dirty" x-bind:inert="!dirty">
-      <div class="sy-bar">
-        <div class="sy-fold" x-bind:data-open="listOpen && dirty && !repair" x-bind:inert="!listOpen || repair"><div class="sy-fold-in">
-          <ul class="sy-changes">
-            <template x-for="c in shown" x-bind:key="c.key">
-              <li><span class="sy-ch-name" x-text="changeLabel(c)"></span><span class="sy-ch-val"><s x-text="valueText(c, c.from)"></s> <span x-text="valueText(c, c.to)"></span></span></li>
-            </template>
-          </ul>
-        </div></div>
-        <div class="sy-bar-row">
-          <button type="button" class="sy-bar-info" x-on:click="listOpen = !listOpen" x-bind:aria-expanded="listOpen">
-            <strong x-text="barTitle()"></strong>
-            <span x-show="!repair" x-text="effectText()" x-bind:data-tone="hasErrors ? 'bad' : ''"></span>
-          </button>
-          <button type="button" class="sy-btn" x-on:click="discard()" x-bind:disabled="busy">{{t "settings.system.bar.discard"}}</button>
-          <button type="button" class="sy-btn sy-primary" x-on:click="save()" x-bind:disabled="busy || hasErrors">{{t "settings.system.bar.save"}}</button>
-        </div>
-      </div>
-    </div>
+    {{template "save-bar" .}}
   </section>
 {{end}}
 {{define "settings-storage"}}

@@ -5108,6 +5108,9 @@ func TestSettingsSubpageFragmentRenders(t *testing.T) {
 			if !strings.Contains(rec.Body.String(), `id="settings-system"`) {
 				t.Fatal("settings-page system lacks id=settings-system")
 			}
+			if n := strings.Count(rec.Body.String(), ` data-save-bar `); n != 1 {
+				t.Fatalf("settings-page system has %d save bars, want 1", n)
+			}
 		}
 	}
 }
