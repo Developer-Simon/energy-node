@@ -45,7 +45,11 @@ func handleHomeAssistant(manager *auth.Manager, hub *companion.Hub, set features
 			out["catalog"] = usersCatalog()
 		}
 		if user.HAUserID != "" {
-			me := map[string]any{"name": user.DisplayName, "ha_admin": false}
+			name := user.DisplayName
+			if name == "" {
+				name = user.Username
+			}
+			me := map[string]any{"name": name, "ha_admin": false}
 			for _, account := range manager.HAAccounts() {
 				if account.HAUserID == user.HAUserID {
 					me["ha_admin"] = account.HAAdmin

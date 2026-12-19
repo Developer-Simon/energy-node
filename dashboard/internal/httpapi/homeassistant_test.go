@@ -231,3 +231,19 @@ func TestHomeAssistantAccountUpdatesRoles(t *testing.T) {
 	}
 	t.Fatal("ha-2 account not found")
 }
+
+// Without a display name from Home Assistant, me.name falls back to the username.
+func TestHomeAssistantMeNameFallsBackToUsername(t *testing.T) {
+	router, _ := newIngressTestRouter(t, &fakeAdmins{})
+	headers := withGroups(ingressHeaders("ha-1", "simon", ""), "system-admin")
+	cookie, _ := haIngressLogin(t, router, headers)
+
+	out := decodeHomeAssistant(t, haIngressCall(router, http.MethodGet, "/api/v1/homeassistant", "", headers, cookie, ""))
+	me, ok := out["me"].(map[string]any)
+	if !ok {
+		t.Fatalf("me missing: %v", out)
+	}
+	if me["name"] != "simon" {
+		t.Fatalf("me.name = %v, want the username simon", me["name"])
+	}
+}
