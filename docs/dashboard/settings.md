@@ -35,6 +35,16 @@ The Appearance and Learning features pages keep their earlier versions under
 **Settings revisions** at the bottom. The list of bundled libraries with their
 licences is at the bottom of every settings page.
 
+## Saving
+
+Appearance, History and Learning features share one save bar. It appears at the
+bottom with the first change and stays while you switch between the three pages.
+Tap the bar to see each changed setting with its old and new value. **Discard**
+puts the saved values back, **Save** stores only the settings you changed. The
+System page uses the same bar for its own settings. Choices that belong to this
+browser or take effect at once, such as the navigation style or the exchange
+mode, do not appear in the bar.
+
 ## Pages
 
 | Page | Tabs | What you set there |

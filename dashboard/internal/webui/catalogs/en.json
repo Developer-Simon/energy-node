@@ -4932,7 +4932,6 @@
   "settings.runtime_status.show": "Show the system status in the header",
   "settings.runtime_status.title": "System status",
   "settings.saved": "Settings saved.",
-  "settings.saving": "Saving ...",
   "settings.session.title": "Sign-in",
   "settings.stale.decrease": "Shorter",
   "settings.stale.increase": "Longer",

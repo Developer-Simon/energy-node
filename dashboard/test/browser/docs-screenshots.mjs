@@ -629,7 +629,7 @@ async function all() {
     await s.page.locator('#settings-panel [role="tab"][aria-controls="settings-display"]').click();
     await s.page.waitForTimeout(1000);
     await s.page.locator('#settings-display').getByText(label, { exact: true }).first().click();
-    await s.page.locator('#settings-save').click();
+    await s.page.locator('[data-save-bar-save]:visible').click();
     await s.page.waitForTimeout(2500);
     await s.page.goto(`${args.url}/`, { waitUntil: 'networkidle' });
     await s.page.waitForTimeout(2500);
@@ -981,7 +981,7 @@ async function learningShot(name, width, height, run) {
   if (!want(name)) return;
   const s = await session(width, height);
   // Warnmeldungen und die schwebende Aktionsleiste stoeren in allen Lernbildern.
-  const hide = '.notification-toasts, .energy-actionbar-dock { display: none !important; }';
+  const hide = '.notification-toasts, .energy-actionbar-dock, .sb-dock { display: none !important; }';
   await s.ctx.addInitScript((css) => {
     document.addEventListener('DOMContentLoaded', () => {
       const st = document.createElement('style');
