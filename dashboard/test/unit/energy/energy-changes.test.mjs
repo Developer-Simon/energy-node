@@ -220,3 +220,20 @@ test('merge: Felder der Interpretation folgen derselben Regel', () => {
   assert.equal(result.interpretation.surplus_threshold_w, 900);
   assert.equal(result.interpretation.import_threshold_w, 2000);
 });
+
+test('eine leere Gruppenrolle ist keine Änderung', () => {
+  const { changes } = loadModel();
+  const members = { devices: [], groups: [] };
+  const saved = state({ groups: { g1: { label: 'Keller', members } } });
+  const current = state({ groups: { g1: { label: 'Keller', members, role: '' } } });
+  assert.deepEqual(changes(saved, current, names), []);
+});
+
+test('merge: ein Entwurf, der sich nur durch eine leere Gruppenrolle unterscheidet, folgt dem Server', () => {
+  const { merge } = loadModel();
+  const members = { devices: [], groups: [] };
+  const saved = state({ groups: { g1: { label: 'Keller', members } } });
+  const draft = state({ groups: { g1: { label: 'Keller', members, role: '' } } });
+  const fresh = state({ groups: { g1: { label: 'Keller', members } } });
+  assert.deepEqual(merge(saved, draft, fresh).groups, { g1: { label: 'Keller', members } });
+});

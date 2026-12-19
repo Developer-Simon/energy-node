@@ -93,9 +93,13 @@
     return !sameIds(a.devices || [], b.devices || []) || !sameIds(a.groups || [], b.groups || []);
   };
 
+  // A group as payload() sends it: a falsy role is dropped, so an empty role
+  // and no role are the same group.
+  const groupForCompare = (group) => (group && group.role ? group : (group && { label: group.label, members: group.members }));
+
   // Everything of a category or group except its name and, for groups, its members.
   const restOf = (item, isGroup) => {
-    const { label, ...rest } = item || {};
+    const { label, ...rest } = (isGroup ? groupForCompare(item) : item) || {};
     if (isGroup) delete rest.members;
     return stable(rest);
   };
@@ -199,9 +203,10 @@
   // Picks one unit (a row, a field, a category or a group). The local draft
   // wins only when it differs from the saved value and the server still
   // equals the saved value. Otherwise the server value counts.
-  const pickUnit = (id, saved, draft, fresh, ids, result) => {
-    const localChanged = stable(has(draft, id) ? draft[id] : undefined) !== stable(has(saved, id) ? saved[id] : undefined);
-    const serverChanged = stable(has(fresh, id) ? fresh[id] : undefined) !== stable(has(saved, id) ? saved[id] : undefined);
+  const pickUnit = (id, saved, draft, fresh, ids, result, norm = (value) => value) => {
+    const valueOf = (source) => (has(source, id) ? norm(source[id]) : undefined);
+    const localChanged = stable(valueOf(draft)) !== stable(valueOf(saved));
+    const serverChanged = stable(valueOf(fresh)) !== stable(valueOf(saved));
     const source = localChanged && !serverChanged ? draft : fresh;
     if (has(source, id) && ids.includes(id)) result[id] = clone(source[id]);
   };
@@ -230,7 +235,7 @@
     }
     const groupIds = union(local.groups, server.groups);
     for (const id of groupIds) {
-      pickUnit(id, before.groups, local.groups, server.groups, groupIds, result.groups);
+      pickUnit(id, before.groups, local.groups, server.groups, groupIds, result.groups, groupForCompare);
     }
     return result;
   };
