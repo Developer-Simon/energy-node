@@ -76,68 +76,10 @@
     </div>
   </div>
 
-  <div class="setting-card users-section users-pair" data-tour="companion" x-show="tab === 'accounts'" x-transition:enter="users-create-enter" x-transition:enter-start="users-create-enter-start" x-transition:enter-end="users-create-enter-end"
-    x-data="{ stage() { return this.pairingCode ? 'code' : this.pairingStage(); } }">
-    <div class="users-section-head">
-      <h3 class="setting-card-title">{{t "users.ha.title"}}</h3>
-      <span class="users-tag" x-bind:class="{ 'users-tag--on': stage() === 'paired', 'users-tag--warn': stage() === 'code' }"
-        x-text="stage() === 'paired' ? $t('users.ha.tag.paired') : (stage() === 'code' ? $t('users.ha.tag.waiting') : $t('users.ha.tag.unpaired'))"></span>
-    </div>
-    <div class="users-pair-stage">
-      <template x-if="stage() === 'none'" x-transition:enter="users-pair-enter" x-transition:enter-start="users-pair-enter-start" x-transition:enter-end="users-pair-enter-end" x-transition:leave="users-pair-enter" x-transition:leave-start="users-pair-enter-end" x-transition:leave-end="users-pair-enter-start">
-        <div class="users-pair-st">
-          <p class="setting-note">{{t "users.ha.unpaired"}}</p>
-          <div class="users-actions">
-            <button type="button" class="users-btn users-btn--primary" x-bind:disabled="saving !== ''" x-on:click="createPairingCode()">{{t "users.ha.generate"}}</button>
-          </div>
-        </div>
-      </template>
-      <template x-if="stage() === 'code'" x-transition:enter="users-pair-enter" x-transition:enter-start="users-pair-enter-start" x-transition:enter-end="users-pair-enter-end" x-transition:leave="users-pair-enter" x-transition:leave-start="users-pair-enter-end" x-transition:leave-end="users-pair-enter-start">
-        <div class="users-pair-st" x-data="{ on: false }" x-init="requestAnimationFrame(() => requestAnimationFrame(() => on = true))">
-          <p class="setting-note" x-text="$t('users.ha.code_valid', {time: Math.floor(pairingRemaining / 60) + ':' + String(pairingRemaining % 60).padStart(2, '0')})"></p>
-          <div class="users-code" x-bind:class="{ 'is-in': on }">
-            <template x-for="g in [0, 1, 2]" x-bind:key="g">
-              <span class="users-code-group">
-                <template x-for="(ch, i) in [...pairingCode.replace(/-/g, '')].slice(g * 4, g * 4 + 4)" x-bind:key="g * 4 + i">
-                  <span class="users-code-char" x-bind:style="{ transitionDelay: ((g * 4 + i) * 35) + 'ms' }" x-text="ch"></span>
-                </template>
-              </span>
-            </template>
-          </div>
-          <div class="users-bar"><i x-bind:style="{ transform: 'scaleX(' + (pairingRemaining / 600) + ')' }"></i></div>
-          <ol class="users-steps">
-            <li>{{t "users.ha.step1"}}</li>
-            <li>{{t "users.ha.step2"}}</li>
-          </ol>
-          <div class="users-actions">
-            <button type="button" class="users-btn" x-on:click="copyPairingCode()" x-text="copyLabel"></button>
-            <button type="button" class="users-btn users-btn--ghost" x-bind:disabled="saving !== ''" x-on:click="dropPairingCode()">{{t "users.ha.drop"}}</button>
-          </div>
-        </div>
-      </template>
-      <template x-if="stage() === 'paired'" x-transition:enter="users-pair-enter" x-transition:enter-start="users-pair-enter-start" x-transition:enter-end="users-pair-enter-end" x-transition:leave="users-pair-enter" x-transition:leave-start="users-pair-enter-end" x-transition:leave-end="users-pair-enter-start">
-        <div class="users-pair-st">
-          <p class="setting-note" x-text="$t('users.ha.paired_info', {date: companion.paired_at ? new Date(companion.paired_at).toLocaleDateString() : '', seen: companion.last_seen_at ? new Date(companion.last_seen_at).toLocaleString() : $t('users.ha.never_seen')})"></p>
-          <div class="users-line" data-tour="companion-http">
-            <span class="users-line-text">
-              <span>{{t "users.ha.http_actions.label"}}</span>
-              <span class="users-line-note">{{t "users.ha.http_actions.note"}}</span>
-            </span>
-            <label class="settings-toggle">
-              <input type="checkbox" role="switch" aria-label="{{t "users.ha.http_actions.label"}}" x-bind:checked="companionHTTP" x-bind:disabled="saving !== '' || !companionHTTPEditable" x-on:change="saveCompanionHTTP($event.target.checked)">
-              <span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span>
-            </label>
-          </div>
-          <p class="users-ha-note users-ha-note--warn" x-show="companionHTTP">{{t "users.ha.http_actions.warn"}}</p>
-          <p class="users-ha-note" x-show="!companionHTTPEditable">{{t "users.ha.http_actions.locked"}}</p>
-          <div class="users-actions">
-            <button type="button" class="users-btn" x-bind:disabled="saving !== ''" x-on:click="createPairingCode()">{{t "users.ha.repair"}}</button>
-            <span class="users-grow"></span>
-            <button type="button" class="users-btn users-btn--ghost users-btn--danger" x-bind:disabled="saving !== ''" x-on:click="unpair()">{{t "users.ha.unpair"}}</button>
-          </div>
-        </div>
-      </template>
-    </div>
+  <div class="setting-card users-section" x-show="tab === 'accounts'">
+    <div class="users-section-head"><h3 class="setting-card-title">Home Assistant</h3></div>
+    <p class="setting-note">{{t "users.ha.moved"}}</p>
+    <div class="users-actions"><button type="button" class="users-btn" x-on:click="activeSettingsPage = 'homeassistant'">{{t "homeassistant.open"}}</button></div>
   </div>
 
   <div class="setting-card users-section" data-tour="sessions" x-show="tab === 'sessions'" x-transition:enter="users-create-enter" x-transition:enter-start="users-create-enter-start" x-transition:enter-end="users-create-enter-end">

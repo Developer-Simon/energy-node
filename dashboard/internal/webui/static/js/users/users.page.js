@@ -29,11 +29,6 @@
   const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
   // How long the "saved" note shows in a card head.
   const SAVED_MS = 1800;
-  // The pairing code is shown with a 1 s countdown; the list is reloaded
-  // every PAIRING_RELOAD_TICKS seconds while it is open.
-  const PAIRING_RELOAD_TICKS = 3;
-  // How long the copy button shows "Copied".
-  const COPIED_MS = 1800;
   // Collapse time of a removed row (spec section 8: 240 to 260 ms). With
   // prefers-reduced-motion the row only fades, so the wait is shorter.
   const LEAVE_MS = 260;
@@ -47,11 +42,6 @@
     : LEAVE_MS);
 
   const sortedRoles = (roles) => [...(roles || [])].sort();
-  // Whole seconds left until an ISO time, 0 when it is past or unreadable.
-  const secondsUntil = (iso) => {
-    const seconds = Math.ceil((Date.parse(iso) - Date.now()) / 1000);
-    return Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
-  };
   const sameRoles = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const enc = (name) => encodeURIComponent(name);
 
@@ -83,33 +73,11 @@
     haAccounts: [],
     // The presets for Home Assistant accounts {admin, user}, null until set.
     haRoles: null,
-    // Companion pairing state from GET /api/v1/users: {paired, ...}.
-    companion: {paired: false},
-    // Open pairing code, '' when none is shown.
-    pairingCode: '',
-    // ISO time the open code expires, null when none.
-    pairingExpiresAt: null,
-    // Seconds left on the open code.
-    pairingRemaining: 0,
-    // Id of the 1 s countdown timer while a code is shown, else null.
-    pairingTimer: null,
-    // True for a short time after the code was copied.
-    pairingCopied: false,
-    // Companion state when the shown code was created: paired or not, and paired_at.
-    pairingWasPaired: false,
-    pairingBaseline: null,
-    // Id of the timer that clears pairingCopied, else null.
-    pairingCopiedTimer: null,
     // The guest preset card and the two Home Assistant preset cards. Their
     // roles are guest_roles and ha_roles.
     presets: [],
     // Whether guests may sign in, from guest_access in GET /api/v1/users.
     guestAccess: true,
-    // Whether Home Assistant users may use HTTPS actions over plain HTTP, from
-    // companion_http in GET /api/v1/users, and whether this session may change it
-    // (companion_http_editable, true only over HTTPS).
-    companionHTTP: false,
-    companionHTTPEditable: false,
     migrationNotice: false,
     // Unsaved state per card id: {roles, disabled}. Survives switching cards.
     drafts: {},
@@ -145,8 +113,6 @@
         if (!keepPolicyDraft) this.policyDraft = this.policy.min_length;
         this.presets = [{id: GUEST_PRESET_ID, roles: sortedRoles(body.guest_roles)}];
         this.guestAccess = body.guest_access !== false;
-        this.companionHTTP = body.companion_http === true;
-        this.companionHTTPEditable = body.companion_http_editable === true;
         this.haRoles = body.ha_roles || null;
         if (this.haRoles) {
           this.presets.push(
@@ -155,19 +121,9 @@
           );
         }
         this.haAccounts = body.ha_accounts || [];
-        this.companion = body.companion || {paired: false};
         this.catalog = body.catalog || [];
         this.self = body.self || '';
         this.migrationNotice = Boolean(body.migration_notice);
-        // A pairing is done when the companion is paired and either was not paired
-        // when the code was created or has a new paired_at. A re-pair of an already
-        // paired companion keeps the code until the new pairing shows up.
-        const pairingDone = this.companion.paired
-          && (!this.pairingWasPaired || (this.companion.paired_at || null) !== this.pairingBaseline);
-        if (this.pairingCode && pairingDone) {
-          this.clearPairingCode();
-          this.$store.toasts.push(t('users.ha.paired_toast'));
-        }
       } catch (error) {
         this.error = error.message;
       } finally {
@@ -178,8 +134,6 @@
     // Stops the timers when the page goes away.
     destroy() {
       this.stopSessionTimer();
-      this.stopPairingTimer();
-      window.clearTimeout(this.pairingCopiedTimer);
     },
 
     // --- identity helpers -------------------------------------------------
@@ -586,140 +540,6 @@
       this.markSaved(GUEST_PRESET_ID);
       await this.loadSessions();
       return true;
-    },
-
-    // Switches the companion HTTP opt-in on or off. The switch shows the new
-    // state at once and goes back to the old one when the request fails. The
-    // session list is not reloaded.
-    async saveCompanionHTTP(enabled) {
-      const previous = !enabled;
-      this.companionHTTP = enabled;
-      this.saving = 'companion-http';
-      let done = false;
-      try {
-        done = await this.action(
-          () => this.send('PUT', '/api/v1/users/companion-http', {enabled}),
-          t(enabled ? 'users.ha.http_actions.saved_on' : 'users.ha.http_actions.saved_off'),
-        );
-      } finally {
-        this.saving = '';
-      }
-      if (!done) {
-        this.companionHTTP = previous;
-        return false;
-      }
-      this.markSaved('companion-http');
-      return true;
-    },
-
-    // --- Home Assistant pairing -------------------------------------------
-
-    // 'code' while a pairing code is shown, 'paired', else 'none'. A code shown
-    // while the companion is still paired is a re-pair in progress.
-    pairingStage() {
-      if (this.pairingCode) return 'code';
-      if (this.companion.paired) return 'paired';
-      return 'none';
-    },
-
-    // The copy button label: 'Copied' for a short time after a copy.
-    get copyLabel() {
-      return this.pairingCopied ? t('users.ha.copied') : t('users.ha.copy');
-    },
-
-    // Asks the server for a new code and counts it down.
-    async createPairingCode() {
-      try {
-        const body = await this.send('POST', '/api/v1/users/companion/pairing-code');
-        this.pairingWasPaired = Boolean(this.companion.paired);
-        this.pairingBaseline = this.companion.paired_at || null;
-        this.pairingCode = body.code;
-        this.pairingExpiresAt = body.expires_at;
-        this.pairingRemaining = secondsUntil(body.expires_at);
-        this.startPairingTimer();
-        return true;
-      } catch (error) {
-        this.$store.toasts.push(error.message, 'critical');
-        return false;
-      }
-    },
-
-    // Discards the shown code. The server drops it too, so a later pairing
-    // with the same code fails.
-    async dropPairingCode() {
-      this.clearPairingCode();
-      try {
-        await this.send('DELETE', '/api/v1/users/companion/pairing-code');
-        return true;
-      } catch (error) {
-        this.$store.toasts.push(error.message, 'critical');
-        return false;
-      }
-    },
-
-    // Ends the pairing after a confirm. The Home Assistant accounts stay.
-    async unpair() {
-      const confirmed = await this.$store.modal.confirm({
-        title: t('users.ha.unpair_title'),
-        body: t('users.ha.unpair_body'),
-        confirmLabel: t('users.ha.unpair'),
-        danger: true,
-      });
-      if (!confirmed) return false;
-      this.clearPairingCode();
-      return this.action(
-        () => this.send('DELETE', '/api/v1/users/companion'),
-        t('users.ha.unpaired_toast'),
-      );
-    },
-
-    // Copies the shown code. False when there is no code or the clipboard
-    // is not available (it needs HTTPS or localhost).
-    async copyPairingCode() {
-      if (!this.pairingCode) return false;
-      try {
-        await navigator.clipboard.writeText(this.pairingCode);
-      } catch (error) {
-        return false;
-      }
-      this.pairingCopied = true;
-      window.clearTimeout(this.pairingCopiedTimer);
-      this.pairingCopiedTimer = window.setTimeout(() => {
-        this.pairingCopied = false;
-        this.pairingCopiedTimer = null;
-      }, COPIED_MS);
-      return true;
-    },
-
-    // One tick per second: counts the code down, reloads the list every few
-    // seconds and drops the code when its time is up.
-    pairingTick() {
-      this.pairingRemaining = Math.max(0, this.pairingRemaining - 1);
-      if (this.pairingRemaining === 0) {
-        this.clearPairingCode();
-        this.$store.toasts.push(t('users.ha.code_expired'));
-        return;
-      }
-      if (this.pairingRemaining % PAIRING_RELOAD_TICKS === 0) this.load();
-    },
-
-    startPairingTimer() {
-      this.stopPairingTimer();
-      this.pairingTimer = window.setInterval(() => this.pairingTick(), 1000);
-    },
-
-    stopPairingTimer() {
-      if (this.pairingTimer === null) return;
-      window.clearInterval(this.pairingTimer);
-      this.pairingTimer = null;
-    },
-
-    // Forgets the shown code without a request.
-    clearPairingCode() {
-      this.stopPairingTimer();
-      this.pairingCode = '';
-      this.pairingExpiresAt = null;
-      this.pairingRemaining = 0;
     },
 
     // --- sessions tab -----------------------------------------------------
