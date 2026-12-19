@@ -67,6 +67,9 @@ func copyTree(src, dst string, skip map[string]bool) error {
 			}
 			return nil
 		}
+		if !d.IsDir() && isTempFile(d.Name()) {
+			return nil
+		}
 		target := filepath.Join(dst, rel)
 		switch {
 		case d.IsDir():
@@ -109,7 +112,7 @@ func verifyTree(src, dst string, skip map[string]bool) error {
 			}
 			return nil
 		}
-		if d.IsDir() {
+		if d.IsDir() || isTempFile(d.Name()) {
 			return nil
 		}
 		if !d.Type().IsRegular() {
@@ -124,6 +127,12 @@ func verifyTree(src, dst string, skip map[string]bool) error {
 		}
 		return nil
 	})
+}
+
+// isTempFile reports whether name is a hidden file. Atomic writers create such
+// temp files and rename them away, so a walk must not open them.
+func isTempFile(name string) bool {
+	return strings.HasPrefix(name, ".")
 }
 
 // copyFile writes the content of src to dst with mode 0640 and fsync.

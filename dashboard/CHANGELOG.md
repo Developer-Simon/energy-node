@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.6-pre.21 (2026-12-07)
+## v0.12.7-pre.21 (2026-12-07)
 
 ### Features
 
@@ -102,6 +102,7 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
+- **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)

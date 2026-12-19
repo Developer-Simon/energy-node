@@ -503,7 +503,7 @@ func copyTree(from, to string) error {
 		if d.IsDir() {
 			return os.MkdirAll(dst, 0o700)
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || isTempFile(d.Name()) {
 			return nil
 		}
 		data, err := os.ReadFile(p)

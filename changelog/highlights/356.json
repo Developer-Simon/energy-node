@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Backup und Laufwerksumzug brechen nicht mehr an kurzlebigen temporären Dateien ab"
+  },
+  "en": {
+    "*": "Skip temp files when backing up or moving data"
+  }
+}
