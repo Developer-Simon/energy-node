@@ -40,6 +40,9 @@ mirror="$tmp/mirror"
 [ -f "$mirror/repository.yaml" ] || fail "repository.yaml is not at the mirror root"
 [ ! -e "$mirror/energy_node/repository.yaml" ] || fail "repository.yaml was copied into energy_node/"
 [ ! -e "$mirror/energy_node/release.env" ] || fail "release.env was copied into energy_node/"
+[ -f "$mirror/README.md" ] || fail "README.md is not at the mirror root"
+[ ! -e "$mirror/energy_node/repository-README.md" ] \
+  || fail "repository-README.md was copied into energy_node/"
 for f in config.yaml DOCS.md README.md icon.png logo.png translations/de.yaml translations/en.yaml; do
   [ -f "$mirror/energy_node/$f" ] || fail "missing energy_node/$f"
 done

@@ -5,10 +5,12 @@
 # artifact, like the HACS mirrors written by publish_mirror.sh.
 #
 # The tree written to --mirror-path:
-#   energy_node/          container/addon/ without repository.yaml and release.env,
+#   energy_node/          container/addon/ without repository.yaml,
+#                         repository-README.md and release.env,
 #                         config.yaml with version set to --version
 #   energy_node/CHANGELOG.md  the "## vX.Y.Z" section of the changelog appended
 #   repository.yaml       container/addon/repository.yaml at the mirror root
+#   README.md             container/addon/repository-README.md at the mirror root
 #
 # Nothing is committed, tagged or pushed here. The mirror workflow does that.
 set -euo pipefail
@@ -58,7 +60,7 @@ repo_root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 src="${repo_root}/container/addon"
 changelog="${changelog:-${src}/CHANGELOG.md}"
 
-for required in "${src}/config.yaml" "${src}/repository.yaml"; do
+for required in "${src}/config.yaml" "${src}/repository.yaml" "${src}/repository-README.md"; do
   if [[ ! -f "$required" ]]; then
     echo "error: ${required} not found." >&2
     exit 1
@@ -102,10 +104,10 @@ fi
 
 if [[ "$dry_run" -eq 1 ]]; then
   echo "dry run: would publish ${version} to ${mirror_path}"
-  echo "  energy_node/ from ${src}/ (without repository.yaml, release.env, CHANGELOG.md)"
+  echo "  energy_node/ from ${src}/ (without repository.yaml, repository-README.md, release.env, CHANGELOG.md)"
   echo "  energy_node/config.yaml version \"${version}\""
   echo "  energy_node/CHANGELOG.md gets the v${version} section from ${changelog}"
-  echo "  repository.yaml at ${mirror_path}/"
+  echo "  repository.yaml and README.md at ${mirror_path}/"
   exit 0
 fi
 
@@ -114,7 +116,7 @@ mirror_path="$(cd "$mirror_path" && pwd)"
 dest="${mirror_path}/energy_node"
 
 rsync -a --delete \
-  --exclude repository.yaml --exclude release.env --exclude CHANGELOG.md \
+  --exclude repository.yaml --exclude repository-README.md --exclude release.env --exclude CHANGELOG.md \
   "${src}/" "${dest}/"
 sed -i -E "s/^version: .*/version: \"${version}\"/" "${dest}/config.yaml"
 grep -qx "version: \"${version}\"" "${dest}/config.yaml" \
@@ -124,5 +126,6 @@ if [[ -s "${dest}/CHANGELOG.md" ]]; then echo >> "${dest}/CHANGELOG.md"; fi
 cat "$section_file" >> "${dest}/CHANGELOG.md"
 
 cp "${src}/repository.yaml" "${mirror_path}/repository.yaml"
+cp "${src}/repository-README.md" "${mirror_path}/README.md"
 
 echo "assembled add-on ${version} in ${mirror_path}"
