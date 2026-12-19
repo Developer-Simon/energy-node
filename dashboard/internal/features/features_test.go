@@ -12,14 +12,14 @@ var allFeatures = []Feature{
 	TimezoneEdit, SystemPackages, Example,
 	HAPorts, DeviceServices, LocalUsers, Companion, ListenSettings, UpdateCheck,
 	NodeMetrics, DiscoveryDelete, BrokerEdit, Bridge,
-	BridgeApply, Tailscale, TinyTuya, Automation, MQTTPage, HALogin,
+	BridgeApply, Tailscale, TinyTuya, Automation, MQTTPage, HALogin, HAReturn,
 }
 
 // piOnly: features that only exist on the Pi form (Spec 4.5).
 var piOnly = []Feature{Network, Storage, HostPower, StorageHealth, HAPortsExpert, UpdateInstall, TimezoneEdit, SystemPackages, Example}
 
 // piCompose: features shared by the Pi and compose forms.
-var piCompose = []Feature{HAPorts, DeviceServices, LocalUsers, Companion, ListenSettings, UpdateCheck, NodeMetrics, DiscoveryDelete, BrokerEdit, Bridge}
+var piCompose = []Feature{HAPorts, DeviceServices, LocalUsers, Companion, ListenSettings, UpdateCheck, NodeMetrics, DiscoveryDelete, BrokerEdit, Bridge, HAReturn}
 
 // want returns a map with every feature set to false, then the given
 // features set to true.

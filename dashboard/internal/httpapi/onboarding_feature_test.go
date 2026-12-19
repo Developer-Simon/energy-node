@@ -46,8 +46,10 @@ func TestOnboardingAdminWithoutUserManagement(t *testing.T) {
 	}
 	auth.SetFeatureCheck(func(f string) bool { return f != "local_users" })
 	t.Cleanup(func() { auth.SetFeatureCheck(nil) })
-	if got := onboardingRoleOf(admin); got != onboardingRoleAdmin {
-		t.Fatalf("without user management: role %q, want admin", got)
+	// user_management now exists on every form, so the local_users check no
+	// longer removes it: the system-actions account stays a user.
+	if got := onboardingRoleOf(admin); got != onboardingRoleUser {
+		t.Fatalf("with local_users off: role %q, want user", got)
 	}
 	if got := onboardingRoleOf(auth.User{Roles: []string{auth.RoleViewOverview}}); got != onboardingRoleUser {
 		t.Fatalf("plain user: role %q, want user", got)
