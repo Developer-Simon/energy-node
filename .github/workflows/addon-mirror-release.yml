@@ -1,7 +1,7 @@
 name: Add-on Mirror Release
 
 # Publishes the Energy Node add-on to its public add-on repository
-# (Developer-Simon/energy-node-addon, see container/addon/release.env). It runs
+# (Developer-Simon/energy-node-ha, see container/addon/release.env). It runs
 # scripts/release/publish_addon_mirror.sh on the tree of an existing release
 # tag. Manual only: a release is a decision, not a side effect of a merge.
 #
