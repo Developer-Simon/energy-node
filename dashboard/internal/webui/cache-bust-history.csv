@@ -1,4 +1,11 @@
 version,date,asset,v,note
+v0.12.7-pre.26,2026-12-19,css/homeassistant.css,1,
+v0.12.7-pre.26,2026-12-19,js/onboarding/onboarding-steps.js,5,
+v0.12.7-pre.26,2026-12-19,js/settings/ha-model.js,1,
+v0.12.7-pre.26,2026-12-19,js/settings/homeassistant.page.js,1,
+v0.12.7-pre.26,2026-12-19,js/settings/mqtt.page.js,16,
+v0.12.7-pre.26,2026-12-19,js/settings/settings.page.js,50,
+v0.12.7-pre.26,2026-12-19,js/users/users.page.js,6,
 v0.12.7-pre.25,2026-12-19,css/manager.css,58,
 v0.12.7-pre.25,2026-12-19,css/performance.css,6,
 v0.12.7-pre.25,2026-12-19,css/settings-controls.css,24,
