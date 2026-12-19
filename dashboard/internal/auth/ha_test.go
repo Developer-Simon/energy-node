@@ -391,6 +391,25 @@ func TestIngressSessionNeedsNoPairing(t *testing.T) {
 	}
 }
 
+// TestIngressSessionUsesRoleDefaultsWithoutPairing: without a companion no
+// ha_roles exist yet, the ingress user still gets the defaults.
+func TestIngressSessionUsesRoleDefaultsWithoutPairing(t *testing.T) {
+	m := mustManager(t, filepath.Join(t.TempDir(), "users.json"), "", "")
+	for _, tc := range []struct {
+		id    string
+		admin bool
+		want  []string
+	}{{"ha-1", true, defaultHAAdminRoles()}, {"ha-2", false, defaultHAUserRoles()}} {
+		session, err := m.IngressSession(HAIdentity{UserID: tc.id, Username: tc.id, Admin: tc.admin})
+		if err != nil {
+			t.Fatalf("IngressSession: %v", err)
+		}
+		if !reflect.DeepEqual(session.User.Roles, Normalize(tc.want)) {
+			t.Fatalf("admin=%v: roles = %v, want %v", tc.admin, session.User.Roles, Normalize(tc.want))
+		}
+	}
+}
+
 // TestIngressSessionRefusesDisabledAccount: a disabled account gets no session.
 func TestIngressSessionRefusesDisabledAccount(t *testing.T) {
 	m := mustManager(t, filepath.Join(t.TempDir(), "users.json"), "", "")

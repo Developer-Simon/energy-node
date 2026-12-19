@@ -85,10 +85,14 @@ func (m *Manager) CompanionSession(id HAIdentity) (Session, error) {
 
 // IngressSession creates a session for a Home Assistant user who came in
 // through the add-on ingress. Same account handling as CompanionSession,
-// without the pairing check.
+// without the pairing check. Without a pairing there are no role defaults yet,
+// so the first ingress user creates them.
 func (m *Manager) IngressSession(id HAIdentity) (Session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.haRoles == nil {
+		m.haRoles = &haRolesFile{Admin: defaultHAAdminRoles(), User: defaultHAUserRoles()}
+	}
 	return m.haSessionLocked(id, ViaIngress)
 }
 
