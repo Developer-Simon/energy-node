@@ -59,7 +59,9 @@
     },
   });
 
-  document.addEventListener('alpine:init', () => {
-    window.Alpine.data('saveBar', saveBar);
-  });
+  // The script loads lazily, often after Alpine has started, so alpine:init
+  // may already be past. Register at once in that case.
+  const register = () => { window.Alpine.data('saveBar', saveBar); };
+  if (window.Alpine) register();
+  else document.addEventListener('alpine:init', register, { once: true });
 })();

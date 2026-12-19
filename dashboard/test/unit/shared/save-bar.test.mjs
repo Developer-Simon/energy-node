@@ -10,7 +10,7 @@ import { jsPath } from '../../helpers/paths.mjs';
 
 const source = fs.readFileSync(jsPath('save-bar.js'), 'utf8');
 
-function load(pageSource) {
+function load(pageSource, { dispatch = true } = {}) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'http://localhost/' });
   installI18n(dom.window);
   const factories = {};
@@ -20,11 +20,16 @@ function load(pageSource) {
     magic: () => {},
   };
   vm.runInContext(source, dom.getInternalVMContext());
-  dom.window.document.dispatchEvent(new dom.window.Event('alpine:init'));
+  if (dispatch) dom.window.document.dispatchEvent(new dom.window.Event('alpine:init'));
   return { factories, window: dom.window };
 }
 
 const change = (key) => ({ key, label: key, from: 'a', to: 'b' });
+
+test('registers the component when Alpine already runs and no alpine:init follows', () => {
+  const { factories } = load(null, { dispatch: false });
+  assert.equal(typeof factories.saveBar, 'function');
+});
 
 test('two changes open the bar with the count and the default note', () => {
   const bar = load().factories.saveBar();
