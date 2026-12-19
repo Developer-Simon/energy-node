@@ -1,27 +1,27 @@
 # Energy Node
 
-**Solar, Batterie und Verbraucher im Blick, direkt in der Seitenleiste von Home Assistant.**
+**Solar, batteries and loads at a glance, right in your Home Assistant sidebar.**
 
-![Die Übersicht des Energy Node](https://developer-simon.github.io/energy-node/images/dashboard-overview.png)
+![The Energy Node overview](https://developer-simon.github.io/energy-node/images/dashboard-overview.png)
 
-## Das bekommst du
+## What you get
 
-- **Übersicht** mit Energiefluss, Eigenversorgung und Batteriestand, mit Karten, die du selbst anordnest
-- **Energiebilanz, Statistik und Effizienz** über Stunden, Tage und Monate
-- **Automationen und Szenarien**, die aus deinen Messwerten lernen
-- **Gerätekarte, Überwachung und Diagnose** für alles, was Werte liefert
+- **Overview** with energy flow, self-sufficiency and battery level, with cards you arrange yourself
+- **Energy balance, statistics and efficiency** over hours, days and months
+- **Automations and scenarios** that learn from your readings
+- **Device map, monitoring and diagnostics** for everything that delivers values
 
-## Bevor du startest
+## Before you start
 
-Das Add-on ist experimentell und kann sich noch ändern.
+The add-on is experimental and may still change.
 
-- Das Mosquitto-Add-on muss installiert sein.
-- Geräte kommen nur über MQTT an. Geräte aus anderen Home-Assistant-Integrationen fehlen in dieser Stufe.
-- Die eigenen Gerätedienste für Shelly, Tuya und APsystems sind im Add-on nicht enthalten.
-- Es wird nichts nach Home Assistant zurückgemeldet.
+- The Mosquitto add-on has to be installed.
+- Devices arrive over MQTT only. Devices from other Home Assistant integrations are missing at this stage.
+- The device services for Shelly, Tuya and APsystems are not part of the add-on.
+- Nothing is reported back to Home Assistant.
 
-## Mehr erfahren
+## Learn more
 
-- [Anleitung zum Add-on](DOCS.md): Anmeldung, Seitenleiste und Optionen
-- [Dokumentation von Energy Node](https://developer-simon.github.io/energy-node/): alle Seiten des Dashboards
-- [Quellcode und Fehler melden](https://github.com/Developer-Simon/energy-node)
+- [Add-on guide](DOCS.md): sign in, sidebar and options
+- [Energy Node documentation](https://developer-simon.github.io/energy-node/): all pages of the dashboard
+- [Source code and bug reports](https://github.com/Developer-Simon/energy-node)

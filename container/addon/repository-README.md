@@ -27,7 +27,7 @@ The add-on is **experimental** and may still change. It runs on amd64 and aarch6
 ## Documentation
 
 - [Energy Node documentation](https://developer-simon.github.io/energy-node/), a separate page for the add-on will follow
-- [Add-on guide](energy_node/DOCS.md) (German)
+- [Add-on guide](energy_node/DOCS.md)
 
 ## Pull requests and issues
 
