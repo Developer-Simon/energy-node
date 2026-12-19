@@ -19,6 +19,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/dataflow"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/diagnostics"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/localize"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/mqttclient"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
@@ -648,7 +649,7 @@ func TestHealthVersionDefaultsToDev(t *testing.T) {
 func TestHealthReportsServiceLiveness(t *testing.T) {
 	a := nodeagent.New(nodeagent.Options{NodeID: "energy_node"})
 	a.SetServiceCatalog([]string{"apsystems"}, map[string]appconfig.ServicePoll{"apsystems": {PollIntervalS: 60, DiagnosticPollMultiplier: 10}})
-	h := handleHealth(nil, nil, nil, a, nil, time.Now(), "test", time.Now)
+	h := handleHealth(nil, nil, nil, a, nil, time.Now(), "test", features.FormPi, time.Now)
 	rec := httptest.NewRecorder()
 	h(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
 	var body map[string]any
@@ -2896,7 +2897,7 @@ func TestEntityCommandObserverSkippedWhenPublishFails(t *testing.T) {
 
 func TestHealthCarriesIssuesAndLevel(t *testing.T) {
 	disconnected := fakeMQTTStatusProvider{status: mqttclient.Status{Connected: false}}
-	h := handleHealth(nil, nil, disconnected, nil, nil, time.Now(), "test", time.Now)
+	h := handleHealth(nil, nil, disconnected, nil, nil, time.Now(), "test", features.FormPi, time.Now)
 	rec := httptest.NewRecorder()
 	h(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
 	var body struct {
@@ -2917,7 +2918,7 @@ func TestHealthCarriesIssuesAndLevel(t *testing.T) {
 	}
 
 	connected := fakeMQTTStatusProvider{status: mqttclient.Status{Connected: true}}
-	h = handleHealth(nil, nil, connected, nil, nil, time.Now(), "test", time.Now)
+	h = handleHealth(nil, nil, connected, nil, nil, time.Now(), "test", features.FormPi, time.Now)
 	rec = httptest.NewRecorder()
 	h(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
 	var raw map[string]json.RawMessage
@@ -2936,5 +2937,24 @@ func TestHealthCarriesIssuesAndLevel(t *testing.T) {
 	}
 	if string(raw["issues"]) != "[]" {
 		t.Fatalf("issues = %s, want []", raw["issues"])
+	}
+}
+
+func TestHealthNamesTheForm(t *testing.T) {
+	reg := registry.New()
+	piRouter := NewRouterWithDependencies(reg, nil, nil, nil, nil, nil, nil, nil, RouterDependencies{})
+	rec := httptest.NewRecorder()
+	piRouter.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	if !strings.Contains(rec.Body.String(), `"form":"pi"`) {
+		t.Fatalf("health without a feature set: %s", rec.Body.String())
+	}
+
+	addonRouter := NewRouterWithDependencies(reg, nil, nil, nil, nil, nil, nil, nil, RouterDependencies{
+		FeatureSet: features.Build(features.Inputs{Form: features.FormAddon}),
+	})
+	rec = httptest.NewRecorder()
+	addonRouter.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	if !strings.Contains(rec.Body.String(), `"form":"addon"`) {
+		t.Fatalf("health with the add-on set: %s", rec.Body.String())
 	}
 }

@@ -387,12 +387,19 @@ env_start_dashboard() {
     CURL_INSECURE=()
   fi
   COMPANION_BASE="https://127.0.0.1:$COMPANION_PORT"
+  SECURE_HEADER="X-Forwarded-Proto: https"
+  # Form addon: das Dashboard nimmt nur Anfragen des Ingress-Proxys an. Hier ist
+  # das 127.0.0.1, deshalb auch die Adresse statt localhost (sonst ggf. ::1).
+  if [[ "${FORM:-${ENERGY_NODE_FORM:-}}" == "addon" ]]; then
+    BASE="${BASE/localhost/127.0.0.1}"
+  fi
   (
     cd "$DASHBOARD_DIR" || exit 1
     export ENERGY_NODE_COMPANION_PORT="$COMPANION_PORT"
     if [[ -n "${FORM:-}" ]]; then
       export ENERGY_NODE_FORM="$FORM"
     fi
+    export ENERGY_NODE_INGRESS_PEER="${ENERGY_NODE_INGRESS_PEER:-127.0.0.1}"
     if [[ "${UPDATES:-0}" == "1" ]]; then
       export ENERGY_NODE_UPDATES_API_BASE="http://127.0.0.1:$UPDATES_API_PORT"
     fi
@@ -451,12 +458,21 @@ env_wait_dashboard() {
   return 1
 }
 
-# Admin-Login: setzt COOKIES und ADMIN_CSRF.
+# Admin-Login: setzt COOKIES und ADMIN_CSRF. In der Form addon gibt es keine
+# lokale Anmeldung: SECURE_HEADER zeigt dann auf eine Datei mit den Kopfzeilen,
+# die der Ingress-Proxy fuer einen HA-Admin setzt (curl -H @datei).
 env_login() {
   COOKIES="$WORK/cookies.txt"
-  curl -sf ${CURL_INSECURE[@]+"${CURL_INSECURE[@]}"} -m 5 -c "$COOKIES" -H "$SECURE_HEADER" -H 'Content-Type: application/json' \
-    -X POST "$BASE/api/v1/auth/login" \
-    -d "{\"username\":\"admin\",\"password\":\"$PASSWORD\"}" > /dev/null || return 1
+  if [[ "${FORM:-${ENERGY_NODE_FORM:-}}" == "addon" ]]; then
+    printf '%s\n' "X-Forwarded-Proto: https" "X-Remote-User-Id: smoke-admin" \
+      "X-Remote-User-Name: admin" "X-Remote-User-Groups: system-admin" > "$WORK/ingress-headers" || return 1
+    SECURE_HEADER="@$WORK/ingress-headers"
+    curl -sf -m 5 -c "$COOKIES" -H "$SECURE_HEADER" -o /dev/null "$BASE/api/v1/auth/session" || return 1
+  else
+    curl -sf ${CURL_INSECURE[@]+"${CURL_INSECURE[@]}"} -m 5 -c "$COOKIES" -H "$SECURE_HEADER" -H 'Content-Type: application/json' \
+      -X POST "$BASE/api/v1/auth/login" \
+      -d "{\"username\":\"admin\",\"password\":\"$PASSWORD\"}" > /dev/null || return 1
+  fi
   # shellcheck disable=SC2034
   ADMIN_CSRF="$(api "$BASE/api/v1/auth/session" | python3 -c 'import json,sys; print(json.load(sys.stdin)["csrf_token"])')" || return 1
 }

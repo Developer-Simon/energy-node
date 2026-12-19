@@ -53,6 +53,26 @@
           "notify_persistent": "Automation notifications appear in Home Assistant notifications. The energy_node_notification event is always fired."
         }
       },
+      "init_addon": {
+        "title": "Energy Node Companion",
+        "description": "This dashboard is an add-on and brings its own sidebar entry. History or energy statistics must stay on.",
+        "data": {
+          "history": "Supply history",
+          "stats": "Supply energy statistics",
+          "panel_title": "Name in the sidebar",
+          "panel_icon": "Icon in the sidebar",
+          "pairing_code": "Pairing code",
+          "notify_persistent": "Create persistent notifications"
+        },
+        "data_description": {
+          "history": "Fills gaps in the dashboard's history charts from the recorder.",
+          "stats": "Sends hourly energy per role from the long-term statistics, so the dashboard can show days, months and years.",
+          "panel_title": "Empty uses Energy Node.",
+          "panel_icon": "Empty uses the solar icon.",
+          "pairing_code": "Create the code in the dashboard under Settings, Users, Home Assistant. Home Assistant users can then sign in to the dashboard.",
+          "notify_persistent": "Automation notifications appear in Home Assistant notifications. The energy_node_notification event is always fired."
+        }
+      },
       "stats": {
         "title": "Energy statistics",
         "description": "Pick an energy meter per role if you have one. A meter is more exact and reaches further back. Empty uses the power sensor of Energy Node. Wallbox and heat pump work the same way once they are assigned in Energy Node.",

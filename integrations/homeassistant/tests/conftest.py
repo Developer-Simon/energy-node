@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_socket
@@ -36,6 +37,13 @@ def enable_marked_sockets(request):
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     yield
+
+
+@pytest.fixture(autouse=True)
+def energy_node_form_is_pi():
+    """Die Companion fragt beim Start die Bauform ab. Ohne Dashboard gilt pi."""
+    with patch("custom_components.energy_node_companion.client.DashboardClient.form", AsyncMock(return_value="pi")):
+        yield
 
 
 # Test data — stored-data shape for coordinator tests (with system_type)

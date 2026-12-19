@@ -731,8 +731,12 @@ func (m *Manager) SetCompanionHTTP(actor string, enabled bool) error {
 // Trusted meldet, ob eine Sitzung mit diesem Transportweg Aktionen ausführen darf,
 // die Vertrauen brauchen. Lokale Sitzungen über HTTPS sind immer vertrauenswürdig,
 // Companion-Sitzungen nur über HTTPS oder wenn der Schalter für HTTP an ist.
+// Ingress-Sitzungen gelten immer, der Ingress ist der Weg über Home Assistant.
 func (m *Manager) Trusted(session Session, secure bool) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if session.Via == ViaIngress {
+		return true
+	}
 	return secure || (session.Via == ViaCompanion && m.companionHTTP)
 }

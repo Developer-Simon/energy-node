@@ -1,0 +1,4 @@
+configuration:
+  admin_users:
+    name: Admin-Benutzer
+    description: Home-Assistant-Benutzer mit Admin-Rechten im Energy Node. Das ist der Rückweg, falls die Anmeldung über Home Assistant nicht greift.

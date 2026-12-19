@@ -80,6 +80,25 @@ func (m *Manager) CompanionSession(id HAIdentity) (Session, error) {
 	if m.companion == nil {
 		return Session{}, ErrNotPaired
 	}
+	return m.haSessionLocked(id, ViaCompanion)
+}
+
+// IngressSession creates a session for a Home Assistant user who came in
+// through the add-on ingress. Same account handling as CompanionSession,
+// without the pairing check. Without a pairing there are no role defaults yet,
+// so the first ingress user creates them.
+func (m *Manager) IngressSession(id HAIdentity) (Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.haRoles == nil {
+		m.haRoles = &haRolesFile{Admin: defaultHAAdminRoles(), User: defaultHAUserRoles()}
+	}
+	return m.haSessionLocked(id, ViaIngress)
+}
+
+// haSessionLocked upserts the HA account of id, refuses a disabled one and
+// starts a session that came in over via.
+func (m *Manager) haSessionLocked(id HAIdentity, via string) (Session, error) {
 	nowValue := m.now().UTC()
 	account := m.upsertHAAccountLocked(id, nowValue)
 	if account.Disabled {
@@ -90,7 +109,7 @@ func (m *Manager) CompanionSession(id HAIdentity) (Session, error) {
 	if err := m.saveLocked(); err != nil {
 		return Session{}, err
 	}
-	return m.newSessionViaLocked(m.haUserLocked(account), false, ViaCompanion)
+	return m.newSessionViaLocked(m.haUserLocked(account), false, via)
 }
 
 // HAUserChanged übernimmt eine Änderung eines HA-Benutzers. Ist er inaktiv

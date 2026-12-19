@@ -150,8 +150,10 @@ type RouterDependencies struct {
 	ConfigReloader    ConfigReloader
 	ApplyLiveConfig   func(appconfig.Config)
 	// RestartLedger merkt die Dienste mit ausstehendem Neustart, geteilt mit PerformanceDeps.
-	RestartLedger      *RestartLedger
-	Auth               *auth.Manager
+	RestartLedger *RestartLedger
+	Auth          *auth.Manager
+	// Ingress schaltet die Anmeldung über Home Assistant ein (Add-on). nil heisst: aus.
+	Ingress            *IngressOptions
 	SystemActions      SystemActionExecutor
 	DeviceFilter       *devicefilter.Store
 	DeviceActions      DeviceActioner
@@ -346,7 +348,12 @@ func NewRouterWithStorageHealthAndRuntimeCache(reg *registry.Registry, configs *
 }
 
 func NewAuthenticatedRouter(reg *registry.Registry, configs *config.Manager, store *settings.Store, probe tinytuya.Prober, credentialStore *tinytuya.CredentialStore, publisher CommandPublisher, storageProvider storagehealth.Provider, cache runtimecache.StatusProvider, dependencies RouterDependencies) http.Handler {
-	return authMiddleware(dependencies.Auth, store, dependencies.AdminAuthWarningKey, NewRouterWithDependencies(reg, configs, store, probe, credentialStore, publisher, storageProvider, cache, dependencies))
+	localUsers := dependencies.FeatureSet.Has(features.LocalUsers)
+	handler := authMiddleware(dependencies.Auth, store, dependencies.AdminAuthWarningKey, localUsers, NewRouterWithDependencies(reg, configs, store, probe, credentialStore, publisher, storageProvider, cache, dependencies))
+	if dependencies.Ingress != nil {
+		handler = ingressAuth(dependencies.Auth, *dependencies.Ingress, handler)
+	}
+	return handler
 }
 
 func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, store *settings.Store, probe tinytuya.Prober, credentialStore *tinytuya.CredentialStore, publisher CommandPublisher, storageProvider storagehealth.Provider, cache runtimecache.StatusProvider, dependencies RouterDependencies) *http.ServeMux {
@@ -368,7 +375,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	if now == nil {
 		now = func() time.Time { return time.Now().UTC() }
 	}
-	g.HandleFunc("/api/v1/health", handleHealth(cache, storageProvider, dependencies.MQTT, dependencies.NodeAgent, dependencies.ServiceInstalled, dependencies.StartedAt, dependencies.Version, now))
+	g.HandleFunc("/api/v1/health", handleHealth(cache, storageProvider, dependencies.MQTT, dependencies.NodeAgent, dependencies.ServiceInstalled, dependencies.StartedAt, dependencies.Version, dependencies.FeatureSet.Form(), now))
 	g.HandleFunc("/api/v1/runtime-cache", handleRuntimeCache(cache))
 	g.Handle("/static/", webui.Static())
 	g.Handle("/i18n/", webui.I18nScript())
@@ -614,7 +621,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	return g.ServeMux()
 }
 
-func authMiddleware(manager *auth.Manager, store *settings.Store, adminAuthWarningKey string, next http.Handler) http.Handler {
+func authMiddleware(manager *auth.Manager, store *settings.Store, adminAuthWarningKey string, localUsers bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if manager == nil || strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/i18n/") || strings.HasPrefix(r.URL.Path, "/api/v1/auth/") || strings.HasPrefix(r.URL.Path, companionPrefix) {
 			next.ServeHTTP(w, r)
@@ -633,7 +640,7 @@ func authMiddleware(manager *auth.Manager, store *settings.Store, adminAuthWarni
 			}
 		}
 		if r.URL.Path == "/" && r.Method == http.MethodGet {
-			webui.Login(!secureRequest, store, adminAuthWarningKey, manager.CompanionStatus().Paired, manager.GuestAccessEnabled()).ServeHTTP(w, r)
+			webui.Login(!secureRequest, store, adminAuthWarningKey, manager.CompanionStatus().Paired, manager.GuestAccessEnabled(), localUsers).ServeHTTP(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -1471,12 +1478,14 @@ type healthResponse struct {
 	// Level ist der schlimmste Befund: "ok", "warn" oder "bad".
 	Level string `json:"level"`
 	// Issues listet die Befunde, schlimme zuerst. Immer ein Array.
-	Issues        []healthIssue       `json:"issues"`
-	RuntimeCache  runtimecache.Status `json:"runtime_cache"`
-	Version       string              `json:"version"`
-	UptimeSeconds *int64              `json:"uptime_seconds,omitempty"`
-	MQTT          *mqttclient.Status  `json:"mqtt,omitempty"`
-	Storage       map[string]any      `json:"storage"`
+	Issues       []healthIssue       `json:"issues"`
+	RuntimeCache runtimecache.Status `json:"runtime_cache"`
+	Version      string              `json:"version"`
+	// Form nennt die Installationsform: pi, addon oder compose.
+	Form          string             `json:"form"`
+	UptimeSeconds *int64             `json:"uptime_seconds,omitempty"`
+	MQTT          *mqttclient.Status `json:"mqtt,omitempty"`
+	Storage       map[string]any     `json:"storage"`
 	// Features nennt Faehigkeiten, die ueber den Grundbetrieb hinausgehen,
 	// mit ihrer Protokollversion. Der Verlauf-Austausch hat daneben eine
 	// eigene, ausfuehrliche Ankuendigung unter /api/v1/history/exchange -
@@ -1495,7 +1504,7 @@ type nodeStatus struct {
 }
 
 // nodeAgent is threaded through for Task 6/7 (healthResponse.Node).
-func handleHealth(cache runtimecache.StatusProvider, storageProvider storagehealth.Provider, mqttStatus mqttclient.StatusProvider, nodeAgent *nodeagent.Agent, installed func(string) bool, startedAt time.Time, version string, now func() time.Time) http.HandlerFunc {
+func handleHealth(cache runtimecache.StatusProvider, storageProvider storagehealth.Provider, mqttStatus mqttclient.StatusProvider, nodeAgent *nodeagent.Agent, installed func(string) bool, startedAt time.Time, version string, form features.Form, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w)
@@ -1512,6 +1521,7 @@ func handleHealth(cache runtimecache.StatusProvider, storageProvider storageheal
 		response := healthResponse{
 			RuntimeCache: status,
 			Version:      version,
+			Form:         string(form),
 		}
 		issueInput := healthIssueInput{Cache: status, Installed: installed}
 		if !startedAt.IsZero() {

@@ -183,7 +183,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 	}
 	for path, script := range map[string]string{
 		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history/history-export.js?v=3,/static/js/energy/energy-model.js?v=5,/static/js/history/history-chart.js?v=5,/static/js/history/history.js?v=21",
-		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=6,/static/js/shared/settings-field.js?v=1,/static/js/settings/settings.page.js?v=47",
+		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=6,/static/js/shared/settings-field.js?v=1,/static/js/settings/settings.page.js?v=48",
 	} {
 		if !strings.Contains(body, `id="`+path+`"`) {
 			t.Fatalf("page is missing %s", path)
@@ -1219,7 +1219,7 @@ func TestOverviewRejectsHostileForwardedPrefix(t *testing.T) {
 }
 
 func TestLoginPrefixesAuthEndpoints(t *testing.T) {
-	body := renderWithBasePath(t, Login(false, nil, "", false, true), "/node/login")
+	body := renderWithBasePath(t, Login(false, nil, "", false, true, true), "/node/login")
 	if !strings.Contains(body, `<html lang="de" data-base-path="/node" data-theme="mint">`) {
 		t.Fatalf("login page does not publish the base path: %s", body)
 	}
@@ -1233,7 +1233,7 @@ func TestLoginPrefixesAuthEndpoints(t *testing.T) {
 // Without its own icon links the browser falls back to /favicon.ico, which
 // sits behind the session check and answers 401 on the sign-in page.
 func TestLoginLinksTheFaviconBehindTheBasePath(t *testing.T) {
-	body := renderWithBasePath(t, Login(false, nil, "", false, true), "/node/login")
+	body := renderWithBasePath(t, Login(false, nil, "", false, true, true), "/node/login")
 	for _, marker := range []string{
 		`<link rel="icon" href="/node/static/img/favicon.svg" type="image/svg+xml">`,
 		`<link rel="icon" href="/node/static/img/favicon.ico" sizes="any">`,
@@ -1250,7 +1250,7 @@ func TestLoginShowsAdminAuthWarningWhenSet(t *testing.T) {
 		request := httptest.NewRequest("GET", "/", nil)
 		request.AddCookie(&http.Cookie{Name: "lang", Value: lang})
 		recorder := httptest.NewRecorder()
-		Login(false, nil, "login.admin_auth_unavailable", false, true).ServeHTTP(recorder, request)
+		Login(false, nil, "login.admin_auth_unavailable", false, true, true).ServeHTTP(recorder, request)
 		want := `<p class="admin-auth-warning" role="alert">` + html.EscapeString(texts["login.admin_auth_unavailable"]) + `</p>`
 		if body := recorder.Body.String(); !strings.Contains(body, want) {
 			t.Errorf("%s login page does not show the admin auth warning %q", lang, want)
@@ -1260,7 +1260,7 @@ func TestLoginShowsAdminAuthWarningWhenSet(t *testing.T) {
 
 func TestLoginOmitsAdminAuthWarningByDefault(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	Login(false, nil, "", false, true).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+	Login(false, nil, "", false, true, true).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
 	body := recorder.Body.String()
 	if strings.Contains(body, `<p class="admin-auth-warning"`) {
 		t.Fatalf("login page shows an empty admin auth warning: %s", body)
@@ -1269,7 +1269,7 @@ func TestLoginOmitsAdminAuthWarningByDefault(t *testing.T) {
 
 func TestLoginOverHTTPKeepsFormUsableAndRootPathsWithoutPrefix(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	Login(true, nil, "", false, true).ServeHTTP(recorder, httptest.NewRequest("GET", "/login", nil))
+	Login(true, nil, "", false, true, true).ServeHTTP(recorder, httptest.NewRequest("GET", "/login", nil))
 	body := recorder.Body.String()
 	if !strings.Contains(body, "<input name=\"password\" type=\"password\" autocomplete=\"current-password\" required>") {
 		t.Fatalf("login page over HTTP does not render the password form as usable: %s", body)
@@ -1320,7 +1320,7 @@ func TestLoginRendersThemeAttribute(t *testing.T) {
 		t.Fatal(err)
 	}
 	recorder := httptest.NewRecorder()
-	Login(false, store, "", false, true).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+	Login(false, store, "", false, true, true).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
 	if !strings.Contains(recorder.Body.String(), `data-theme="tageslicht"`) {
 		t.Fatal("login page carries no data-theme attribute")
 	}
@@ -1328,7 +1328,7 @@ func TestLoginRendersThemeAttribute(t *testing.T) {
 
 func TestLoginWithoutStoreFallsBackToMint(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	Login(true, nil, "", false, true).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+	Login(true, nil, "", false, true, true).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
 	if !strings.Contains(recorder.Body.String(), `data-theme="mint"`) {
 		t.Fatal("missing store did not fall back to mint")
 	}
@@ -4464,7 +4464,7 @@ func TestLoginOverHTTPShowsHAHintOnlyWhenPaired(t *testing.T) {
 		if acceptLanguage != "" {
 			request.Header.Set("Accept-Language", acceptLanguage)
 		}
-		Login(overHTTP, nil, "", paired, true).ServeHTTP(recorder, request)
+		Login(overHTTP, nil, "", paired, true, true).ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("status %d", recorder.Code)
 		}
@@ -4489,22 +4489,22 @@ func TestLoginPromptMentionsGuestOnlyWhenGuestAccessIsOn(t *testing.T) {
 	const withGuest = "Bitte anmelden oder als Gast fortfahren."
 	const withoutGuest = "Bitte anmelden."
 
-	off := renderWithBasePath(t, Login(false, nil, "", false, false), "/login")
+	off := renderWithBasePath(t, Login(false, nil, "", false, false, true), "/login")
 	if !strings.Contains(off, withoutGuest) || strings.Contains(off, withGuest) {
 		t.Fatalf("login prompt with guest access off: want %q without guest wording: %s", withoutGuest, off)
 	}
-	on := renderWithBasePath(t, Login(false, nil, "", false, true), "/login")
+	on := renderWithBasePath(t, Login(false, nil, "", false, true, true), "/login")
 	if !strings.Contains(on, withGuest) {
 		t.Fatalf("login prompt with guest access on: want %q: %s", withGuest, on)
 	}
 }
 
 func TestLoginShowsGuestButtonOnlyWhenGuestAccessIsOn(t *testing.T) {
-	off := renderWithBasePath(t, Login(true, nil, "", false, false), "/login")
+	off := renderWithBasePath(t, Login(true, nil, "", false, false, true), "/login")
 	if strings.Contains(off, `id="guest-login"`) {
 		t.Fatalf("login page with guest access off renders the guest button: %s", off)
 	}
-	on := renderWithBasePath(t, Login(true, nil, "", false, true), "/login")
+	on := renderWithBasePath(t, Login(true, nil, "", false, true, true), "/login")
 	if !strings.Contains(on, `id="guest-login"`) {
 		t.Fatalf("login page with guest access on does not render the guest button: %s", on)
 	}
@@ -4798,8 +4798,8 @@ func TestBackupAssetsAreRegisteredOnTheShell(t *testing.T) {
 	if !strings.Contains(renderPanel(t, "settings"), `data-subpage-css="/static/css/backup.css?v=2"`) {
 		t.Fatal("backup.css ist nicht als Stylesheet der Unterseite Backup eingetragen")
 	}
-	if !strings.Contains(page, "static/js/settings/settings.page.js?v=47") {
-		t.Fatal("settings.page.js ist nicht auf v=47 hochgezaehlt")
+	if !strings.Contains(page, "static/js/settings/settings.page.js?v=48") {
+		t.Fatal("settings.page.js ist nicht auf v=48 hochgezaehlt")
 	}
 }
 

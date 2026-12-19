@@ -15,7 +15,7 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
-from .client import AuthRequired, DashboardClient, ExchangeError
+from .client import FORM_ADDON, AuthRequired, DashboardClient, ExchangeError
 from .const import (
     CONF_FINGERPRINT, CONF_HISTORY, CONF_NOTIFY_PERSISTENT, CONF_PAIRING_CODE, CONF_PANEL, CONF_PANEL_ICON,
     CONF_PANEL_TITLE, CONF_STATS, CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL, COUNTER_PREFIX, DOMAIN, PANEL_ALL, PANEL_ICON,
@@ -122,7 +122,7 @@ class EnergyNodeConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-OPTIONS_SCHEMA = vol.Schema({
+OPTIONS_FIELDS = {
     vol.Required(CONF_HISTORY, default=True): bool,
     vol.Required(CONF_STATS, default=True): bool,
     vol.Required(CONF_NOTIFY_PERSISTENT, default=True): bool,
@@ -135,7 +135,10 @@ OPTIONS_SCHEMA = vol.Schema({
     vol.Optional(CONF_PANEL_ICON): IconSelector(),
     # Kopplungscode aus dem Dashboard. Gefuellt koppelt das Speichern neu.
     vol.Optional(CONF_PAIRING_CODE): TextSelector(),
-})
+}
+OPTIONS_SCHEMA = vol.Schema(OPTIONS_FIELDS)
+# Beim Add-on fehlt die Panel-Auswahl: das Add-on bringt seinen Eintrag selbst mit.
+ADDON_OPTIONS_SCHEMA = vol.Schema({key: value for key, value in OPTIONS_FIELDS.items() if str(key) != CONF_PANEL})
 
 # Ein Zaehler je Rolle, leer heisst Automatisch (Discovery-Sensor).
 STATS_SCHEMA = vol.Schema({
@@ -158,11 +161,18 @@ class EnergyNodeOptionsFlow(OptionsFlowWithReload):
 
     _base: dict
 
+    def _is_addon(self) -> bool:
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        return runtime is not None and runtime.form == FORM_ADDON
+
     async def async_step_init(self, user_input: dict | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        addon = self._is_addon()
         if user_input is not None:
             # Der Code dient nur zum Koppeln und landet nie in den Optionen.
             code = str(user_input.pop(CONF_PAIRING_CODE, "") or "").strip()
+            if addon:
+                user_input.setdefault(CONF_PANEL, PANEL_OFF)
             if not user_input[CONF_HISTORY] and not user_input[CONF_STATS] and user_input[CONF_PANEL] == PANEL_OFF:
                 errors["base"] = "nothing_enabled"
             elif code:
@@ -179,10 +189,16 @@ class EnergyNodeOptionsFlow(OptionsFlowWithReload):
             **self.config_entry.options,
         }
         return self.async_show_form(
-            step_id="init",
-            data_schema=self.add_suggested_values_to_schema(OPTIONS_SCHEMA, user_input or current),
+            step_id="init_addon" if addon else "init",
+            data_schema=self.add_suggested_values_to_schema(
+                ADDON_OPTIONS_SCHEMA if addon else OPTIONS_SCHEMA, user_input or current,
+            ),
             errors=errors,
         )
+
+    async def async_step_init_addon(self, user_input: dict | None = None) -> ConfigFlowResult:
+        """Dieselbe Maske wie init, nur ohne Panel-Auswahl. HA ruft den Schritt unter diesem Namen auf."""
+        return await self.async_step_init(user_input)
 
     async def _async_pair(self, code: str) -> dict[str, str]:
         """Koppelt mit dem Dashboard und speichert Token und Fingerabdruck im Eintrag."""

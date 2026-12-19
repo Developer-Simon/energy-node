@@ -1,0 +1,4 @@
+configuration:
+  admin_users:
+    name: Admin users
+    description: Home Assistant users with admin rights in Energy Node. This is the way back in case the sign in through Home Assistant does not work.

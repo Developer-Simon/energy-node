@@ -21,3 +21,6 @@ class EnergyNodeData:
     panel_sessions: PanelSessions
     # Pruefkanal zum Companion-Port. Nur mit Token, also nach der Kopplung.
     link: CompanionLink | None = None
+    # Bauform des Dashboards (pi, addon, compose). Der Add-on-Eintrag bringt
+    # sein eigenes Seitenleisten-Eintrag mit, darum kein Panel von der Companion.
+    form: str = "pi"

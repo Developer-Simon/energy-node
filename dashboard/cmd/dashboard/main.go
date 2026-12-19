@@ -212,6 +212,10 @@ func main() {
 		appconfig.AllowContainerSecrets()
 	}
 	auth.SetFeatureCheck(func(f string) bool { return set.FormAllows(features.Feature(f)) })
+	ingress, err := ingressOptions(set.Form(), os.Getenv)
+	if err != nil {
+		log.Fatalf("energy-node-dashboard: %v", err)
+	}
 	if err := validateNodeDeviceID(cfg.Dashboard.NodeDeviceID, *configPath); err != nil {
 		log.Fatalf("energy-node-dashboard: %v", err)
 	}
@@ -1596,6 +1600,7 @@ func main() {
 		probeTimeout,
 	), credentialStore, mqttclient.Router{Source: source, Exchange: exchange, Prefix: sourceCfg.AddressPrefix}, storageProvider, runtimeStore, httpapi.RouterDependencies{
 		FeatureSet: set,
+		Ingress:    ingress,
 		PerformanceStatus: diagnostics.PerformanceStatusFunc(func(now time.Time) (diagnostics.OverBudget, bool) {
 			info, ok := perfMonitor.OverBudget(now)
 			return diagnostics.OverBudget{
@@ -2190,6 +2195,44 @@ func loadFeatureSet(getenv func(string) string, cfg appconfig.Config) (features.
 		return features.Set{}, err
 	}
 	return features.Build(features.Inputs{Form: form, Installed: cfg.ServiceInstalled}), nil
+}
+
+// Festwerte des Add-ons: der Ingress-Proxy von Home Assistant, die Optionen
+// des Add-ons und der Supervisor-Websocket.
+const (
+	ingressAddonPeer   = "172.30.32.2"
+	addonOptionsPath   = "/data/options.json"
+	supervisorWSURL    = "ws://supervisor/core/websocket"
+	supervisorAdminTTL = 5 * time.Minute
+	supervisorFailTTL  = time.Minute
+)
+
+// ingressOptions schaltet im Add-on die Anmeldung ueber Home Assistant ein.
+// Pi und compose bekommen nil. ENERGY_NODE_INGRESS_PEER ersetzt die Adresse
+// des Proxys, nur fuer Tests. Ein Fehler beim Lesen der Add-on-Optionen wird
+// nur protokolliert, die Liste bleibt dann leer.
+func ingressOptions(form features.Form, getenv func(string) string) (*httpapi.IngressOptions, error) {
+	if form != features.FormAddon {
+		return nil, nil
+	}
+	peer := getenv("ENERGY_NODE_INGRESS_PEER")
+	if peer == "" {
+		peer = ingressAddonPeer
+	}
+	fallback, err := auth.ReadAddonAdminNames(addonOptionsPath)
+	if err != nil {
+		log.Printf("energy-node-dashboard: admin_users aus %s nicht lesbar: %v", addonOptionsPath, err)
+	}
+	return &httpapi.IngressOptions{
+		Peer: peer,
+		Admins: &auth.SupervisorAdmins{
+			URL:      supervisorWSURL,
+			Token:    getenv("SUPERVISOR_TOKEN"),
+			Fallback: fallback,
+			TTL:      supervisorAdminTTL,
+			FailTTL:  supervisorFailTTL,
+		},
+	}, nil
 }
 
 // newSystemBackends picks the system action backend and the service status

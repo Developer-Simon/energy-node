@@ -53,6 +53,26 @@
           "notify_persistent": "Meldungen der Automationen erscheinen in den Benachrichtigungen von Home Assistant. Das Ereignis energy_node_notification kommt immer."
         }
       },
+      "init_addon": {
+        "title": "Energy Node Companion",
+        "description": "Dieses Dashboard ist ein Add-on und bringt seinen eigenen Eintrag in der Seitenleiste mit. Verläufe oder Energiestatistik müssen eingeschaltet bleiben.",
+        "data": {
+          "history": "Verläufe liefern",
+          "stats": "Energiestatistik liefern",
+          "panel_title": "Name in der Seitenleiste",
+          "panel_icon": "Symbol in der Seitenleiste",
+          "pairing_code": "Kopplungscode",
+          "notify_persistent": "Persistente Benachrichtigungen erstellen"
+        },
+        "data_description": {
+          "history": "Füllt Lücken in den Verlaufsdiagrammen des Dashboards aus dem Recorder.",
+          "stats": "Sendet die stündliche Energie je Rolle aus der Langzeitstatistik, damit das Dashboard Tage, Monate und Jahre zeigen kann.",
+          "panel_title": "Leer bedeutet Energy Node.",
+          "panel_icon": "Leer bedeutet das Solar-Symbol.",
+          "pairing_code": "Den Code erzeugst du im Dashboard unter Einstellungen, Benutzer, Home Assistant. Danach können sich Home Assistant Benutzer im Dashboard anmelden.",
+          "notify_persistent": "Meldungen der Automationen erscheinen in den Benachrichtigungen von Home Assistant. Das Ereignis energy_node_notification kommt immer."
+        }
+      },
       "stats": {
         "title": "Energiestatistik",
         "description": "Wähle je Rolle einen Energiezähler, falls vorhanden. Ein Zähler ist genauer und reicht weiter zurück. Leer nutzt den Leistungssensor von Energy Node. Wallbox und Wärmepumpe funktionieren genauso, sobald sie in Energy Node zugeordnet sind.",

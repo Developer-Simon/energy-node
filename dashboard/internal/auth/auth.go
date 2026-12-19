@@ -65,6 +65,8 @@ const (
 	SourceHomeAssistant = "homeassistant"
 	// ViaCompanion markiert eine Sitzung, die über die Companion-Kopplung entstand.
 	ViaCompanion = "companion"
+	// ViaIngress markiert eine Sitzung, die über den Ingress des Add-ons entstand.
+	ViaIngress = "ingress"
 	// PairingCodeLifetime ist die Gültigkeit eines Kopplungscodes.
 	PairingCodeLifetime = 10 * time.Minute
 )
