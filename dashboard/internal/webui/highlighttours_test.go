@@ -149,7 +149,7 @@ var tourPanels = map[string]bool{
 	"diagnostics-panel": true, "settings-panel": true,
 }
 var tourPages = map[string]bool{
-	"general": true, "display": true, "history": true, "mqtt": true, "system": true,
+	"general": true, "display": true, "history": true, "mqtt": true, "homeassistant": true, "system": true,
 	"tailscale": true, "tiny-tuya": true, "network": true, "users": true, "versions": true, "checklist": true, "backup": true, "storage": true, "performance": true,
 }
 
@@ -197,6 +197,19 @@ func TestHighlightToursPointAtKnownTargets(t *testing.T) {
 		pr := strconv.Itoa(ref.ReplacedPR)
 		if pr == ref.PR || stepsByPR[pr] < ref.ReplacedStep {
 			t.Errorf("%s #%s %s: replaced_by #%d step %d does not exist", ref.File, ref.PR, ref.Key, ref.ReplacedPR, ref.ReplacedStep)
+		}
+	}
+}
+
+func TestToursFollowTheHomeAssistantPage(t *testing.T) {
+	refs, err := collectTourRefs(filepath.Join("..", "..", "..", "changelog", "highlights"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := map[string]bool{"companion": true, "companion-http": true, "mqtt-sensors": true, "mqtt-chain-sensors": true, "metrics": true}
+	for _, ref := range refs {
+		if moved[ref.Target] && ref.Page != "homeassistant" {
+			t.Errorf("%s #%s %s step %d: target %q lives on the page homeassistant, not %q", ref.File, ref.PR, ref.Key, ref.Step, ref.Target, ref.Page)
 		}
 	}
 }

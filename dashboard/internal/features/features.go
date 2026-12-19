@@ -62,6 +62,7 @@ const (
 	Automation      Feature = "automation"
 	MQTTPage        Feature = "mqtt_page"
 	HALogin         Feature = "ha_login"
+	HAReturn        Feature = "ha_return"
 )
 
 // Inputs describes the node for Build.
@@ -119,6 +120,7 @@ var rules = map[Feature]rule{
 	Automation:      {pi: installed, addon: yes, compose: installed, key: "automation"},
 	MQTTPage:        {pi: yes, addon: mqttSource, compose: yes},
 	HALogin:         {pi: no, addon: yes, compose: no},
+	HAReturn:        {pi: yes, addon: no, compose: yes},
 }
 
 // Set is the resolved feature list of one node. The zero value behaves like

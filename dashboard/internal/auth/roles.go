@@ -106,7 +106,8 @@ var roleCatalog = []RoleInfo{
 	{Key: RoleUpdateSettings, Category: CategoryUpdates, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "update_install"},
 	{Key: RoleViewLogs, Category: CategorySystem, Requires: RoleViewDiagnostics, HTTPSOnly: true, HAAllowed: true},
 	{Key: "system_actions", Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
-	{Key: RoleUserManagement, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true, Feature: "local_users"},
+	// user_management exists on every form. In the add-on it covers the Home Assistant presets and accounts, local accounts do not exist there.
+	{Key: RoleUserManagement, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleBackupExport, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleBackupImport, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},
 	{Key: RoleBackupSecrets, Category: CategorySystem, HTTPSOnly: true, HAAllowed: true, Elevated: true},

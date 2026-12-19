@@ -86,7 +86,7 @@ The file follows this JSON structure:
 | **Dashboard (Go)** | | | |
 | `dashboard.bind_address` | String | Go | Bind address (usually `0.0.0.0` for local and network access) |
 | `dashboard.port` | Integer | Go | HTTP port of the dashboard (default: 8080) |
-| `dashboard.companion_enabled` | Boolean | Go | Switches the Home Assistant companion port 8081 on or off. Off frees the port. A missing key means on. Set it under Settings, System, Access to the dashboard. The environment variable `ENERGY_NODE_COMPANION_PORT` still overrides it for demos and smoke tests |
+| `dashboard.companion_enabled` | Boolean | Go | Switches the Home Assistant companion port 8081 on or off. Off frees the port. A missing key means on. Set it under Settings, Home Assistant. The environment variable `ENERGY_NODE_COMPANION_PORT` still overrides it for demos and smoke tests |
 | `dashboard.client_id` | String | Go | Unique MQTT client ID of the dashboard |
 | `dashboard.device_identifier` | String | Go | No longer used. Still accepted so that older files stay valid, and not needed in new ones |
 | `dashboard.log_level` | String | Go | No longer used. Use `logging.level` instead. Still accepted so that older files stay valid, and not needed in new ones |

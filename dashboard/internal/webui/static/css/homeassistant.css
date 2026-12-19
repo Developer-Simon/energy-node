@@ -1,0 +1,64 @@
+/* Home Assistant settings page (template homeassistant.html). Tokens come from base.css. */
+
+.ha-page .ha-card > div + div { margin-top: .2rem; }
+.ha-stage { display: grid; gap: .2rem; }
+
+.ha-facts { display: grid; grid-template-columns: minmax(7.5rem, max-content) 1fr; gap: .45rem 1rem; margin: .7rem 0 .5rem; font-size: .85rem; }
+.ha-facts dt { color: var(--text-muted); }
+.ha-facts dd { margin: 0; color: var(--text); min-width: 0; }
+.ha-facts code, .ha-page .users-ha-note code { font-size: .8em; padding: 0 .25rem; border-radius: 5px; background: var(--sunken); }
+.ha-sub { display: block; margin-top: .15rem; font-size: .74rem; color: var(--text-faint); line-height: 1.4; }
+@media (max-width: 520px) {
+  .ha-facts { grid-template-columns: 1fr; gap: .1rem; }
+  .ha-facts dd { margin-bottom: .45rem; }
+}
+
+.ha-port { margin-top: .6rem; border-top: 1px solid var(--border-soft); border-bottom: 0; }
+
+.ha-confirm { margin-top: .6rem; padding: .7rem .8rem; border: 1px solid var(--bad-line); border-radius: 12px; background: var(--bad-bg); font-size: .82rem; color: var(--text); }
+.ha-confirm p { margin: 0 0 .5rem; line-height: 1.45; }
+.ha-confirm { transform-origin: right top; }
+
+.ha-uses { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--border-soft); }
+.ha-uses-title { margin: .9rem 0 .3rem; font-size: .72rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-faint); }
+.ha-uses .ha-uses-title { margin-top: 0; }
+.ha-uses ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; font-size: .82rem; color: var(--text-muted); }
+.ha-uses li { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ha-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 550; cursor: pointer; text-decoration: none; min-width: 6.5rem; text-align: left; }
+.ha-link:hover { text-decoration: underline; }
+
+.ha-preset .users-line { border-bottom: 1px solid var(--border-soft); }
+.ha-roles { display: flex; flex-wrap: wrap; gap: .3rem .9rem; padding: .5rem 0 .7rem; }
+.ha-role { display: inline-flex; gap: .35rem; align-items: center; font-size: .8rem; color: var(--text); }
+
+.ha-pick { display: grid; gap: .35rem; padding: .6rem 0; border-bottom: 1px solid var(--border-soft); }
+.ha-pick-label { font-size: .85rem; color: var(--text); }
+.ha-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ha-chip { padding: .22rem .65rem; border: 1px solid var(--border-soft); border-radius: 999px; background: transparent; color: var(--text-muted); font: inherit; font-size: .78rem; cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease, transform 120ms var(--ease-out); }
+.ha-chip[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-bg); color: var(--accent); }
+.ha-chip:active:not(:disabled) { transform: scale(.96); }
+.ha-chip:disabled { opacity: .55; cursor: not-allowed; }
+
+.ha-page .segmented { margin: .5rem 0 .3rem; }
+.ha-readonly { grid-column: 1 / -1; }
+
+/* Rueckfrage Entkoppeln: waechst aus der Zeile des Knopfs, 180 ms ease-out */
+.ha-pop { transition: opacity .18s var(--ease-out), transform .18s var(--ease-out); }
+.ha-pop-out { transition: opacity .14s var(--ease-out), transform .14s var(--ease-out); }
+.ha-pop-from { opacity: 0; transform: translateY(-4px) scale(.98); }
+.ha-pop-to { opacity: 1; transform: none; }
+
+.ha-page { padding-bottom: .5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ha-pop, .ha-pop-out { transition: opacity .2s ease; }
+  .ha-pop-from { transform: none; }
+  .ha-chip { transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+  .ha-chip:active:not(:disabled) { transform: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .ha-chip:hover:not(:disabled):not([aria-pressed="true"]) { border-color: var(--border); color: var(--text); }
+}
+
+/* The cards are the grid items, not the x-if wrapper around them. */
+.ha-body { display: contents; }

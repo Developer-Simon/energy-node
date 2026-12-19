@@ -64,6 +64,10 @@ func TestPiKeepsEveryRoute(t *testing.T) {
 		t.Fatalf("available %d patterns, routeTable has %d", len(available), len(routeTable))
 	}
 	for pattern := range routeTable {
+		// These two exist only in the add-on, where Home Assistant login runs.
+		if pattern == "/api/v1/homeassistant/roles" || pattern == "/api/v1/homeassistant/accounts/" {
+			continue
+		}
 		if !available[pattern] {
 			t.Errorf("pattern %s is missing on the Pi form", pattern)
 		}

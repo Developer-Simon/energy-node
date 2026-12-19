@@ -20,7 +20,8 @@ func TestTourTargetsKnowsTheMarkupAndTheSetupSteps(t *testing.T) {
 		"device-tile", "device-favorite", "device-icon-button", "device-icon-picker",
 		"toast", "rule-fires", "rule-item", "@demo-toast",
 		"@delete-dialog", "@assistant", "@effect-filter", "rule-delete", "app-dialog", "performance-page", "performance-dashboard", "performance-dashboard-toggle",
-		"learning-page", "automations-page", "monitoring-page", "monitoring-forecast-status", "monitoring-forecast-days", "monitoring-forecast-year", "storage-additional"} {
+		"learning-page", "automations-page", "monitoring-page", "monitoring-forecast-status", "monitoring-forecast-days", "monitoring-forecast-year", "storage-additional",
+		"mqtt-simulation", "ha-connection", "ha-login", "ha-return", "companion-port"} {
 		if !targets[id] {
 			t.Errorf("target %q missing from %d known targets", id, len(targets))
 		}

@@ -1,4 +1,5 @@
 {{define "settings-sub-mqtt"}}{{template "mqtt" .}}{{end}}
+{{define "settings-sub-homeassistant"}}{{template "homeassistant" .}}{{end}}
 {{define "settings-sub-tailscale"}}{{template "tailscale" .}}{{end}}
 {{define "settings-sub-tiny-tuya"}}{{template "tiny-tuya" .}}{{end}}
 {{define "settings-sub-versions"}}{{template "versions" .}}{{end}}
@@ -671,10 +672,6 @@
         <div class="setting-row">
           <label class="setting-row-label" for="sy-port">{{t "settings.system.access.port"}}<span class="setting-row-unit" x-show="form['dashboard.port'] !== '8080'">{{t "settings.system.access.port_hint"}}</span></label>
           <input id="sy-port" class="sy-input sy-input-port" type="text" inputmode="numeric" maxlength="5" x-model="form['dashboard.port']" x-bind:disabled="!may" x-bind:aria-invalid="!!errors['dashboard.port']">
-        </div>
-        <div class="setting-row">
-          <span class="setting-row-label">{{t "settings.system.access.companion"}}<span class="setting-row-unit">{{t "settings.system.access.companion_hint"}}</span></span>
-          <label class="settings-toggle"><input type="checkbox" role="switch" aria-label="{{t "settings.system.access.companion_label"}}" x-model="form['dashboard.companion_enabled']" x-bind:disabled="!may"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
         </div>
         <div class="setting-row">
           <span class="setting-row-label">{{t "settings.system.access.https"}}<span class="setting-row-unit" x-text="label(form['dashboard.https'] ? 'system.access.https_on' : 'system.access.https_off')"></span></span>

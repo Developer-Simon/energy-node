@@ -48,6 +48,20 @@ func TestFeatureCheckNilKeepsEverything(t *testing.T) {
 	}
 }
 
+func TestUserManagementExistsOnEveryForm(t *testing.T) {
+	for _, form := range []features.Form{features.FormPi, features.FormAddon, features.FormCompose} {
+		set := features.Build(features.Inputs{Form: form})
+		SetFeatureCheck(func(name string) bool { return set.Has(features.Feature(name)) })
+		if !RoleAvailable(RoleUserManagement) {
+			t.Errorf("%s: user_management should exist", form)
+		}
+		if form == features.FormAddon && RoleAvailable(RoleHTTPLogin) {
+			t.Errorf("addon: http_login must stay unavailable")
+		}
+	}
+	SetFeatureCheck(nil)
+}
+
 func TestEveryFeatureRoleNamesAKnownFeature(t *testing.T) {
 	known := features.Default().Map()
 	for _, info := range roleCatalog {

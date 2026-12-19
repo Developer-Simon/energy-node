@@ -1,0 +1,236 @@
+{{define "homeassistant"}}
+<section id="settings-homeassistant" role="tabpanel" class="ha-page" x-show="activeSettingsPage === 'homeassistant'" x-data="haPage()" x-cloak>
+  <div class="settings-cards">
+  <template x-if="state">
+  <div class="ha-body">
+
+  <!-- ============ Verbindung ============ -->
+  <div class="setting-card setting-card--wide ha-card" data-ha="connection" data-tour="ha-connection">
+    <div class="users-section-head">
+      <h3 class="setting-card-title">{{t "homeassistant.connection.title"}}</h3>
+      <span class="users-tag" x-show="!isAddon()" x-text="pairingStage() === 'code' ? $t('users.ha.tag.waiting') : (pairingStage() === 'paired' ? $t('users.ha.tag.paired') : $t('users.ha.tag.unpaired'))"></span>
+      <span class="users-tag" x-show="isAddon()">{{t "homeassistant.connection.tag_addon"}}</span>
+    </div>
+
+    <!-- Pi: Companion -->
+    <div x-show="!isAddon()"{{if index .Has "companion"}} data-tour="companion"{{end}}>
+      <p class="setting-note">{{t "homeassistant.connection.intro"}}</p>
+      <p class="users-ha-note" x-show="!mayPair()">{{t "homeassistant.connection.no_right"}}</p>
+
+      <div class="ha-stage" x-show="mayPair() && pairingStage() === 'none'">
+        <p class="setting-note">{{t "users.ha.unpaired"}}</p>
+        <div class="users-actions">
+          <button type="button" class="users-btn users-btn--primary" x-bind:disabled="!mayPair() || busy" x-on:click="createPairingCode()">{{t "users.ha.generate"}}</button>
+        </div>
+      </div>
+
+      <template x-if="mayPair() && pairingStage() === 'code'">
+        <div class="ha-stage" x-data="{ on: false }" x-init="requestAnimationFrame(() => requestAnimationFrame(() => on = true))">
+          <p class="setting-note" x-text="$t('users.ha.code_valid', {time: Math.floor(pairingRemaining / 60) + ':' + String(pairingRemaining % 60).padStart(2, '0')})"></p>
+          <div class="users-code" x-bind:class="{ 'is-in': on }">
+            <template x-for="g in [0, 1, 2]" x-bind:key="g">
+              <span class="users-code-group">
+                <template x-for="(ch, i) in codeGroup(g).split('')" x-bind:key="g * 4 + i">
+                  <span class="users-code-char" x-bind:style="{ transitionDelay: ((g * 4 + i) * 35) + 'ms' }" x-text="ch"></span>
+                </template>
+              </span>
+            </template>
+          </div>
+          <div class="users-bar"><i x-bind:style="{ transform: 'scaleX(' + (pairingRemaining / 600) + ')' }"></i></div>
+          <ol class="users-steps">
+            <li>{{t "users.ha.step1"}}</li>
+            <li>{{t "users.ha.step2"}}</li>
+          </ol>
+          <div class="users-actions">
+            <button type="button" class="users-btn" x-on:click="copyPairingCode()" x-text="copyLabel"></button>
+            <button type="button" class="users-btn users-btn--ghost" x-bind:disabled="busy" x-on:click="dropPairingCode()">{{t "users.ha.drop"}}</button>
+          </div>
+        </div>
+      </template>
+
+      <div class="ha-stage" x-show="mayPair() && pairingStage() === 'paired'">
+        <p class="setting-note" x-text="$t('users.ha.paired_info', {date: companionState().paired_at ? new Date(companionState().paired_at).toLocaleDateString() : '', seen: companionState().last_seen_at ? new Date(companionState().last_seen_at).toLocaleString() : $t('users.ha.never_seen')})"></p>
+        <div class="users-line" data-tour="companion-http">
+          <span class="users-line-text">
+            <span>{{t "users.ha.http_actions.label"}}</span>
+            <span class="users-line-note">{{t "users.ha.http_actions.note"}}</span>
+          </span>
+          <label class="settings-toggle"><input type="checkbox" role="switch" aria-label="{{t "users.ha.http_actions.label"}}" x-model="state.httpActions" x-bind:disabled="!info || !info.companion_http_editable || busy"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
+        </div>
+        <p class="users-ha-note users-ha-note--warn" x-show="state.httpActions">{{t "users.ha.http_actions.warn"}}</p>
+        <p class="users-ha-note" x-show="!info || !info.companion_http_editable">{{t "users.ha.http_actions.locked"}}</p>
+        <div class="users-actions" x-show="!confirmUnpair">
+          <button type="button" class="users-btn" x-bind:disabled="!mayPair() || busy" x-on:click="createPairingCode()">{{t "users.ha.repair"}}</button>
+          <span class="users-grow"></span>
+          <button type="button" class="users-btn users-btn--ghost users-btn--danger" x-bind:disabled="!mayPair() || busy" x-on:click="confirmUnpair = true">{{t "users.ha.unpair"}}</button>
+        </div>
+        <div class="ha-confirm" x-show="confirmUnpair" x-transition:enter="ha-pop" x-transition:enter-start="ha-pop-from" x-transition:enter-end="ha-pop-to" x-transition:leave="ha-pop-out" x-transition:leave-start="ha-pop-to" x-transition:leave-end="ha-pop-from">
+          <p>{{t "homeassistant.connection.unpair_confirm"}}</p>
+          <div class="users-actions">
+            <button type="button" class="users-btn users-btn--ghost" x-on:click="confirmUnpair = false">{{t "homeassistant.connection.cancel"}}</button>
+            <button type="button" class="users-btn users-btn--danger" x-on:click="unpair()">{{t "users.ha.unpair"}}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="users-line ha-port" data-tour="companion-port">
+        <span class="users-line-text">
+          <span>{{t "homeassistant.port.label"}}</span>
+          <span class="users-line-note">{{t "homeassistant.port.note"}}</span>
+        </span>
+        <label class="settings-toggle"><input type="checkbox" role="switch" aria-label="{{t "homeassistant.port.label"}}" x-model="state.port" x-bind:disabled="!mayPort() || busy"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
+      </div>
+      <p class="users-ha-note users-ha-note--warn" x-show="!state.port && pairingStage() === 'paired'">{{t "homeassistant.port.warn"}}</p>
+    </div>
+
+    <!-- Add-on -->
+    <div x-show="isAddon()">
+      <p class="setting-note">{{t "homeassistant.addon.intro"}}</p>
+      <dl class="ha-facts">
+        <dt>{{t "homeassistant.addon.source"}}</dt><dd>{{t "homeassistant.addon.source_mqtt"}}</dd>
+        <dt>{{t "homeassistant.addon.broker"}}</dt>
+        <dd>
+          <span x-text="mqtt && mqtt.broker ? mqtt.broker.host + ':' + mqtt.broker.port : ''"></span>
+          <span class="ha-sub" x-text="mqtt && mqtt.broker ? mqtt.broker.username : ''"></span>
+          <span class="ha-sub">{{t "homeassistant.addon.broker_note"}}</span>
+        </dd>
+      </dl>
+      <p class="users-ha-note">{{t "homeassistant.addon.stage1_note"}}</p>
+    </div>
+
+    <!-- beide Formen: wer die Verbindung nutzt -->
+    <div class="ha-uses">
+      <p class="ha-uses-title">{{t "homeassistant.uses.title"}}</p>
+      <ul>
+        <li><button type="button" class="ha-link" x-on:click="activeSettingsPage = 'history'">{{t "settings.nav.history"}}</button><span x-text="isAddon() ? $t('homeassistant.uses.history_addon') : $t('homeassistant.uses.history')"></span></li>
+        <li><button type="button" class="ha-link" x-on:click="activeSettingsPage = 'general'">{{t "settings.nav.learning"}}</button><span x-text="isAddon() ? $t('homeassistant.uses.history_addon') : $t('homeassistant.uses.learning')"></span></li>
+        <li x-show="has('automation')"><button type="button" class="ha-link" x-on:click="window.dispatchEvent(new CustomEvent('dashboard-open-panel', {detail: {panel: 'automations-panel'}}))">{{t "nav.automations"}}</button><span>{{t "homeassistant.uses.automations"}}</span></li>
+      </ul>
+      <p class="users-ha-note" x-show="!isAddon() && pairingStage() !== 'paired'">{{t "homeassistant.uses.unpaired"}}</p>
+    </div>
+  </div>
+
+  <!-- ============ Anmeldung ============ -->
+  <div class="setting-card ha-card" data-ha="login" data-tour="ha-login">
+    <div class="users-section-head"><h3 class="setting-card-title">{{t "homeassistant.login.title"}}</h3></div>
+
+    <div x-show="!isAddon()">
+      <p class="setting-note">{{t "homeassistant.login.intro_pi"}}</p>
+      <template x-if="state.presets && mayPresets()">
+        <div>
+          <div class="users-line">
+            <span class="users-line-text"><span>{{t "homeassistant.login.preset_admin"}}</span><span class="users-line-note" x-text="$tn('homeassistant.login.roles_count', state.presets.admin.length, {count: state.presets.admin.length})"></span></span>
+            <button type="button" class="users-btn" x-show="has('local_users')" x-on:click="activeSettingsPage = 'users'">{{t "homeassistant.login.open_users"}}</button>
+          </div>
+          <div class="users-line">
+            <span class="users-line-text"><span>{{t "homeassistant.login.preset_user"}}</span><span class="users-line-note" x-text="$tn('homeassistant.login.roles_count', state.presets.user.length, {count: state.presets.user.length})"></span></span>
+            <button type="button" class="users-btn" x-show="has('local_users')" x-on:click="activeSettingsPage = 'users'">{{t "homeassistant.login.open_users"}}</button>
+          </div>
+        </div>
+      </template>
+      <p class="users-ha-note" x-show="!seesPresets()">{{t "homeassistant.login.no_right"}}</p>
+      <p class="users-ha-note" x-show="pairingStage() !== 'paired'">{{t "homeassistant.login.unpaired"}}</p>
+    </div>
+
+    <div x-show="isAddon()">
+      <p class="setting-note">{{t "homeassistant.login.intro_addon"}}</p>
+      <dl class="ha-facts">
+        <dt>{{t "homeassistant.login.me"}}</dt>
+        <dd x-text="info && info.me ? $t(info.me.ha_admin ? 'homeassistant.login.me_admin' : 'homeassistant.login.me_user', {name: info.me.name}) : ''"></dd>
+        <dt>{{t "homeassistant.login.admin_rule_label"}}</dt><dd>{{t "homeassistant.login.admin_rule"}}</dd>
+        <dt>{{t "homeassistant.login.fallback_label"}}</dt>
+        <dd>{{t "homeassistant.login.fallback"}}</dd>
+      </dl>
+
+      <template x-if="state.presets">
+        <div>
+          <p class="ha-uses-title">{{t "homeassistant.login.presets"}}</p>
+          <template x-for="preset in ['admin', 'user']" x-bind:key="preset">
+            <div class="ha-preset" x-data="{ open: false }">
+              <div class="users-line">
+                <span class="users-line-text"><span x-text="$t(preset === 'admin' ? 'homeassistant.login.preset_admin' : 'homeassistant.login.preset_user')"></span><span class="users-line-note" x-text="$tn('homeassistant.login.roles_count', state.presets[preset].length, {count: state.presets[preset].length})"></span></span>
+                <button type="button" class="users-btn" x-bind:aria-expanded="open" x-bind:disabled="!mayPresets() || busy" x-on:click="open = !open" x-text="open ? $t('homeassistant.login.done') : $t('homeassistant.login.adjust')"></button>
+              </div>
+              <div class="ha-roles" x-show="open" x-collapse>{{/* i18n-keys: users.role.automations.label, users.role.backup_export.label, users.role.backup_import.label, users.role.backup_secrets.label, users.role.check_updates.label, users.role.delete_device_discovery.label, users.role.edit_config.label, users.role.edit_device_appearance.label, users.role.edit_device_map.label, users.role.edit_device_map_view.label, users.role.edit_energy.label, users.role.edit_layout.label, users.role.edit_settings.label, users.role.edit_setup.label, users.role.http_login.label, users.role.install_updates.label, users.role.mqtt_config.label, users.role.network.label, users.role.operate_automations.label, users.role.operate_devices.label, users.role.setup_tiny_tuya.label, users.role.storage_manage.label, users.role.system_actions.label, users.role.tailscale.label, users.role.update_settings.label, users.role.user_management.label, users.role.view_automations.label, users.role.view_config.label, users.role.view_device_analysis.label, users.role.view_device_map.label, users.role.view_devices.label, users.role.view_diagnostics.label, users.role.view_efficiency.label, users.role.view_energy.label, users.role.view_history.label, users.role.view_logs.label, users.role.view_monitoring.label, users.role.view_overview.label, users.role.view_stats.label */}}
+                <template x-for="entry in (info && info.catalog ? info.catalog : []).filter((e) => e.ha_allowed)" x-bind:key="entry.key">
+                  <label class="ha-role"><input type="checkbox" x-bind:checked="state.presets[preset].includes(entry.key)" x-on:change="toggleRole(preset, entry.key)"><span x-text="$t(`users.role.${entry.key}.label`)"></span></label>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <p class="ha-uses-title">{{t "homeassistant.login.accounts"}}</p>
+      <template x-for="a in (info && info.ha_accounts ? info.ha_accounts : [])" x-bind:key="a.ha_user_id">
+        <div class="ha-preset" x-data="{ open: false }">
+          <div class="users-line">
+            <span class="users-line-text"><span x-text="a.display_name || a.username"></span><span class="users-line-note" x-text="$tn('homeassistant.login.roles_count', accountRoles(a).length, {count: accountRoles(a).length})"></span></span>
+            <button type="button" class="users-btn" x-bind:aria-expanded="open" x-bind:disabled="!mayPresets() || busy" x-on:click="open = !open" x-text="open ? $t('homeassistant.login.done') : $t('homeassistant.login.account_rights')"></button>
+          </div>
+          <div class="ha-roles" x-show="open" x-collapse>
+            <template x-for="entry in (info && info.catalog ? info.catalog : []).filter((e) => e.ha_allowed)" x-bind:key="entry.key">
+              <label class="ha-role"><input type="checkbox" x-bind:checked="accountRoles(a).includes(entry.key)" x-bind:disabled="!mayPresets() || busy" x-on:change="toggleAccountRole(a, entry.key)"><span x-text="$t(`users.role.${entry.key}.label`)"></span></label>
+            </template>
+          </div>
+        </div>
+      </template>
+      <p class="users-ha-note">{{t "homeassistant.login.no_users_page"}}</p>
+    </div>
+  </div>
+
+  <!-- ============ Rückweg ============ -->
+  <div class="setting-card ha-card" data-ha="sees" data-tour="ha-return">
+    <div class="users-section-head">
+      <h3 class="setting-card-title">{{t "homeassistant.return.title"}}</h3>
+      <span class="users-tag" x-text="has('ha_return') && state.energyDevice ? $t('homeassistant.return.tag_mqtt') : $t('homeassistant.return.tag_off')"></span>
+    </div>
+
+    <p class="setting-note" x-show="!has('ha_return')">{{t "homeassistant.return.none"}}</p>
+
+    <div x-show="has('ha_return')">
+      <dl class="ha-facts" x-show="!isAddon()">
+        <dt>{{t "homeassistant.return.channel"}}</dt><dd>{{t "homeassistant.return.channel_mqtt"}}</dd>
+      </dl>
+      <div data-tour="mqtt-sensors">
+      <div class="users-line">
+        <span class="users-line-text"><span>{{t "homeassistant.energy.label"}}</span><span class="users-line-note">{{t "homeassistant.energy.note"}}</span></span>
+        <label class="settings-toggle"><input type="checkbox" role="switch" aria-label="{{t "homeassistant.energy.label"}}" x-model="state.energyDevice" x-bind:disabled="!mayReturn() || busy"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
+      </div>
+      <div x-show="state.energyDevice" x-collapse>
+        <div class="users-line" data-tour="mqtt-chain-sensors">
+          <span class="users-line-text"><span>{{t "homeassistant.change.chain_sensors"}}</span><span class="users-line-note">{{t "homeassistant.chains.note"}}</span></span>
+          <label class="settings-toggle"><input type="checkbox" role="switch" aria-label="{{t "homeassistant.change.chain_sensors"}}" x-model="state.chains" x-bind:disabled="!mayReturn() || busy"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
+        </div>
+        <div class="ha-pick">
+          <span class="ha-pick-label">{{t "mqtt.energy_sensors.label"}}</span>
+          <div class="ha-chips">
+            <template x-for="option in sensorOptions" x-bind:key="option.key">
+              <button type="button" class="ha-chip" x-bind:aria-pressed="state.sensors[option.key] === true" x-bind:disabled="!mayReturn() || busy" x-on:click="toggleSensor(option.key)" x-text="sensorLabel(option)"></button>
+            </template>
+          </div>
+          <p class="setting-note" x-show="sensorOptions.length === 0">{{t "mqtt.energy_sensors.empty"}}</p>
+        </div>
+      </div>
+      </div>
+      <div class="ha-pick" x-show="!isAddon() && has('node_metrics')"{{if index .Has "node_metrics"}} data-tour="metrics"{{end}}>{{/* i18n-keys: mqtt.metric_labels.cpu_temp, mqtt.metric_labels.cpu_load, mqtt.metric_labels.ram, mqtt.metric_labels.disk, mqtt.metric_labels.wifi_signal, mqtt.metric_labels.undervoltage, mqtt.metric_labels.throttled, mqtt.metric_labels.last_boot, mqtt.metric_labels.ip_address, mqtt.metric_labels.mosquitto, mqtt.metric_labels.tailscale, mqtt.metric_labels.apt_updates */}}
+        <span class="ha-pick-label">{{t "homeassistant.return.metrics_label"}}</span>
+        <div class="ha-chips">
+          <template x-for="key in HAModel.METRIC_KEYS" x-bind:key="key">
+            <button type="button" class="ha-chip" x-bind:aria-pressed="state.metrics[key] === true" x-bind:disabled="!mayReturn() || busy" x-on:click="toggleMetric(key)" x-text="$t(`mqtt.metric_labels.${key}`)"></button>
+          </template>
+        </div>
+      </div>
+      <p class="users-ha-note" x-show="!isAddon()">{{t "homeassistant.return.bridge_note"}}</p>
+    </div>
+  </div>
+
+  <p class="setting-note ha-readonly" x-show="!mayPair() && !mayPort() && !mayReturn() && !mayPresets()">{{t "homeassistant.readonly"}}</p>
+
+  </div>
+  </template>
+  </div>
+
+  {{template "save-bar" .}}
+</section>
+{{end}}

@@ -20,6 +20,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/diagnostics"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/onboarding"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
@@ -183,7 +184,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 	}
 	for path, script := range map[string]string{
 		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history/history-export.js?v=3,/static/js/energy/energy-model.js?v=5,/static/js/history/history-chart.js?v=5,/static/js/history/history.js?v=21",
-		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=6,/static/js/shared/settings-field.js?v=1,/static/js/shared/save-bar.js?v=1,/static/js/settings/settings-model.js?v=1,/static/js/settings/settings.page.js?v=49",
+		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=6,/static/js/shared/settings-field.js?v=1,/static/js/shared/save-bar.js?v=1,/static/js/settings/settings-model.js?v=1,/static/js/settings/settings.page.js?v=50",
 	} {
 		if !strings.Contains(body, `id="`+path+`"`) {
 			t.Fatalf("page is missing %s", path)
@@ -4795,8 +4796,8 @@ func TestBackupAssetsAreRegisteredOnTheShell(t *testing.T) {
 	if !strings.Contains(renderPanel(t, "settings"), `data-subpage-css="/static/css/backup.css?v=2"`) {
 		t.Fatal("backup.css ist nicht als Stylesheet der Unterseite Backup eingetragen")
 	}
-	if !strings.Contains(page, "static/js/settings/settings.page.js?v=49") {
-		t.Fatal("settings.page.js ist nicht auf v=49 hochgezaehlt")
+	if !strings.Contains(page, "static/js/settings/settings.page.js?v=50") {
+		t.Fatal("settings.page.js ist nicht auf v=50 hochgezaehlt")
 	}
 }
 
@@ -5342,5 +5343,88 @@ func TestDeviceMapCardScriptsLoadOncePerLayout(t *testing.T) {
 		if seen[script] != 1 {
 			t.Errorf("%s geladen %d mal, want 1", script, seen[script])
 		}
+	}
+}
+
+func TestHomeAssistantSettingsPageOnPiAndAddon(t *testing.T) {
+	addon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	for name, has := range map[string]map[string]bool{"pi": nil, "addon": addon} {
+		_, body := renderFeatureRequest(t, has, "/?fragment=panel&panel=settings")
+		if !strings.Contains(body, `aria-controls="settings-homeassistant"`) {
+			t.Errorf("%s: Navigationseintrag Home Assistant fehlt", name)
+		}
+		if !strings.Contains(body, `id="settings-sub-homeassistant"`) || !strings.Contains(body, "page=homeassistant") {
+			t.Errorf("%s: Einhängepunkt der Home-Assistant-Seite fehlt", name)
+		}
+		code, page := renderFeatureRequest(t, has, "/?fragment=settings-page&page=homeassistant")
+		if code != http.StatusOK || !strings.Contains(page, `id="settings-homeassistant"`) {
+			t.Errorf("%s: fragment homeassistant: Status %d, erwartet 200 mit settings-homeassistant", name, code)
+		}
+	}
+}
+
+func TestHomeAssistantSettingsPageNeedsCompanionOrLogin(t *testing.T) {
+	none := map[string]bool{}
+	_, body := renderFeatureRequest(t, none, "/?fragment=panel&panel=settings")
+	if strings.Contains(body, `aria-controls="settings-homeassistant"`) || strings.Contains(body, `id="settings-sub-homeassistant"`) {
+		t.Error("ohne companion und ha_login darf die Home-Assistant-Seite nicht im Menü stehen")
+	}
+	if code, _ := renderFeatureRequest(t, none, "/?fragment=settings-page&page=homeassistant"); code != http.StatusNotFound {
+		t.Errorf("ohne companion und ha_login: Status %d, erwartet 404", code)
+	}
+}
+
+// The Home Assistant page carries its tour anchors per form: the companion
+// and the node metrics exist only on the Pi, the login card on both.
+func TestHomeAssistantPageMarkupPerForm(t *testing.T) {
+	addon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	_, pi := renderFeatureRequest(t, nil, "/?fragment=settings-page&page=homeassistant")
+	for _, want := range []string{`data-tour="companion"`, `data-tour="companion-http"`, `data-tour="companion-port"`, `data-tour="mqtt-sensors"`, `data-tour="metrics"`} {
+		if !strings.Contains(pi, want) {
+			t.Errorf("Pi: %s fehlt", want)
+		}
+	}
+	if n := strings.Count(pi, `data-save-bar x-data="saveBar()"`); n != 1 {
+		t.Errorf("Pi: Speicherleiste %d mal, erwartet 1", n)
+	}
+	_, add := renderFeatureRequest(t, addon, "/?fragment=settings-page&page=homeassistant")
+	for _, bad := range []string{`data-tour="companion"`, `data-tour="metrics"`} {
+		if strings.Contains(add, bad) {
+			t.Errorf("Add-on: %s darf nicht stehen", bad)
+		}
+	}
+	if !strings.Contains(add, `data-tour="ha-login"`) {
+		t.Error("Add-on: data-tour ha-login fehlt")
+	}
+}
+
+// The add-on fragment names the source of its data, and neither form asks
+// has('user_management'): that is a user permission, not a node feature.
+func TestHomeAssistantPageAddonSourceAndRights(t *testing.T) {
+	addon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	_, add := renderFeatureRequest(t, addon, "/?fragment=settings-page&page=homeassistant")
+	source := readCatalogs(t)["de"]["homeassistant.addon.source"]
+	if source == "" {
+		t.Fatal("de.json hat keinen Text für homeassistant.addon.source")
+	}
+	if !strings.Contains(add, source) {
+		t.Errorf("Add-on: Quelle %q fehlt", source)
+	}
+	_, pi := renderFeatureRequest(t, nil, "/?fragment=settings-page&page=homeassistant")
+	for name, body := range map[string]string{"Pi": pi, "Add-on": add} {
+		for _, bad := range []string{"has('user_management')", "has(&#39;user_management&#39;)"} {
+			if strings.Contains(body, bad) {
+				t.Errorf("%s: %s darf nicht stehen", name, bad)
+			}
+		}
+	}
+}
+
+// The pairing code stays invisible until its group gets is-in, so the
+// Home Assistant fragment must contain the class binding.
+func TestHomeAssistantPairingCodeHasEntryClass(t *testing.T) {
+	_, page := renderFeatureRequest(t, nil, "/?fragment=settings-page&page=homeassistant")
+	if !strings.Contains(page, "is-in") {
+		t.Fatalf("homeassistant fragment lacks the is-in class binding for the pairing code")
 	}
 }

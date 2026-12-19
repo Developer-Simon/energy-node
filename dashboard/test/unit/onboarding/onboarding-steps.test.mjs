@@ -81,3 +81,12 @@ test('every setup target uses data-tour', () => {
 test('places do not look up elements by German label text', () => {
   assert.doesNotMatch(source, /textContent\.trim\(\) === '[A-ZÄÖÜ][a-zäöüß]+'/);
 });
+
+test('the Home Assistant and metrics steps live on the homeassistant page', () => {
+  const { setup } = load();
+  for (const id of ['companion', 'metrics']) {
+    const step = setup.find((s) => s.id === id);
+    assert.equal(step.page, 'homeassistant', id);
+    assert.equal(step.prepare, undefined, id);
+  }
+});

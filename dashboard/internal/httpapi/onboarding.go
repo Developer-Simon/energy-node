@@ -261,6 +261,9 @@ func tourStepExists(step versions.TourStep, has map[string]bool) bool {
 	if step.Need != "" && !auth.RoleAvailable(step.Need) {
 		return false
 	}
+	if step.Page == "homeassistant" && !has["companion"] && !has["ha_login"] {
+		return false
+	}
 	if feature, ok := tourPageFeatures[step.Page]; ok && !has[feature] {
 		return false
 	}

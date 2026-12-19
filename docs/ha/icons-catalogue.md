@@ -37,6 +37,7 @@ type it stands for in the dashboard.
 | <img src="../images/device-icons/wallbox-compact.svg" width="32" height="32" alt="wallbox-compact"> | `energy-node:wallbox-compact` | Wallbox with socket |
 | <img src="../images/device-icons/wallbox-plug.svg" width="32" height="32" alt="wallbox-plug"> | `energy-node:wallbox-plug` | Charging plug |
 | <img src="../images/device-icons/home.svg" width="32" height="32" alt="home"> | `energy-node:home` | Building |
+| <img src="../images/device-icons/home-assistant.svg" width="32" height="32" alt="home-assistant"> | `energy-node:home-assistant` | Home Assistant |
 | <img src="../images/device-icons/home-bolt.svg" width="32" height="32" alt="home-bolt"> | `energy-node:home-bolt` | Household consumption |
 | <img src="../images/device-icons/bolt-circle.svg" width="32" height="32" alt="bolt-circle"> | `energy-node:bolt-circle` | Consumption |
 | <img src="../images/device-icons/chip.svg" width="32" height="32" alt="chip"> | `energy-node:chip` | Generic device (fallback) |

@@ -53,14 +53,14 @@
     { id: 'users', panel: 'settings-panel', page: 'users', prepare: accountsTab, target: data('users'), check: 'leave' },
     { id: 'guest', panel: 'settings-panel', page: 'users', prepare: openCard(guestCard), target: data('guest'), check: 'change' },
     { id: 'tailscale', panel: 'settings-panel', page: 'tailscale', target: data('tailscale'), check: 'leave' },
-    { id: 'companion', panel: 'settings-panel', page: 'users', prepare: accountsTab, target: data('companion'), check: 'leave' },
+    { id: 'companion', panel: 'settings-panel', page: 'homeassistant', target: data('companion'), check: 'leave' },
     { id: 'theme', panel: 'settings-panel', page: 'display', target: data('theme'), check: 'change' },
     { id: 'title', panel: 'settings-panel', page: 'display', target: data('title'), check: 'change' },
     { id: 'statusbar', panel: 'settings-panel', page: 'display', target: data('statusbar'), check: 'change' },
     { id: 'tabwidth', panel: 'settings-panel', page: 'display', target: data('tabwidth'), check: 'change' },
     { id: 'tiles', panel: 'overview-panel', target: data('tiles'), check: 'leave' },
     { id: 'updates', panel: 'settings-panel', page: 'versions', target: data('updates'), check: 'change' },
-    { id: 'metrics', panel: 'settings-panel', page: 'mqtt', target: data('metrics'), check: 'change' },
+    { id: 'metrics', panel: 'settings-panel', page: 'homeassistant', target: data('metrics'), check: 'change' },
     // Geräte einrichten: Dienste wählen und Geräteinformationen eintragen. Das
     // Formular ist der Bereich dafür, die Schaltleiste darüber bleibt außen vor.
     // Dienst wählen: Das Auswahlfeld in der Aktionsleiste öffnet sich. Ohne

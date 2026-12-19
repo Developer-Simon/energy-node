@@ -1529,7 +1529,7 @@
           },
           {
             "need": "mqtt_config",
-            "page": "mqtt",
+            "page": "homeassistant",
             "panel": "settings-panel",
             "target": "metrics",
             "text": {
@@ -1543,7 +1543,7 @@
           },
           {
             "need": "mqtt_config",
-            "page": "mqtt",
+            "page": "homeassistant",
             "panel": "settings-panel",
             "target": "mqtt-sensors",
             "text": {
@@ -2309,10 +2309,7 @@
           },
           {
             "need": "user_management",
-            "open": [
-              "users-accounts"
-            ],
-            "page": "users",
+            "page": "homeassistant",
             "panel": "settings-panel",
             "target": "companion",
             "text": {
@@ -3094,10 +3091,7 @@
         "steps": [
           {
             "need": "user_management",
-            "open": [
-              "users-accounts"
-            ],
-            "page": "users",
+            "page": "homeassistant",
             "panel": "settings-panel",
             "target": "companion",
             "title": {
@@ -3111,10 +3105,7 @@
           },
           {
             "need": "user_management",
-            "open": [
-              "users-accounts"
-            ],
-            "page": "users",
+            "page": "homeassistant",
             "panel": "settings-panel",
             "target": "companion-http",
             "title": {

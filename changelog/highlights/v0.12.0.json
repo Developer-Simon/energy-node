@@ -165,7 +165,7 @@
           {
             "device": "any",
             "need": "mqtt_config",
-            "page": "mqtt",
+            "page": "homeassistant",
             "panel": "settings-panel",
             "target": "mqtt-chain-sensors",
             "text": {

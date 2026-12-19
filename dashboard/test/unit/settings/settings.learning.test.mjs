@@ -257,7 +257,7 @@ test('Die Zeile Pausieren ist ohne Companion gesperrt, zeigt den Hinweis und fü
   assert.ok(row.textContent.includes('settings.learning.minutes.mode.pause_unavailable'));
   const connect = [...row.querySelectorAll('button')].find(button => button.textContent.includes('settings.learning.minutes.mode.pause_connect'));
   assert.ok(connect, 'Verbinden-Knopf fehlt');
-  assert.equal(connect.getAttribute('x-on:click'), "activeSettingsPage = 'users'");
+  assert.equal(connect.getAttribute('x-on:click'), "activeSettingsPage = 'homeassistant'");
 });
 
 test('Der Abgleich-Schalter ist nur mit Companion und nicht bei Aus sichtbar, an canEditSetup gebunden, mit Hinweis', () => {
