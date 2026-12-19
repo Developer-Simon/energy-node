@@ -64,7 +64,7 @@ func TestOverviewRendersManagerControls(t *testing.T) {
 		"id=\"devices-live\"", "hx-get=\"/?fragment=devices-live\"",
 		"id=\"runtime-status\"", "runtimeStatusPanel", "data-runtime-status-enabled=\"true\"", "class=\"masthead-tools\"", "status-chip",
 		"device-detail", "device-modal-warning", "discovery-diagnostics", "discovery_errors", "duplicateIDs", "discovery-error",
-		"Konfiguration", "Einstellungen", "Diagnose", "license-footer", "(0BSD)", "(MIT, Copyright Caleb Porzio)", "ApexCharts 4.7.0", "(MIT, Copyright ApexCharts)", "ApexCharts-Lizenz", "v2.0.6/LICENSE", "v3.14.9/README.md", "configPanel", "x-model=\"selectedName\"", "reloadService()", "show-runtime-status", "showRuntimeStatus", "role=\"switch\"", "settings-toggle-track", "id=\"config-panel\"", "id=\"energy-panel\"", "data-panel-script=\"/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/shared/config-status.js?v=4,/static/js/settings/config.page.js?v=11\"", "data-panel-script=\"/static/js-deps/cytoscape.min.js,/static/js/shared/revisions.js?v=4,/static/js/devicemap/devicemap-model.js?v=16,/static/js/devicemap/devicemap-subdevices.js?v=1,/static/js/energy/energy-chains.js?v=2,/static/js/energy/energy-chain-suggest.js?v=2,/static/js/devicemap/devicemap-graph.js?v=12,/static/js/devicemap/devicemap-wiring.js?v=3,/static/js/devicemap/devicemap-dataflow.js?v=5,/static/js/devicemap/devicemap-node-svg.js?v=7,/static/js/devicemap/devicemap-labels.js?v=6,/static/js/devicemap/devicemap-live.js?v=1,/static/js/energy/energy-plant.js?v=8,/static/js/shared/device-picker.js?v=2,/static/js/devicemap/devicemap-switch.js?v=2,/static/js/energy/energy.page.js?v=19\"", "data-panel-css=\"/static/css/manager.css?v=57\"",
+		"Konfiguration", "Einstellungen", "Diagnose", "license-footer", "(0BSD)", "(MIT, Copyright Caleb Porzio)", "ApexCharts 4.7.0", "(MIT, Copyright ApexCharts)", "ApexCharts-Lizenz", "v2.0.6/LICENSE", "v3.14.9/README.md", "configPanel", "x-model=\"selectedName\"", "reloadService()", "show-runtime-status", "showRuntimeStatus", "role=\"switch\"", "settings-toggle-track", "id=\"config-panel\"", "id=\"energy-panel\"", "data-panel-script=\"/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/shared/config-status.js?v=4,/static/js/settings/config.page.js?v=11\"", "data-panel-script=\"/static/js-deps/cytoscape.min.js,/static/js/shared/revisions.js?v=4,/static/js/devicemap/devicemap-model.js?v=16,/static/js/devicemap/devicemap-subdevices.js?v=1,/static/js/energy/energy-chains.js?v=2,/static/js/energy/energy-chain-suggest.js?v=2,/static/js/devicemap/devicemap-graph.js?v=12,/static/js/devicemap/devicemap-wiring.js?v=3,/static/js/devicemap/devicemap-dataflow.js?v=5,/static/js/devicemap/devicemap-node-svg.js?v=7,/static/js/devicemap/devicemap-labels.js?v=6,/static/js/devicemap/devicemap-live.js?v=1,/static/js/energy/energy-plant.js?v=8,/static/js/shared/device-picker.js?v=2,/static/js/devicemap/devicemap-switch.js?v=2,/static/js/shared/save-bar.js?v=1,/static/js/energy/energy-changes.js?v=1,/static/js/energy/energy.page.js?v=19\"", "data-panel-css=\"/static/css/manager.css?v=57\"",
 		"schema-form", "revision-preview", "config-presets-error",
 		"config-actionbar-dock", "initActionBar()", "actionStatusText", "expandActions()", "id=\"config-form-save\"", "x-on:input=\"formDirty = true\"", "config-json", "resetEditor()", "id=\"config-save\"", "config-meta",
 		"revision-diff", "revisionPanel(revisionConfig())", "setRevisionView('diff')",
@@ -145,7 +145,7 @@ func TestManagerAssetsLoadIndependently(t *testing.T) {
 		"/static/js/pages/layout-editor.js":     {"layoutEditor", "/api/v1/layout", "newID"},
 		"/static/js/settings/tailscale.page.js": {"tailscalePanel", "/api/v1/tailscale/status", "/api/v1/tailscale/prereqs", "/api/v1/tailscale/login", "/api/v1/tailscale/logout", "/api/v1/tailscale/restart"},
 		"/static/js/settings/versions.page.js":  {"versionsPanel", "/api/v1/versions", "/api/v1/changelog"},
-		"/static/css/manager.css":               {".schema-form", ".energy-role-row", ".energy-actionbar-dock", ".checkbox-list", ".config-actionbar", ".config-json"},
+		"/static/css/manager.css":               {".schema-form", ".energy-role-row", ".checkbox-list", ".config-actionbar", ".config-json"},
 	}
 	for path, markers := range assets {
 		recorder := httptest.NewRecorder()
@@ -389,19 +389,16 @@ func renderOverviewWithItems(t *testing.T, items []settings.Item) string {
 
 // The panel used to carry two identical save buttons ("Interpretation
 // speichern" and "Rollen speichern") that both call save(); they are replaced
-// by one primary action inside a sticky material bar.
-func TestEnergyPanelConsolidatesSaveIntoStickyBar(t *testing.T) {
+// by the shared save bar, which is the one save action of the page.
+func TestEnergyPanelUsesSharedSaveBar(t *testing.T) {
 	body := renderEnergyPanel(t)
-	if !strings.Contains(body, "energy-actionbar-dock") {
-		t.Fatalf("energy panel is missing the sticky action bar: %s", body)
+	if n := strings.Count(body, "data-save-bar "); n != 1 {
+		t.Fatalf("energy panel must render exactly one save bar, found %d", n)
 	}
-	for _, gone := range []string{`id="energy-interpretation-save"`, `id="energy-roles-save"`} {
+	for _, gone := range []string{`id="energy-interpretation-save"`, `id="energy-roles-save"`, `id="energy-save"`} {
 		if strings.Contains(body, gone) {
 			t.Fatalf("energy panel still renders the retired save button %q", gone)
 		}
-	}
-	if n := strings.Count(body, `id="energy-save"`); n != 1 {
-		t.Fatalf("energy panel must have exactly one save action, found %d", n)
 	}
 }
 

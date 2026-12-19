@@ -306,12 +306,7 @@
     </section>
   </div>
 
-  <div class="energy-actionbar-dock">
-    <div class="energy-actionbar">
-      <button class="primary" id="energy-save" type="button" x-on:click="save()" x-bind:disabled="saving || loading || !canEdit" x-text="saving ? $t('energy.roles.saving') : $t('common.save')"></button>
-      <p class="energy-readonly-hint" x-cloak x-show="!canEdit">{{t "energy.page.read_only"}}</p>
-    </div>
-  </div>
+  <p class="energy-readonly-hint" x-cloak x-show="!canEdit">{{t "energy.page.read_only"}}</p>
 
   <dialog id="energy-category-remove-dialog" class="device-detail" x-ref="categoryRemoveDialog" aria-labelledby="energy-category-remove-heading" x-on:close="categoryRemoval = null">
     <div class="device-detail-header"><h3 id="energy-category-remove-heading">{{t "energy.categories.remove_title"}}</h3></div>
@@ -325,7 +320,7 @@
           <p>{{t "energy.categories.remove_rules"}}</p>
           <ul><template x-for="rule in categoryRemoval.rules" x-bind:key="rule.id"><li><a href="#" x-on:click.prevent="openRemovalRule(rule.id)" x-text="rule.name || rule.id"></a></li></template></ul>
         </div>
-        <div class="energy-actionbar">
+        <div class="energy-dialog-actions">
           <button type="button" x-on:click="closeCategoryRemoval()">{{t "energy.categories.remove_cancel"}}</button>
           <button type="button" class="primary danger" x-bind:disabled="categoryRemoval.loading" x-on:click="confirmRemoveCategory()">{{t "energy.categories.remove_confirm"}}</button>
         </div>
@@ -336,6 +331,7 @@
   {{template "chain-suggest-dialog"}}
   {{template "device-picker"}}
   {{template "revisions" .}}
+  {{template "save-bar" .}}
 </section>
 {{end}}
 

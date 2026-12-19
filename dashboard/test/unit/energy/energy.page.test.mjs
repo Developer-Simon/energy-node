@@ -36,6 +36,14 @@ const chainsSource = fs.readFileSync(
   jsPath('energy-chains.js'),
   'utf8',
 );
+const saveBarSource = fs.readFileSync(
+  jsPath('save-bar.js'),
+  'utf8',
+);
+const energyChangesSource = fs.readFileSync(
+  jsPath('energy-changes.js'),
+  'utf8',
+);
 
 function createEnergyPanel({ fetchImpl, basePath, url } = {}) {
   // A real origin gives jsdom a localStorage; the default about:blank has none.
@@ -52,6 +60,8 @@ function createEnergyPanel({ fetchImpl, basePath, url } = {}) {
   vm.runInContext(chainsSource, context);
   vm.runInContext(chainSuggestSource, context);
   vm.runInContext(subDevicesSource, context);
+  vm.runInContext(saveBarSource, context);
+  vm.runInContext(energyChangesSource, context);
   vm.runInContext(scriptSource, context);
   const component = factories.energyRolesPanel();
   const stores = attachStores(component);
@@ -1911,4 +1921,144 @@ test('the chains heading shows the suggestion dot', () => {
   const heading = html.slice(headingStart, headingEnd);
   assert.ok(heading.includes('class="efficiency-tab-dot"') && heading.includes('x-show="chainSuggestions.length > 0"'), 'dot shows with open suggestions');
   assert.ok(heading.includes('{{t "nav.suggestions_open"}}'), 'the dot has a visually hidden label');
+});
+
+// The save bar: the page compares its state with the saved state. Fields that
+// save at once (chains, hidden rows) never count.
+const detectedFetch = (serverRoles = { assignments: {}, interpretation: {} }) => async (url, options) => {
+  if (url === '/api/v1/energy/roles' && (!options || options.method === undefined)) return jsonResponse(serverRoles);
+  if (url === '/api/v1/energy') return jsonResponse({ ...energyResponse, entities: [{ entity_id: 'socket_power', role: { role: 'load' } }] });
+  return stubFetch({ roles: serverRoles })(url, options);
+};
+
+test('the bar shows nothing after load() with a detected but unsaved role', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: detectedFetch() });
+  await component.load();
+  assert.equal(component.assignments.socket_power.role, 'load');
+  assert.deepEqual(plain(component.barSource().changes), []);
+});
+
+test('the bar shows nothing after load() with a detected but unsaved switch', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: switchFetch({ devices: plugDevices, switches: plugSwitches }) });
+  await component.load();
+  assert.equal(component.assignments.s.role, 'switch');
+  assert.deepEqual(plain(component.barSource().changes), []);
+});
+
+test('save() sends the same body as before and clears the bar, a change made during the request stays', async () => {
+  let sent = null;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const fetchImpl = async (url, options) => {
+    if (url === '/api/v1/energy/roles' && options && options.method === 'PUT') {
+      sent = JSON.parse(options.body);
+      await gate;
+      return jsonResponse(rolesResponse);
+    }
+    return stubFetch()(url, options);
+  };
+  const { component } = createEnergyPanel({ fetchImpl });
+  await component.load();
+  component.assignments.pv_power.role = 'grid';
+  const expected = plain(component.payload());
+  const pending = component.save();
+  component.interpretation.surplus_threshold_w = 900;
+  release();
+  await pending;
+  assert.deepEqual(sent, expected);
+  const keys = plain(component.barSource().changes).map(change => change.key);
+  assert.deepEqual(keys, ['surplus_threshold_w']);
+});
+
+test('a refused save keeps the bar list', async () => {
+  const fetchImpl = async (url, options) => {
+    if (url === '/api/v1/energy/roles' && options && options.method === 'PUT') return jsonResponse({ error: 'nein' }, false);
+    return stubFetch()(url, options);
+  };
+  const { component } = createEnergyPanel({ fetchImpl });
+  await component.load();
+  component.assignments.pv_power.role = 'grid';
+  await component.save();
+  assert.deepEqual(plain(component.barSource().changes).map(change => change.key), ['entity:pv_power']);
+});
+
+test('discard() restores rows, interpretation, categories, groups and groupWhole, and leaves chains and hidden rows alone', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: stubFetch() });
+  await component.load();
+  component.assignments.pv_power.role = 'grid';
+  component.interpretation.surplus_threshold_w = 900;
+  component.categories = { extra: { label: 'Extra', base: 'consumer' } };
+  component.groups = { g1: { label: 'Gruppe', members: { devices: [], groups: [] } } };
+  component.groupWhole = { g1: true };
+  component.chains = { c1: { label: 'Kette', points: ['pv_power', 'socket_power'] } };
+  component.hiddenIds = { socket_power: true };
+  component.discard();
+  assert.equal(component.assignments.pv_power.role, 'pv');
+  assert.equal(component.interpretation.surplus_threshold_w, 600);
+  assert.deepEqual(plain(component.categories), {});
+  assert.deepEqual(plain(component.groups), {});
+  assert.deepEqual(plain(component.groupWhole), {});
+  assert.deepEqual(plain(component.barSource().changes), []);
+  assert.deepEqual(plain(component.chains), { c1: { label: 'Kette', points: ['pv_power', 'socket_power'] } });
+  assert.deepEqual(plain(component.hiddenIds), { socket_power: true });
+});
+
+test('applyChainResponse with a new role for a leaves only b in the bar when b is a draft', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: stubFetch() });
+  await component.load();
+  component.assignments.socket_power.role = 'load';
+  component.applyChainResponse({ assignments: { pv_power: { role: 'battery' } }, chains: {}, role_needed: [] }, ['pv_power']);
+  assert.equal(component.assignments.pv_power.role, 'battery');
+  assert.deepEqual(plain(component.barSource().changes).map(change => change.key), ['entity:socket_power']);
+});
+
+test('applyDraft from the efficiency tab makes a change', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: stubFetch() });
+  component.$nextTick = fn => fn();
+  await component.load();
+  assert.equal(component.applyDraft({ entity_id: 'pv_power', invert: true }), true);
+  assert.deepEqual(plain(component.barSource().changes).map(change => change.key), ['entity:pv_power']);
+});
+
+test('a reload from the device map keeps an open draft and takes a new group from the server', async () => {
+  let serverRoles = { assignments: {}, interpretation: {} };
+  const fetchImpl = async (url, options) => {
+    if (url === '/api/v1/energy/roles' && (!options || options.method === undefined)) return jsonResponse(serverRoles);
+    return stubFetch()(url, options);
+  };
+  const { component } = createEnergyPanel({ fetchImpl });
+  await component.load();
+  component.assignments.pv_power.role = 'grid';
+  serverRoles = { ...rolesResponse, groups: { g1: { label: 'Neu', members: { devices: [], groups: [] } } } };
+  await component.load({ keepDrafts: true });
+  assert.equal(component.assignments.pv_power.role, 'grid');
+  assert.equal(component.groups.g1.label, 'Neu');
+  assert.deepEqual(plain(component.barSource().changes).map(change => change.key), ['entity:pv_power']);
+});
+
+test('the reload events keep drafts and the template is wired to it', () => {
+  const source = fs.readFileSync(jsPath('energy.page.js'), 'utf8');
+  assert.match(source, /energy-roles-changed[\s\S]{0,200}this\.load\(\{keepDrafts: true\}\)/);
+  assert.match(source, /device-map-changed', \(\) => this\.load\(\{keepDrafts: true\}\)\)/);
+});
+
+test('a plain load() after a revision restore drops the drafts', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: stubFetch() });
+  await component.load();
+  component.assignments.pv_power.role = 'grid';
+  await component.load();
+  assert.equal(component.assignments.pv_power.role, 'pv');
+  assert.deepEqual(plain(component.barSource().changes), []);
+});
+
+test('without edit rights the bar is blocked and the read only note is on the page', async () => {
+  const fetchImpl = async (url, options) => (url.endsWith('/api/v1/auth/session')
+    ? jsonResponse({ csrf_token: 'tok', edit_energy: false })
+    : stubFetch()(url, options));
+  const { component } = createEnergyPanel({ fetchImpl });
+  await component.load();
+  assert.equal(component.barSource().blocked, true);
+  const html = fs.readFileSync(webuiPath('templates', 'energy.html'), 'utf8');
+  assert.ok(html.includes('{{t "energy.page.read_only"}}'));
+  assert.ok(html.includes('x-show="!canEdit"'));
 });
