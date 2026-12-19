@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to publish, for example v0.12.0"
+        description: "Existing release tag to publish, for example v0.12.0 or v0.12.6-pre.21"
         required: true
         type: string
       dry_run:
@@ -52,8 +52,8 @@ jobs:
             echo "::error::Secret HA_MIRROR_TOKEN is not set. Nothing is pushed without it."
             exit 1
           fi
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::The tag must look like v0.12.0 (got '${TAG}')."
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?$ ]]; then
+            echo "::error::The tag must look like v0.12.0 or v0.12.6-pre.21 (got '${TAG}')."
             exit 1
           fi
 
@@ -90,13 +90,13 @@ jobs:
             echo "found ${image}"
           done
 
-      # Tags too: the script refuses a version whose tag already exists.
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ steps.target.outputs.repository }}
-          token: ${{ secrets.HA_MIRROR_TOKEN }}
-          path: mirror
-          fetch-depth: 0
+      # A clone, not actions/checkout: it also works while the mirror is still
+      # empty. Tags come along, the script refuses a version whose tag exists.
+      - name: Clone the mirror
+        env:
+          HA_MIRROR_TOKEN: ${{ secrets.HA_MIRROR_TOKEN }}
+          REPOSITORY: ${{ steps.target.outputs.repository }}
+        run: git clone "https://x-access-token:${HA_MIRROR_TOKEN}@github.com/${REPOSITORY}.git" mirror
 
       - name: Git identity for the mirror commit
         working-directory: mirror
@@ -127,6 +127,6 @@ jobs:
           git add -A
           git commit -m "release ${VERSION}"
           git tag "${VERSION}"
-          branch="$(git rev-parse --abbrev-ref HEAD)"
+          branch="$(git symbolic-ref --short HEAD)"
           git push origin "$branch"
           git push origin "${VERSION}"

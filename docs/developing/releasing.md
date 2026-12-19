@@ -138,6 +138,11 @@ hand first, so the tag contains the hotfixes from `main`. The `Release`
 workflow creates a GitHub pre-release for the tag (`--prerelease`). It
 attaches the same bundles and installer as a final release.
 
+A `-pre.N` tag also builds the container images (`-rc` and `-b` tags do not).
+To test the add-on, publish such a tag with the `Add-on Mirror Release`
+workflow, started from `main`. The public add-on repository then offers this
+test version.
+
 ### Known limit
 
 The dashboard's update check ignores version suffixes. A test device on a

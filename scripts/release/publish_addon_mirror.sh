@@ -15,9 +15,10 @@ set -euo pipefail
 
 usage() {
   cat >&2 <<EOF
-publish_addon_mirror.sh --version X.Y.Z --mirror-path PATH [--changelog FILE] [--dry-run]
+publish_addon_mirror.sh --version X.Y.Z[-pre.N] --mirror-path PATH [--changelog FILE] [--dry-run]
 
---version      the add-on version to publish, bare semver (the tag without "v")
+--version      the add-on version to publish (the tag without "v"), X.Y.Z or
+               X.Y.Z-pre.N. A pre-release needs no changelog section.
 --mirror-path  the add-on repository checkout, created if missing
 --changelog    changelog to take the version section from
                (default: container/addon/CHANGELOG.md)
@@ -44,8 +45,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "error: --version must be X.Y.Z (got '${version}')." >&2
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?$ ]]; then
+  echo "error: --version must be X.Y.Z or X.Y.Z-pre.N (got '${version}')." >&2
   exit 2
 fi
 if [[ -z "$mirror_path" ]]; then
@@ -57,7 +58,7 @@ repo_root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 src="${repo_root}/container/addon"
 changelog="${changelog:-${src}/CHANGELOG.md}"
 
-for required in "${src}/config.yaml" "${src}/repository.yaml" "$changelog"; do
+for required in "${src}/config.yaml" "${src}/repository.yaml"; do
   if [[ ! -f "$required" ]]; then
     echo "error: ${required} not found." >&2
     exit 1
@@ -67,11 +68,16 @@ done
 # Checks first, so a refused run leaves the mirror untouched.
 section_file="$(mktemp)"
 trap 'rm -f "$section_file"' EXIT
-awk -v ver="v${version}" '
-  $0 ~ "^## " ver "( |$|\\()" { grab = 1 }
-  grab && /^## / && $0 !~ "^## " ver "( |$|\\()" { exit }
-  grab { print }
-' "$changelog" > "$section_file"
+if [[ -f "$changelog" ]]; then
+  awk -v ver="v${version}" '
+    $0 ~ "^## " ver "( |$|\\()" { grab = 1 }
+    grab && /^## / && $0 !~ "^## " ver "( |$|\\()" { exit }
+    grab { print }
+  ' "$changelog" > "$section_file"
+fi
+if [[ "$version" == *-pre.* ]] && ! grep -q '[^[:space:]]' "$section_file"; then
+  printf '## v%s\n\nTest version of the prerelease line.\n' "$version" > "$section_file"
+fi
 if ! grep -q '[^[:space:]]' "$section_file"; then
   echo "error: ${changelog} has no \"## v${version}\" section." >&2
   exit 1
