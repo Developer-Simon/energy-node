@@ -52,20 +52,15 @@ mv -f "$tmp" "$CONFIG"
 chown energynode:energynode "$CONFIG"
 
 # 4b. Add-on only: the broker login comes from the Supervisor. Without a Supervisor
-# (compose, CI) nothing here runs. bashio is loaded if the base image ships it.
-bashio_ready() {
-    declare -F bashio::supervisor.ping >/dev/null && return 0
-    local lib
-    for lib in /usr/lib/bashio/bashio /usr/lib/bashio/bashio.sh; do
-        if [ -r "$lib" ]; then
-            # shellcheck source=/dev/null
-            . "$lib"
-            return 0
-        fi
-    done
-    return 1
-}
-if [ -n "${SUPERVISOR_TOKEN:-}" ] && bashio_ready \
+# (compose) nothing here runs. bashio is loaded if the base image ships it.
+# The library is bashio.sh, the file "bashio" next to it is a launcher that cannot
+# be sourced. It must be sourced at top level: inside a function its variables
+# would be local.
+if [ -n "${SUPERVISOR_TOKEN:-}" ] && [ -r /usr/lib/bashio/bashio.sh ]; then
+    # shellcheck source=/dev/null
+    . /usr/lib/bashio/bashio.sh
+fi
+if [ -n "${SUPERVISOR_TOKEN:-}" ] && declare -F bashio::supervisor.ping >/dev/null \
     && bashio::supervisor.ping >/dev/null 2>&1 && bashio::services.available mqtt; then
     mqtt_host=$(bashio::services mqtt host)
     mqtt_port=$(bashio::services mqtt port)
