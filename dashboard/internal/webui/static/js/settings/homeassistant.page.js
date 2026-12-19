@@ -47,6 +47,8 @@
     sensorOptions: [],
     // True while a request of a save or an action runs.
     busy: false,
+    // Bumped by every save. A load that started before answers only if it is still current.
+    generation: 0,
     // Inline confirmation of the unpair action.
     confirmUnpair: false,
     // Open pairing code, '' when none is shown.
@@ -82,13 +84,23 @@
     },
 
     async load() {
+      // A load during a save would read the server before the save lands.
+      if (this.busy) return;
+      const generation = this.generation;
+      const wantMqtt = this.has('ha_return') || this.has('mqtt_page');
+      const wantConfig = this.has('companion');
       const [session, info, mqtt, config] = await Promise.all([
         requestJSON('/api/v1/auth/session').catch(() => null),
         requestJSON('/api/v1/homeassistant').catch(() => null),
-        (this.has('ha_return') || this.has('mqtt_page')) ? requestJSON('/api/v1/mqtt').catch(() => null) : null,
-        this.has('companion') ? requestJSON('/api/v1/system/config').catch(() => null) : null,
+        wantMqtt ? requestJSON('/api/v1/mqtt').catch(() => null) : null,
+        wantConfig ? requestJSON('/api/v1/system/config').catch(() => null) : null,
       ]);
-      this.session = session;
+      // A save started meanwhile: this answer may predate it, drop it.
+      if (generation !== this.generation) return;
+      // A failed read keeps the saved state of the last good load. Only the
+      // first load falls back to defaults.
+      if (this.base && (!info || (wantMqtt && !mqtt) || (wantConfig && !config))) return;
+      this.session = session || this.session;
       this.info = info;
       this.form = (info && info.form) || 'pi';
       this.mqtt = mqtt;
@@ -131,28 +143,48 @@
       }
     },
 
-    // Takes a fresh saved state. A reload keeps the draft, so the pairing
-    // countdown does not wipe switches the user has not saved yet. Keys the
-    // draft does not know yet take the saved value.
+    // Takes a fresh saved state. A field the user did not change follows the
+    // server, a field the user changed keeps the draft. So a reload does not
+    // wipe unsaved switches (the pairing countdown reloads every few seconds).
     adoptBase(base) {
+      const previous = this.base;
       this.base = base;
-      if (!this.state) {
+      if (!this.state || !previous) {
         this.state = M().snapshot(base);
         return;
       }
-      const sensors = {};
-      for (const key of Object.keys(base.sensors)) {
-        if (!(key in this.state.sensors)) sensors[key] = base.sensors[key];
-      }
-      const metrics = {};
-      for (const key of Object.keys(base.metrics)) {
-        if (!(key in this.state.metrics)) metrics[key] = base.metrics[key];
-      }
-      this.state = {
-        ...this.state,
-        sensors: {...this.state.sensors, ...sensors},
-        metrics: {...this.state.metrics, ...metrics},
+      const draft = this.state;
+      // The draft value unless it still equals the old saved value.
+      const merge = (value, old, fresh) => {
+        if (fresh === undefined) return value;
+        if (value === undefined || value === old) return fresh;
+        return value;
       };
+      const keysOf = (a, b, c) => new Set([...Object.keys(a || {}), ...Object.keys(b || {}), ...Object.keys(c || {})]);
+      const mapOf = (draftMap, oldMap, freshMap) => {
+        const out = {};
+        for (const key of keysOf(draftMap, oldMap, freshMap)) {
+          const value = merge((draftMap || {})[key], (oldMap || {})[key], (freshMap || {})[key]);
+          if (value !== undefined) out[key] = value;
+        }
+        return out;
+      };
+      const presetsOf = (draftPresets, oldPresets, freshPresets) => {
+        if (!freshPresets) return null;
+        if (!draftPresets || !oldPresets) return {admin: freshPresets.admin, user: freshPresets.user};
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const pick = (id) => (same(draftPresets[id], oldPresets[id]) ? freshPresets[id] : draftPresets[id]);
+        return {admin: pick('admin'), user: pick('user')};
+      };
+      this.state = M().snapshot({
+        httpActions: merge(draft.httpActions, previous.httpActions, base.httpActions),
+        port: merge(draft.port, previous.port, base.port),
+        energyDevice: merge(draft.energyDevice, previous.energyDevice, base.energyDevice),
+        chains: merge(draft.chains, previous.chains, base.chains),
+        sensors: mapOf(draft.sensors, previous.sensors, base.sensors),
+        metrics: mapOf(draft.metrics, previous.metrics, base.metrics),
+        presets: presetsOf(draft.presets, previous.presets, base.presets),
+      });
     },
 
     // Loads the energy sensor options again, so new chain sensors show up. The
@@ -241,6 +273,7 @@
     // change made while saving stays a change afterwards.
     async save() {
       if (this.busy) return false;
+      this.generation += 1;
       const sent = M().snapshot(this.state);
       const plan = M().requests(this.base, sent, this.stored);
       const done = M().snapshot(this.base);
@@ -309,18 +342,20 @@
 
     // Runs a request, shows its toast and reloads the state. False on error.
     async action(request, message) {
+      if (this.busy) return false;
       this.busy = true;
+      let done = false;
       try {
         await request();
         if (message) this.$store.toasts.push(message);
-        await this.load();
-        return true;
+        done = true;
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
-        return false;
       } finally {
         this.busy = false;
       }
+      if (done) await this.load();
+      return done;
     },
 
     // --- Home Assistant pairing -------------------------------------------
@@ -406,7 +441,7 @@
         this.$store.toasts.push(t('users.ha.code_expired'));
         return;
       }
-      if (this.pairingRemaining % PAIRING_RELOAD_TICKS === 0) this.load();
+      if (this.pairingRemaining % PAIRING_RELOAD_TICKS === 0 && !this.busy) this.load();
     },
 
     startPairingTimer() {

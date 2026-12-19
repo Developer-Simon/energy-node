@@ -333,3 +333,39 @@ test('pairing code expires', async () => {
   assert.deepEqual(timers.running, []);
   assert.equal(stores.toasts.last(), window.I18n.t('users.ha.code_expired'));
 });
+
+test('a reload takes new saved values for fields the user did not change', async () => {
+  const { component, server } = createPage();
+  await component.init();
+  component.toggleMetric('ram');
+  server.info.companion_http = true;
+  await component.load();
+  assert.deepEqual(clone(component.changes().map((c) => c.key)), ['metric:ram'], 'only the metric is the user change');
+  assert.equal(component.state.httpActions, true, 'the untouched switch follows the server');
+});
+
+test('a failed fetch during load keeps the previous saved state', async () => {
+  const { component, server } = createPage();
+  await component.init();
+  const before = clone({ base: component.base, stored: component.stored });
+  server.fail.add('GET /api/v1/mqtt');
+  await component.load();
+  assert.deepEqual(clone({ base: component.base, stored: component.stored }), before);
+});
+
+test('a load that resolves after a save does not revert it', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const { component, server } = createPage();
+  await component.init();
+  server.hook = async (call) => {
+    if (call.method === 'GET' && call.url === '/api/v1/homeassistant') await gate;
+  };
+  component.toggleMetric('ram');
+  const loading = component.load();
+  await new Promise((resolve) => setImmediate(resolve));
+  await component.save();
+  release();
+  await loading;
+  assert.deepEqual(clone(component.changes()), [], 'the saved metric stays saved');
+});
