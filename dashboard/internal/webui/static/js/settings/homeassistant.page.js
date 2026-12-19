@@ -340,6 +340,28 @@
       this.state.presets[preset] = [...roles].sort();
     },
 
+    // The roles of an add-on account: its own roles when it has custom ones,
+    // else the preset of its kind (admin or user). Empty without ha_roles.
+    accountRoles(account) {
+      const presets = this.info && this.info.ha_roles;
+      if (!presets) return [];
+      if (account.roles_custom) return [...(account.roles || [])].sort();
+      return [...(account.ha_admin ? presets.admin : presets.user)];
+    },
+
+    // Adds or removes a role of one add-on account. It saves at once, not
+    // through the save bar, and reloads the state afterwards.
+    async toggleAccountRole(account, role) {
+      if (!this.mayPresets()) return false;
+      const roles = new Set(this.accountRoles(account));
+      if (roles.has(role)) roles.delete(role); else roles.add(role);
+      return this.action(() => this.send(
+        'PUT',
+        `/api/v1/homeassistant/accounts/${encodeURIComponent(account.ha_user_id)}`,
+        {roles: [...roles].sort(), disabled: Boolean(account.disabled), roles_custom: true},
+      ));
+    },
+
     // Runs a request, shows its toast and reloads the state. False on error.
     async action(request, message) {
       if (this.busy) return false;

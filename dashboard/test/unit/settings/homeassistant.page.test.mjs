@@ -87,6 +87,12 @@ function route(server, method, url, body) {
     server.info.ha_roles = clone(body);
     return ok({});
   }
+  if (url.startsWith('/api/v1/homeassistant/accounts/') && method === 'PUT') {
+    const id = decodeURIComponent(url.slice('/api/v1/homeassistant/accounts/'.length));
+    const account = server.info.ha_accounts.find((a) => a.ha_user_id === id);
+    Object.assign(account, clone(body));
+    return ok({});
+  }
   if (url === '/api/v1/users/companion/pairing-code' && method === 'POST') {
     return ok({ code: 'K7MQ2XWP9HDT', expires_at: new Date(Date.now() + server.pairingMs).toISOString() });
   }
@@ -368,4 +374,58 @@ test('a load that resolves after a save does not revert it', async () => {
   release();
   await loading;
   assert.deepEqual(clone(component.changes()), [], 'the saved metric stays saved');
+});
+
+test('accountRoles takes the preset of the account when it has no own roles', async () => {
+  const { component } = createPage();
+  await component.init();
+  assert.deepEqual(clone(component.accountRoles({ ha_admin: true, roles_custom: false })), ['ha_admin', 'ha_owner']);
+  assert.deepEqual(clone(component.accountRoles({ ha_admin: false, roles_custom: false })), ['ha_user']);
+});
+
+test('accountRoles returns the own roles sorted when the account has custom roles', async () => {
+  const { component } = createPage();
+  await component.init();
+  const roles = component.accountRoles({ ha_admin: true, roles_custom: true, roles: ['view_stats', 'ha_user'] });
+  assert.deepEqual(clone(roles), ['ha_user', 'view_stats']);
+});
+
+test('accountRoles is empty without ha_roles', async () => {
+  const server = createServer({ info: { form: 'addon', companion: { paired: false }, ha_accounts: [] } });
+  const { component } = createPage({ server });
+  await component.init();
+  assert.deepEqual(clone(component.accountRoles({ ha_admin: true, roles_custom: false })), []);
+});
+
+test('toggleAccountRole saves the toggled roles of the account at once and reloads', async () => {
+  const server = createServer({ form: 'addon' });
+  server.info.ha_accounts = [{ ha_user_id: 'u 1', ha_admin: false, roles_custom: false, disabled: false, roles: [] }];
+  const { component, calls } = createPage({ server });
+  await component.init();
+  const account = clone(server.info.ha_accounts[0]);
+  await component.toggleAccountRole(account, 'ha_admin');
+  const put = calls.find((c) => c.method === 'PUT');
+  assert.equal(put.url, '/api/v1/homeassistant/accounts/u%201');
+  assert.deepEqual(clone(put.body), { roles: ['ha_admin', 'ha_user'], disabled: false, roles_custom: true });
+  assert.deepEqual(clone(server.info.ha_accounts[0].roles), ['ha_admin', 'ha_user']);
+  assert.deepEqual(clone(component.changes()), [], 'an account right is not part of the save bar');
+});
+
+test('toggleAccountRole removes a role the account already has', async () => {
+  const server = createServer({ form: 'addon' });
+  server.info.ha_accounts = [{ ha_user_id: 'u1', ha_admin: true, roles_custom: false, disabled: true }];
+  const { component, calls } = createPage({ server });
+  await component.init();
+  await component.toggleAccountRole(clone(server.info.ha_accounts[0]), 'ha_owner');
+  const put = calls.find((c) => c.method === 'PUT');
+  assert.deepEqual(clone(put.body), { roles: ['ha_admin'], disabled: true, roles_custom: true });
+});
+
+test('toggleAccountRole does nothing without mayPresets', async () => {
+  const server = createServer({ info: { form: 'addon', companion: { paired: false }, ha_accounts: [] } });
+  const { component, calls } = createPage({ server });
+  await component.init();
+  const before = calls.length;
+  assert.equal(await component.toggleAccountRole({ ha_user_id: 'u1', roles_custom: false, ha_admin: false }, 'ha_user'), false);
+  assert.equal(calls.length, before);
 });

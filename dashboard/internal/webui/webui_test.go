@@ -5397,3 +5397,25 @@ func TestHomeAssistantPageMarkupPerForm(t *testing.T) {
 		t.Error("Add-on: data-tour ha-login fehlt")
 	}
 }
+
+// The add-on fragment names the source of its data, and neither form asks
+// has('user_management'): that is a user permission, not a node feature.
+func TestHomeAssistantPageAddonSourceAndRights(t *testing.T) {
+	addon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	_, add := renderFeatureRequest(t, addon, "/?fragment=settings-page&page=homeassistant")
+	source := readCatalogs(t)["de"]["homeassistant.addon.source"]
+	if source == "" {
+		t.Fatal("de.json hat keinen Text für homeassistant.addon.source")
+	}
+	if !strings.Contains(add, source) {
+		t.Errorf("Add-on: Quelle %q fehlt", source)
+	}
+	_, pi := renderFeatureRequest(t, nil, "/?fragment=settings-page&page=homeassistant")
+	for name, body := range map[string]string{"Pi": pi, "Add-on": add} {
+		for _, bad := range []string{"has('user_management')", "has(&#39;user_management&#39;)"} {
+			if strings.Contains(body, bad) {
+				t.Errorf("%s: %s darf nicht stehen", name, bad)
+			}
+		}
+	}
+}

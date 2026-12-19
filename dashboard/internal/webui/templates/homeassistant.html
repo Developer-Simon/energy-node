@@ -14,15 +14,16 @@
     <!-- Pi: Companion -->
     <div x-show="!isAddon()"{{if index .Has "companion"}} data-tour="companion"{{end}}>
       <p class="setting-note">{{t "homeassistant.connection.intro"}}</p>
+      <p class="users-ha-note" x-show="!mayPair()">{{t "homeassistant.connection.no_right"}}</p>
 
-      <div class="ha-stage" x-show="pairingStage() === 'none'">
+      <div class="ha-stage" x-show="mayPair() && pairingStage() === 'none'">
         <p class="setting-note">{{t "users.ha.unpaired"}}</p>
         <div class="users-actions">
           <button type="button" class="users-btn users-btn--primary" x-bind:disabled="!mayPair() || busy" x-on:click="createPairingCode()">{{t "users.ha.generate"}}</button>
         </div>
       </div>
 
-      <div class="ha-stage" x-show="pairingStage() === 'code'">
+      <div class="ha-stage" x-show="mayPair() && pairingStage() === 'code'">
         <p class="setting-note" x-text="$t('users.ha.code_valid', {time: Math.floor(pairingRemaining / 60) + ':' + String(pairingRemaining % 60).padStart(2, '0')})"></p>
         <div class="users-code">
           <template x-for="g in [0, 1, 2]" x-bind:key="g">
@@ -44,7 +45,7 @@
         </div>
       </div>
 
-      <div class="ha-stage" x-show="pairingStage() === 'paired'">
+      <div class="ha-stage" x-show="mayPair() && pairingStage() === 'paired'">
         <p class="setting-note" x-text="$t('users.ha.paired_info', {date: companionState().paired_at ? new Date(companionState().paired_at).toLocaleDateString() : '', seen: companionState().last_seen_at ? new Date(companionState().last_seen_at).toLocaleString() : $t('users.ha.never_seen')})"></p>
         <div class="users-line" data-tour="companion-http">
           <span class="users-line-text">
@@ -61,7 +62,7 @@
           <button type="button" class="users-btn users-btn--ghost users-btn--danger" x-bind:disabled="!mayPair() || busy" x-on:click="confirmUnpair = true">{{t "users.ha.unpair"}}</button>
         </div>
         <div class="ha-confirm" x-show="confirmUnpair" x-transition:enter="ha-pop" x-transition:enter-start="ha-pop-from" x-transition:enter-end="ha-pop-to" x-transition:leave="ha-pop-out" x-transition:leave-start="ha-pop-to" x-transition:leave-end="ha-pop-from">
-          <p><b>{{t "users.ha.unpair_title"}}</b> {{t "users.ha.unpair_body"}}</p>
+          <p>{{t "homeassistant.connection.unpair_confirm"}}</p>
           <div class="users-actions">
             <button type="button" class="users-btn users-btn--ghost" x-on:click="confirmUnpair = false">{{t "homeassistant.connection.cancel"}}</button>
             <button type="button" class="users-btn users-btn--danger" x-on:click="unpair()">{{t "users.ha.unpair"}}</button>
@@ -83,6 +84,7 @@
     <div x-show="isAddon()">
       <p class="setting-note">{{t "homeassistant.addon.intro"}}</p>
       <dl class="ha-facts">
+        <dt>{{t "homeassistant.addon.source"}}</dt><dd>{{t "homeassistant.addon.source_mqtt"}}</dd>
         <dt>{{t "homeassistant.addon.broker"}}</dt>
         <dd>
           <span x-text="mqtt && mqtt.broker ? mqtt.broker.host + ':' + mqtt.broker.port : ''"></span>
@@ -90,6 +92,7 @@
           <span class="ha-sub">{{t "homeassistant.addon.broker_note"}}</span>
         </dd>
       </dl>
+      <p class="users-ha-note">{{t "homeassistant.addon.stage1_note"}}</p>
     </div>
 
     <!-- beide Formen: wer die Verbindung nutzt -->
@@ -110,7 +113,7 @@
 
     <div x-show="!isAddon()">
       <p class="setting-note">{{t "homeassistant.login.intro_pi"}}</p>
-      <template x-if="state.presets && has('user_management')">
+      <template x-if="state.presets && mayPresets()">
         <div>
           <div class="users-line">
             <span class="users-line-text"><span>{{t "homeassistant.login.preset_admin"}}</span><span class="users-line-note" x-text="$tn('homeassistant.login.roles_count', state.presets.admin.length, {count: state.presets.admin.length})"></span></span>
@@ -122,7 +125,7 @@
           </div>
         </div>
       </template>
-      <p class="users-ha-note" x-show="!has('user_management')">{{t "homeassistant.login.no_right"}}</p>
+      <p class="users-ha-note" x-show="!mayPresets()">{{t "homeassistant.login.no_right"}}</p>
       <p class="users-ha-note" x-show="pairingStage() !== 'paired'">{{t "homeassistant.login.unpaired"}}</p>
     </div>
 
@@ -157,8 +160,16 @@
 
       <p class="ha-uses-title">{{t "homeassistant.login.accounts"}}</p>
       <template x-for="a in (info && info.ha_accounts ? info.ha_accounts : [])" x-bind:key="a.ha_user_id">
-        <div class="users-line">
-          <span class="users-line-text"><span x-text="a.display_name || a.username"></span><span class="users-line-note" x-text="$tn('homeassistant.login.roles_count', (a.roles || []).length, {count: (a.roles || []).length})"></span></span>
+        <div class="ha-preset" x-data="{ open: false }">
+          <div class="users-line">
+            <span class="users-line-text"><span x-text="a.display_name || a.username"></span><span class="users-line-note" x-text="$tn('homeassistant.login.roles_count', accountRoles(a).length, {count: accountRoles(a).length})"></span></span>
+            <button type="button" class="users-btn" x-bind:aria-expanded="open" x-bind:disabled="!mayPresets() || busy" x-on:click="open = !open" x-text="open ? $t('homeassistant.login.done') : $t('homeassistant.login.account_rights')"></button>
+          </div>
+          <div class="ha-roles" x-show="open" x-collapse>
+            <template x-for="entry in (info && info.catalog ? info.catalog : []).filter((e) => e.ha_allowed)" x-bind:key="entry.key">
+              <label class="ha-role"><input type="checkbox" x-bind:checked="accountRoles(a).includes(entry.key)" x-bind:disabled="!mayPresets() || busy" x-on:change="toggleAccountRole(a, entry.key)"><span x-text="$t(`users.role.${entry.key}.label`)"></span></label>
+            </template>
+          </div>
         </div>
       </template>
       <p class="users-ha-note">{{t "homeassistant.login.no_users_page"}}</p>
