@@ -444,3 +444,24 @@ test('sensorLabel() names heat pumps by role and falls back to the ID of a label
   assert.equal(component.sensorLabel({key: 'custom_sauna', label: 'Sauna'}), 'Sauna');
 });
 
+
+test('codeGroup() returns the three groups of the whole pairing code, dashes removed', async () => {
+  const { component } = createPage();
+  await component.init();
+  component.pairingCode = 'ABCD-EFGH-IJKL';
+  assert.equal(component.codeGroup(0), 'ABCD');
+  assert.equal(component.codeGroup(1), 'EFGH');
+  assert.equal(component.codeGroup(2), 'IJKL');
+  assert.equal(component.pairingCode, 'ABCD-EFGH-IJKL', 'the copied code keeps its dashes');
+});
+
+test('seesPresets() is true when the answer has ha_roles, even null, and false when the key is absent', async () => {
+  const { component } = createPage();
+  await component.init();
+  component.info = { ha_roles: null };
+  assert.equal(component.seesPresets(), true);
+  component.info = {};
+  assert.equal(component.seesPresets(), false);
+  component.info = null;
+  assert.equal(component.seesPresets(), false);
+});

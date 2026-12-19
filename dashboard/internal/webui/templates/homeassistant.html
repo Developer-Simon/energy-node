@@ -29,7 +29,7 @@
         <div class="users-code">
           <template x-for="g in [0, 1, 2]" x-bind:key="g">
             <span class="users-code-group">
-              <template x-for="(ch, i) in pairingCode.slice(g * 4, g * 4 + 4).split('')" x-bind:key="g * 4 + i">
+              <template x-for="(ch, i) in codeGroup(g).split('')" x-bind:key="g * 4 + i">
                 <span class="users-code-char" x-bind:style="{ transitionDelay: ((g * 4 + i) * 35) + 'ms' }" x-text="ch"></span>
               </template>
             </span>
@@ -126,7 +126,7 @@
           </div>
         </div>
       </template>
-      <p class="users-ha-note" x-show="!mayPresets()">{{t "homeassistant.login.no_right"}}</p>
+      <p class="users-ha-note" x-show="!seesPresets()">{{t "homeassistant.login.no_right"}}</p>
       <p class="users-ha-note" x-show="pairingStage() !== 'paired'">{{t "homeassistant.login.unpaired"}}</p>
     </div>
 
@@ -207,6 +207,7 @@
               <button type="button" class="ha-chip" x-bind:aria-pressed="state.sensors[option.key] === true" x-bind:disabled="!mayReturn() || busy" x-on:click="toggleSensor(option.key)" x-text="sensorLabel(option)"></button>
             </template>
           </div>
+          <p class="setting-note" x-show="sensorOptions.length === 0">{{t "mqtt.energy_sensors.empty"}}</p>
         </div>
       </div>
       </div>

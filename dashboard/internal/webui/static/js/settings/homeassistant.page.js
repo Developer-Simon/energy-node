@@ -74,6 +74,8 @@
     mayReturn() { return Boolean(this.session && this.session.mqtt_config && this.session.trusted); },
     mayPort() { return Boolean(this.session && this.session.system_actions && this.session.trusted); },
     mayPresets() { return Boolean(this.info && this.info.ha_roles); },
+    // The server sends ha_roles as null before presets are set, so the key decides.
+    seesPresets() { return Boolean(this.info && 'ha_roles' in this.info); },
 
     async init() { await this.load(); },
 
@@ -389,6 +391,9 @@
       if (this.companionState().paired) return 'paired';
       return 'none';
     },
+
+    // One group of four characters of the code, which the server returns with dashes.
+    codeGroup(g) { return this.pairingCode.replace(/-/g, '').slice(g * 4, g * 4 + 4); },
 
     // The copy button label: 'Copied' for a short time after a copy.
     get copyLabel() {
