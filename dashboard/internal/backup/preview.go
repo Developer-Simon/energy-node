@@ -165,7 +165,7 @@ func liveFiles(src Sources) (map[string]archiveFile, error) {
 			if err != nil {
 				return err
 			}
-			if !d.Type().IsRegular() {
+			if !d.Type().IsRegular() || isTempFile(d.Name()) {
 				return nil
 			}
 			rel, err := filepath.Rel(tree.Dir, p)

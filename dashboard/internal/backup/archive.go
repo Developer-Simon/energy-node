@@ -254,7 +254,7 @@ func (aw *archiveWriter) addTree(root Root, dir string, keep func(Entry) bool) e
 		if err != nil {
 			return err
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || isTempFile(d.Name()) {
 			return nil
 		}
 		rel, err := filepath.Rel(dir, p)
@@ -274,6 +274,12 @@ func (aw *archiveWriter) addTree(root Root, dir string, keep func(Entry) bool) e
 		}
 		return nil
 	})
+}
+
+// isTempFile reports whether name is a hidden file. Atomic writers create such
+// temp files and rename them away, so a walk must not open them.
+func isTempFile(name string) bool {
+	return strings.HasPrefix(name, ".")
 }
 
 // addFile streamt eine Datei unter dem Archivnamen name ins Tar.
