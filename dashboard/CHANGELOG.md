@@ -16,9 +16,9 @@
 
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
+- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** write the ignore list once per connect instead of once per entity (0f55a0b)
 - **dashboard:** make the epoch dirty tests prove the dirty flag (50a9535)
-- **dashboard:** write the ignore list once per connect (#347)
 - **learning:** keep a slow detector from starving the others (aee7e4a)
 - **learning:** pause detectors that never fit the round and keep the measured load (a2dcd43)
 - **learning:** do not count the failed retry of a paused detector as an overrun (f7c5356)
