@@ -117,19 +117,10 @@ guest sessions end at once.
 
 Home Assistant users sign in through the
 [Energy Node Companion](../ha/companion.md). The panel in Home Assistant then
-shows the dashboard as the Home Assistant user who opened it. The section
-**Home Assistant** on the Accounts tab pairs the companion with the
-dashboard:
-
-1. **Create pairing code** shows a code with 12 characters. It is valid for
-   10 minutes and works once.
-2. In Home Assistant open the Energy Node Companion integration, choose
-   **Configure** and enter the code. The details, including the companion port
-   8081, are in
-   [Setup and options](../ha/companion-setup.md#pair-with-the-dashboard).
-3. The section shows *paired* with the date and the last connection.
-
-![The Home Assistant section of a paired companion with the switch for HTTPS actions](../images/dashboard-settings-users-home-assistant.png)
+shows the dashboard as the Home Assistant user who opened it. Pairing the
+companion with the dashboard, the companion port and the switch for HTTPS
+actions are set on the page
+[Settings, Home Assistant](settings-homeassistant.md#connection).
 
 Every Home Assistant user who signs in gets a card tagged *Home Assistant*.
 It follows the preset HA administrators or HA users. **Set permissions
@@ -147,8 +138,8 @@ Local accounts stay signed in, and pairing again needs a new code.
 
 Some permissions only work over HTTPS. When Home Assistant is reachable only
 over `http://`, the panel would hide them for every Home Assistant user. The
-switch **HTTPS actions through Home Assistant without HTTPS** in the Home
-Assistant section lifts this for the panel. Home Assistant users then get all
+switch **HTTPS actions through Home Assistant without HTTPS** on the
+[Home Assistant](settings-homeassistant.md#connection) page lifts this for the panel. Home Assistant users then get all
 their permissions there, even over plain HTTP. The switch is off by default.
 
 The switch only affects the panel in Home Assistant. Signing in with a

@@ -39,7 +39,7 @@ pairing the integration still delivers its values, and the sidebar page uses a
 guest session. Pairing also gives the Home Assistant accounts their presets, as
 described in [Dashboard in the sidebar](companion-sidebar.md#signing-in).
 
-1. In the dashboard open [Settings, Users](../dashboard/settings-users.md#home-assistant-users), section **Home Assistant**,
+1. In the dashboard open [Settings, Home Assistant](../dashboard/settings-homeassistant.md#connection)
    and choose **Create pairing code**. The code has 12 characters and is valid
    for 10 minutes. It works once.
 2. In Home Assistant open the integration and choose **Configure**. Enter the
@@ -51,9 +51,8 @@ Assistant must be able to reach port 8081 as well as the dashboard's port. The
 installer opens it in the firewall. Pairing fails with "Is port 8081 of the
 node reachable?" when it cannot be reached.
 
-The companion port can be switched off under Settings, System, in the card
-**Access to the dashboard**, with the switch **Home Assistant Companion**. Off
-frees port 8081 for other uses. While it is off, the integration cannot connect.
+The companion port can be switched off under Settings, Home Assistant, with the
+switch **Companion-Port 8081**. Off frees port 8081 for other uses. While it is off, the integration cannot connect.
 
 The code never leaves the two systems. Both sides prove that they know it, and
 the proof is bound to the certificate of port 8081. The code therefore only

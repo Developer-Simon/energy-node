@@ -56,43 +56,13 @@ Both choices need system rights and take effect after a restart.
 
 ## MQTT
 
-**Publish energy values as a Home Assistant device** makes the dashboard
-announce itself over MQTT Discovery as the device "Energy Node" with PV, grid,
-battery and house load sensors. The computed balance then reaches Home
-Assistant without an extra service.
-
-**Measurement chain sensors** appear under the energy device switch while it is
-on. They add three sensors per measurement chain: the efficiency in percent, the
-loss in W and the loss energy in kWh. The loss energy is a total that starts at 0
-when the switch is first turned on, earlier values are not filled in, and standby
-is not included. The sensors then show up in the additional sensors below, where
-each one can be deselected.
-
-**Additional sensors** under *Home Assistant & simulation* offers one sensor per
-wallbox, heat pump and custom category. A sensor appears in Home Assistant only
-once something is assigned to its role or category, so the list stays empty
-until then. House load measured and House load calculated, offered once a house meter is assigned. Energy Node Companion uses the measured one for the house meter history. All of them are on by default. Deselect a sensor to have the
-dashboard remove it from Home Assistant again, and select it to bring it back.
-
-![Home Assistant and simulation card with the additional sensors](../images/dashboard-settings-mqtt-sensors.png)
-
-A sensor is removed as well when its category is deleted or unassigned. This
-also works after a restart of the dashboard, because the announced sensors are
-remembered in `energydiscovery/announced.json`. In Home Assistant each category
-sensor is named after the category's label and has the unique ID
-`energy_node_custom_<id>`. Storage categories get a sensor too, but Energy Node
-does not count them in its energy statistics.
+The energy device, the measurement chain sensors, the additional sensors and the
+system metrics published as diagnostic entities are set on the
+[Home Assistant](settings-homeassistant.md#return-path) page. This tab keeps the
+broker and the bridge.
 
 Further down, the same tab configures the **Mosquitto bridge to the main site**
 and can apply it and restart it.
-
-**Published metrics** selects which system metrics this device publishes to MQTT
-as diagnostic entities, for example Wi-Fi signal or undervoltage. Remove a metric
-from the selection to stop publishing it and add it again to resume. Changes are
-saved immediately. Guests see the selection but cannot change it. Changing it
-needs a login with configuration rights over HTTPS.
-
-![Published system metrics](../images/dashboard-settings-mqtt-metrics.png)
 
 ## Bridge to the main site
 

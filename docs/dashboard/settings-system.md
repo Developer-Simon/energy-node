@@ -40,10 +40,9 @@ Each action asks for confirmation first.
   third choice when the configuration sets one.
 - **Port** is the HTTP port of the dashboard, 8080 by default. A different port
   gets a hint, because the installer's firewall rule opens only 8080.
-- **Home Assistant Companion** switches the companion port 8081 on or off. The
-  port is always HTTPS. While it is off, the node does not listen on 8081, so the
-  Home Assistant integration cannot connect. Port 8081 cannot be the dashboard
-  port.
+- The companion port 8081 is switched on and off on the
+  [Home Assistant](settings-homeassistant.md#connection) page. Port 8081 cannot
+  be the dashboard port.
 - **HTTPS** turns on HTTPS with your own certificate file and key file. Both
   paths are needed. Without HTTPS, sign-in works only through an HTTPS proxy.
 

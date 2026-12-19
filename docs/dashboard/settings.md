@@ -56,6 +56,7 @@ mode, do not appear in the bar.
 | [MQTT](settings-mqtt.md) | MQTT | broker connection, the "Energy Node" device in Home Assistant, the bridge to the main site |
 | [Tailscale & TinyTuya](settings-wizards.md) | Tailscale, TinyTuya | the setup wizards for the tailnet and for Tuya devices |
 | [Users](settings-users.md) | Me, Accounts, Sessions | sign-in and password, accounts and permissions, presets, guest access, Home Assistant users, signed-in sessions |
+| [Home Assistant](settings-homeassistant.md) | Home Assistant | the pairing with the companion, the companion port, sign-in of Home Assistant users and the return path of energy values to Home Assistant |
 | [Backup](settings-backup.md) | Backup | backup archives of the settings, devices, users, statistics and history, automatic backups before updates and on a schedule, restore |
 | [Storage](settings-storage.md) | Storage | the system drive, an additional drive, the storage health check and how often running values are saved |
 | [Performance](settings-performance.md) | Performance | the CPU budget, the polling rates of the services and the learning level |
