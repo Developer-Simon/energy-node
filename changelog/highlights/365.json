@@ -1,0 +1,54 @@
+{
+  "de": {
+    "*": "Eigene Einstellungsseite für Home Assistant mit Verbindung, Anmeldung und Rückweg"
+  },
+  "en": {
+    "*": "Give Home Assistant its own settings page"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "page": "homeassistant",
+          "panel": "settings-panel",
+          "target": "ha-connection",
+          "text": {
+            "de": "Alles zur Verbindung mit Home Assistant steht jetzt an einem Ort. Kopplung, Companion-Port und HTTPS-Aktionen kamen von Benutzer und System hierher.",
+            "en": "Everything about the connection to Home Assistant is now in one place. Pairing, the companion port and HTTPS actions moved here from Users and System."
+          },
+          "title": {
+            "de": "Eigene Seite für Home Assistant",
+            "en": "A page of its own for Home Assistant"
+          }
+        },
+        {
+          "need": "mqtt_config",
+          "page": "homeassistant",
+          "panel": "settings-panel",
+          "target": "ha-return",
+          "text": {
+            "de": "Was der Node an Home Assistant meldet, wählst du jetzt hier: Energiegerät, Messketten-Sensoren, weitere Sensoren und Systemmetriken. Die Simulation bleibt unter MQTT.",
+            "en": "What the node reports to Home Assistant is now chosen here: energy device, chain sensors, more sensors and system metrics. The simulation stays under MQTT."
+          },
+          "title": {
+            "de": "Rückweg",
+            "en": "Return path"
+          }
+        },
+        {
+          "page": "homeassistant",
+          "panel": "settings-panel",
+          "target": "ha-login",
+          "text": {
+            "de": "Hier siehst du, wie sich HA-Benutzer anmelden und welche Vorgaben für sie gelten. Speichern geht über die Leiste unten, Koppeln und Entkoppeln wirken sofort.",
+            "en": "Here you see how HA users sign in and which presets apply to them. Save with the bar at the bottom, pairing and unpairing take effect at once."
+          },
+          "title": {
+            "de": "Anmeldung",
+            "en": "Sign in"
+          }
+        }
+      ]
+    }
+  }
+}

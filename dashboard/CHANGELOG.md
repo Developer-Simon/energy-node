@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.7-pre.25 (2026-12-07)
+## v0.12.7-pre.26 (2026-12-07)
 
 ### Features
 
@@ -19,12 +19,20 @@
 - **dashboard:** replace the generated system form with a grouped page (#340) (3be13b5)
 - **dashboard:** add the feature list per form (#348) (ac61d12)
 - **dashboard:** show a save bar with discard on the settings pages (#363) (d590e55)
+- **dashboard:** save energy, MQTT, performance and backup from the save bar (#364) (2db7cb5)
+- **dashboard:** offer user management on every form and add the ha_return feature (e5a5236)
+- **dashboard:** add the texts of the Home Assistant settings page (f2fc699)
+- **dashboard:** add a Home Assistant endpoint for the settings page (9ad5f98)
+- **dashboard:** add the change model of the Home Assistant page (54950fe)
+- **dashboard:** add the component of the Home Assistant page (16a1d22)
+- **dashboard:** add the Home Assistant settings page shell (034fbd6)
+- **dashboard:** fill the Home Assistant page with connection, sign in and return path (5debbf4)
+- **dashboard:** give Home Assistant its own settings page (#365)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** work out the unsaved changes of the energy page (b7ad1e8)
 - **dashboard:** show the save bar on the energy page (5e2e732)
 - **dashboard:** save the MQTT broker and the bridge from one save bar (5f0afdf)
 - **dashboard:** save performance and backup settings from the save bar (49ab344)
-- **dashboard:** save energy, MQTT, performance and backup from the save bar (#364)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** add the catalog texts of the shared save bar (aa94af0)
 - **dashboard:** add a shared save bar component (0e39720)
 - **dashboard:** work out the changed fields of the general settings (40b86a5)
@@ -114,15 +122,22 @@
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
 - **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
+- **dashboard:** keep the Home Assistant draft consistent across reloads (cbe1697)
+- **dashboard:** complete the Home Assistant page for add-on accounts and missing rights (0fc2b98)
+- **dashboard:** lay out the Home Assistant cards in the settings grid (7d8e4a1)
+- **dashboard:** point tours and setup steps at the Home Assistant page (4ff364f)
+- **dashboard:** show the whole pairing code and fix the preset note on the Home Assistant page (09b642e)
+- **dashboard:** show the user name when Home Assistant sends no display name (c8fb58a)
+- **dashboard:** show the pairing code on the Home Assistant page (8dc93b5)
+- **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
+- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
+- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** ignore an empty group role in the energy changes (e0b80db)
 - **dashboard:** run the energy page loads one after another (aafe26d)
 - **dashboard:** correct the backup bar condition and the round change text (3599d33)
 - **dashboard:** leave room for the save bar under a chain menu (a3b6729)
 - **dashboard:** drop the empty footer of the automatic backups card (ddef8c5)
-- **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
-- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
-- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
-- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** keep the saved state consistent when discarding settings (dcc6656)
 - **dashboard:** register the save bar when Alpine already runs (9247e64)
 - **dashboard:** keep the health route reachable from other addresses in the add-on (09b3c14)
@@ -171,6 +186,9 @@
 - **webui:** area folders for scripts and tests (#345) (b708941)
 - **dashboard:** run system actions and service state through backends (#349) (1b6c3fe)
 - **dashboard:** split device source and exchange connections (#350) (670f915)
+- **dashboard:** move the companion pairing off the users page (3e60266)
+- **dashboard:** move the Home Assistant cards off the MQTT page (6d6fd5f)
+- **dashboard:** finish moving the Home Assistant settings to their page (9775aa1)
 - move dashboard system files and group release and HA scripts (#342) (fceffaf)
 - **dashboard:** extract the save bar of the system page into a shared component (0213318)
 - **dashboard:** move the helper calls behind a systemd backend (c9b199e)
@@ -213,6 +231,7 @@
 
 ### Style
 
+- **dashboard:** style the Home Assistant settings page (73db27a)
 - **webui:** gofmt after the script path move (74e4376)
 - **dashboard:** restore the DevicesConfig comment (b338a4b)
 - **automations:** group the unsaved count and discard action with Save (1b4ecfb)
@@ -224,6 +243,7 @@
 
 ### Chores
 
+- **dashboard:** bump the cache marks of the changed assets (65a785c)
 - **dashboard:** bump cache-bust marks for the save bar pages (8e888ad)
 - **dashboard:** drop the unused save bar texts of the system page (3697844)
 - **dashboard:** bump the cache marks of the save bar assets (521e36f)
