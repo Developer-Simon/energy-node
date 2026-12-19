@@ -1,5 +1,6 @@
 {{define "mqtt"}}
-<section id="settings-mqtt" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'mqtt'" x-data="mqttPanel()" x-init="load()">
+<div class="mq-page" x-data="mqttPanel()" x-init="load()">
+<section id="settings-mqtt" role="tabpanel" class="settings-cards" x-show="activeSettingsPage === 'mqtt'">
   <div class="setting-card" data-tour="mqtt-broker">
     <h3 class="setting-card-title">{{t "mqtt.connection.title"}}
       <span class="field-help field-help-align-start">
@@ -59,9 +60,6 @@
         <div class="setting-actionbar">
           {{if index .Has "broker_edit"}}
           <button type="button" x-on:click="testBroker()" x-bind:disabled="busy || !brokerValid" x-text="busy === 'test' ? $t('mqtt.test.loading') : $t('mqtt.test')"></button>
-          {{end}}
-          {{if index .Has "broker_edit"}}
-          <button class="primary" type="button" x-on:click="saveBroker()" x-bind:disabled="busy || !brokerValid" x-text="busy === 'save' ? $t('mqtt.save.loading') : $t('common.save')"></button>
           {{end}}
           <button type="button" x-on:click="cancelEdit()" x-bind:disabled="busy">{{t "common.cancel"}}</button>
         </div>
@@ -164,7 +162,7 @@
   </div>
 
   {{if index .Has "bridge"}}
-  <section id="settings-mqtt-bridge" data-tour="mqtt-bridge" class="settings-cards setting-card--wide" x-data="mqttBridgePanel()" x-init="load()">
+  <section id="settings-mqtt-bridge" data-tour="mqtt-bridge" class="settings-cards setting-card--wide" x-data="mqttBridgePanel()" x-init="load(); registerBridge($data)">
     <details class="settings-help-panel setting-card--wide" open x-show="canConfigure">
       <summary>{{t "bridge.help.title"}}</summary>
       <ol class="settings-help-list">
@@ -277,17 +275,13 @@
       <h3 class="setting-card-title">{{t "bridge.preview.title"}}</h3>
       <pre class="bridge-preview" x-show="preview" x-text="preview"></pre>
       <p class="setting-note" x-show="!preview">{{t "bridge.preview.empty"}}</p>
-    </div>
-
-    <p class="setting-note" x-show="canConfigure && !canApply">{{t "bridge.cannot_apply"}}</p>
-    <div class="setting-actionbar-dock" x-show="canConfigure">
-      <div class="setting-actionbar">
-        <button class="primary" type="button" x-on:click="save()" x-bind:disabled="!canConfigure || busy || !valid" x-text="busy === 'save' ? $t('mqtt.save.loading') : $t('common.save')"></button>
-        <button class="system-action-danger" type="button" x-on:click="apply()" x-bind:disabled="!canApply || busy || !valid" x-text="busy === 'apply' ? $t('bridge.apply.loading') : $t('bridge.apply')"></button>
-      </div>
+      <p class="setting-note" x-show="canConfigure && !canApply">{{t "bridge.cannot_apply"}}</p>
+      <div class="toolbar"><button class="system-action-danger" type="button" x-on:click="apply()" x-bind:disabled="!canApply || busy || !valid" x-text="busy === 'apply' ? $t('bridge.apply.loading') : $t('bridge.apply')"></button></div>
     </div>
     <p class="setting-note" x-cloak x-show="busy === 'apply' || busy === 'restart'">{{t "bridge.apply.note"}}</p>
   </section>
   {{end}}
 </section>
+{{template "save-bar" .}}
+</div>
 {{end}}

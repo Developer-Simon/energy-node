@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
-import { attachStores } from '../../helpers/notify-stores.mjs';
+import { attachStores, fakeModalStore, fakeToastStore } from '../../helpers/notify-stores.mjs';
 import { installI18n, catalog } from '../../helpers/i18n.mjs';
 import { jsPath, webuiPath } from '../../helpers/paths.mjs';
 
@@ -750,4 +750,220 @@ test('chain sensor switch hides while the energy device is off', () => {
   const match = template.match(/<label class="switch-row" for="mqtt-publish-chain-sensors"[^>]*>/);
   assert.ok(match, 'chain sensor switch is missing');
   assert.match(match[0], /x-show="form\.publish_energy_device"/);
+});
+
+// Broker and bridge together, as the page runs them: save-bar.js, the change
+// model, then both components. The bridge registers itself with the panel the
+// way its x-init does in the template.
+// Plain copy of a value built in the vm realm, so deepEqual compares content.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+const pagesBridgeConfig = {
+  configured: true, enabled: true, name: 'aussen', address: '100.64.1.2', port: 1883,
+  remote_client_id: 'pi', remote_username: 'ha', topics: [{ pattern: 'outstation/#', direction: 'both', qos: 0 }],
+  try_private: true, start_type_auto: true, restart_timeout: 30, keepalive_seconds: 60,
+  cleansession: false, password_configured: false, preview: '',
+};
+
+function createMqttPages({ fetchImpl, confirmResult = true, page = 'mqtt' } = {}) {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://dashboard.local/',
+  });
+  const context = dom.getInternalVMContext();
+  const factories = {};
+  dom.window.Alpine = { data: (name, fn) => { factories[name] = fn; } };
+  dom.window.fetch = fetchImpl;
+  installI18n(dom.window);
+  for (const file of ['save-bar.js', 'mqtt-changes.js', 'mqtt.page.js']) {
+    vm.runInContext(fs.readFileSync(jsPath(file), 'utf8'), context);
+  }
+  const toasts = fakeToastStore();
+  const modal = fakeModalStore({ answer: confirmResult });
+  const panel = factories.mqttPanel();
+  const bridge = factories.mqttBridgePanel();
+  attachStores(panel, { toasts, modal });
+  attachStores(bridge, { toasts, modal });
+  panel.activeSettingsPage = page;
+  panel.registerBridge(bridge);
+  return { panel, bridge, toasts, modal };
+}
+
+// Every request as "METHOD url", so a test can tell a PUT from a GET.
+function pagesFetch({ extra = {}, calls = [], canConfigure = true } = {}) {
+  return async (url, options = {}) => {
+    calls.push(`${options.method || 'GET'} ${url}`);
+    if (url in extra) return extra[url](options);
+    if (url === '/api/v1/mqtt') return jsonResponse(configResponse);
+    if (url === '/api/v1/auth/session') return sessionResponse({ mqtt_config: canConfigure });
+    if (url === '/api/v1/mqtt/status') return jsonResponse({ connected: true });
+    if (url === '/api/v1/mqtt/bridge') return jsonResponse(pagesBridgeConfig);
+    if (url === '/api/v1/mqtt/bridge/status') return jsonResponse({ service_state: 'active' });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+}
+
+// A bridge PUT answers with the body it was sent, as the server does.
+const bridgeEcho = (options) => jsonResponse(options.method === 'PUT' ? JSON.parse(options.body) : pagesBridgeConfig);
+
+async function loadPages(options = {}) {
+  const calls = [];
+  const pages = createMqttPages({ fetchImpl: pagesFetch({ ...options, calls }), ...options });
+  await pages.panel.load();
+  await pages.bridge.load();
+  calls.length = 0;
+  return { ...pages, calls };
+}
+
+test('the bar shows nothing after startEdit(), and a changed address opens it', async () => {
+  const { panel } = await loadPages();
+  panel.startEdit();
+  assert.deepEqual(plain(panel.barSource().changes), []);
+  panel.brokerForm.host = 'other.local';
+  assert.equal(panel.barSource().changes.length, 1);
+  assert.equal(panel.barSource().hidden, false);
+});
+
+test('the bar is hidden outside the MQTT page', async () => {
+  const { panel } = await loadPages({ page: 'general' });
+  assert.equal(panel.barSource().hidden, true);
+});
+
+test('the bar is empty without canConfigure', async () => {
+  const { panel, bridge } = await loadPages({ canConfigure: false });
+  bridge.form.name = 'neu';
+  assert.deepEqual(plain(panel.barSource().changes), []);
+});
+
+test('discardAll() closes the broker form and drops the bridge draft', async () => {
+  const { panel, bridge } = await loadPages();
+  panel.startEdit();
+  panel.brokerForm.host = 'other.local';
+  bridge.form.name = 'neu';
+  bridge.password = 'geheim';
+  panel.discardAll();
+  assert.equal(panel.editing, false);
+  assert.equal(bridge.form.name, 'aussen');
+  assert.equal(bridge.password, '');
+  assert.deepEqual(plain(panel.barSource().changes), []);
+});
+
+test('saveAll() with only a bridge change sends no broker request', async () => {
+  const { panel, bridge, calls } = await loadPages({ extra: { '/api/v1/mqtt/bridge': bridgeEcho } });
+  bridge.form.name = 'neu';
+  const saved = await panel.saveAll();
+  assert.equal(saved, true);
+  assert.equal(calls.some((call) => call.includes('/api/v1/mqtt/broker')), false);
+  assert.ok(calls.includes('PUT /api/v1/mqtt/bridge'));
+});
+
+test('saveAll() saves the broker first, then the bridge', async () => {
+  const calls = [];
+  const pages = createMqttPages({
+    fetchImpl: pagesFetch({
+      calls,
+      extra: {
+        '/api/v1/mqtt/test': () => jsonResponse({ ok: true, duration_ms: 1, discovery_messages_seen: 0 }),
+        '/api/v1/mqtt/broker': () => jsonResponse({ restart_pending: [] }),
+        '/api/v1/mqtt/bridge': bridgeEcho,
+      },
+    }),
+  });
+  await pages.panel.load();
+  await pages.bridge.load();
+  calls.length = 0;
+  pages.panel.startEdit();
+  pages.panel.brokerForm.host = 'new.local';
+  pages.bridge.form.name = 'neu';
+  assert.equal(await pages.panel.saveAll(), true);
+  const brokerAt = calls.indexOf('PUT /api/v1/mqtt/broker');
+  const bridgeAt = calls.indexOf('PUT /api/v1/mqtt/bridge');
+  assert.ok(brokerAt >= 0 && bridgeAt > brokerAt, calls.join(', '));
+});
+
+test('saveAll() after a failed broker test asks, and a no sends nothing and keeps both drafts', async () => {
+  const { panel, bridge, calls, modal } = await loadPages({
+    confirmResult: false,
+    extra: {
+      '/api/v1/mqtt/test': () => jsonResponse({ ok: false, error_code: 'timeout', message: 'timeout' }),
+    },
+  });
+  panel.startEdit();
+  panel.brokerForm.host = 'new.local';
+  bridge.form.name = 'neu';
+  assert.equal(await panel.saveAll(), false);
+  assert.equal(modal.calls.length, 1);
+  assert.equal(calls.some((call) => call.startsWith('PUT')), false);
+  assert.equal(panel.brokerForm.host, 'new.local');
+  assert.equal(bridge.form.name, 'neu');
+  assert.equal(panel.barSource().changes.length, 2);
+});
+
+test('a failing bridge PUT keeps the saved broker out of the list and the bridge in it', async () => {
+  const { panel, bridge } = await loadPages({
+    extra: {
+      '/api/v1/mqtt/test': () => jsonResponse({ ok: true, duration_ms: 1, discovery_messages_seen: 0 }),
+      '/api/v1/mqtt/broker': () => jsonResponse({ restart_pending: [] }),
+      '/api/v1/mqtt/bridge': (options) => (options.method === 'PUT' ? jsonResponse({ message: 'nope' }, false) : jsonResponse(pagesBridgeConfig)),
+    },
+  });
+  panel.startEdit();
+  panel.brokerForm.host = 'new.local';
+  bridge.form.name = 'neu';
+  assert.equal(await panel.saveAll(), false);
+  const labels = plain(panel.barSource().changes.map((change) => change.key));
+  assert.deepEqual(labels, ['bridge.name']);
+  assert.equal(bridge.form.name, 'neu');
+});
+
+test('the bar names the part when both sides changed', async () => {
+  const { panel, bridge } = await loadPages();
+  panel.startEdit();
+  panel.brokerForm.host = 'new.local';
+  bridge.form.name = 'neu';
+  const changes = panel.barSource().changes;
+  assert.deepEqual(plain(changes.map((change) => change.label)), ['Broker, Adresse', 'Bridge, Verbindungsname']);
+});
+
+test('the second line: a broker change asks for a restart, a bridge change only for the apply', async () => {
+  const { panel, bridge } = await loadPages();
+  bridge.form.name = 'neu';
+  assert.equal(panel.barSource().note, catalog('de')['bridge.bar.apply']);
+  assert.equal(panel.barSource().bad, false);
+  panel.startEdit();
+  panel.brokerForm.host = 'new.local';
+  assert.equal(panel.barSource().note, catalog('de')['mqtt.bar.restart']);
+});
+
+test('an invalid bridge is an error that blocks the bar', async () => {
+  const { panel, bridge } = await loadPages();
+  bridge.form.name = '';
+  const source = panel.barSource();
+  assert.equal(source.note, catalog('de')['bridge.bar.invalid']);
+  assert.equal(source.bad, true);
+  assert.equal(source.blocked, true);
+});
+
+test('an invalid broker is an error that blocks the bar, below an invalid bridge', async () => {
+  const { panel, bridge } = await loadPages();
+  panel.startEdit();
+  panel.brokerForm.host = '';
+  assert.equal(panel.barSource().note, catalog('de')['mqtt.bar.invalid']);
+  assert.equal(panel.barSource().blocked, true);
+  bridge.form.name = '';
+  assert.equal(panel.barSource().note, catalog('de')['bridge.bar.invalid']);
+});
+
+test('a saved bridge leaves an empty list, password field included', async () => {
+  const { panel, bridge } = await loadPages({
+    extra: {
+      '/api/v1/mqtt/bridge': bridgeEcho,
+      '/api/v1/mqtt/bridge/credentials': () => jsonResponse({ password_configured: true }),
+    },
+  });
+  bridge.form.name = 'neu';
+  bridge.password = 'geheim';
+  assert.equal(await bridge.save(), true);
+  assert.equal(bridge.password, '');
+  assert.deepEqual(plain(panel.barSource().changes), []);
 });

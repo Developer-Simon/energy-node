@@ -28,8 +28,7 @@
   align-items: start;
 }
 .settings-cards > .settings-hint,
-.settings-cards > .setting-note,
-.settings-cards > .setting-actionbar-dock { grid-column: 1 / -1; }
+.settings-cards > .setting-note { grid-column: 1 / -1; }
 .settings-cards > .settings-hint {
   margin: .1rem 0 .15rem;
   color: var(--text-muted);
@@ -445,39 +444,8 @@
 
 /* --- Speicherleiste am Fuss des Kartenstapels -------------------------- */
 
-/* --- Schwebende Speicherleiste fuer lange Formulare -----------------------
-   Reines position:sticky ohne IntersectionObserver (anders als
-   .config-actionbar): die Leiste bleibt am unteren Rand sichtbar, solange
-   ihr Containing Block noch im Viewport ist, und dockt von selbst an ihrer
-   eigentlichen Stelle an, sobald der zu Ende ist. Der MQTT-Tab nutzt sie
-   zweimal mit getrennten Alpine-Scopes - deshalb zwei eigene Leisten statt
-   einer gemeinsamen wie auf der Konfigurationsseite. Die Verbindungs-Leiste
-   sitzt in ihrer eigenen Karte (ein Feld, ein Containing Block); die
-   Bridge-Leiste haengt direkt im Bridge-Abschnitt (`#settings-mqtt-bridge`,
-   nicht in der letzten Karte "Vorschau") und bleibt dadurch schon sichtbar,
-   sobald man in den Bridge-Bereich scrollt - also bevor die Verbindungs-
-   Leiste ueberhaupt an ihrer Stelle eingerastet ist, keine tote Zone
-   dazwischen.
-
-   Anders als .energy-actionbar/.config-actionbar (eine Pille fuer ein bis
-   zwei kurze Aktionen) traegt diese Leiste bis zu drei unterschiedlich lange
-   Buttons und bricht auf schmalen Karten in mehrere Zeilen um - eine
-   durchgehend runde Pille wuerde dabei zur schiefen Kapsel verzerren. Die
-   Karte bekommt deshalb denselben Eckradius und dieselbe Materialstaerke wie
-   .setting-card, keine eigene Pillenoptik, und die Buttons behalten ihren
-   normalen eckigen Stil statt eines erzwungenen Pillenradius. Mittig statt
-   randbuendig: die Leiste dockt in der Kartenspalte an, nicht am
-   Seitenrand, deshalb zieht sie den Blick zur Mitte statt zur Kante. */
-.setting-actionbar-dock {
-  position: sticky; bottom: 0; z-index: 5;
-  display: flex; justify-content: center;
-  margin-top: .8rem; padding: .75rem 0 .1rem;
-  pointer-events: none;
-}
-.setting-actionbar-dock::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 88%, transparent));
-}
+/* --- Aktionsleiste im Broker-Formular: Testen und Abbrechen. Speichern und
+   Anwenden laufen über die gemeinsame Speicherleiste (save-bar.css). */
 .setting-actionbar {
   pointer-events: auto;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem;
@@ -496,7 +464,6 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .setting-actionbar { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; border-top-color: var(--border-soft); }
-  .setting-actionbar-dock::before { background: var(--bg); }
 }
 @media (prefers-reduced-motion: reduce) {
   .setting-actionbar button:active:not(:disabled) { transform: none; }

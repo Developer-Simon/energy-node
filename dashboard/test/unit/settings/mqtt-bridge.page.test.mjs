@@ -341,3 +341,25 @@ test('load() skips the bridge config request over plain HTTP', async () => {
   await component.load();
   assert.equal(requested.includes('/api/v1/mqtt/bridge'), false);
 });
+
+test('save() returns true when the bridge is stored and false when the PUT fails', async () => {
+  const puts = [];
+  const { component } = createBridgePanel({
+    fetchImpl: async (url, options = {}) => {
+      if (url === '/api/v1/auth/session') return jsonResponse({ csrf_token: 'tok', trusted: true, mqtt_config: true, system_actions: true });
+      if (url === '/api/v1/mqtt/bridge' && options.method === 'PUT') {
+        puts.push(url);
+        return puts.length === 1 ? jsonResponse(JSON.parse(options.body)) : jsonResponse({ message: 'nope' }, false);
+      }
+      if (url === '/api/v1/mqtt/bridge') return jsonResponse(bridgeConfigResponse);
+      if (url === '/api/v1/mqtt/bridge/status') return jsonResponse({ service_state: 'active' });
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await component.load();
+  component.form.name = 'neu';
+  assert.equal(await component.save(), true);
+  component.form.name = 'anders';
+  assert.equal(await component.save(), false);
+  assert.equal(component.form.name, 'anders');
+});
