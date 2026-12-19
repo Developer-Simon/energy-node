@@ -120,6 +120,7 @@ DESCRIPTIONS = {
     "wallbox-compact": "Wallbox with socket",
     "wallbox-plug": "Charging plug",
     "home": "Building",
+    "home-assistant": "Home Assistant",
     "home-bolt": "Household consumption",
     "bolt-circle": "Consumption",
     "chip": "Generic device (fallback)",
