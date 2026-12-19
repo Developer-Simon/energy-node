@@ -103,6 +103,7 @@
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** keep the health route reachable from other addresses in the add-on (09b3c14)
+- **dashboard:** give ingress users the role defaults without a companion pairing (6a777d6)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
@@ -172,6 +173,7 @@
 
 ### Tests
 
+- **smoke:** sign in through ingress headers in the add-on form (9ac026b)
 - **smoke:** run the add-on with a source and an exchange broker (5b5441a)
 - **dashboard:** pages of every form call only routes that exist there (370d57c)
 - **dashboard:** add a path helper for the web UI scripts (a1c7bba)
