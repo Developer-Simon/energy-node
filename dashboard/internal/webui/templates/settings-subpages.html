@@ -426,8 +426,8 @@
             </div>
           </div>
         </div>
-        <div class="bs-card-foot">
-          <span class="bs-next" x-show="auto.schedule" x-text="auto.every === 'day' ? $t('backup.auto.next_day') : $t('backup.auto.next_week')"></span>
+        <div class="bs-card-foot" x-show="auto.schedule">
+          <span class="bs-next" x-text="auto.every === 'day' ? $t('backup.auto.next_day') : $t('backup.auto.next_week')"></span>
         </div>
       </section>
       {{end}}
