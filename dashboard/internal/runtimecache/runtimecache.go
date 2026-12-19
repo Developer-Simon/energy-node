@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/writehold"
 )
 
 type Entry struct {
@@ -218,7 +219,17 @@ func (s *Store) Restore(reg *registry.Registry, deviceID, entityID string) bool 
 	return reg.RestoreStateAt(deviceID, entityID, entry.Value, entry.Available, entry.HasAvailability, entry.LastSeen, lastTopicAt, entry.Payload)
 }
 
+// writeLocked writes the cache. While a drive job holds the file, the entries
+// stay in memory and the next write carries them.
 func (s *Store) writeLocked() error {
+	err := writehold.Do(s.path, s.writeFileLocked)
+	if errors.Is(err, writehold.ErrHeld) {
+		return nil
+	}
+	return err
+}
+
+func (s *Store) writeFileLocked() error {
 	data, err := json.Marshal(file{Entries: s.entriesAsSliceLocked()})
 	if err != nil {
 		s.writeErr = err

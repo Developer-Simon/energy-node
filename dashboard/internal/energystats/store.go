@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Developer-Simon/energy-node-dashboard/internal/writehold"
 )
 
 // Store haelt die Monatsdateien <dir>/<jjjj-mm>.json. Monate werden erst
@@ -125,6 +127,9 @@ func (s *Store) Reload() error {
 	if err := s.writeDirtyLocked(); err != nil {
 		return err
 	}
+	if len(s.dirty) > 0 {
+		return writehold.ErrHeld
+	}
 	s.months = map[string]*Month{}
 	s.missing = map[string]bool{}
 	s.bump()
@@ -135,6 +140,10 @@ func (s *Store) writeDirtyLocked() error {
 	var firstErr error
 	for key := range s.dirty {
 		if err := s.writeLocked(key, s.months[key]); err != nil {
+			if errors.Is(err, writehold.ErrHeld) {
+				// Der Monat bleibt geaendert und wird spaeter geschrieben.
+				continue
+			}
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -156,7 +165,12 @@ func (s *Store) writeLocked(key string, m *Month) error {
 // WriteFileAtomic schreibt ueber Temp-Datei und Rename, damit ein Stromausfall
 // keine halbe Datei hinterlaesst (wie runtimecache). Die Temp-Datei heisst
 // .month-*, auch fuer die Messketten.
+// Haelt ein Laufwerksauftrag den Pfad, kommt writehold.ErrHeld zurueck.
 func WriteFileAtomic(dir, path string, data []byte) error {
+	return writehold.Do(path, func() error { return writeFileAtomic(dir, path, data) })
+}
+
+func writeFileAtomic(dir, path string, data []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

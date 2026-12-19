@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/Developer-Simon/energy-node-dashboard/internal/writehold"
 )
 
 const chainFormatVersion = 1
@@ -184,6 +186,10 @@ func (s *ChainStore) writeDirtyLocked() error {
 	var firstErr error
 	for key := range s.dirty {
 		if err := s.writeLocked(key, s.months[key]); err != nil {
+			if errors.Is(err, writehold.ErrHeld) {
+				// The month stays dirty and is written later.
+				continue
+			}
 			if firstErr == nil {
 				firstErr = err
 			}
