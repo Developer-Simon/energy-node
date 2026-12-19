@@ -22,3 +22,7 @@ Die Admin-Rechte im Energy Node folgen den Admin-Rechten in Home Assistant. Fall
 ## Seitenleiste
 
 Die Option `panel_admin` legt fest, ob der Eintrag in der Seitenleiste nur für Admins sichtbar ist. Nach einer Änderung von `panel_admin` schalte „In Seitenleiste anzeigen“ aus und wieder ein, damit die Änderung wirkt.
+
+## Dokumentation
+
+Die Seiten des Energy Node sind in der [Dokumentation von Energy Node](https://developer-simon.github.io/energy-node/) beschrieben. Eine eigene Seite für das Add-on gibt es noch nicht.

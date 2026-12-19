@@ -2,7 +2,7 @@ name: Energy Node
 version: "0.0.0"            # setzt publish_addon_mirror.sh
 slug: energy_node
 description: Energiebilanz, Statistik und Automationen für Home Assistant
-url: https://github.com/Developer-Simon/energy-node
+url: https://developer-simon.github.io/energy-node/
 arch: [amd64, aarch64]
 image: ghcr.io/developer-simon/{arch}-energy-node
 stage: experimental
