@@ -280,7 +280,7 @@
             <span class="learn-radio-dot" aria-hidden="true"></span>
             <span class="learn-pick-text"><span>{{t "settings.learning.minutes.mode.pause"}}</span><small x-show="!minutesMeta.companion">{{t "settings.learning.minutes.mode.pause_unavailable"}}</small></span>
           </label>
-          <button type="button" class="learn-link" x-show="!minutesMeta.companion" x-on:click="activeSettingsPage = 'users'">{{t "settings.learning.minutes.mode.pause_connect"}}</button>
+          <button type="button" class="learn-link" x-show="!minutesMeta.companion" x-on:click="activeSettingsPage = 'homeassistant'">{{t "settings.learning.minutes.mode.pause_connect"}}</button>
         </div>
         <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': minutesModeOf(learningMinutesMode) === 'off' }">
           <label class="learn-radio-label">

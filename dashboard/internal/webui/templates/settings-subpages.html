@@ -674,10 +674,6 @@
           <input id="sy-port" class="sy-input sy-input-port" type="text" inputmode="numeric" maxlength="5" x-model="form['dashboard.port']" x-bind:disabled="!may" x-bind:aria-invalid="!!errors['dashboard.port']">
         </div>
         <div class="setting-row">
-          <span class="setting-row-label">{{t "settings.system.access.companion"}}<span class="setting-row-unit">{{t "settings.system.access.companion_hint"}}</span></span>
-          <label class="settings-toggle"><input type="checkbox" role="switch" aria-label="{{t "settings.system.access.companion_label"}}" x-model="form['dashboard.companion_enabled']" x-bind:disabled="!may"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
-        </div>
-        <div class="setting-row">
           <span class="setting-row-label">{{t "settings.system.access.https"}}<span class="setting-row-unit" x-text="label(form['dashboard.https'] ? 'system.access.https_on' : 'system.access.https_off')"></span></span>
           <label class="settings-toggle"><input type="checkbox" role="switch" aria-label="{{t "settings.system.access.https_label"}}" x-bind:checked="form['dashboard.https']" x-on:change="setHttps($event.target.checked)" x-bind:disabled="!may"><span class="settings-toggle-track" aria-hidden="true"><span class="settings-toggle-thumb"></span></span></label>
         </div>
