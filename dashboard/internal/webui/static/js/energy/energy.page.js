@@ -8,8 +8,8 @@
   const CHAIN_LIVE_INTERVAL_MS = 5000;
   // Chain suggestions are read again this often while the chains section is open.
   const CHAIN_SUGGEST_INTERVAL_MS = 5 * 60 * 1000;
-  // Room the sticky action bar takes from a chain menu that opens downward.
-  const CHAIN_MENU_BOTTOM_GAP_PX = 80;
+  // Room the open save bar takes from a chain menu that opens downward.
+  const CHAIN_MENU_BOTTOM_GAP_PX = 150;
 
   // Das Dashboard veröffentlicht seine eigene Bilanz als HA-MQTT-Gerät und
   // liest die Discovery zurück in die Registry (internal/energydiscovery,
