@@ -8,6 +8,8 @@ IMAGE=${1:?usage: container_smoke.sh IMAGE}
 ENGINE=${CONTAINER_ENGINE:-docker}
 HOST_PORT=${CONTAINER_SMOKE_PORT:-18099}
 NAME="energy-node-smoke-$$"
+SUPERVISOR="$NAME-supervisor"
+SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORK=$(mktemp -d)
 DATA="$WORK/data"
 mkdir "$DATA"
@@ -26,7 +28,9 @@ fail() {
 }
 
 cleanup() {
+    # The app container shares the supervisor's network, so it goes first.
     "$ENGINE" rm -f "$NAME" >/dev/null 2>&1 || true
+    "$ENGINE" rm -f "$SUPERVISOR" >/dev/null 2>&1 || true
     # The container user's files are owned by mapped ids the host user cannot remove
     # (rootless engines), so the throwaway container, as root, empties the folder.
     if [ -d "$DATA" ]; then
@@ -155,5 +159,22 @@ owners=$("$ENGINE" exec "$NAME" stat -c %U /data/secrets /data/dashboard /data/l
 [ "$(sort -u <<<"$owners")" = energynode ] \
     || fail "owners after the restart are '$(tr '\n' ' ' <<<"$owners")', expected energynode"
 ok "secrets, dashboard and logs are owned by energynode after the restart"
+
+# 8. Add-on: with a Supervisor the start script takes the broker login from it.
+# The fake runs in its own container, the app container shares its network.
+"$ENGINE" rm -f "$NAME" >/dev/null
+"$ENGINE" run -d --name "$SUPERVISOR" -p "127.0.0.1:$HOST_PORT:8099" \
+    -v "$SCRIPTS/fake_supervisor.py:/fake_supervisor.py:ro${VOLOPT:+,Z}" \
+    --entrypoint python3 "$IMAGE" /fake_supervisor.py >/dev/null
+"$ENGINE" run -d --name "$NAME" --network "container:$SUPERVISOR" -v "$DATA:/data$VOLOPT" \
+    -e SUPERVISOR_TOKEN=smoke-token -e SUPERVISOR_API=http://127.0.0.1:8800 "$IMAGE" >/dev/null
+wait_for_health
+mqtt=$("$ENGINE" exec "$NAME" jq -r '.mqtt | "\(.username)@\(.host):\(.port) \(.password_file)"' /data/config.json) \
+    || fail "config.json is not readable with a Supervisor"
+[ "$mqtt" = "smoke-addon@smoke-mosquitto:1885 /data/secrets/mqtt.pw" ] \
+    || fail "mqtt login from the Supervisor is '$mqtt'"
+[ "$("$ENGINE" exec "$NAME" cat /data/secrets/mqtt.pw)" = smoke-secret ] \
+    || fail "mqtt.pw does not hold the password of the Supervisor"
+ok "broker login comes from the Supervisor"
 
 echo "all container smoke checks passed"
