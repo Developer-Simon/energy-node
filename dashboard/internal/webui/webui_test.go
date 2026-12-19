@@ -5373,3 +5373,27 @@ func TestHomeAssistantSettingsPageNeedsCompanionOrLogin(t *testing.T) {
 		t.Errorf("ohne companion und ha_login: Status %d, erwartet 404", code)
 	}
 }
+
+// The Home Assistant page carries its tour anchors per form: the companion
+// and the node metrics exist only on the Pi, the login card on both.
+func TestHomeAssistantPageMarkupPerForm(t *testing.T) {
+	addon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	_, pi := renderFeatureRequest(t, nil, "/?fragment=settings-page&page=homeassistant")
+	for _, want := range []string{`data-tour="companion"`, `data-tour="companion-http"`, `data-tour="companion-port"`, `data-tour="mqtt-sensors"`, `data-tour="metrics"`} {
+		if !strings.Contains(pi, want) {
+			t.Errorf("Pi: %s fehlt", want)
+		}
+	}
+	if n := strings.Count(pi, `data-save-bar x-data="saveBar()"`); n != 1 {
+		t.Errorf("Pi: Speicherleiste %d mal, erwartet 1", n)
+	}
+	_, add := renderFeatureRequest(t, addon, "/?fragment=settings-page&page=homeassistant")
+	for _, bad := range []string{`data-tour="companion"`, `data-tour="metrics"`} {
+		if strings.Contains(add, bad) {
+			t.Errorf("Add-on: %s darf nicht stehen", bad)
+		}
+	}
+	if !strings.Contains(add, `data-tour="ha-login"`) {
+		t.Error("Add-on: data-tour ha-login fehlt")
+	}
+}
