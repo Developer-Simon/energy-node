@@ -2062,3 +2062,67 @@ test('without edit rights the bar is blocked and the read only note is on the pa
   assert.ok(html.includes('{{t "energy.page.read_only"}}'));
   assert.ok(html.includes('x-show="!canEdit"'));
 });
+
+test('two device-map-changed loads overlapping keep the draft while reconcileHidden is slow', async () => {
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/api/v1/auth/session')) return jsonResponse({ edit_energy: true, csrf_token: 't' });
+    if (url === '/api/v1/device/map') return jsonResponse({ sub_devices: [] });
+    if (url === '/api/v1/devices') return jsonResponse(devicesResponse);
+    if (url === '/api/v1/energy/roles') return jsonResponse(rolesResponse);
+    if (url === '/api/v1/energy') return jsonResponse(energyResponse);
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  const { component, window } = createEnergyPanel({ fetchImpl });
+  component.init();
+  await component.load();
+  component.assignments = {
+    ...component.assignments,
+    socket_power: { ...component.assignments.socket_power, role: 'load' },
+  };
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const reconcile = component.reconcileHidden;
+  const seenWhileSlow = [];
+  component.reconcileHidden = async (serverHidden) => {
+    // The draft is already back in the rows while the slow step runs.
+    seenWhileSlow.push(component.assignments.socket_power.role);
+    await gate;
+    return reconcile.call(component, serverHidden);
+  };
+  window.dispatchEvent(new window.CustomEvent('device-map-changed', { detail: { source: 'devicemap' } }));
+  window.dispatchEvent(new window.CustomEvent('device-map-changed', { detail: { source: 'devicemap' } }));
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(seenWhileSlow, ['load', 'load']);
+  assert.equal(component.assignments.socket_power.role, 'load');
+  assert.equal(component.loading, false);
+});
+
+test('loading stays true until the last queued load has finished', async () => {
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/api/v1/auth/session')) return jsonResponse({ edit_energy: true, csrf_token: 't' });
+    if (url === '/api/v1/device/map') return jsonResponse({ sub_devices: [] });
+    if (url === '/api/v1/devices') return jsonResponse(devicesResponse);
+    if (url === '/api/v1/energy/roles') return jsonResponse(rolesResponse);
+    if (url === '/api/v1/energy') return jsonResponse(energyResponse);
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  const { component } = createEnergyPanel({ fetchImpl });
+  component.init();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const reconcile = component.reconcileHidden;
+  component.reconcileHidden = async (serverHidden) => {
+    await gate;
+    return reconcile.call(component, serverHidden);
+  };
+  const first = component.load();
+  const second = component.load({ keepDrafts: true });
+  release();
+  await first;
+  assert.equal(component.loading, true);
+  await second;
+  assert.equal(component.loading, false);
+});

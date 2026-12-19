@@ -110,6 +110,10 @@
     _flashTimer: null,
     _groupTimer: null,
     loading: false,
+    // Loads queue behind each other, see load(). The count keeps loading on
+    // until the last queued run is done.
+    _loadQueue: Promise.resolve(),
+    _loadPending: 0,
     saving: false,
     // The saved state the save bar compares with, and the groupWhole flags
     // that were in place when it was saved.
@@ -359,8 +363,22 @@
     // keepDrafts: a reload from the device map or the plant view. Unsaved
     // edits stay where the server has not changed the unit since the last
     // load. A plain load (first open, revision restore) drops them.
-    async load({keepDrafts = false} = {}) {
+    // Loads run one after another: a call made while one runs starts after it,
+    // so no run takes the half-replaced rows of another as its drafts. The
+    // returned promise resolves when this call's own run is done. A failing
+    // run does not block the next one.
+    load(options = {}) {
+      this._loadPending += 1;
       this.loading = true;
+      const run = this._loadQueue.then(() => this.runLoad(options));
+      this._loadQueue = run.catch(() => {});
+      return run.finally(() => {
+        this._loadPending -= 1;
+        if (this._loadPending === 0) this.loading = false;
+      });
+    },
+
+    async runLoad({keepDrafts = false} = {}) {
       try {
         const [, devices, saved, snapshot, icons, switches, deviceMap] = await Promise.all([
           this.loadSession(),
@@ -413,7 +431,6 @@
           capacity_kwh: Number(entity.assignment.capacity_kwh) || 0,
           channel: this.switchChannelOf(entity.assignment),
         }]));
-        await this.reconcileHidden(saved.hidden);
         if (saved.interpretation) this.interpretation = {...this.interpretation, ...saved.interpretation};
         this.categories = JSON.parse(JSON.stringify(saved.categories || {}));
         this.groups = JSON.parse(JSON.stringify(saved.groups || {}));
@@ -432,6 +449,9 @@
           this.categories = merged.categories;
           this.groups = merged.groups;
         }
+        // Last of the sync block above: the rows are replaced and the drafts
+        // are back, so no other code sees the page in between.
+        await this.reconcileHidden(saved.hidden);
         this.devicesList = devices
           .filter(device => device.id !== OWN_ENERGY_DEVICE_ID)
           .map(device => ({id: device.id, name: device.name || device.id, manufacturer: device.manufacturer || '', icon: device.icon_name || device.suggested_icon || ''}));
@@ -474,8 +494,6 @@
         this.syncChainSuggestions();
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
-      } finally {
-        this.loading = false;
       }
     },
 
