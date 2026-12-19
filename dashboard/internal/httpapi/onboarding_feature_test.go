@@ -36,3 +36,20 @@ func TestTourOfOnlyMissingStepsIsLimited(t *testing.T) {
 		t.Fatal("limited = false, want true for a tour whose only page is missing on the addon")
 	}
 }
+
+// Ohne Benutzerverwaltung (Add-on) zählt, wer das System bedienen darf, für die
+// Einrichtung als Admin.
+func TestOnboardingAdminWithoutUserManagement(t *testing.T) {
+	admin := auth.User{Roles: []string{auth.RoleSystemActions}}
+	if got := onboardingRoleOf(admin); got != onboardingRoleUser {
+		t.Fatalf("with user management: role %q, want user", got)
+	}
+	auth.SetFeatureCheck(func(f string) bool { return f != "local_users" })
+	t.Cleanup(func() { auth.SetFeatureCheck(nil) })
+	if got := onboardingRoleOf(admin); got != onboardingRoleAdmin {
+		t.Fatalf("without user management: role %q, want admin", got)
+	}
+	if got := onboardingRoleOf(auth.User{Roles: []string{auth.RoleViewOverview}}); got != onboardingRoleUser {
+		t.Fatalf("plain user: role %q, want user", got)
+	}
+}

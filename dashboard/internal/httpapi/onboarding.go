@@ -405,6 +405,10 @@ func onboardingRoleOf(user auth.User) string {
 		return onboardingRoleGuest
 	case auth.HasRole(user, auth.RoleUserManagement):
 		return onboardingRoleAdmin
+	// Ohne Benutzerverwaltung (Add-on) gibt es das Recht nicht. Dort ist Admin,
+	// wer das System bedienen darf, also der HA-Administrator.
+	case !auth.RoleAvailable(auth.RoleUserManagement) && auth.HasRole(user, auth.RoleSystemActions):
+		return onboardingRoleAdmin
 	default:
 		return onboardingRoleUser
 	}

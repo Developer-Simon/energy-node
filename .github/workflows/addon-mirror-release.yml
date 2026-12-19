@@ -11,15 +11,29 @@ name: Add-on Mirror Release
 #
 # The images must exist first: the run checks that the amd64 and aarch64 images
 # of the tag are in ghcr.io (container-release.yml pushes them).
+#
+# The version picks the folder in the mirror: a release tag goes to
+# energy_node/, a -pre.N tag to energy_node_prerelease/.
+#
+# With "beta" set it publishes the branch the workflow runs on, without a
+# release tag: it builds the images itself, then puts the dashboard version
+# plus the next free beta number (v0.12.7-pre.23 gives 0.12.7.23-b1) into
+# energy_node_beta/. Betas may run from any monorepo branch.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to publish, for example v0.12.0 or v0.12.6-pre.21"
-        required: true
+        description: "Existing release tag to publish, for example v0.12.0 (empty for a beta)"
+        required: false
+        default: ""
         type: string
+      beta:
+        description: "Build this branch and publish it to energy_node_beta/ (leave the tag empty)"
+        required: false
+        default: false
+        type: boolean
       dry_run:
-        description: "Dry run: assemble the tree and check the images, push nothing"
+        description: "Dry run: assemble the tree (a beta also builds the images), push nothing"
         required: true
         type: boolean
         default: true
@@ -33,33 +47,80 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish the add-on
+  prepare:
+    name: Resolve the version
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Only release from main
-        if: ${{ github.ref != 'refs/heads/main' }}
+        if: ${{ !inputs.beta && github.ref != 'refs/heads/main' }}
         run: |
-          echo "::error::The add-on mirror is published from main (got ${GITHUB_REF})."
+          echo "::error::A release is published from main (got ${GITHUB_REF}). Set beta to publish a branch."
           exit 1
 
-      - name: Check the tag and the mirror token
+      - name: Check the inputs and the mirror token
         env:
           TAG: ${{ inputs.tag }}
+          BETA: ${{ inputs.beta }}
           HA_MIRROR_TOKEN: ${{ secrets.HA_MIRROR_TOKEN }}
         run: |
           if [ -z "$HA_MIRROR_TOKEN" ]; then
             echo "::error::Secret HA_MIRROR_TOKEN is not set. Nothing is pushed without it."
             exit 1
           fi
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?$ ]]; then
+          if [ "$BETA" = "true" ]; then
+            if [ -n "$TAG" ]; then
+              echo "::error::Set either tag or beta, not both."
+              exit 1
+            fi
+          elif [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?$ ]]; then
             echo "::error::The tag must look like v0.12.0 or v0.12.6-pre.21 (got '${TAG}')."
             exit 1
           fi
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.sha }}
+          path: monorepo
+
+      - name: Version to publish
+        id: version
+        env:
+          TAG: ${{ inputs.tag }}
+        working-directory: monorepo
+        run: |
+          if [ -z "$TAG" ]; then
+            repo="$(sed -n 's/^MIRROR_REPO=//p' container/addon/release.env)"
+            git clone --quiet "https://github.com/${repo}.git" "$RUNNER_TEMP/mirror"
+            TAG="v$(scripts/release/publish_addon_mirror.sh --next-beta --mirror-path "$RUNNER_TEMP/mirror")"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Version: ${TAG}" >> "$GITHUB_STEP_SUMMARY"
+
+  images:
+    name: Beta images
+    needs: prepare
+    if: ${{ inputs.beta }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/container-release.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      ref: ${{ github.sha }}
+      push: ${{ !inputs.dry_run }}
+
+  publish:
+    name: Publish the add-on
+    needs: [prepare, images]
+    # A release skips the images job, that must not skip the publish.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.images.result != 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
           path: monorepo
 
       - name: Read the mirror repo from release.env
@@ -76,9 +137,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A beta dry run builds the images without pushing them.
       - name: Check that the images of the tag exist
+        if: ${{ !(inputs.dry_run && inputs.beta) }}
         env:
-          VERSION: ${{ inputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.tag }}
         run: |
           version="${VERSION#v}"
           for arch in amd64 aarch64; do
@@ -104,29 +167,17 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Assemble the add-on tree
+      - name: Assemble the add-on tree (dry run)
+        if: ${{ inputs.dry_run }}
         working-directory: monorepo
         env:
-          VERSION: ${{ inputs.tag }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          args=(--version "${VERSION#v}" --mirror-path "$GITHUB_WORKSPACE/mirror")
-          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
-          scripts/release/publish_addon_mirror.sh "${args[@]}"
+          VERSION: ${{ needs.prepare.outputs.tag }}
+        run: scripts/release/publish_addon_mirror.sh --version "${VERSION#v}" --mirror-path "$GITHUB_WORKSPACE/mirror" --dry-run
 
-      - name: Show the mirror changes
-        working-directory: mirror
-        run: git status --porcelain
-
-      - name: Commit, tag and push the mirror
+      # A release is a commit and a tag. A beta amends the previous beta commit.
+      - name: Assemble, commit and push the mirror
         if: ${{ !inputs.dry_run }}
-        working-directory: mirror
+        working-directory: monorepo
         env:
-          VERSION: ${{ inputs.tag }}
-        run: |
-          git add -A
-          git commit -m "release ${VERSION}"
-          git tag "${VERSION}"
-          branch="$(git symbolic-ref --short HEAD)"
-          git push origin "$branch"
-          git push origin "${VERSION}"
+          VERSION: ${{ needs.prepare.outputs.tag }}
+        run: scripts/release/commit_addon_mirror.sh --version "${VERSION#v}" --mirror-path "$GITHUB_WORKSPACE/mirror"

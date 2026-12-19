@@ -1,28 +1,30 @@
 # Energy Node
 
-Energy Node zeigt die Energiebilanz deines Hauses, Statistiken und Automationen direkt in Home Assistant.
+Energy Node shows the energy balance of your home, statistics and automations right inside Home Assistant.
 
-## Stufe
+## Stage
 
-Diese Version ist experimentell. Sie zeigt den Stand der Entwicklung und kann sich noch ändern.
+This version is experimental. It shows the current state of development and may still change.
 
-## Voraussetzungen
+## Requirements
 
-- Das Mosquitto-Add-on muss installiert sein. Geräte sprechen nur über MQTT mit dem Energy Node.
-- Geräte aus anderen Home-Assistant-Integrationen fehlen in dieser Stufe. Sie tauchen im Energy Node nicht auf.
+- The Mosquitto add-on has to be installed. Devices talk to Energy Node over MQTT only.
+- Devices from other Home Assistant integrations are missing at this stage. They do not show up in Energy Node.
 
-## Datenfluss
+## Data flow
 
-Die Daten fließen nur in Richtung Energy Node. Nichts geht zurück nach Home Assistant.
+Data flows towards Energy Node only. Nothing goes back to Home Assistant.
 
-## Anmeldung
+## Sign in
 
-Die Admin-Rechte im Energy Node folgen den Admin-Rechten in Home Assistant. Falls das nicht greift, trage die Benutzer in `admin_users` ein. Das ist der Rückweg.
+Admin rights in Energy Node follow the admin rights in Home Assistant. If that does not work, enter the users in `admin_users`. This is the way back in.
 
-## Seitenleiste
+The add-on has no user management of its own. Home Assistant administrators therefore get all rights, including system actions, backup and MQTT settings.
 
-Die Option `panel_admin` legt fest, ob der Eintrag in der Seitenleiste nur für Admins sichtbar ist. Nach einer Änderung von `panel_admin` schalte „In Seitenleiste anzeigen“ aus und wieder ein, damit die Änderung wirkt.
+## Sidebar
 
-## Dokumentation
+The `panel_admin` option sets whether the sidebar entry is visible to admins only. After changing `panel_admin`, turn "Show in sidebar" off and on again so that the change takes effect.
 
-Die Seiten des Energy Node sind in der [Dokumentation von Energy Node](https://developer-simon.github.io/energy-node/) beschrieben. Eine eigene Seite für das Add-on gibt es noch nicht.
+## Documentation
+
+The pages of Energy Node are described in the [Energy Node documentation](https://developer-simon.github.io/energy-node/). There is no separate page for the add-on yet.

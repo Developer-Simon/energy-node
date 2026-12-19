@@ -9,6 +9,11 @@ on:
         description: "Existing release tag to build the image from"
         required: true
         type: string
+      ref:
+        description: "Commit or branch to build instead of the tag (beta builds), empty = the tag"
+        required: false
+        default: ""
+        type: string
       push:
         description: "Push the images to ghcr.io (false builds them only)"
         required: false
@@ -20,6 +25,11 @@ on:
       tag:
         description: "Existing release tag to build the image from (for example v0.12.0)"
         required: true
+        type: string
+      ref:
+        description: "Commit or branch to build instead of the tag (beta builds), empty = the tag"
+        required: false
+        default: ""
         type: string
       push:
         description: "Push the images to ghcr.io (false builds them only)"
@@ -41,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.ref || inputs.tag }}
 
       - name: Version without the leading v
         id: version

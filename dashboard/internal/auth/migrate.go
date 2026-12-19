@@ -174,6 +174,18 @@ func defaultHAAdminRoles() []string {
 	return Normalize(out)
 }
 
+// ingressAdminRoles ist die Vorgabe fuer HA-Admins im Add-on: alle
+// HA-tauglichen Berechtigungen, auch die erhoehten.
+func ingressAdminRoles() []string {
+	var out []string
+	for _, info := range roleCatalog {
+		if info.HAAllowed {
+			out = append(out, info.Key)
+		}
+	}
+	return Normalize(out)
+}
+
 // migrateV4Locked wendet die Regeln der Version 5 an: eine unveraenderte
 // Gastvorgabe (genau die alte Standardliste) wird durch die neue ersetzt.
 // Der Vergleich ignoriert view_efficiency: die alte Liste kennt das Recht

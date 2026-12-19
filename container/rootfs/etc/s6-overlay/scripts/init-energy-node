@@ -45,11 +45,20 @@ jq '
     | .paths.data_dir = "/data/dashboard"
     | .paths.devices_dir = "/data/devices"
     | .dashboard.port = 8099
-    | .installed_services.automation = true
+    | .installed_services = ((.installed_services // {})
+        + {automation: true, apsystems: false, battery_soc: false, shelly: false, trucki: false, tuya: false})
 ' "$CONFIG" > "$tmp"
 chown energynode:energynode "$tmp"
 mv -f "$tmp" "$CONFIG"
 chown energynode:energynode "$CONFIG"
+
+# 4a. The automation rules: the schema comes with the image, the document is
+# created empty once. Without both the automation page does not load.
+cp -f /opt/energy-node/automation/automation_rules.schema.json "$DATA/devices/"
+if [ ! -f "$DATA/devices/automation_rules.json" ]; then
+    printf '{"version": 1, "settings": {}, "rules": []}\n' > "$DATA/devices/automation_rules.json"
+fi
+chown energynode:energynode "$DATA/devices/automation_rules.json" "$DATA/devices/automation_rules.schema.json"
 
 # 4b. Add-on only: the broker login comes from the Supervisor. Without a Supervisor
 # (compose) nothing here runs. bashio is loaded if the base image ships it.

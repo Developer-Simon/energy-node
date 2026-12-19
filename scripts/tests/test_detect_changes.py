@@ -46,6 +46,7 @@ CASES = [
     ("dashboard/test/browser/screenshot.mjs", set()),
     ("dashboard/test/config.page.test.mjs", {"dashboard_js"}),
     ("dashboard/package-lock.json", {"dashboard_js", "container"}),
+    ("scripts/build/make_image_state.py", {"shell", "bootstrap", "container"}),
     ("dashboard/system/bin/energy-node-updater.sh", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "shell", "bootstrap", "container"}),
     ("dashboard/system/energy-node-dashboard-system-action.sudoers", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "shell", "bootstrap", "container"}),
     ("dashboard/system/bin/energy-node-network-watch", {"dashboard_go", "dashboard_js", "dashboard_smoke", "vendored", "container"}),
