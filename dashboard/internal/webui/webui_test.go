@@ -4972,7 +4972,7 @@ func TestSettingsBackupPageIsShownWithHintWhenWithheld(t *testing.T) {
 			t.Fatalf("zurückgehaltenes Backup: %s fehlt", want)
 		}
 	}
-	for _, unwanted := range []string{`data-tour="backup-archives"`, `data-tour="backup-auto"`} {
+	for _, unwanted := range []string{`data-tour="backup-archives"`, `data-tour="backup-auto"`, `data-save-bar`} {
 		if strings.Contains(blocked, unwanted) {
 			t.Fatalf("zurückgehaltenes Backup darf %s nicht zeigen, es gibt keine Daten", unwanted)
 		}
@@ -4982,6 +4982,9 @@ func TestSettingsBackupPageIsShownWithHintWhenWithheld(t *testing.T) {
 	open := body(auth.User{Username: "u", Roles: []string{auth.RoleBackupExport, auth.RoleBackupImport}}, nil)
 	if !strings.Contains(open, `id="settings-backup"`) || !strings.Contains(open, `data-tour="backup-archives"`) {
 		t.Fatal("Backup mit Recht: Seite fehlt")
+	}
+	if n := strings.Count(open, `data-save-bar `); n != 1 {
+		t.Fatalf("Backup mit Recht hat %d Speicherleisten, want 1", n)
 	}
 	if strings.Contains(open, `data-testid="backup-https-hint"`) || strings.Contains(open, `data-blocked="1"`) {
 		t.Fatal("Backup mit Recht darf keinen Hinweis und keine Sperre tragen")

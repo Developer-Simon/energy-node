@@ -1002,6 +1002,16 @@ test('apply() with a round draft alone writes only learning_round_seconds', asyn
   assert.equal(made.stores.modal.calls.length, 0);
 });
 
+test('barChanges() words the saved automatic round with the saved level and the drafted round with the drafted level', async () => {
+  // Saved: full (60 s budget) with the automatic round. Drafted: eco and a fixed 5 s round.
+  const made = await loadedPage({ learning: { ...ROUND_LEARNING, setting: 'full', level: 'full' } });
+  made.page.pickLearning('eco');
+  made.page.pickRound(5);
+  const round = made.page.barChanges().find((change) => change.key === 'round');
+  assert.equal(round.from, de['performance.js.learning.round.auto'].replace('{seconds}', '60'), 'the saved automatic round is the full budget, not the drafted eco one');
+  assert.equal(round.to, de['performance.js.seconds'].replace('{value}', '5,0'));
+});
+
 test('apply() with a round draft and no setup right writes nothing and keeps the draft', async () => {
   const calls = [];
   const { fetchImpl } = learningRoutes(calls, { csrf_token: 'tok', edit_setup: false });

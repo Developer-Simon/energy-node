@@ -510,16 +510,16 @@
         out.push({
           key: 'round',
           label: t('performance.ui.learning.round'),
-          from: this.roundText(this.roundSaved()),
-          to: this.roundText(this.roundSetting()),
+          from: this.roundText(this.roundSaved(), l.setting),
+          to: this.roundText(this.roundSetting(), this.learningSetting()),
         });
       }
       return out;
     },
-    // A round in seconds, 0 is the automatic round of the drafted level.
-    roundText(round) {
+    // A round in seconds, 0 is the automatic round of the given level (saved or drafted).
+    roundText(round, level) {
       if (Number(round) > 0) return seconds(round);
-      return t('performance.js.learning.round.auto', { seconds: LEARNING_BUDGET_S[this.learningResolved(this.learningSetting())] });
+      return t('performance.js.learning.round.auto', { seconds: LEARNING_BUDGET_S[this.learningResolved(level)] });
     },
 
     // ---- Apply ----------------------------------------------------------

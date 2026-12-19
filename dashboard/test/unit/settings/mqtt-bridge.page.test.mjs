@@ -28,6 +28,10 @@ function createBridgePanel({ fetchImpl, url, confirmResult = true } = {}) {
   dom.window.fetch = fetchImpl || (async () => { throw new Error('fetch should not be called'); });
   // Initialize i18n with German catalog so t() calls return translated strings
   installI18n(dom.window);
+  // The change model the bar reads: save-bar.js, then mqtt-changes.js, as the page loads them.
+  for (const file of ['save-bar.js', 'mqtt-changes.js']) {
+    vm.runInContext(fs.readFileSync(jsPath(file), 'utf8'), context);
+  }
   vm.runInContext(scriptSource, context);
   const component = factories.mqttBridgePanel();
   const stores = attachStores(component, { modal: fakeModalStore({ answer: confirmResult }) });
@@ -211,6 +215,25 @@ test('apply() saves first, then POSTs confirm:true to /apply, only after the use
 
   assert.deepEqual(calls, ['/api/v1/mqtt/bridge', '/api/v1/mqtt/bridge/apply', '/api/v1/mqtt/bridge/status']);
   assert.equal(stores.toasts.last(), 'Bridge angewendet, Mosquitto wurde neu gestartet.');
+});
+
+test('after apply() the bridge change list is empty again, the server state is the saved one', async () => {
+  const { component } = createBridgePanel({
+    fetchImpl: async (url) => {
+      if (url === '/api/v1/auth/session') return jsonResponse({ csrf_token: 'tok', trusted: true, mqtt_config: true, system_actions: true });
+      if (url === '/api/v1/mqtt/bridge') return jsonResponse(bridgeConfigResponse);
+      if (url === '/api/v1/mqtt/bridge/apply') return jsonResponse({ ok: true });
+      if (url === '/api/v1/mqtt/bridge/status') return jsonResponse({});
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  await component.load();
+  component.form = { ...component.form, address: '100.64.9.9' };
+  assert.equal(component.changes().length, 1, 'the drafted address is listed before apply');
+
+  await component.apply();
+
+  assert.equal(component.changes().length, 0);
 });
 
 test('apply() does nothing if the user declines the confirmation dialog', async () => {

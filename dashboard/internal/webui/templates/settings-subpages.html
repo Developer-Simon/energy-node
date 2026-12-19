@@ -594,7 +594,7 @@
         </div>
       </div>
     </template>
-    {{if index .BackupSee "backup_export"}}{{template "save-bar" .}}{{end}}
+    {{if and (not .BackupBlocked) (index .BackupSee "backup_export")}}{{template "save-bar" .}}{{end}}
   </div>
 {{end}}
 {{define "settings-system"}}

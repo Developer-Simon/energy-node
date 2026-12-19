@@ -444,8 +444,9 @@
 
 /* --- Speicherleiste am Fuss des Kartenstapels -------------------------- */
 
-/* --- Aktionsleiste im Broker-Formular: Testen und Abbrechen. Speichern und
-   Anwenden laufen über die gemeinsame Speicherleiste (save-bar.css). */
+/* --- Aktionsleiste im Broker-Formular: Testen und Abbrechen. Speichern läuft
+   über die gemeinsame Speicherleiste (save-bar.css), Anwenden bleibt ein
+   Knopf in der Vorschau-Karte. */
 .setting-actionbar {
   pointer-events: auto;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem;
