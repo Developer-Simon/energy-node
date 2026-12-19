@@ -167,29 +167,17 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Assemble the add-on tree
+      - name: Assemble the add-on tree (dry run)
+        if: ${{ inputs.dry_run }}
         working-directory: monorepo
         env:
           VERSION: ${{ needs.prepare.outputs.tag }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          args=(--version "${VERSION#v}" --mirror-path "$GITHUB_WORKSPACE/mirror")
-          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
-          scripts/release/publish_addon_mirror.sh "${args[@]}"
+        run: scripts/release/publish_addon_mirror.sh --version "${VERSION#v}" --mirror-path "$GITHUB_WORKSPACE/mirror" --dry-run
 
-      - name: Show the mirror changes
-        working-directory: mirror
-        run: git status --porcelain
-
-      - name: Commit, tag and push the mirror
+      # A release is a commit and a tag. A beta amends the previous beta commit.
+      - name: Assemble, commit and push the mirror
         if: ${{ !inputs.dry_run }}
-        working-directory: mirror
+        working-directory: monorepo
         env:
           VERSION: ${{ needs.prepare.outputs.tag }}
-        run: |
-          git add -A
-          git commit -m "release ${VERSION}"
-          git tag "${VERSION}"
-          branch="$(git symbolic-ref --short HEAD)"
-          git push origin "$branch"
-          git push origin "${VERSION}"
+        run: scripts/release/commit_addon_mirror.sh --version "${VERSION#v}" --mirror-path "$GITHUB_WORKSPACE/mirror"

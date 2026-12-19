@@ -32,7 +32,7 @@ publish_addon_mirror.sh --next-beta --mirror-path PATH
                needs no changelog section.
 --next-beta    print the next free beta of the dashboard version of this
                checkout and exit: X.Y.Z-pre.P gives X.Y.Z.P-bM, X.Y.Z gives
-               X.Y.Z-bM, M counted from the tags in --mirror-path
+               X.Y.Z-bM, M one above the beta in --mirror-path
 --mirror-path  the add-on repository checkout, created if missing
 --changelog    changelog to take the version section from
                (default: container/addon/CHANGELOG.md)
@@ -67,6 +67,11 @@ if [[ "$next_beta" -eq 1 ]]; then
   # Home Assistant orders X.Y.Z.P-bM correctly, X.Y.Z-pre.P.bM not.
   base="$(sed 's/^v//; s/-pre\./\./' "${root}/dashboard/VERSION")"
   n=1
+  beta_config="${mirror_path}/energy_node_beta/config.yaml"
+  if [[ -f "$beta_config" ]]; then
+    last="$(sed -n "s/^version: \"${base//./\\.}-b\([0-9]*\)\"\$/\1/p" "$beta_config")"
+    if [[ -n "$last" ]]; then n=$((last + 1)); fi
+  fi
   while git -C "$mirror_path" rev-parse -q --verify "refs/tags/v${base}-b${n}" >/dev/null; do
     n=$((n + 1))
   done
@@ -160,6 +165,8 @@ if [[ -n "$label" ]]; then
     || { echo "error: could not set the slug in ${dest}/config.yaml." >&2; exit 1; }
 fi
 
+# Betas keep no history, the changelog holds the current one only.
+if [[ "$folder" == "energy_node_beta" ]]; then rm -f "${dest}/CHANGELOG.md"; fi
 if [[ -s "${dest}/CHANGELOG.md" ]]; then echo >> "${dest}/CHANGELOG.md"; fi
 cat "$section_file" >> "${dest}/CHANGELOG.md"
 

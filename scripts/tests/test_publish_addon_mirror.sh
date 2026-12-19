@@ -124,4 +124,30 @@ if "$script" --version 1.3.0-rc1 --mirror-path "$tmp/rc" --changelog "$cl" >/dev
   fail "an rc version was accepted"
 fi
 
+# --- betas are amended, releases slide in underneath --------------------------
+commit="$here/../release/commit_addon_mirror.sh"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+git init -q --bare -b main "$tmp/remote.git"
+git clone -q "$tmp/remote.git" "$tmp/co" 2>/dev/null
+git -C "$tmp/co" symbolic-ref HEAD refs/heads/main
+log() { git -C "$tmp/remote.git" log --format=%s main | tr '\n' ',' ; }
+run() { "$commit" --version "$1" --mirror-path "$tmp/co" --changelog "$cl" >/dev/null || fail "publishing $1 failed"; }
+
+run 1.2.3
+run 1.3.0.1-b1
+run 1.3.0.1-b2
+[ "$(log)" = "beta 1.3.0.1-b2,release v1.2.3," ] || fail "a second beta did not amend the first" "$(log)"
+[ -z "$(git -C "$tmp/remote.git" tag -l '*-b*')" ] || fail "a beta was tagged"
+[ "$(grep -c '^## ' "$tmp/co/energy_node_beta/CHANGELOG.md")" = 1 ] || fail "beta changelog grows"
+
+run 1.2.4
+[ "$(log)" = "beta 1.3.0.1-b2,release v1.2.4,release v1.2.3," ] || fail "release did not go under the beta" "$(log)"
+grep -qx 'version: "1.3.0.1-b2"' "$tmp/co/energy_node_beta/config.yaml" || fail "the beta got lost"
+git -C "$tmp/remote.git" show v1.2.4 --stat --format= | grep -q energy_node_beta && fail "release tag holds the beta"
+
+git -C "$tmp/co" tag -d v1.2.3 v1.2.4 >/dev/null
+sed -i "s/^version: .*/version: \"${base}-b7\"/" "$tmp/co/energy_node_beta/config.yaml"
+next="$("$script" --next-beta --mirror-path "$tmp/co")"
+[ "$next" = "${base}-b8" ] || fail "next beta does not follow the folder version" "$next"
+
 echo "ok: publish_addon_mirror.sh"

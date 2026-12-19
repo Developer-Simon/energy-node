@@ -288,3 +288,7 @@ gh workflow run addon-mirror-release.yml --ref <monorepo-branch> \
 The dashboard version `v0.12.7-pre.23` gives the beta `0.12.7.23-b1`. Home
 Assistant would not order `0.12.7-pre.23.b1` correctly against later betas. A
 dry run (`dry_run=true`) only builds the images and assembles the tree.
+
+Betas keep no history: the mirror holds at most one `beta X` commit at the tip
+of `main`, the next beta amends it, and betas get no tag. A release goes
+underneath that commit. The beta images in ghcr.io stay until removed by hand.
