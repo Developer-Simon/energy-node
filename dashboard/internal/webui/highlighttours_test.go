@@ -149,7 +149,7 @@ var tourPanels = map[string]bool{
 	"diagnostics-panel": true, "settings-panel": true,
 }
 var tourPages = map[string]bool{
-	"general": true, "display": true, "history": true, "mqtt": true, "system": true,
+	"general": true, "display": true, "history": true, "mqtt": true, "homeassistant": true, "system": true,
 	"tailscale": true, "tiny-tuya": true, "network": true, "users": true, "versions": true, "checklist": true, "backup": true, "storage": true, "performance": true,
 }
 

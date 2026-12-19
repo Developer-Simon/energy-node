@@ -173,7 +173,7 @@ func buildOverviewTemplate(lang string) *template.Template {
 	for name, fn := range translator.FuncMap(lang) {
 		funcs[name] = fn
 	}
-	return template.Must(template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/lang-pill.html", "templates/overview.html", "templates/devices.html", "templates/device-tile.html", "templates/config.html", "templates/revisions.html", "templates/energy.html", "templates/layout-editor.html", "templates/devicemap.html", "templates/settings.html", "templates/settings-subpages.html", "templates/save-bar.html", "templates/automations.html", "templates/automations-rule.html", "templates/automations-rows.html", "templates/automations-scenario.html", "templates/automations-assistant.html", "templates/automations-finding.html", "templates/tiny-tuya.html", "templates/mqtt.html", "templates/tailscale.html", "templates/versions.html", "templates/users.html", "templates/settings-stepper.html", "templates/checklist.html", "templates/highlight-details.html", "templates/diagnostics.html", "templates/network.html", "templates/stats.html", "templates/efficiency.html", "templates/monitoring.html"))
+	return template.Must(template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/lang-pill.html", "templates/overview.html", "templates/devices.html", "templates/device-tile.html", "templates/config.html", "templates/revisions.html", "templates/energy.html", "templates/layout-editor.html", "templates/devicemap.html", "templates/settings.html", "templates/settings-subpages.html", "templates/save-bar.html", "templates/automations.html", "templates/automations-rule.html", "templates/automations-rows.html", "templates/automations-scenario.html", "templates/automations-assistant.html", "templates/automations-finding.html", "templates/tiny-tuya.html", "templates/mqtt.html", "templates/homeassistant.html", "templates/tailscale.html", "templates/versions.html", "templates/users.html", "templates/settings-stepper.html", "templates/checklist.html", "templates/highlight-details.html", "templates/diagnostics.html", "templates/network.html", "templates/stats.html", "templates/efficiency.html", "templates/monitoring.html"))
 }
 
 var overviewSets = newTemplateSets(buildOverviewTemplate)
@@ -865,7 +865,7 @@ func templateNameForRequest(r *http.Request) (name string, ok bool) {
 var settingsSubpagePages = map[string]bool{
 	"mqtt": true, "tailscale": true, "tiny-tuya": true, "versions": true,
 	"users": true, "checklist": true, "backup": true, "system": true,
-	"storage": true, "network": true, "performance": true,
+	"storage": true, "network": true, "performance": true, "homeassistant": true,
 }
 
 // settingsSubpageAllowed sagt, ob eine Unterseite der Einstellungen für diesen
@@ -877,6 +877,8 @@ func settingsSubpageAllowed(page string, has map[string]bool, can map[string]boo
 	switch page {
 	case "mqtt":
 		return has["mqtt_page"]
+	case "homeassistant":
+		return has["companion"] || has["ha_login"]
 	case "tailscale":
 		return has["tailscale"]
 	case "tiny-tuya":

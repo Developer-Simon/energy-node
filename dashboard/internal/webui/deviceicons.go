@@ -112,6 +112,9 @@ var deviceIconCatalogue = []DeviceIcon{
 
 	catalogueEntry("building", "home", "home", "Gebäude",
 		houseBody+`<path d="M10 20.5v-5h4v5"/>`),
+	catalogueEntry("building", "home-assistant", "home-assistant", "Home Assistant",
+		houseBody+`<path d="M12 20.5v-8"/><path d="M12 18l-3-2.6"/><path d="M12 16l3-2.6"/>`+
+			`<circle cx="12" cy="11.2" r="0.5"/><circle cx="8.6" cy="14.9" r="0.5"/><circle cx="15.4" cy="12.9" r="0.5"/>`),
 	catalogueEntry("building", "home-bolt", "home-lightning-bolt-outline", "Hausverbrauch",
 		houseBody+bolt(12, 15, 6)),
 	catalogueEntry("building", "bolt-circle", "lightning-bolt-circle", "Verbrauch",

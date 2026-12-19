@@ -55,3 +55,19 @@ func TestOnboardingAdminWithoutUserManagement(t *testing.T) {
 		t.Fatalf("plain user: role %q, want user", got)
 	}
 }
+
+func TestTourHomeAssistantStepNeedsCompanionOrLogin(t *testing.T) {
+	user := auth.User{Roles: []string{auth.RoleViewOverview}}
+	tour := &versions.HighlightTour{Steps: []versions.TourStep{
+		{Page: "homeassistant", Target: "known", Device: "any"},
+	}}
+	addon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	for name, has := range map[string]map[string]bool{"pi": piHas(), "addon": addon} {
+		if got := onboardingTourFor(user, has, tour, nil, anyTourCondition); got == nil || len(got.Steps) != 1 {
+			t.Errorf("%s: tour = %+v, want the homeassistant step", name, got)
+		}
+	}
+	if got := onboardingTourFor(user, map[string]bool{}, tour, nil, anyTourCondition); got != nil {
+		t.Errorf("ohne companion und ha_login: tour = %+v, want none", got)
+	}
+}

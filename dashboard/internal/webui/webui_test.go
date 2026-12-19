@@ -20,6 +20,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/diagnostics"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/onboarding"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
@@ -5342,5 +5343,33 @@ func TestDeviceMapCardScriptsLoadOncePerLayout(t *testing.T) {
 		if seen[script] != 1 {
 			t.Errorf("%s geladen %d mal, want 1", script, seen[script])
 		}
+	}
+}
+
+func TestHomeAssistantSettingsPageOnPiAndAddon(t *testing.T) {
+	addon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	for name, has := range map[string]map[string]bool{"pi": nil, "addon": addon} {
+		_, body := renderFeatureRequest(t, has, "/?fragment=panel&panel=settings")
+		if !strings.Contains(body, `aria-controls="settings-homeassistant"`) {
+			t.Errorf("%s: Navigationseintrag Home Assistant fehlt", name)
+		}
+		if !strings.Contains(body, `id="settings-sub-homeassistant"`) || !strings.Contains(body, "page=homeassistant") {
+			t.Errorf("%s: Einhängepunkt der Home-Assistant-Seite fehlt", name)
+		}
+		code, page := renderFeatureRequest(t, has, "/?fragment=settings-page&page=homeassistant")
+		if code != http.StatusOK || !strings.Contains(page, `id="settings-homeassistant"`) {
+			t.Errorf("%s: fragment homeassistant: Status %d, erwartet 200 mit settings-homeassistant", name, code)
+		}
+	}
+}
+
+func TestHomeAssistantSettingsPageNeedsCompanionOrLogin(t *testing.T) {
+	none := map[string]bool{}
+	_, body := renderFeatureRequest(t, none, "/?fragment=panel&panel=settings")
+	if strings.Contains(body, `aria-controls="settings-homeassistant"`) || strings.Contains(body, `id="settings-sub-homeassistant"`) {
+		t.Error("ohne companion und ha_login darf die Home-Assistant-Seite nicht im Menü stehen")
+	}
+	if code, _ := renderFeatureRequest(t, none, "/?fragment=settings-page&page=homeassistant"); code != http.StatusNotFound {
+		t.Errorf("ohne companion und ha_login: Status %d, erwartet 404", code)
 	}
 }

@@ -11,8 +11,8 @@ import (
 
 func TestDeviceIconCatalogueIsComplete(t *testing.T) {
 	catalogue := DeviceIconCatalogue()
-	if len(catalogue) != 32 {
-		t.Fatalf("catalogue has %d icons, want 32", len(catalogue))
+	if len(catalogue) != 33 {
+		t.Fatalf("catalogue has %d icons, want 33", len(catalogue))
 	}
 	seen := make(map[string]bool, len(catalogue))
 	for _, icon := range catalogue {
