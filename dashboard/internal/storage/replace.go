@@ -464,7 +464,7 @@ func walkFiles(dir string) (int, uint64, error) {
 		if err != nil {
 			return err
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || isTempFile(d.Name()) {
 			return nil
 		}
 		fi, err := d.Info()
