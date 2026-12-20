@@ -20,3 +20,6 @@ requests
 svgelements==1.9.6
 shapely>=2.1
 PyYAML>=6
+
+# Home Assistant source of the automation service
+websocket-client==1.9.2

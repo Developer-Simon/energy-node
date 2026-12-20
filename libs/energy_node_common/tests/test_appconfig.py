@@ -346,3 +346,27 @@ def test_exchange_is_read(tmp_path):
     assert config.exchange.username == "en"
     assert config.exchange.password() == "austausch"
     assert config.mqtt.port == 1883
+
+
+def test_device_source_defaults_to_mqtt(tmp_path):
+    config = appconfig.load(write_config(tmp_path))
+
+    assert config.device_source == "mqtt"
+    assert config.source() == "mqtt"
+
+
+def test_device_source_ha(tmp_path):
+    document = valid_document()
+    document["device_source"] = "ha"
+    config = appconfig.load(write_config(tmp_path, document))
+
+    assert config.device_source == "ha"
+    assert config.source() == "ha"
+
+
+def test_device_source_rejects_unknown(tmp_path):
+    document = valid_document()
+    document["device_source"] = "zigbee"
+    with pytest.raises(appconfig.ConfigError) as excinfo:
+        appconfig.load(write_config(tmp_path, document))
+    assert "device_source" in str(excinfo.value)

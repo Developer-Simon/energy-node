@@ -26,6 +26,7 @@ SCHEMA_VERSION = 2
 _NUMERIC_SERVICE_FIELDS = ("poll_interval_s", "diagnostic_poll_multiplier", "http_timeout_s", "webhook_port", "state_save_interval_s")
 _BOOL_SERVICE_FIELDS = ("webhook_enabled",)
 _HA_PORT_NAME_RE = re.compile(r"ha_[a-z0-9_]+")
+_DEVICE_SOURCES = ("mqtt", "ha")
 
 
 class ConfigError(Exception):
@@ -155,6 +156,11 @@ class AppConfig:
     services: Dict[str, ServiceConfig]
     # Optionaler Broker des Quelle-Austauschs. None, wenn der Abschnitt fehlt.
     exchange: Optional[MQTTConfig] = None
+    # Woher das Dashboard die Geraete liest: "mqtt" (Vorgabe) oder "ha".
+    device_source: str = "mqtt"
+
+    def source(self) -> str:
+        return self.device_source
 
     def service(self, name: str) -> ServiceConfig:
         try:
@@ -288,6 +294,19 @@ def _mqtt_config(section: dict, path: str, prefix: str) -> MQTTConfig:
     )
 
 
+def _device_source(data: dict, path: str) -> str:
+    """Optionales Feld device_source auf oberster Ebene, Vorgabe "mqtt"."""
+    if "device_source" not in data:
+        return "mqtt"
+    value = data["device_source"]
+    if not isinstance(value, str) or value not in _DEVICE_SOURCES:
+        raise ConfigError(
+            f"{path}: device_source: erwartet einen der Werte {' oder '.join(_DEVICE_SOURCES)}, "
+            f"gefunden {_found(value)}"
+        )
+    return value
+
+
 def load(path: Optional[str] = None) -> AppConfig:
     """Die zentrale Konfiguration lesen oder mit ConfigError abbrechen."""
     path = path or DEFAULT_CONFIG_PATH
@@ -348,4 +367,5 @@ def load(path: Optional[str] = None) -> AppConfig:
         log_level=_text(logging_section, "level", path, "logging"),
         dashboard=_load_dashboard(data, path),
         services=services,
+        device_source=_device_source(data, path),
     )

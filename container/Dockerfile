@@ -16,11 +16,12 @@ RUN python3 /repo/scripts/build/make_image_state.py --repo /repo --out /out --in
 FROM ${BUILD_FROM}
 ARG VERSION=0.0.0-dev
 ARG PAHO_MQTT_VERSION=2.2.0
+ARG WEBSOCKET_CLIENT_VERSION=1.9.2
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip mosquitto mosquitto-clients jq procps iproute2 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 1000 energynode && useradd -u 1000 -g 1000 -M -s /usr/sbin/nologin energynode
 COPY libs/energy_node_common /tmp/energy_node_common
-RUN pip install --break-system-packages --no-cache-dir "paho-mqtt==${PAHO_MQTT_VERSION}" /tmp/energy_node_common && rm -rf /tmp/energy_node_common
+RUN pip install --break-system-packages --no-cache-dir "paho-mqtt==${PAHO_MQTT_VERSION}" "websocket-client==${WEBSOCKET_CLIENT_VERSION}" /tmp/energy_node_common && rm -rf /tmp/energy_node_common
 COPY services/automation/ /opt/energy-node/automation/
 COPY services/apsystems_ez1/manifest.json /opt/energy-node/manifests/apsystems.json
 COPY services/automation/manifest.json /opt/energy-node/manifests/automation.json
