@@ -86,7 +86,12 @@ func (s *Store) Load() error {
 	}
 	var loaded File
 	if err := json.Unmarshal(data, &loaded); err != nil {
-		return fmt.Errorf("haselect: %s kaputtes JSON: %w", FileName, err)
+		// Die kaputte Datei bleibt als Kopie erhalten, damit das nächste Apply
+		// die Auswahl nicht unwiederbringlich überschreibt.
+		if cerr := s.write(s.path+".corrupt", data); cerr != nil {
+			return fmt.Errorf("haselect: %s kaputtes JSON, Kopie fehlgeschlagen: %w", FileName, cerr)
+		}
+		return fmt.Errorf("haselect: %s kaputtes JSON, Kopie als %s.corrupt: %w", FileName, FileName, err)
 	}
 	if loaded.Devices == nil {
 		loaded.Devices = map[string]Decision{}

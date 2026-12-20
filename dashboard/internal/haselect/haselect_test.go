@@ -73,13 +73,17 @@ func TestApplyRejectsInvalid(t *testing.T) {
 	}
 	for name, changes := range cases {
 		t.Run(name, func(t *testing.T) {
-			s := NewStore(t.TempDir())
+			dir := t.TempDir()
+			s := NewStore(dir)
 			err := s.Apply(changes, time.Now())
 			if !errors.Is(err, ErrInvalid) {
 				t.Fatalf("Apply err = %v, want ErrInvalid", err)
 			}
 			if s.Initialized() || s.Version() != 0 {
 				t.Error("rejected Apply changed the store")
+			}
+			if _, statErr := os.Stat(filepath.Join(dir, FileName)); !os.IsNotExist(statErr) {
+				t.Errorf("rejected Apply wrote a file, stat err = %v", statErr)
 			}
 		})
 	}
@@ -155,5 +159,41 @@ func TestSnapshotIsDeepCopy(t *testing.T) {
 	}
 	if data, err := json.Marshal(snap); err != nil || len(data) == 0 {
 		t.Errorf("snapshot does not marshal: %v", err)
+	}
+}
+
+func TestCorruptFileIsKeptAside(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	original := []byte("{kaputt")
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	s := NewStore(dir)
+	if err := s.Load(); err == nil {
+		t.Fatal("Load err = nil for corrupt file, want error")
+	}
+	if s.Initialized() {
+		t.Error("Initialized = true after failed Load")
+	}
+	kept, err := os.ReadFile(path + ".corrupt")
+	if err != nil {
+		t.Fatalf("ReadFile .corrupt: %v", err)
+	}
+	if string(kept) != string(original) {
+		t.Errorf(".corrupt = %q, want %q", kept, original)
+	}
+	info, err := os.Stat(path + ".corrupt")
+	if err != nil {
+		t.Fatalf("Stat .corrupt: %v", err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o600 {
+		t.Errorf(".corrupt mode = %o, want 600", mode)
+	}
+	if err := s.Apply(map[string]Decision{"d1": {State: StateTaken}}, time.Now()); err != nil {
+		t.Fatalf("Apply after corrupt Load: %v", err)
+	}
+	if _, err := os.Stat(path + ".corrupt"); err != nil {
+		t.Errorf(".corrupt gone after Apply: %v", err)
 	}
 }
