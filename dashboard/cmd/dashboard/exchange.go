@@ -40,3 +40,15 @@ func exchangeConfig(form features.Form, cfg appconfig.Config, base mqttclient.Co
 	exchange.AddressPrefix = ""
 	return exchange, true, nil
 }
+
+// haExchangeConfig returns the connection for the exchange when the device
+// source is Home Assistant: the exchange section when there is one, otherwise
+// the MQTT connection of the add-on. Neither carries an origin prefix.
+func haExchangeConfig(cfg appconfig.Config, mqttCfg mqttclient.Config, exchangeCfg mqttclient.Config, exchangeOK bool) mqttclient.Config {
+	picked := mqttCfg
+	if exchangeOK {
+		picked = exchangeCfg
+	}
+	picked.AddressPrefix = ""
+	return picked
+}

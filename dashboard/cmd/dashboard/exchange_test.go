@@ -89,3 +89,28 @@ func TestExchangeConfigOnlyInTheAddon(t *testing.T) {
 		}
 	})
 }
+
+func TestHAExchangeConfigFallsBackToMQTT(t *testing.T) {
+	mqttCfg := mqttclient.Config{Host: "localhost", Port: "1883", Username: "node", ClientID: "energy-node-dashboard", AddressPrefix: "mqtt/"}
+	exchangeCfg := mqttclient.Config{Host: "broker.example", Port: "8883", Username: "austausch", ClientID: "energy-node-dashboard-exchange", AddressPrefix: "mqtt/"}
+
+	t.Run("without exchange section the mqtt values", func(t *testing.T) {
+		got := haExchangeConfig(appconfig.Config{}, mqttCfg, mqttclient.Config{}, false)
+		if got.Host != "localhost" || got.Port != "1883" || got.Username != "node" || got.ClientID != "energy-node-dashboard" {
+			t.Errorf("connection = %s:%s user %q client %q, want the mqtt values", got.Host, got.Port, got.Username, got.ClientID)
+		}
+		if got.AddressPrefix != "" {
+			t.Errorf("AddressPrefix = %q, want none", got.AddressPrefix)
+		}
+	})
+
+	t.Run("with exchange section its values", func(t *testing.T) {
+		got := haExchangeConfig(appconfig.Config{}, mqttCfg, exchangeCfg, true)
+		if got.Host != "broker.example" || got.Port != "8883" || got.Username != "austausch" || got.ClientID != "energy-node-dashboard-exchange" {
+			t.Errorf("connection = %s:%s user %q client %q, want the exchange values", got.Host, got.Port, got.Username, got.ClientID)
+		}
+		if got.AddressPrefix != "" {
+			t.Errorf("AddressPrefix = %q, want none", got.AddressPrefix)
+		}
+	})
+}

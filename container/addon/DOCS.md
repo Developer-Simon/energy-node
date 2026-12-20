@@ -15,6 +15,10 @@ This version is experimental. It shows the current state of development and may 
 
 Data flows towards Energy Node only. Nothing goes back to Home Assistant.
 
+## Device source
+
+New installations read the devices directly from Home Assistant. Existing installations stay on MQTT for now, switching them over comes later. Mosquitto is still needed for the exchange connection.
+
 ## Sign in
 
 Admin rights in Energy Node follow the admin rights in Home Assistant. If that does not work, enter the users in `admin_users`. This is the way back in.

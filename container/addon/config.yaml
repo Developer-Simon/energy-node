@@ -13,7 +13,7 @@ panel_admin: false
 panel_icon: mdi:lightning-bolt
 hassio_api: true
 homeassistant_api: true
-services: ["mqtt:need"]
+services: ["mqtt:want"]
 backup_exclude: ["logs/*"]
 options:
   admin_users: []
