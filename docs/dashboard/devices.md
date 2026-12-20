@@ -42,15 +42,16 @@ the [device map](device-map.md).
 ## Devices from Home Assistant
 
 On the add-on with the device source *Devices from Home Assistant*, the node reads
-only the devices you choose in Home Assistant. The hint at the top of this page
-shows the state of your choice. Its button opens the dialog *Devices from Home
-Assistant*, and the add-on block on the
-[Home Assistant](settings-homeassistant.md#connection) page opens the same dialog.
+only the devices you choose in Home Assistant. A hint at the top of this page
+appears before the first choice and again when Home Assistant has new devices.
+Its button opens the dialog *Devices from Home Assistant*. Once you have made
+your choice and nothing new has arrived, the hint is gone. You change the choice
+later with *Select devices* in the add-on block of the
+[Home Assistant](settings-homeassistant.md#connection) page, which opens the same dialog.
 
-The hint has three states. Before the first choice it says that nothing is read
+The hint has two states. Before the first choice it says that nothing is read
 yet and offers *Select devices*. When Home Assistant has new devices, it counts
-them and offers *Show*, which lists only these devices. Otherwise it shows how
-many devices are taken and ignored, with *Change selection*.
+them and offers *Show*, which lists only these devices.
 
 Each device in the dialog has a checkbox. A taken device is read by the node and
 can be used in automations. An ignored device is not read, and automations cannot

@@ -3631,8 +3631,6 @@
   "ha_select.flash.saved": "Selection saved",
   "ha_select.flash.undone": "Undone",
   "ha_select.hidden": "{n} more devices only have entities that Energy Node does not use, such as location, updates or media. They are not listed.",
-  "ha_select.hint.change": "Change selection",
-  "ha_select.hint.count": "{taken} of {total} devices from Home Assistant taken, {ignored} ignored",
   "ha_select.hint.first.action": "Select devices",
   "ha_select.hint.first.text": "Energy Node reads nothing until you choose. Devices that measure power or energy are suggested.",
   "ha_select.hint.first.title": "No devices from Home Assistant taken yet",

@@ -3631,8 +3631,6 @@
   "ha_select.flash.saved": "Auswahl gespeichert",
   "ha_select.flash.undone": "Rückgängig gemacht",
   "ha_select.hidden": "{n} weitere Geräte haben nur Entitäten, die Energy Node nicht nutzt, etwa Ortung, Updates oder Medien. Sie stehen nicht in der Liste.",
-  "ha_select.hint.change": "Auswahl ändern",
-  "ha_select.hint.count": "{taken} von {total} Geräten aus Home Assistant übernommen, {ignored} ignoriert",
   "ha_select.hint.first.action": "Geräte auswählen",
   "ha_select.hint.first.text": "Energy Node liest erst, wenn du auswählst. Vorgeschlagen sind Geräte, die Leistung oder Energie messen.",
   "ha_select.hint.first.title": "Noch keine Geräte aus Home Assistant übernommen",
