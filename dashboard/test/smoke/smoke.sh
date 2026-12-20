@@ -22,6 +22,8 @@
 #   uebersprungen wird.
 # Lauf austausch: Form addon mit Quell-Broker (Demo plus fremder Knoten aus
 #   fixtures/fremder-node.json) und zweitem Broker fuer den Austausch.
+# Lauf ha-quelle: Form addon, Geraete aus einem Fake-Home-Assistant (fakeha, Haus aus
+#   fixtures/ha/haus.json) statt aus MQTT-Discovery. Prueft checks/ha_source.sh.
 
 set -uo pipefail
 
@@ -56,6 +58,8 @@ source "$SMOKE_DIR/checks/performance.sh"
 source "$SMOKE_DIR/checks/monitoring.sh"
 # shellcheck source=dashboard/test/smoke/checks/exchange.sh
 source "$SMOKE_DIR/checks/exchange.sh"
+# shellcheck source=dashboard/test/smoke/checks/ha_source.sh
+source "$SMOKE_DIR/checks/ha_source.sh"
 
 # Smoke-Ports. Die Demo nutzt 182xx, der Smoke-Test 181xx.
 HTTP_PORT="${DASHBOARD_SMOKE_PORT:-18100}"
@@ -67,6 +71,8 @@ CONSOLE_PORT="${DASHBOARD_SMOKE_CONSOLE_PORT:-18102}"
 EXCHANGE_MQTT_PORT="${DASHBOARD_SMOKE_EXCHANGE_MQTT_PORT:-18885}"
 BROKER_CONTROL_PORT="${DASHBOARD_SMOKE_BROKER_CONTROL_PORT:-18886}"
 EXCHANGE_BROKER_CONTROL_PORT="${DASHBOARD_SMOKE_EXCHANGE_BROKER_CONTROL_PORT:-18887}"
+# Lauf ha-quelle: Fake-Home-Assistant (nur dieser Lauf).
+HA_SMOKE_PORT="${DASHBOARD_SMOKE_HA_PORT:-18888}"
 
 RUN_DIR="$SMOKE_DIR/.run"
 BIN="$RUN_DIR/bin/dashboard"
@@ -74,7 +80,7 @@ FAILED=0
 
 # Laeufe in Ausfuehrungsreihenfolge.
 HAUPT_LAEUFE=(kern updates zugang system)
-ALLE_LAEUFE=("${HAUPT_LAEUFE[@]}" ohne-dienste bilanz seed falsches-passwort austausch)
+ALLE_LAEUFE=("${HAUPT_LAEUFE[@]}" ohne-dienste bilanz seed falsches-passwort austausch ha-quelle)
 
 trap env_cleanup EXIT
 trap 'exit 130' INT TERM
@@ -97,6 +103,7 @@ gruppen_fuer() {
     seed) echo "onboarding_seed" ;;
     falsches-passwort) echo "mqtt_falsch" ;;
     austausch) echo "exchange" ;;
+    ha-quelle) echo "ha_source" ;;
     *) return 1 ;;
   esac
 }
@@ -123,6 +130,9 @@ setze_grundstand() {
   EXCHANGE_MQTT_PORT=""
   BROKER_CONTROL_PORT=""
   EXCHANGE_BROKER_CONTROL_PORT=""
+  FAKE_HA_PORT=""
+  DEVICE_SOURCE=""
+  unset ENERGY_NODE_HA_URL SUPERVISOR_TOKEN
 }
 
 # Lauf seed: Vorgaben des Installers als onboarding-seed.json neben auth.pw.
@@ -149,6 +159,17 @@ konfiguriere_falsches_passwort() {
   MQTT_USERNAME="smoke-mqtt"
   MQTT_PASSWORD="smoke-falsch-1"
   MQTT_BROKER_PASSWORD="smoke-richtig-1"
+}
+
+# Lauf ha-quelle: Form addon, Geraetequelle ha. Das Fake-Home-Assistant liest das Haus
+# aus fixtures/ha/haus.json, der Broker traegt wie in der Demo weiter MQTT.
+konfiguriere_ha_quelle() {
+  setze_demo_quellen
+  FORM=addon
+  DEVICE_SOURCE=ha
+  FAKE_HA_PORT="$HA_SMOKE_PORT"
+  export ENERGY_NODE_HA_URL="ws://127.0.0.1:$FAKE_HA_PORT/core/websocket"
+  export SUPERVISOR_TOKEN=fake-token
 }
 
 # Lauf austausch: Form addon, Quell-Broker mit der Demo und dem fremden Knoten, zweiter
@@ -225,6 +246,7 @@ gruppe() {
     performance) checks_performance ;;
     monitoring) checks_monitoring ;;
     exchange) checks_exchange ;;
+    ha_source) checks_ha_source ;;
     *)
       echo "FEHLER: unbekannte Gruppe $1" >&2
       return 1
@@ -248,6 +270,9 @@ starte_und_pruefe() {
   fi
   env_start_broker
   env_start_fake_github
+  if [[ -n "$FAKE_HA_PORT" ]]; then
+    env_start_fakeha "$RUN_DIR/bin/fakeha" "$FIXTURES/ha/haus.json" "$FAKE_HA_PORT"
+  fi
   env_start_dashboard "$BIN"
   env_wait_dashboard || return 1
   env_login || {
@@ -272,7 +297,7 @@ fuehre_lauf() {
   echo "=== Lauf $name ==="
   for port in "$HTTP_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" \
     ${EXCHANGE_MQTT_PORT:+"$EXCHANGE_MQTT_PORT"} ${BROKER_CONTROL_PORT:+"$BROKER_CONTROL_PORT"} \
-    ${EXCHANGE_BROKER_CONTROL_PORT:+"$EXCHANGE_BROKER_CONTROL_PORT"}; do
+    ${EXCHANGE_BROKER_CONTROL_PORT:+"$EXCHANGE_BROKER_CONTROL_PORT"} ${FAKE_HA_PORT:+"$FAKE_HA_PORT"}; do
     if ! env_require_port "$port"; then
       echo "Lauf $name: FEHLGESCHLAGEN (Port $port belegt)"
       return 1
@@ -299,6 +324,10 @@ vorbereiten() {
   echo "Baue Dashboard nach $BIN"
   env_build_dashboard "$BIN" || {
     echo "FEHLER: Dashboard konnte nicht gebaut werden" >&2
+    return 1
+  }
+  env_build_fakeha "$RUN_DIR/bin/fakeha" || {
+    echo "FEHLER: Fake-Home-Assistant konnte nicht gebaut werden" >&2
     return 1
   }
 }
@@ -355,6 +384,7 @@ for name in "${ALLE_LAEUFE[@]}"; do
     seed) konfiguriere_seed ;;
     falsches-passwort) konfiguriere_falsches_passwort ;;
     austausch) konfiguriere_austausch ;;
+    ha-quelle) konfiguriere_ha_quelle ;;
     *) konfiguriere_haupt ;;
   esac
   read -r -a GRUPPEN <<<"$(gruppen_fuer "$name")"

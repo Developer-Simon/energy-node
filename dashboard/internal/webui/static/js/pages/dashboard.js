@@ -115,7 +115,7 @@
   };
 
   // Reiter, die einen Hinweispunkt tragen koennen (siehe tabHasDot).
-  const DOT_TABS = ['tab-efficiency', 'tab-monitoring', 'tab-energy', 'tab-automations', 'tab-settings'];
+  const DOT_TABS = ['tab-efficiency', 'tab-monitoring', 'tab-energy', 'tab-automations', 'tab-settings', 'tab-devices'];
 
   const dashboardShell = () => ({
     activePanel: document.body.dataset.initialPanel || 'overview-panel',
@@ -259,10 +259,19 @@
         case 'tab-monitoring': return this.monitoringNew;
         case 'tab-energy': return this.energySuggestionsOpen;
         case 'tab-automations': return this.automationFindingsOpen;
+        case 'tab-devices': return this.haSelectDot();
         // Ein Punkt fuer beides: ungesehene Neuerungen und neue Lernfunktionen.
         case 'tab-settings': return this.learningNewOpen || Boolean(this.$store?.onboarding?.unseenCount);
         default: return false;
       }
+    },
+
+    // Punkt am Reiter Geraete: Home Assistant hat noch keine Auswahl, oder es gibt neue Geraete.
+    // Waehrend HA neu startet bleibt er aus.
+    haSelectDot() {
+      const store = this.$store?.haSelection;
+      if (!store || !store.loaded || !store.summary || store.status?.restarting) return false;
+      return store.summary.initialized === false || store.summary.new > 0;
     },
 
     get anyTabDot() {

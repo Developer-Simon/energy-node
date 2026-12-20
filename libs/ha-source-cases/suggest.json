@@ -1,0 +1,138 @@
+[
+  {
+    "name": "Leistung wird vorgeschlagen",
+    "classes": [
+      "power"
+    ],
+    "want": true
+  },
+  {
+    "name": "Energie wird vorgeschlagen",
+    "classes": [
+      "energy"
+    ],
+    "want": true
+  },
+  {
+    "name": "Strom wird vorgeschlagen",
+    "classes": [
+      "current"
+    ],
+    "want": true
+  },
+  {
+    "name": "Spannung allein nicht",
+    "classes": [
+      "voltage"
+    ],
+    "want": false
+  },
+  {
+    "name": "Batterie allein nicht",
+    "classes": [
+      "battery"
+    ],
+    "want": false
+  },
+  {
+    "name": "Spannung und Batterie nicht",
+    "classes": [
+      "voltage",
+      "battery"
+    ],
+    "want": false
+  },
+  {
+    "name": "Temperatur nicht",
+    "classes": [
+      "temperature"
+    ],
+    "want": false
+  },
+  {
+    "name": "keine Klasse nicht",
+    "classes": [],
+    "want": false
+  },
+  {
+    "name": "Batterie und Leistung ja",
+    "classes": [
+      "battery",
+      "power"
+    ],
+    "want": true
+  },
+  {
+    "name": "Spannung und Strom ja",
+    "classes": [
+      "voltage",
+      "current"
+    ],
+    "want": true
+  },
+  {
+    "name": "eigenes Gerät wird nicht vorgeschlagen",
+    "classes": [
+      "power"
+    ],
+    "device": {
+      "id": "dev_own",
+      "identifiers": [
+        [
+          "mqtt",
+          "energy_node_pv"
+        ]
+      ]
+    },
+    "devices": [],
+    "want": false
+  },
+  {
+    "name": "Gerät unter eigenem Gerät wird nicht vorgeschlagen",
+    "classes": [
+      "power"
+    ],
+    "device": {
+      "id": "dev_child",
+      "via_device_id": "dev_own"
+    },
+    "devices": [
+      {
+        "id": "dev_own",
+        "identifiers": [
+          [
+            "mqtt",
+            "energy_node_pv"
+          ]
+        ]
+      }
+    ],
+    "want": false
+  },
+  {
+    "name": "Großelterngerät ist kein eigenes Gerät",
+    "classes": [
+      "power"
+    ],
+    "device": {
+      "id": "dev_child",
+      "via_device_id": "dev_mid"
+    },
+    "devices": [
+      {
+        "id": "dev_mid",
+        "via_device_id": "dev_own"
+      },
+      {
+        "id": "dev_own",
+        "identifiers": [
+          [
+            "mqtt",
+            "energy_node_pv"
+          ]
+        ]
+      }
+    ],
+    "want": true
+  }
+]

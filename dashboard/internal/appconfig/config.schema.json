@@ -134,6 +134,15 @@
       "title": "Dashboard",
       "type": "object"
     },
+    "device_source": {
+      "description": "Where the dashboard reads devices from. mqtt (default) reads MQTT Discovery, ha reads Home Assistant directly. ha is only allowed in the add-on.",
+      "enum": [
+        "mqtt",
+        "ha"
+      ],
+      "title": "Device source",
+      "type": "string"
+    },
     "exchange": {
       "additionalProperties": false,
       "description": "Optional broker for the source exchange. Leave the section out if you do not use it.",

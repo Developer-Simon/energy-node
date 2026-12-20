@@ -19,7 +19,7 @@ func TestTourTargetsKnowsTheMarkupAndTheSetupSteps(t *testing.T) {
 		"rule-flow", "rule-monthdays-toggle", "rule-monthdays", "rule-weekdays", "rule-sun", "rule-balance-field",
 		"device-tile", "device-favorite", "device-icon-button", "device-icon-picker",
 		"toast", "rule-fires", "rule-item", "@demo-toast",
-		"@delete-dialog", "@assistant", "@effect-filter", "rule-delete", "app-dialog", "performance-page", "performance-dashboard", "performance-dashboard-toggle",
+		"@delete-dialog", "@ha-select-dialog", "@assistant", "@effect-filter", "rule-delete", "app-dialog", "performance-page", "performance-dashboard", "performance-dashboard-toggle",
 		"learning-page", "automations-page", "monitoring-page", "monitoring-forecast-status", "monitoring-forecast-days", "monitoring-forecast-year", "storage-additional",
 		"mqtt-simulation", "ha-connection", "ha-login", "ha-return", "companion-port"} {
 		if !targets[id] {

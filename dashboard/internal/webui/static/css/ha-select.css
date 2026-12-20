@@ -1,0 +1,189 @@
+/* Dialog zur Geräteauswahl aus Home Assistant, Präfix hs. Öffnen und Schließen
+   bringt .app-modal mit (base.css): Sheet von unten, gleicher Weg zurück.
+   Was unter .hs-dlg steht, stammt aus dem Gerätewähler (manager.css
+   .device-picker-*), weil manager.css auf der Geräteseite nicht geladen ist.
+   Nur Tokens aus base.css. */
+
+.app-modal.hs-dlg { width: min(44rem, calc(100vw - 2rem)); padding: 0; overflow: hidden; }
+.hs-form { position: relative; display: flex; flex-direction: column; height: min(46rem, calc(100dvh - 3rem)); }
+.hs-form > * { flex: none; }
+.hs-form > .hs-list { flex: 1 1 auto; min-height: 0; }
+
+/* Kopf: Titel enger gesetzt, Zahl in Ziffern gleicher Breite */
+.hs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.25rem .35rem; }
+.hs-head .app-modal-title { margin: 0; letter-spacing: -.015em; }
+.hs-count { margin: .2rem 0 0; font-size: .82rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.hs-x { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: 999px; background: var(--panel-alt); color: var(--text-muted); cursor: pointer; transition: transform .1s var(--ease-out), background-color .15s ease; }
+.hs-x:active { transform: scale(.92); }
+.hs-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.hs-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.hs-intro, .hs-banner { margin: 0 1.25rem .6rem; font-size: .82rem; line-height: 1.45; color: var(--text-muted); }
+.hs-banner { padding: .55rem .75rem; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--panel-alt); color: var(--text); }
+.hs-banner--warn { border-color: var(--warn-line); background: var(--warn-bg); }
+
+/* Suche und Filter, Kopie aus dem Gerätewähler */
+.hs-dlg .device-picker-search { position: relative; display: block; margin: 0 1.25rem .5rem; }
+.hs-dlg .device-picker-search svg { position: absolute; left: .7rem; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.hs-dlg .device-picker-search input { width: 100%; box-sizing: border-box; padding: .55rem .75rem .55rem 2.1rem; border-radius: 10px; }
+/* Filterwechsel ohne Bewegung: oft benutzt, und die Liste sind Daten zum Lesen. */
+.hs-dlg .device-picker-filters { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 1.25rem .5rem; }
+.hs-dlg .device-picker-chip { display: inline-flex; align-items: center; gap: .35rem; min-height: 1.9rem; padding: .3rem .75rem; border: 0; border-radius: 999px; background: var(--panel-alt); color: var(--text-muted); font: inherit; font-size: .8rem; cursor: pointer; font-variant-numeric: tabular-nums; transition: transform .1s var(--ease-out), background-color .15s ease, color .15s ease; }
+.hs-dlg .device-picker-chip:active { transform: scale(.96); }
+.hs-dlg .device-picker-chip.is-active { background: var(--accent-bg); color: var(--text-strong); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.hs-dlg .device-picker-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hs-dlg .device-picker-icon { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 9px; background: var(--sunken); color: var(--text-subtle); }
+.hs-dlg .device-picker-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.hs-dlg .device-picker-empty { margin: 2rem 0; text-align: center; color: var(--text-muted); font-size: .85rem; }
+
+.hs-bulk { display: flex; align-items: center; gap: .9rem; margin: 0 1.25rem .4rem; font-size: .8rem; color: var(--text-muted); }
+.hs-textbtn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 550; cursor: pointer; }
+.hs-textbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+@media (hover: hover) and (pointer: fine) { .hs-textbtn:hover { text-decoration: underline; } }
+
+.hs-list { overflow-y: auto; padding: 0 .75rem 1rem; overscroll-behavior: contain; scrollbar-gutter: stable; }
+/* Unter der Speicherleiste weiterscrollen können */
+.hs-form.hs-has-dock .hs-list { padding-bottom: 7.5rem; }
+
+/* Bereich bleibt beim Scrollen stehen: bei 196 Zeilen weiß man, wo man ist.
+   Kante statt Linie: nur die Überschrift, die gerade oben steht, bekommt einen
+   weichen Schatten (scroll-state, sonst ohne Schatten). */
+.hs-sec { display: grid; gap: 2px; margin-bottom: .4rem; }
+.hs-sec-head { position: sticky; top: 0; z-index: 2; margin: 0 -.75rem; container-type: scroll-state; }
+.hs-sec-head h3 { margin: 0; padding: .55rem 1.25rem .3rem; font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-subtle); background: color-mix(in srgb, var(--panel) 80%, transparent); -webkit-backdrop-filter: blur(14px) saturate(150%); backdrop-filter: blur(14px) saturate(150%); transition: box-shadow .15s ease; }
+@container scroll-state(stuck: top) {
+  .hs-sec-head h3 { box-shadow: 0 8px 12px -10px rgba(0, 0, 0, .45); }
+}
+
+.hs-row { border-radius: 10px; transition: background-color .15s ease; }
+.hs-row.hs-on { background: color-mix(in srgb, var(--accent-bg) 70%, transparent); }
+.hs-line { display: flex; align-items: center; gap: .25rem; }
+
+/* Haken: gibt beim Drücken nach, der Haken zeichnet sich (Rückmeldung, oft benutzt, daher kurz) */
+.hs-check { position: relative; display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.75rem; cursor: pointer; }
+.hs-check input { position: absolute; z-index: 1; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.hs-box { display: grid; place-items: center; width: 1.15rem; height: 1.15rem; border: 1.5px solid var(--border); border-radius: 6px; background: var(--panel); transition: background-color .12s ease, border-color .12s ease, transform .1s var(--ease-out); }
+.hs-check:active .hs-box { transform: scale(.88); }
+.hs-box svg { width: 14px; height: 14px; fill: none; stroke: var(--accent-ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.hs-box path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .14s var(--ease-out); }
+.hs-check input:checked + .hs-box, .hs-check input:indeterminate + .hs-box { border-color: var(--accent); background: var(--accent); }
+.hs-check input:checked:not(:indeterminate) + .hs-box .hs-tick, .hs-check input:indeterminate + .hs-box .hs-dash { stroke-dashoffset: 0; }
+.hs-check input:focus-visible + .hs-box { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hs-check input:disabled { cursor: default; }
+.hs-locked .hs-box { opacity: .6; }
+
+/* Zeile: Rückmeldung beim Drücken, Hover nur mit Maus */
+.hs-main { display: flex; flex: 1; align-items: center; gap: .7rem; min-width: 0; min-height: 2.75rem; padding: .45rem .55rem .45rem 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color .12s ease; }
+.hs-main:active { background: color-mix(in srgb, var(--text-strong) 6%, transparent); }
+.hs-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hs-text { display: grid; flex: 1; gap: .1rem; min-width: 0; }
+.hs-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .45rem; font-size: .9rem; color: var(--text-strong); }
+.hs-name > span:first-child { overflow-wrap: anywhere; font-weight: 500; }
+.hs-badge { padding: .05rem .45rem; border-radius: 999px; background: var(--sunken); color: var(--text-muted); font-size: .68rem; font-weight: 550; letter-spacing: .01em; }
+.hs-badge--new { background: var(--accent); color: var(--accent-ink); }
+.hs-badge--muted { background: transparent; box-shadow: inset 0 0 0 1px var(--border-soft); }
+.hs-sub { font-size: .75rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-use { font-size: .74rem; font-weight: 500; color: var(--warn); }
+.hs-val { flex: none; font-size: .82rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.hs-chev { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--text-faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .22s var(--layout-ease); }
+.hs-row.hs-open .hs-chev { transform: rotate(90deg); }
+@media (hover: hover) and (pointer: fine) {
+  .hs-row:not(.hs-on) .hs-main:hover { background: color-mix(in srgb, var(--text-strong) 4%, transparent); }
+  .hs-ent:hover { background: color-mix(in srgb, var(--text-strong) 4%, transparent); }
+  .hs-x:hover { background: color-mix(in srgb, var(--text-strong) 8%, var(--panel-alt)); color: var(--text-strong); }
+}
+
+/* Aufklappen: Höhe über grid-template-rows (Akkordeon, ohne Transform-Gegenstück),
+   Inhalt blendet mit kleinem Versatz ein. Zuklappen nimmt denselben Weg zurück und
+   ist jederzeit umkehrbar, weil alles Übergänge sind, keine Keyframes. */
+.hs-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s var(--layout-ease); }
+.hs-row.hs-open .hs-more { grid-template-rows: 1fr; }
+.hs-more-clip { min-height: 0; overflow: hidden; }
+.hs-ents { margin: 0; padding: 0 .6rem .55rem 2.75rem; list-style: none; display: grid; gap: 1px; opacity: 0; transform: translateY(-4px); transition: opacity .12s ease, transform .22s var(--layout-ease); }
+.hs-row.hs-open .hs-ents { opacity: 1; transform: none; transition: opacity .18s ease .04s, transform .22s var(--layout-ease); }
+.hs-ent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .6rem; min-height: 2.25rem; padding: .25rem .4rem; border-radius: 8px; font-size: .8rem; cursor: pointer; transition: background-color .12s ease; }
+.hs-ent:active { background: color-mix(in srgb, var(--text-strong) 6%, transparent); }
+.hs-ent input { margin: 0; accent-color: var(--accent); width: .95rem; height: .95rem; }
+.hs-ent-name { color: var(--text); overflow-wrap: anywhere; }
+.hs-ent-cls { color: var(--text-faint); font-size: .72rem; }
+.hs-ent-val { color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 4.5rem; text-align: right; }
+.hs-ent-skip { padding: .3rem .4rem 0; font-size: .74rem; color: var(--text-faint); }
+.hs-foot-note { margin: .8rem .5rem 0; font-size: .75rem; color: var(--text-faint); line-height: 1.45; }
+
+/* Speicherleiste: Material über der Liste, die darunter weiterläuft. Kommt von
+   unten und geht dorthin zurück, wie save-bar.css .sb-dock (280 ms rein, 240 ms raus). */
+.hs-dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; visibility: hidden; opacity: 0; transform: translateY(100%); transition: transform .24s var(--ease-out), opacity .18s ease, visibility 0s linear .24s; }
+.hs-dock.hs-show { visibility: visible; opacity: 1; transform: none; transition: transform .28s var(--ease-out), opacity .2s ease, visibility 0s; }
+.hs-dock-clip { border-top: 1px solid var(--modal-edge, var(--border-soft)); background: color-mix(in srgb, var(--panel-alt) 92%, transparent); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); box-shadow: 0 -.6rem 1.6rem rgba(0, 0, 0, .25); padding-bottom: env(safe-area-inset-bottom, 0); }
+.hs-dock-list { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s var(--layout-ease); }
+.hs-dock-list.hs-open { grid-template-rows: 1fr; }
+.hs-dock-list-clip { min-height: 0; overflow: hidden; }
+.hs-dock-list ul { max-height: 12rem; margin: 0; padding: .6rem 1.25rem .4rem; overflow-y: auto; list-style: none; display: grid; gap: .2rem; font-size: .82rem; border-bottom: 1px solid var(--border-soft); }
+.hs-dock-list b { font-weight: 600; color: var(--text-strong); }
+.hs-dock-list span { color: var(--text-subtle); }
+.hs-dock-more { color: var(--text-muted); }
+.hs-dock-warn { margin: 0; padding: .55rem 1.25rem 0; font-size: .78rem; font-weight: 500; line-height: 1.45; color: var(--warn); }
+.hs-dock-warn b { font-weight: 650; }
+.hs-dock-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; padding: .7rem 1rem .8rem 1.25rem; }
+.hs-dock-sum { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.25rem; padding: 0; border: 0; background: none; color: var(--text-strong); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
+.hs-dock-sum svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; transition: transform .22s var(--layout-ease); }
+.hs-dock-sum[aria-expanded="false"] svg { transform: rotate(180deg); }
+.hs-dock-sum:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.hs-dock-effect { flex: 1 1 14rem; font-size: .76rem; color: var(--text-subtle); line-height: 1.4; }
+.hs-dock-actions { display: flex; gap: .5rem; margin-left: auto; }
+.hs-dock-actions button { min-height: 2.25rem; padding: .4rem .9rem; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--panel); color: var(--text-strong); font: inherit; font-size: .86rem; font-weight: 550; cursor: pointer; transition: transform .1s var(--ease-out), background-color .15s ease; }
+.hs-dock-actions button:active { transform: scale(.97); }
+.hs-dock-actions button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.hs-dock-actions button.hs-danger { border-color: var(--bad-line); background: var(--bad-bg); color: var(--bad); }
+.hs-dock-ask > span { flex: 1; font-size: .9rem; font-weight: 600; color: var(--text-strong); }
+/* Frage beim Schließen ersetzt die Zeile mit einer kurzen Blende, ohne Bewegung */
+.hs-fade-in { transition: opacity .15s ease; }
+.hs-fade-from { opacity: 0; }
+
+/* Meldung nach dem Übernehmen, mit Rückgängig: kommt von unten, geht nach unten */
+.hs-flash { position: absolute; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom, 0)); z-index: 6; display: flex; align-items: center; gap: .9rem; margin: 0; padding: .5rem .6rem .5rem 1rem; border: 1px solid var(--border-soft); border-radius: 999px; background: color-mix(in srgb, var(--panel-alt) 85%, transparent); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .3); font-size: .84rem; color: var(--text-strong); white-space: nowrap; transform: translateX(-50%); }
+.hs-flash .hs-textbtn { padding: .25rem .5rem; border-radius: 999px; }
+.hs-flash-in { transition: opacity .2s ease, transform .24s var(--ease-out); }
+.hs-flash-out { transition: opacity .15s ease, transform .2s var(--ease-out); }
+.hs-flash-from { opacity: 0; transform: translateX(-50%) translateY(.75rem); }
+
+/* Mobil: ganzes Sheet, kommt von unten und geht dorthin zurück (Schubladenkurve) */
+@media (max-width: 560px) {
+  .app-modal.hs-dlg { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  .hs-form { height: 100dvh; }
+  .hs-head { padding-top: calc(1rem + env(safe-area-inset-top, 0)); }
+  .hs-sub { white-space: normal; }
+  .hs-val { display: none; }
+  .hs-dock-actions { width: 100%; }
+  .hs-dock-actions button { flex: 1; min-height: 2.75rem; }
+  .hs-form.hs-has-dock .hs-list { padding-bottom: 10rem; }
+}
+@media (max-width: 560px) and (prefers-reduced-motion: no-preference) {
+  .app-modal.hs-dlg { transform: translateY(100%); transition: transform .24s var(--ease-out), opacity .2s ease, overlay .24s allow-discrete, display .24s allow-discrete; }
+  .app-modal.hs-dlg[open] { transform: none; opacity: 1; transition: transform .32s var(--layout-ease), opacity .2s ease, overlay .32s allow-discrete, display .32s allow-discrete; }
+  @starting-style { .app-modal.hs-dlg[open] { transform: translateY(100%); } }
+}
+
+/* Reduzierte Bewegung: keine Wege, nur Blenden, die das Verstehen stützen */
+@media (prefers-reduced-motion: reduce) {
+  .hs-more, .hs-chev, .hs-dock-sum svg, .hs-dock-list, .hs-box, .hs-box path { transition: none; }
+  .hs-ents, .hs-row.hs-open .hs-ents { transform: none; transition: opacity .15s ease; }
+  .hs-dock, .hs-dock.hs-show { transform: none; transition: opacity .2s ease, visibility 0s linear .2s; }
+  .hs-dock.hs-show { transition: opacity .2s ease, visibility 0s; }
+  .hs-flash-from { transform: translateX(-50%); }
+  .hs-check:active .hs-box, .hs-dock-actions button:active, .hs-x:active, .hs-dlg .device-picker-chip:active { transform: none; }
+}
+/* Reduzierte Transparenz: Material wird fest */
+@media (prefers-reduced-transparency: reduce) {
+  .hs-dock-clip, .hs-flash, .hs-sec-head h3 { background: var(--panel-alt); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .hs-sec-head h3 { background: var(--panel); }
+}
+
+/* Hinweis auf der Geraeteseite, nur mit der Quelle Home Assistant */
+.hs-hint { margin: .25rem 0 1rem; }
+.hs-hint-in { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .7rem .9rem; border: 1px solid var(--border-soft); border-radius: var(--radius-md, 14px); background: var(--panel-alt); font-size: .84rem; color: var(--text-muted); }
+.hs-hint-in > div { flex: 1 1 16rem; display: grid; gap: .15rem; }
+.hs-hint-in b { color: var(--text-strong); font-weight: 600; }
+.hs-hint--accent { border-color: var(--accent-line); background: var(--accent-bg); }
+.hs-hint-in button.primary { min-height: 2.25rem; padding: .4rem .9rem; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; transition: transform .1s var(--ease-out); }
+.hs-hint-in button.primary:active { transform: scale(.97); }

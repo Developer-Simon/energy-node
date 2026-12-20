@@ -7,6 +7,7 @@
       <span class="device-density-toggle-label" x-text="viewMode === 'control' ? $t('devices.view_mode.details') : $t('devices.view_mode.compact')"></span>
     </button>
   </div>
+  {{if index .Has "ha_source"}}{{template "ha-select-hint" .}}{{end}}
   {{template "devices-live" .}}
   {{template "device-modal" .}}
 </section>
@@ -64,7 +65,7 @@
 <button type="button" class="compact-card is-{{$availability}}" data-device-id="{{.Device.ID}}" data-structure="{{deviceStructure .Device}}"{{if .Auto}} data-compact-auto="true"{{end}} x-on:click="selectDevice($el.dataset.deviceId)" aria-label="{{t "devices.details.showing" "name" .Device.Name}}">
   <span class="compact-card-head">
     <span class="compact-card-icon" aria-hidden="true">{{deviceIcon .Device}}</span>
-    <span class="compact-card-title"><strong>{{if .Device.Name}}{{.Device.Name}}{{else}}{{.Device.ID}}{{end}}</strong><small>{{.Device.ID}}{{if .Device.Model}} · {{.Device.Model}}{{end}}</small></span>
+    <span class="compact-card-title"><strong>{{if .Device.Name}}{{.Device.Name}}{{else}}{{.Device.ID}}{{end}}</strong><small>{{.Device.Model}}</small></span>
     <span class="compact-card-status compact-card-status-{{$availability}}"><span class="compact-card-dot" aria-hidden="true"></span>{{if eq $availability "online"}}{{t "status.online"}}{{else if eq $availability "offline"}}{{t "status.offline"}}{{else}}{{t "status.unknown"}}{{end}}</span>
     <span class="compact-card-chevron" aria-hidden="true">›</span>
   </span>
@@ -106,7 +107,7 @@
 
 {{define "device-modal"}}
 {{/* Rendert erst, wenn devicesPanel device-modal.js geladen hat (ensureDeviceModal). */}}
-<template x-if="deviceModalReady" x-ref="deviceModalTemplate" data-script="{{.BasePath}}/static/js/devices/device-modal.js?v=8">
+<template x-if="deviceModalReady" x-ref="deviceModalTemplate" data-script="{{.BasePath}}/static/js/devices/device-modal.js?v=9">
 <div class="device-modal-host">
 <dialog id="device-modal" class="device-detail" x-ref="deviceModalDialog" aria-labelledby="device-modal-heading" aria-modal="true" x-bind:aria-busy="detailLoading" data-choices-script="{{.BasePath}}/static/js-deps/choices.min.js" data-choices-css="{{.BasePath}}/static/css/choices.min.css,{{.BasePath}}/static/css/choices.css?v=2">
   <div class="device-modal-topbar">

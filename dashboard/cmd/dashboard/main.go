@@ -44,6 +44,8 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energystats"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/haselect"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/hasource"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/httpapi"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/learnrec"
@@ -1038,17 +1040,62 @@ func main() {
 		log.Fatalf("energy-node-dashboard: %v", err)
 	}
 	sourceCfg := mqttCfg
-	if exchangeOK {
+	// Quelle Home Assistant: die Geraete kommen aus hasource, der MQTT-Client
+	// ist nur noch der Austausch. Die Quelle mqtt bleibt unveraendert.
+	haMode := cfg.Source() == "ha"
+	if exchangeOK && !haMode {
 		sourceCfg.AddressPrefix = mqttclient.SourcePrefix
 	}
-	source := mqttclient.NewWithContextAndFilter(ctx, sourceCfg, reg, mqttLogger, deviceFilterStore)
-	exchange := source
-	connections := []*mqttclient.Client{source}
-	if exchangeOK {
+	var (
+		source        *mqttclient.Client
+		exchange      *mqttclient.Client
+		connections   []*mqttclient.Client
+		statusClient  *mqttclient.Client
+		routeSource   mqttclient.Publisher
+		routePrefix   = sourceCfg.AddressPrefix
+		deviceActions httpapi.DeviceActioner
+		haSource      *hasource.Source
+		haSelection   *haselect.Store
+		haURL         string
+	)
+	if haMode {
+		haSelection = haselect.NewStore(dataDir)
+		if err := haSelection.Load(); err != nil {
+			log.Printf("energy-node-dashboard: Home-Assistant-Auswahl nicht geladen, starte leer: %v", err)
+		}
+		haURL = strings.TrimSpace(os.Getenv("ENERGY_NODE_HA_URL"))
+		if haURL == "" {
+			haURL = supervisorWSURL
+		}
+		haExchange := haExchangeConfig(cfg, mqttCfg, exchangeCfg, exchangeOK)
 		exchangeLogger := log.New(os.Stdout, "mqttclient-exchange: ", log.LstdFlags)
-		exchange = mqttclient.NewWithContextAndFilter(ctx, exchangeCfg, reg, exchangeLogger, deviceFilterStore)
-		connections = append(connections, exchange)
-		log.Printf("energy-node-dashboard: Austausch über %s:%s, Quelle mit Vorsatz mqtt/", exchangeCfg.Host, exchangeCfg.Port)
+		exchange = mqttclient.NewWithContextAndFilter(ctx, haExchange, reg, exchangeLogger, deviceFilterStore)
+		connections = []*mqttclient.Client{exchange}
+		statusClient = exchange
+		haSource = hasource.New(hasource.Options{
+			URL:       haURL,
+			Token:     os.Getenv("SUPERVISOR_TOKEN"),
+			Registry:  reg,
+			Selection: haSelection,
+			Logf:      log.Printf,
+		})
+		routeSource = haSource
+		routePrefix = hasource.Prefix
+		deviceActions = &hasource.Actions{Source: haSource, Fallback: exchange}
+		log.Printf("energy-node-dashboard: Gerätequelle Home Assistant über %s, Austausch über %s:%s", haURL, haExchange.Host, haExchange.Port)
+	} else {
+		source = mqttclient.NewWithContextAndFilter(ctx, sourceCfg, reg, mqttLogger, deviceFilterStore)
+		exchange = source
+		connections = []*mqttclient.Client{source}
+		statusClient = source
+		routeSource = source
+		deviceActions = source
+		if exchangeOK {
+			exchangeLogger := log.New(os.Stdout, "mqttclient-exchange: ", log.LstdFlags)
+			exchange = mqttclient.NewWithContextAndFilter(ctx, exchangeCfg, reg, exchangeLogger, deviceFilterStore)
+			connections = append(connections, exchange)
+			log.Printf("energy-node-dashboard: Austausch über %s:%s, Quelle mit Vorsatz mqtt/", exchangeCfg.Host, exchangeCfg.Port)
+		}
 	}
 	stateObserver := func(changes []registry.StateChange) {
 		runtimeStore.ObserveChanges(changes)
@@ -1067,6 +1114,11 @@ func main() {
 			log.Printf("energy-node-dashboard: mqtt not connected, retrying in the background: see the MQTT tab")
 		}
 		defer c.Close()
+	}
+	if haSource != nil {
+		haSource.SetStateObserver(stateObserver)
+		haSource.SetDiscoveryObserver(discoveryObserver)
+		haSource.Start(ctx)
 	}
 	// Nach jeder Engine-Runde: Vorschlaege durch die Gates, dann die gelernten
 	// Werte veroeffentlichen. Erst hier, weil die Veroeffentlichung den MQTT-Client braucht.
@@ -1432,7 +1484,7 @@ func main() {
 
 	if bridgeCfg, err := settingsStore.LoadBridge(); err != nil {
 		log.Printf("energy-node-dashboard: bridge config ignored: %v", err)
-	} else if len(bridgeCfg.Connections) > 0 {
+	} else if len(bridgeCfg.Connections) > 0 && !haMode {
 		source.SetBridgeWatch(bridgeCfg.Connections[0].RemoteClientID)
 	}
 	configManager.SetSaveCheck(autolearn.CheckLearnedBoundsOnSave)
@@ -1606,11 +1658,17 @@ func main() {
 			return errors.Join(learnHub.Reset(), suggestions.Reset())
 		},
 	}
+	// Nur mit Quelle Home Assistant gibt es die Geraeteauswahl. Ein nil
+	// *hasource.Source darf nicht als Interface-Wert im Feld landen.
+	var haDevices httpapi.HASource
+	if haSource != nil {
+		haDevices = haSource
+	}
 	handler := perfTiming.Middleware(basepath.Middleware(httpapi.NewAuthenticatedRouter(reg, configManager, settingsStore, tinytuya.NewClient(
 		cfg.TinyTuya.ProbePython,
 		cfg.TinyTuya.ProbeScript,
 		probeTimeout,
-	), credentialStore, mqttclient.Router{Source: source, Exchange: exchange, Prefix: sourceCfg.AddressPrefix}, storageProvider, runtimeStore, httpapi.RouterDependencies{
+	), credentialStore, mqttclient.Router{Source: routeSource, Exchange: exchange, Prefix: routePrefix}, storageProvider, runtimeStore, httpapi.RouterDependencies{
 		FeatureSet: set,
 		Ingress:    ingress,
 		PerformanceStatus: diagnostics.PerformanceStatusFunc(func(now time.Time) (diagnostics.OverBudget, bool) {
@@ -1625,7 +1683,7 @@ func main() {
 			}, ok
 		}),
 		NodeDeviceID:         cfg.Dashboard.NodeDeviceID,
-		MQTT:                 source,
+		MQTT:                 statusClient,
 		MQTTCredentials:      mqttCredentialStore,
 		Reloader:             exchange,
 		ConfigReloader:       exchange,
@@ -1639,11 +1697,12 @@ func main() {
 		ServiceLogs:          serviceLogs,
 		StartedAt:            startedAt,
 		DeviceFilter:         deviceFilterStore,
-		DeviceActions:        source,
+		DeviceActions:        deviceActions,
+		HASource:             haDevices,
 		ShellyPresets:        shellyPresetsStore,
 		Version:              buildVersion,
 		BridgeCredentials:    bridgeCredentialStore,
-		MQTTBridgeWatcher:    source,
+		MQTTBridgeWatcher:    statusClient,
 		DataDir:              dataDir,
 		AutomationHistoryDir: cfg.RuntimePath(devicesDir, ""),
 		Onboarding:           onboardingStore,
@@ -2206,7 +2265,10 @@ func loadFeatureSet(getenv func(string) string, cfg appconfig.Config) (features.
 	if err != nil {
 		return features.Set{}, err
 	}
-	return features.Build(features.Inputs{Form: form, Installed: cfg.ServiceInstalled}), nil
+	if cfg.Source() == "ha" && form != features.FormAddon {
+		return features.Set{}, fmt.Errorf(`device_source "ha" gibt es nur im Add-on (ENERGY_NODE_FORM=addon)`)
+	}
+	return features.Build(features.Inputs{Form: form, Installed: cfg.ServiceInstalled, DeviceSource: cfg.Source()}), nil
 }
 
 // installedManifests lässt die Manifeste abgewählter Dienste weg.

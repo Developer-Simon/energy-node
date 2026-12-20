@@ -63,6 +63,7 @@ const (
 	MQTTPage        Feature = "mqtt_page"
 	HALogin         Feature = "ha_login"
 	HAReturn        Feature = "ha_return"
+	HASource        Feature = "ha_source"
 )
 
 // Inputs describes the node for Build.
@@ -85,6 +86,7 @@ const (
 	installed               // offered if the service rule.key is installed
 	ownBroker               // offered only with an own MQTT broker
 	mqttSource              // offered only when the device source is "mqtt"
+	haSource                // offered only when the device source is "ha"
 )
 
 // rule holds the allow mode for each form. key is the installed_services key
@@ -121,6 +123,7 @@ var rules = map[Feature]rule{
 	MQTTPage:        {pi: yes, addon: mqttSource, compose: yes},
 	HALogin:         {pi: no, addon: yes, compose: no},
 	HAReturn:        {pi: yes, addon: no, compose: yes},
+	HASource:        {pi: no, addon: haSource, compose: no},
 }
 
 // Set is the resolved feature list of one node. The zero value behaves like
@@ -164,6 +167,8 @@ func Build(in Inputs) Set {
 			ok = in.OwnBroker
 		case mqttSource:
 			ok = source == "mqtt"
+		case haSource:
+			ok = source == "ha"
 		}
 		s.formAllows[f] = ok
 		s.has[f] = ok && (a != installed || in.Installed == nil || in.Installed(r.key))

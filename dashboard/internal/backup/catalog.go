@@ -68,6 +68,7 @@ var catalog = []Entry{
 	// Notiz des Beispiels: merkt sich, welche Beispiel-Teile noch zu entfernen sind.
 	{RootData, "example.json", ClassConfig, AreaSettings},
 	{RootData, "ignored_devices.json", ClassConfig, AreaSettings},
+	{RootData, "ha_selection.json", ClassConfig, AreaSettings},
 	{RootData, "mqtt.json", ClassConfig, AreaSettings},
 	{RootData, "mqtt-legacy.json", ClassConfig, AreaSettings},
 	{RootData, "bridge.json", ClassConfig, AreaSettings},

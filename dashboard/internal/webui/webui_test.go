@@ -5428,3 +5428,49 @@ func TestHomeAssistantPairingCodeHasEntryClass(t *testing.T) {
 		t.Fatalf("homeassistant fragment lacks the is-in class binding for the pairing code")
 	}
 }
+
+// The device dialog for Home Assistant is wired only on the add-on with the
+// HA device source: body flag, dialog markup and scripts. Pi and the add-on
+// with MQTT get none of it.
+func TestHASelectDialogOnlyWithHASource(t *testing.T) {
+	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
+	mqtt := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "mqtt"}).Map()
+	pi := map[string]bool{}
+	_, body := renderFeatureRequest(t, haSource, "/")
+	for _, want := range []string{`data-ha-source="true"`, `id="ha-select-dialog"`, "ha-select.js?v=1"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("addon mit ha: %s fehlt", want)
+		}
+	}
+	for name, has := range map[string]map[string]bool{"pi": pi, "addon mit mqtt": mqtt} {
+		_, page := renderFeatureRequest(t, has, "/")
+		for _, unwanted := range []string{`data-ha-source="true"`, `id="ha-select-dialog"`, "ha-select.js", "ha-select-model.js", "ha-select.css"} {
+			if strings.Contains(page, unwanted) {
+				t.Errorf("%s: %s darf nicht geladen werden", name, unwanted)
+			}
+		}
+	}
+}
+
+// The entry points to the device dialog exist only with the HA device source:
+// the hint on the devices page and the device row on the add-on page. The
+// MQTT add-on and the Pi show neither.
+func TestHASelectEntryPointsOnlyWithHASource(t *testing.T) {
+	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
+	mqtt := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "mqtt"}).Map()
+	_, devices := renderFeatureRequest(t, haSource, "/?fragment=panel&panel=devices")
+	if !strings.Contains(devices, `data-tour="ha-select-hint"`) {
+		t.Error("addon mit ha: Hinweis auf der Geräteseite fehlt")
+	}
+	_, add := renderFeatureRequest(t, haSource, "/?fragment=settings-page&page=homeassistant")
+	selectText := readCatalogs(t)["de"]["homeassistant.addon.select_devices"]
+	if selectText == "" || !strings.Contains(add, selectText) {
+		t.Errorf("addon mit ha: Knopf %q auf der Home-Assistant-Seite fehlt", selectText)
+	}
+	for name, has := range map[string]map[string]bool{"pi": nil, "addon mit mqtt": mqtt} {
+		_, page := renderFeatureRequest(t, has, "/?fragment=panel&panel=devices")
+		if strings.Contains(page, `data-tour="ha-select-hint"`) {
+			t.Errorf("%s: Hinweis der Gerätequelle HA darf nicht stehen", name)
+		}
+	}
+}

@@ -526,3 +526,25 @@ func TestContainerSecretsOnlyAfterAllowContainerSecrets(t *testing.T) {
 		t.Fatal("/data/other.pw haette auch nach AllowContainerSecrets abgelehnt werden muessen")
 	}
 }
+
+func TestDeviceSourceDefaultsToMQTT(t *testing.T) {
+	cfg, err := appconfig.Load(writeConfig(t, validDocument()))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.Source(); got != "mqtt" {
+		t.Fatalf("Source() = %q, want mqtt", got)
+	}
+}
+
+func TestDeviceSourceRejectsUnknownValue(t *testing.T) {
+	document := validDocument()
+	document["device_source"] = "zigbee"
+	_, err := appconfig.Load(writeConfig(t, document))
+	if err == nil {
+		t.Fatal("Load: want error for device_source zigbee, got nil")
+	}
+	if !strings.Contains(err.Error(), "device_source") {
+		t.Fatalf("error %q does not name device_source", err)
+	}
+}

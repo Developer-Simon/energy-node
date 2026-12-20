@@ -60,6 +60,9 @@ The file follows this JSON structure:
 |---|---|---|---|
 | `schema_version` | Integer | Python, Go | Version of the file format. Must be 2 |
 | | | | |
+| **Device source (add-on only)** | | | |
+| `device_source` | String | Go | Where the dashboard reads the devices from. `mqtt` (default) or `ha` for Home Assistant. New add-on installations are created with `ha`. `ha` only works in the add-on |
+| | | | |
 | **MQTT broker (shared)** | | | |
 | `mqtt.host` | String | Python, Go | IP or hostname of the broker |
 | `mqtt.port` | Integer | Python, Go | Broker port (normally 1883) |

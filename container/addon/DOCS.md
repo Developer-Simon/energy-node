@@ -8,12 +8,18 @@ This version is experimental. It shows the current state of development and may 
 
 ## Requirements
 
-- The Mosquitto add-on has to be installed. Devices talk to Energy Node over MQTT only.
-- Devices from other Home Assistant integrations are missing at this stage. They do not show up in Energy Node.
+- New installations read the devices from Home Assistant, including those of other integrations.
+- Existing installations still read the devices over MQTT and need the Mosquitto add-on. Devices from other integrations are missing there.
 
 ## Data flow
 
-Data flows towards Energy Node only. Nothing goes back to Home Assistant.
+Devices and their states flow from Home Assistant to Energy Node. When you switch a device in Energy Node, or an automation does, the command goes to Home Assistant.
+
+With MQTT as the device source, data flows towards Energy Node only.
+
+## Device source
+
+New installations read the devices directly from Home Assistant. Existing installations stay on MQTT for now, switching them over comes later. Mosquitto is only needed for the exchange connection with other Energy Node systems.
 
 ## Sign in
 

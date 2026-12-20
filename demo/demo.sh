@@ -11,6 +11,7 @@
 #   demo/demo.sh --new-cert          # TLS-Zertifikat neu erzeugen, Zustand bleibt
 #   demo/demo.sh --devices DIR       # zusaetzliche Konfigurationen, spaetere Quelle gewinnt
 #   demo/demo.sh --form addon        # Form des Knotens: pi (Standard), addon oder compose
+#   demo/demo.sh --form addon --source ha   # Geraete aus einem Fake-Home-Assistant statt MQTT-Discovery
 #   demo/demo.sh --stop              # laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
 #
 # Abbruch mit Strg-C beendet Dashboard und alle Fakes.
@@ -24,7 +25,7 @@ source "$SCRIPT_DIR/lib/env.sh"
 usage() {
   cat >&2 <<'EOT'
 Aufruf: demo/demo.sh [--reset] [--new-cert] [--docs | --example] [--no-simulate] [--devices DIR]...
-        demo/demo.sh [--form <pi|addon|compose>]
+        demo/demo.sh [--form <pi|addon|compose>] [--source <mqtt|ha>]
         demo/demo.sh --stop [--docs | --example]
         demo/demo.sh -h | --help
 
@@ -36,6 +37,7 @@ Optionen:
   --no-simulate    PV, Netz, Batterie und Last bleiben stehen
   --devices DIR    zusaetzliche Konfigurationen, mehrfach moeglich, spaetere Quelle gewinnt
   --form FORM      Form des Knotens: pi (Standard), addon oder compose
+  --source QUELLE  Geraetequelle: mqtt (Standard) oder ha (Fake-Home-Assistant), nur mit --form addon
   --stop           laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
   -h, --help       diese Hilfe
 
@@ -46,6 +48,7 @@ Umgebungsvariablen (Ports, Standard in Klammern):
   DASHBOARD_DEMO_MQTT_PORT          MQTT-Broker (18283)
   DASHBOARD_DEMO_UPDATES_API_PORT   GitHub-Releases-Fake (18284)
   DASHBOARD_DEMO_BROKER_CONTROL_PORT  Steuerport des Brokers (18285)
+  DASHBOARD_DEMO_HA_PORT            Fake-Home-Assistant bei --source ha (18450)
 EOT
 }
 
@@ -55,6 +58,8 @@ NEW_CERT=0
 STOP=0
 SIMULATE=1
 EXTRA_DEVICES=()
+SOURCE=mqtt
+FORM_CHOICE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --reset) RESET=1; shift ;;
@@ -93,8 +98,19 @@ while [[ $# -gt 0 ]]; do
         exit 2
       fi
       case "$2" in
-        pi|addon|compose) export ENERGY_NODE_FORM="$2" ;;
+        pi|addon|compose) export ENERGY_NODE_FORM="$2"; FORM_CHOICE="$2" ;;
         *) echo "FEHLER: unbekannte Form $2, erlaubt: pi, addon, compose" >&2; exit 2 ;;
+      esac
+      shift 2
+      ;;
+    --source)
+      if [[ $# -lt 2 ]]; then
+        echo "FEHLER: --source braucht eine Quelle (mqtt, ha)" >&2
+        exit 2
+      fi
+      case "$2" in
+        mqtt|ha) SOURCE="$2" ;;
+        *) echo "FEHLER: unbekannte Quelle $2, erlaubt: mqtt, ha" >&2; exit 2 ;;
       esac
       shift 2
       ;;
@@ -102,6 +118,12 @@ while [[ $# -gt 0 ]]; do
     *) echo "FEHLER: unbekannte Option $1" >&2; usage; exit 2 ;;
   esac
 done
+
+# --source ha gibt es nur in der Form addon (wie die Dashboard-Pruefung von device_source).
+if [[ "$SOURCE" == ha && "$FORM_CHOICE" != addon ]]; then
+  echo "FEHLER: --source ha braucht --form addon" >&2
+  exit 2
+fi
 
 # Die Variablen dieses Blocks werden von env.sh gelesen.
 # shellcheck disable=SC2034
@@ -112,6 +134,7 @@ CONSOLE_PORT="${DASHBOARD_DEMO_CONSOLE_PORT:-18202}"
 MQTT_PORT="${DASHBOARD_DEMO_MQTT_PORT:-18283}"
 UPDATES_API_PORT="${DASHBOARD_DEMO_UPDATES_API_PORT:-18284}"
 BROKER_CONTROL_PORT="${DASHBOARD_DEMO_BROKER_CONTROL_PORT:-18285}"
+HA_PORT="${DASHBOARD_DEMO_HA_PORT:-18450}"
 
 HTTPS=1
 JOURNAL=1
@@ -196,6 +219,13 @@ fi
 for port in "$HTTP_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$BROKER_CONTROL_PORT"; do
   env_require_port "$port" || exit 1
 done
+if [[ "$SOURCE" == ha ]]; then
+  env_require_port "$HA_PORT" || exit 1
+  # Die Konfiguration setzt device_source, das Dashboard liest das Fake-HA ueber diese Adresse.
+  export DEVICE_SOURCE=ha
+  export ENERGY_NODE_HA_URL="ws://127.0.0.1:$HA_PORT/core/websocket"
+  export SUPERVISOR_TOKEN=fake-token
+fi
 
 PIDFILE="$WORK/demo.pid"
 cleanup_all() {
@@ -266,9 +296,20 @@ env_build_dashboard "$WORK/bin/dashboard" || {
   echo "FEHLER: Dashboard konnte nicht gebaut werden" >&2
   exit 1
 }
+if [[ "$SOURCE" == ha ]]; then
+  echo "Baue Fake-Home-Assistant"
+  env_build_fakeha "$WORK/bin/fakeha" || {
+    echo "FEHLER: Fake-Home-Assistant konnte nicht gebaut werden" >&2
+    exit 1
+  }
+fi
 
 env_start_broker
 env_start_fake_github
+if [[ "$SOURCE" == ha ]]; then
+  # Vor dem Dashboard, damit der erste Verbindungsversuch schon ins Leere geht. Tick: Leistungen schwanken.
+  env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/haus.json" "$HA_PORT" --tick 2s
+fi
 env_start_dashboard "$WORK/bin/dashboard"
 env_wait_dashboard || exit 1
 env_start_fake_companion
@@ -317,12 +358,18 @@ check_broker_control() {
 check_updates() {
   curl -sf -m 5 "http://127.0.0.1:$UPDATES_API_PORT/" > /dev/null
 }
+check_fakeha() {
+  curl -sf -m 5 "http://127.0.0.1:$HA_PORT/control/calls" > /dev/null
+}
 check_part "Dashboard" "$WORK/dashboard.log" check_dashboard
 check_part "MQTT-Broker" "$WORK/broker.log" check_broker
 check_part "Broker-Steuerung" "$WORK/broker.log" check_broker_control
 check_part "Fake-Companion" "$WORK/fake-companion.log" check_companion
 check_part "Fake-Konsole" "$WORK/fake-console.log" check_console
 check_part "Fake-GitHub" "$WORK/updates-api.log" check_updates
+if [[ "$SOURCE" == ha ]]; then
+  check_part "Fake-Home-Assistant" "$WORK/fakeha.log" check_fakeha
+fi
 if [[ "$MODE" == example ]]; then
   # Ein Dienst mit falscher Konfiguration stirbt in Sekunden, daher kurz warten.
   sleep 3
@@ -337,6 +384,9 @@ echo ""
 echo "Dashboard:    $BASE"
 echo "Login admin / $PASSWORD"
 echo "Konsole:      http://127.0.0.1:$CONSOLE_PORT"
+if [[ "$SOURCE" == ha ]]; then
+  echo "Home Assistant: http://127.0.0.1:$HA_PORT (Geraetequelle ha)"
+fi
 echo "Datenordner:  $WORK"
 echo "Selbstsigniertes Zertifikat im Browser bestaetigen."
 echo "Nach Codeaenderung neu starten."

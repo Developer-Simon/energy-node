@@ -31,6 +31,7 @@
         "password_file": {"type": "string", "title": "Exchange password file", "description": "Path to the file that holds the exchange broker password. Allowed below /etc/energy-node/ and /etc/energy-node-dashboard/."}
       }
     },
+    "device_source": {"type": "string", "enum": ["mqtt", "ha"], "title": "Device source", "description": "Where the dashboard reads devices from. mqtt (default) reads MQTT Discovery, ha reads Home Assistant directly. ha is only allowed in the add-on."},
     "paths": {
       "type": "object",
       "title": "Paths",

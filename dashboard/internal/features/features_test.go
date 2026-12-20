@@ -13,6 +13,7 @@ var allFeatures = []Feature{
 	HAPorts, DeviceServices, LocalUsers, Companion, ListenSettings, UpdateCheck,
 	NodeMetrics, DiscoveryDelete, BrokerEdit, Bridge,
 	BridgeApply, Tailscale, TinyTuya, Automation, MQTTPage, HALogin, HAReturn,
+	HASource,
 }
 
 // piOnly: features that only exist on the Pi form (Spec 4.5).
@@ -218,5 +219,27 @@ func TestParseForm(t *testing.T) {
 func TestEnvVarName(t *testing.T) {
 	if EnvVar != "ENERGY_NODE_FORM" {
 		t.Errorf("EnvVar = %q, want ENERGY_NODE_FORM", EnvVar)
+	}
+}
+
+func TestHASourceOnlyInAddonWithHASource(t *testing.T) {
+	tests := []struct {
+		name   string
+		form   Form
+		source string
+		want   bool
+	}{
+		{name: "pi with ha source", form: FormPi, source: "ha", want: false},
+		{name: "addon with mqtt source", form: FormAddon, source: "mqtt", want: false},
+		{name: "addon with ha source", form: FormAddon, source: "ha", want: true},
+		{name: "compose with ha source", form: FormCompose, source: "ha", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := Build(Inputs{Form: tt.form, DeviceSource: tt.source})
+			if got := s.Has(HASource); got != tt.want {
+				t.Errorf("Has(HASource) = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

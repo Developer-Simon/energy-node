@@ -37,7 +37,7 @@ chown -R energynode:energynode "$DATA/manifests"
 
 # 4. config.json: created once from the template, the container keys are set on every start.
 if [ ! -f "$CONFIG" ]; then
-    cp /etc/energy-node/config.template.json "$CONFIG"
+    jq '.device_source = "ha"' /etc/energy-node/config.template.json > "$CONFIG"
 fi
 tmp=$(mktemp "$DATA/config.json.XXXXXX")
 jq '

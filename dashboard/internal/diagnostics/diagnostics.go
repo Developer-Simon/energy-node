@@ -611,6 +611,12 @@ func compareDiscovery(payload map[string]any, device registry.DeviceView, entity
 	return nil
 }
 
+// fromHomeAssistant reports whether the entity comes from the Home Assistant
+// device source, which has no MQTT topics to judge.
+func fromHomeAssistant(entity registry.EntityView) bool {
+	return entity.DiscoverySource == "ha"
+}
+
 type DiscoveryRetainedRule struct{}
 
 func (DiscoveryRetainedRule) RuleID() string { return "DiscoveryRetained" }
@@ -618,6 +624,10 @@ func (DiscoveryRetainedRule) RuleID() string { return "DiscoveryRetained" }
 func (rule DiscoveryRetainedRule) Evaluate(device registry.DeviceView, ctx Context) []Warning {
 	var result []Warning
 	for _, entity := range device.Entities {
+		// The Home Assistant source has no MQTT discovery message to retain.
+		if fromHomeAssistant(entity) {
+			continue
+		}
 		if entity.DiscoveryTopic != "" && !entity.DiscoveryRetained {
 			result = append(result, warningWithDetails(rule.RuleID(), "discovery_not_retained", SeverityWarning, device.ID, entity, map[string]any{
 				"discovery_topic": entity.DiscoveryTopic,
@@ -716,6 +726,11 @@ func (NoStateUpdateRule) RuleID() string { return "NoStateUpdate" }
 func (rule NoStateUpdateRule) Evaluate(device registry.DeviceView, ctx Context) []Warning {
 	var result []Warning
 	for _, entity := range device.Entities {
+		// Home Assistant only reports a state when it changes, so silence is
+		// normal. A lost connection shows up as offline instead.
+		if fromHomeAssistant(entity) {
+			continue
+		}
 		if !entity.HasValue || entity.LastSeen.IsZero() || ctx.Now.Sub(entity.LastSeen) > ctx.NoStateUpdateAfter {
 			result = append(result, warning(rule.RuleID(), "no_state_update", SeverityWarning, device.ID, entity, ctx.Now))
 		}

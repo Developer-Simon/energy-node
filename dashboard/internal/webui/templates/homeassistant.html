@@ -87,15 +87,21 @@
     <div x-show="isAddon()">
       <p class="setting-note">{{t "homeassistant.addon.intro"}}</p>
       <dl class="ha-facts">
-        <dt>{{t "homeassistant.addon.source"}}</dt><dd>{{t "homeassistant.addon.source_mqtt"}}</dd>
-        <dt>{{t "homeassistant.addon.broker"}}</dt>
-        <dd>
+        <dt>{{t "homeassistant.addon.source"}}</dt>
+        <dd x-show="info && info.source === 'ha'">
+          <span>{{t "homeassistant.addon.source_ha"}}</span>
+          <span class="ha-sub" x-text="$store.haSelection?.summary ? $t('homeassistant.addon.counts', {taken: $store.haSelection.summary.taken, total: $store.haSelection.summary.total, ignored: $store.haSelection.summary.ignored}) : ''"></span>
+          <button type="button" class="users-btn" x-on:click="window.dispatchEvent(new CustomEvent('ha-select-open', { detail: {} }))">{{t "homeassistant.addon.select_devices"}}</button>
+        </dd>
+        <dd x-show="!info || info.source !== 'ha'">{{t "homeassistant.addon.source_mqtt"}}</dd>
+        <dt x-show="!info || info.source !== 'ha'">{{t "homeassistant.addon.broker"}}</dt>
+        <dd x-show="!info || info.source !== 'ha'">
           <span x-text="mqtt && mqtt.broker ? mqtt.broker.host + ':' + mqtt.broker.port : ''"></span>
           <span class="ha-sub" x-text="mqtt && mqtt.broker ? mqtt.broker.username : ''"></span>
           <span class="ha-sub">{{t "homeassistant.addon.broker_note"}}</span>
         </dd>
       </dl>
-      <p class="users-ha-note">{{t "homeassistant.addon.stage1_note"}}</p>
+      <p class="users-ha-note" x-show="!info || info.source !== 'ha'">{{t "homeassistant.addon.stage1_note"}}</p>
     </div>
 
     <!-- beide Formen: wer die Verbindung nutzt -->

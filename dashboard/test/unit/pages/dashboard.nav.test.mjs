@@ -507,7 +507,7 @@ test('alle Punkte der Reiterleiste nutzen tab-dot und haengen hinter der Beschri
 
 test('vor dem Start von Alpine blitzt kein Punkt auf', () => {
   const dots = navShell.match(/<span class="tab-dot"[^>]*>/g);
-  assert.equal(dots.length, 8);
+  assert.equal(dots.length, 9);
   for (const dot of dots) assert.ok(dot.includes(' x-cloak'), dot);
 });
 

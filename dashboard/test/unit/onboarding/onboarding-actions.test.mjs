@@ -959,3 +959,49 @@ test('device-hint-demo waits until the device details have loaded', async () => 
   assert.ok(rec);
   assert.equal(panel.tourDemoHint, 't:onboarding.demo_hint');
 });
+
+// Der Dialog zur Geraeteauswahl als Stub. Das Ereignis oeffnet ihn, close(force)
+// schliesst ihn und zaehlt die Aufrufe. close und show am Dialog schreiben mit.
+function haSelectPage(document, { opens = true } = {}) {
+  document.body.innerHTML = '<dialog id="ha-select-dialog"></dialog>';
+  const dialog = document.getElementById('ha-select-dialog');
+  const calls = [];
+  dialog.close = () => { calls.push('close'); dialog.removeAttribute('open'); };
+  dialog.show = () => { calls.push('show'); dialog.setAttribute('open', ''); };
+  const page = { forced: [], close(force) { this.forced.push(force); dialog.close(); } };
+  document.defaultView.Alpine = { $data: () => page };
+  if (opens) document.defaultView.addEventListener('ha-select-open', () => dialog.setAttribute('open', ''));
+  return { page, dialog, calls };
+}
+
+test('ha-select-dialog opens the dialog by its event, shows it non-modal and revert closes it without asking', async () => {
+  const { document, a } = load();
+  const { page, dialog, calls } = haSelectPage(document);
+  const rec = await a.named['ha-select-dialog'].run({ waitFor });
+  assert.equal(rec.el, dialog);
+  assert.equal(rec.scope, dialog);
+  assert.equal(rec.always, true);
+  assert.deepEqual(calls, ['close', 'show']);
+  assert.equal(dialog.hasAttribute('open'), true);
+  rec.revert();
+  assert.deepEqual(page.forced, [true], 'close(true) skips the unsaved-changes question');
+  assert.equal(dialog.hasAttribute('open'), false);
+});
+
+test('ha-select-dialog revert does nothing when the user closed the dialog already', async () => {
+  const { document, a } = load();
+  const { page, dialog } = haSelectPage(document);
+  const rec = await a.named['ha-select-dialog'].run({ waitFor });
+  dialog.removeAttribute('open');
+  rec.revert();
+  assert.deepEqual(page.forced, []);
+});
+
+test('ha-select-dialog returns null when the dialog never opens', async () => {
+  const { document, a } = load();
+  const { page, calls } = haSelectPage(document, { opens: false });
+  const rec = await a.named['ha-select-dialog'].run({ waitFor });
+  assert.equal(rec, null);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(page.forced, []);
+});

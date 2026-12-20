@@ -1150,3 +1150,44 @@ func TestSafeLink(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkStale(t *testing.T) {
+	reg := New()
+	for _, uniqueID := range []string{"ha/one", "ha/two", "local"} {
+		reg.UpsertEntity(Discovery{
+			Device: DeviceInfo{ID: "node"},
+			Entity: EntityInfo{UniqueID: uniqueID, StateTopic: "state/" + uniqueID},
+		})
+		reg.UpdateTopic("state/"+uniqueID, []byte("5"), false, time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC))
+	}
+
+	changes := reg.MarkStale("ha/")
+	if len(changes) != 2 {
+		t.Fatalf("MarkStale changes = %#v, want 2 entries", changes)
+	}
+	stale := map[string]bool{}
+	for _, device := range reg.Snapshot() {
+		for _, entity := range device.Entities {
+			stale[entity.UniqueID] = entity.Stale
+		}
+	}
+	if !stale["ha/one"] || !stale["ha/two"] || stale["local"] {
+		t.Fatalf("stale flags = %#v, want ha/one and ha/two stale only", stale)
+	}
+
+	if again := reg.MarkStale("ha/"); len(again) != 0 {
+		t.Fatalf("second MarkStale changes = %#v, want none", again)
+	}
+
+	reg.UpdateTopic("state/ha/one", []byte("6"), false, time.Date(2026, 12, 20, 8, 1, 0, 0, time.UTC))
+	for _, device := range reg.Snapshot() {
+		for _, entity := range device.Entities {
+			if entity.UniqueID == "ha/one" && entity.Stale {
+				t.Fatalf("ha/one still stale after a fresh value")
+			}
+			if entity.UniqueID == "ha/two" && !entity.Stale {
+				t.Fatalf("ha/two became fresh without a message")
+			}
+		}
+	}
+}

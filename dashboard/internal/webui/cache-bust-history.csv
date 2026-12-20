@@ -1,4 +1,10 @@
 version,date,asset,v,note
+v0.12.7-pre.27,2026-12-20,css/ha-select.css,1,
+v0.12.7-pre.27,2026-12-20,js/devices/device-modal.js,9,
+v0.12.7-pre.27,2026-12-20,js/devices/ha-select-model.js,1,
+v0.12.7-pre.27,2026-12-20,js/devices/ha-select.js,1,
+v0.12.7-pre.27,2026-12-20,js/onboarding/onboarding-actions.js,7,
+v0.12.7-pre.27,2026-12-20,js/pages/dashboard.js,61,
 v0.12.7-pre.26,2026-12-19,css/homeassistant.css,1,
 v0.12.7-pre.26,2026-12-19,js/onboarding/onboarding-steps.js,5,
 v0.12.7-pre.26,2026-12-19,js/settings/ha-model.js,1,

@@ -152,6 +152,9 @@ type RouterDependencies struct {
 	// RestartLedger merkt die Dienste mit ausstehendem Neustart, geteilt mit PerformanceDeps.
 	RestartLedger *RestartLedger
 	Auth          *auth.Manager
+	// HASource liefert die Geraeteauswahl der Quelle Home Assistant. nil heisst:
+	// die Routen unter /api/v1/homeassistant/devices fehlen.
+	HASource HASource
 	// Ingress schaltet die Anmeldung über Home Assistant ein (Add-on). nil heisst: aus.
 	Ingress            *IngressOptions
 	SystemActions      SystemActionExecutor
@@ -488,7 +491,11 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/auth/logout", handleAuthLogout(dependencies.Auth))
 		g.HandleFunc("/api/v1/users", handleUsers(dependencies.Auth, dependencies.Companion))
 		g.HandleFunc("/api/v1/users/", handleUserSub(dependencies.Auth, dependencies.Companion))
-		g.HandleFunc("/api/v1/homeassistant", handleHomeAssistant(dependencies.Auth, dependencies.Companion, dependencies.FeatureSet))
+		g.HandleFunc("/api/v1/homeassistant", handleHomeAssistant(dependencies.Auth, dependencies.Companion, dependencies.FeatureSet, dependencies.HASource))
+		if dependencies.HASource != nil {
+			g.HandleFunc("/api/v1/homeassistant/devices", handleHADevices(dependencies.Auth, dependencies.HASource, configs, store))
+			g.HandleFunc("/api/v1/homeassistant/devices/summary", handleHADeviceSummary(dependencies.HASource))
+		}
 		g.HandleFunc("/api/v1/homeassistant/roles", handleHARoles(dependencies.Auth))
 		g.HandleFunc("/api/v1/homeassistant/accounts/", handleHomeAssistantAccount(dependencies.Auth))
 		g.HandleFunc("/api/v1/user-sessions", handleUserSessions(dependencies.Auth))
@@ -1833,14 +1840,14 @@ func handleIgnoredDevices(store *devicefilter.Store) http.HandlerFunc {
 
 func handleDevice(reg *registry.Registry, engine *diagnostics.Engine, store *settings.Store, reloader DeviceReloader, now func() time.Time, history *commandHistory, configs *config.Manager, authManager *auth.Manager, filter *devicefilter.Store, actions DeviceActioner, featureSet features.Set) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/api/v1/devices/")
-		parts := strings.Split(strings.TrimSuffix(path, "/"), "/")
-		if len(parts) == 0 || parts[0] == "" {
+		path := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/devices/"), "/")
+		id, tail := splitDevicePath(path)
+		if id == "" {
 			writeErrorKey(w, http.StatusNotFound, "device_not_found", "error.device_not_found.device", nil, "Gerät wurde nicht gefunden")
 			return
 		}
-		id, err := url.PathUnescape(parts[0])
-		if err != nil || id == "" || len(parts) > 3 {
+		parts := append([]string{id}, tail...)
+		if len(parts) > 3 {
 			writeError(w, http.StatusNotFound, "route_not_found", "Route wurde nicht gefunden")
 			return
 		}
@@ -3136,9 +3143,8 @@ func handleDevicePrefs(store *settings.Store) http.HandlerFunc {
 // overwrite each other, and the merge happens under the store's lock.
 func handleDevicePrefsEntry(store *settings.Store, manager *auth.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		raw := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/device/prefs/"), "/")
-		deviceID, err := url.PathUnescape(raw)
-		if err != nil || strings.TrimSpace(deviceID) == "" || strings.Contains(deviceID, "/") {
+		deviceID, tail := splitDevicePath(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/device/prefs/"), "/"))
+		if strings.TrimSpace(deviceID) == "" || len(tail) > 0 {
 			writeError(w, http.StatusNotFound, "route_not_found", "Route wurde nicht gefunden")
 			return
 		}

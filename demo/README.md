@@ -21,6 +21,7 @@ demo/demo.sh --no-simulate      # PV, grid, battery and load stay still
 demo/demo.sh --new-cert         # create a new TLS certificate, the state stays
 demo/demo.sh --devices DIR      # extra device configurations, the later source wins
 demo/demo.sh --form addon       # node form: pi (default), addon or compose
+demo/demo.sh --form addon --source ha   # devices from a fake Home Assistant instead of MQTT discovery
 ```
 
 Stop everything with Ctrl-C. The dashboard and all fakes end with it.
@@ -52,8 +53,9 @@ code, stop the demo and start it again.
 Default ports are in the 182xx range, so the demo can run next to the smoke
 test (181xx). Set `DASHBOARD_DEMO_PORT`, `DASHBOARD_DEMO_COMPANION_PORT`,
 `DASHBOARD_DEMO_CONSOLE_PORT`, `DASHBOARD_DEMO_MQTT_PORT`,
-`DASHBOARD_DEMO_UPDATES_API_PORT` and `DASHBOARD_DEMO_BROKER_CONTROL_PORT`
-(default 18285, the control port of the broker) to use other ports. The demo refuses to start
+`DASHBOARD_DEMO_UPDATES_API_PORT`, `DASHBOARD_DEMO_BROKER_CONTROL_PORT`
+(default 18285, the control port of the broker) and `DASHBOARD_DEMO_HA_PORT`
+(default 18450, the fake Home Assistant) to use other ports. The demo refuses to start
 while one of its ports is taken, and it does not delete anything in that case.
 
 The state lives in `demo/.state/`: users, layout, history and the installer

@@ -1,0 +1,13 @@
+[
+  {"name": "switch an", "entity_id": "switch.a", "payload": "on", "want": {"domain": "switch", "service": "turn_on", "data": {}}},
+  {"name": "light aus", "entity_id": "light.a", "payload": "off", "want": {"domain": "light", "service": "turn_off"}},
+  {"name": "input_boolean an", "entity_id": "input_boolean.a", "payload": "on", "want": {"domain": "input_boolean", "service": "turn_on"}},
+  {"name": "number setzt Wert", "entity_id": "number.a", "payload": "10", "want": {"domain": "number", "service": "set_value", "data": {"value": 10}}},
+  {"name": "input_number setzt Kommazahl", "entity_id": "input_number.a", "payload": "7.5", "want": {"domain": "input_number", "service": "set_value", "data": {"value": 7.5}}},
+  {"name": "select wählt Option", "entity_id": "select.a", "payload": "boost", "want": {"domain": "select", "service": "select_option", "data": {"option": "boost"}}},
+  {"name": "input_select wählt Option", "entity_id": "input_select.a", "payload": "b", "want": {"domain": "input_select", "service": "select_option"}},
+  {"name": "button drückt", "entity_id": "button.a", "payload": "PRESS", "want": {"domain": "button", "service": "press", "data": {}}},
+  {"name": "toggle wird abgelehnt", "entity_id": "switch.a", "payload": "toggle", "want": {"error": true}},
+  {"name": "keine Zahl bei number", "entity_id": "number.a", "payload": "abc", "want": {"error": true}},
+  {"name": "sensor ist nicht steuerbar", "entity_id": "sensor.a", "payload": "1", "want": {"error": true}}
+]

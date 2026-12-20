@@ -673,6 +673,35 @@ func (r *Registry) ExpirePendingCommands(now time.Time) []StateChange {
 	return changes
 }
 
+// MarkStale marks every entity with a value whose unique_id starts with
+// uniqueIDPrefix as stale, so the view shows its value as not live. The next
+// state message with retained=false makes it fresh again. It returns the
+// entities whose staleness changed.
+func (r *Registry) MarkStale(uniqueIDPrefix string) []StateChange {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var changes []StateChange
+	for uniqueID, deviceID := range r.byUnique {
+		if !strings.HasPrefix(uniqueID, uniqueIDPrefix) {
+			continue
+		}
+		dev, ok := r.devices[deviceID]
+		if !ok {
+			continue
+		}
+		es, ok := dev.entities[uniqueID]
+		if !ok || !es.hasValue || es.lastRetained {
+			continue
+		}
+		es.lastRetained = true
+		changes = append(changes, r.stateChangeLocked(uniqueID, es))
+	}
+	if len(changes) > 0 {
+		r.version.Add(1)
+	}
+	return changes
+}
+
 // UpdateTopic applies state and availability changes from one MQTT message
 // while holding the registry lock only once. It returns the entities whose
 // persisted value or availability changed; timestamp-only updates are
