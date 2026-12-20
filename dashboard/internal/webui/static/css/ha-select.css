@@ -173,3 +173,8 @@
   .hs-flash-from { transform: translateX(-50%); }
   .hs-check:active .hs-box, .hs-dock-actions button:active, .hs-x:active, .hs-dlg .device-picker-chip:active { transform: none; }
 }
+/* Reduzierte Transparenz: Material wird fest */
+@media (prefers-reduced-transparency: reduce) {
+  .hs-dock-clip, .hs-flash, .hs-sec-head h3 { background: var(--panel-alt); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .hs-sec-head h3 { background: var(--panel); }
+}

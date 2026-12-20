@@ -52,6 +52,7 @@ const iconsResponse = [
 // Startet den Dialog in einem leeren Fenster. fetch antwortet mit dem Katalog,
 // der Sitzung mit einem CSRF-Token und einer PUT-Anfrage mit einer leeren Zusammenfassung.
 function mountDialog({ restarting = false, store = null } = {}) {
+  const flags = { failLoad: false };
   const dom = new JSDOM('<!doctype html><html><body></body></html>', {
     runScripts: 'outside-only',
     url: 'http://localhost/',
@@ -62,6 +63,9 @@ function mountDialog({ restarting = false, store = null } = {}) {
     let body;
     if (url.endsWith('/api/v1/auth/session')) body = { csrf_token: 'csrf-test-token' };
     else if (url.endsWith('/api/v1/device/icons')) body = iconsResponse;
+    else if (url.endsWith('/api/v1/homeassistant/devices') && !options.method && flags.failLoad) {
+      return { ok: false, status: 500, json: async () => ({ message: 'boom' }) };
+    }
     else if (options.method === 'PUT') body = { summary: {}, disabled_rules: [], reenabled_rules: [] };
     else body = catalogResponse(restarting);
     return { ok: true, status: 200, json: async () => body };
@@ -84,7 +88,9 @@ function mountDialog({ restarting = false, store = null } = {}) {
   vm.runInContext(modelSource, context);
   vm.runInContext(dialogSource, context);
   dom.window.document.dispatchEvent(new dom.window.Event('alpine:init'));
-  return { dialog: factories.haSelectDialog(), calls };
+  const dialog = factories.haSelectDialog();
+  dialog.$refs = {};
+  return { dialog, calls, flags };
 }
 
 const deviceByKey = (dialog, key) => dialog.catalog.devices.find(d => d.key === key);
@@ -169,4 +175,51 @@ test('die Sperre folgt dem Store, wenn HA neu startet', () => {
   assert.equal(dialog.restarting(), true);
   store.status = { restarting: false, since: null };
   assert.equal(dialog.restarting(), false);
+});
+
+test('Rückgängig verwirft keine offenen Änderungen an Geräten, die es nicht berührt', async () => {
+  const { dialog } = mountDialog();
+  await dialog.load();
+  dialog.toggleDevice(deviceByKey(dialog, 'd:lamp'), true);
+  await dialog.apply();
+  dialog.toggleDevice(deviceByKey(dialog, 'd:meter'), false);
+  await dialog.undo();
+  assert.equal(dialog.isOn(deviceByKey(dialog, 'd:meter')), false);
+});
+
+test('Laden, Speichern und Rückgängig räumen den alten Fehler weg', async () => {
+  const { dialog } = mountDialog();
+  await dialog.load();
+  dialog.error = 'alt';
+  await dialog.load();
+  assert.equal(dialog.error, '');
+  dialog.toggleDevice(deviceByKey(dialog, 'd:lamp'), true);
+  dialog.error = 'alt';
+  await dialog.apply();
+  assert.equal(dialog.error, '');
+  dialog.error = 'alt';
+  await dialog.undo();
+  assert.equal(dialog.error, '');
+});
+
+test('ohne CSRF-Token holt Speichern die Sitzung erneut', async () => {
+  const { dialog, calls } = mountDialog();
+  await dialog.load();
+  dialog.csrfToken = '';
+  dialog.toggleDevice(deviceByKey(dialog, 'd:lamp'), true);
+  await dialog.apply();
+  const put = calls.filter(call => call.options.method === 'PUT').pop();
+  assert.equal(put.options.headers['X-CSRF-Token'], 'csrf-test-token');
+});
+
+test('ein fehlgeschlagenes Laden zeigt keinen alten Katalog und speichert keinen', async () => {
+  const { dialog, flags } = mountDialog();
+  await dialog.load();
+  assert.equal(dialog.catalog.devices.length, 2);
+  flags.failLoad = true;
+  await dialog.openWith('all');
+  assert.equal(dialog.catalog.devices.length, 0);
+  assert.equal(Object.keys(dialog.work).length, 0);
+  assert.equal(dialog.loaded, false);
+  assert.notEqual(dialog.error, '');
 });

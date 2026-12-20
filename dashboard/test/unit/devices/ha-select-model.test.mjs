@@ -174,3 +174,13 @@ test('sections in Katalogreihenfolge mit Gruppe am Ende', () => {
   assert.deepEqual(secs.map(s => [s.title, s.group]), [['Keller', false], ['Flur', false], ['Garten', false], [null, false], [null, true]]);
   assert.deepEqual(secs[0].devices.map(d => d.key), ['d:meter', 'd:hp']);
 });
+
+test('nach dem Rückgängig der Ersteinrichtung startet der Filter bei den Vorschlägen', () => {
+  const c = savedCatalog();
+  for (const d of c.devices) {
+    if (d.group) continue;
+    d.state = 'ignored';
+    for (const e of d.entities) e.taken = false;
+  }
+  assert.equal(M.startFilter(c), 'suggested');
+});

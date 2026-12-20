@@ -109,6 +109,9 @@
       this.listOpen = false;
       this.askClose = false;
       this.error = '';
+      this.catalog = { initialized: false, devices: [], hidden_devices: 0 };
+      this.work = {};
+      this.loaded = false;
       const dialog = this.$refs.dlg;
       if (dialog && !dialog.open) dialog.showModal();
       clearInterval(this.timer);
@@ -132,7 +135,15 @@
       }
     },
 
+    // Ohne Token (etwa nach einem abgelaufenen Login) die Sitzung neu holen.
+    async ensureCsrf() {
+      if (this.csrfToken) return;
+      const session = await requestJSON('/api/v1/auth/session').catch(() => null);
+      if (session) this.csrfToken = session.csrf_token || '';
+    },
+
     async load() {
+      this.error = '';
       this.loading = true;
       try {
         const [data, session] = await Promise.all([
@@ -316,8 +327,10 @@
       const wasFirst = this.first();
       const body = window.HASelectModel.request(this.catalog, this.work, []);
       const taken = Object.values(body.devices).filter((d) => d.state === 'taken').length;
+      this.error = '';
       this.saving = true;
       try {
+        await this.ensureCsrf();
         const response = await requestJSON(ENDPOINT, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken },
@@ -343,8 +356,18 @@
     async restore() {
       const body = this.undoBody;
       this.undoBody = null;
+      this.error = '';
+      // Offene Änderungen an Geräten, die der Rückgängig-Stand nicht berührt, bleiben erhalten.
+      const saved = window.HASelectModel.undoRequest(this.catalog, {}).devices;
+      const pending = {};
+      for (const [key, entry] of Object.entries(this.work)) {
+        if (JSON.stringify(body.devices[key]) === JSON.stringify(saved[key])) {
+          pending[key] = { on: entry.on, off: [...entry.off] };
+        }
+      }
       this.saving = true;
       try {
+        await this.ensureCsrf();
         await requestJSON(ENDPOINT, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken },
@@ -352,6 +375,9 @@
         });
         this.saving = false;
         await this.load();
+        for (const key of Object.keys(pending)) {
+          if (key in this.work) this.work[key] = pending[key];
+        }
         window.dispatchEvent(new CustomEvent('ha-selection-changed', { detail: {} }));
         this.showFlash(t('ha_select.flash.undone'), UNDO_DONE_MS);
       } catch (err) {

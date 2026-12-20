@@ -48,7 +48,8 @@
   function startFilter(catalog) {
     if (!catalog.initialized) return 'suggested';
     if (catalog.devices.some(d => !d.group && d.state === 'new')) return 'new';
-    return 'taken';
+    if (catalog.devices.some(d => !d.group && d.state === 'taken')) return 'taken';
+    return 'suggested';
   }
 
   // Zaehlung nach gespeichertem Stand, ohne Gruppen.
