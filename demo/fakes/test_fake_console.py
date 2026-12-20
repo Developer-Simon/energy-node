@@ -228,6 +228,7 @@ def _namespace(**kwargs):
         "system_state": "", "system_events": "", "journal_epoch": "",
         "storage_dir": "", "performance_state": "", "highlights_repo": "", "automation_rules": "",
         "data_dir": "", "form_state": "", "form_request": "",
+        "source_state": "", "source_request": "",
     }
     base.update(kwargs)
     return argparse.Namespace(**base)
