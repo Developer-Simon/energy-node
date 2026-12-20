@@ -59,7 +59,9 @@ CASES = [
     ("services/shelly/tests/test_bridge.py", {"python"}),
     ("requirements-dev.txt", {"python"}),
     ("libs/battery_soc_core/src/battery_soc_core/tuning.py", {"python", "vendored", "ha"}),
-    ("libs/energy_node_common/src/energy_node_common/messages.py", {"python", "vendored", "ha", "container"}),
+    ("libs/energy_node_common/src/energy_node_common/messages.py", {"python", "vendored", "ha", "container", "dashboard_smoke"}),
+    ("libs/energy_node_common/src/energy_node_common/mqtt.py", {"python", "container", "dashboard_smoke"}),
+    ("services/automation/tests/test_rules.py", {"python", "container", "dashboard_smoke"}),
     ("services/shelly/shelly_bridge.py", {"python"}),
     ("installer/webui/test/api.test.mjs", {"installer_webui", "container"}),
     ("installer/webui/webui_test.go", {"installer_webui", "container"}),
@@ -116,7 +118,7 @@ def test_container_area_adds_to_rule_areas():
     assert areas_for("dashboard/internal/appconfig/appconfig.go") == frozenset(
         {"dashboard_go", "dashboard_smoke", "container"}
     )
-    assert areas_for("services/automation/automation_mqtt.py") == frozenset({"python", "container"})
+    assert areas_for("services/automation/automation_mqtt.py") == frozenset({"python", "container", "dashboard_smoke"})
     assert areas_for("docs/foo.md") == frozenset()
     assert areas_for("dashboard/VERSION") == frozenset()
     assert areas_for("dashboard/README.md") == frozenset()
