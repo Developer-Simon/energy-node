@@ -1079,6 +1079,13 @@ func main() {
 			Selection: haSelection,
 			Logf:      log.Printf,
 		})
+		haSource.SetSelectionObserver(func(entityIDs []string) {
+			payload := hasource.SelectionPayload(entityIDs)
+			if err := exchange.PublishRetained(hasource.SelectionTopic, string(payload)); err != nil {
+				// Getrennt: der naechste Connect sendet die Auswahl neu.
+				log.Printf("energy-node-dashboard: Home-Assistant-Auswahl nicht gesendet: %v", err)
+			}
+		})
 		routeSource = haSource
 		routePrefix = hasource.Prefix
 		deviceActions = &hasource.Actions{Source: haSource, Fallback: exchange}
@@ -1442,6 +1449,18 @@ func main() {
 		// outstation/energy_node/... der einzige Node-Topic-Baum.
 		for _, m := range energydiscovery.LegacyCleanupMessages(exchange.DiscoveryPrefix()) {
 			msgs = append(msgs, mqttclient.OutboundMessage{Topic: m.Topic, Payload: string(m.Payload), Retain: true})
+		}
+
+		// Die Auswahl der Home-Assistant-Entitaeten, retained, bei jedem Connect,
+		// sobald der Quellabgleich einmal gelaufen ist.
+		if haSource != nil {
+			if ids, ok := haSource.TakenEntityIDs(); ok {
+				msgs = append(msgs, mqttclient.OutboundMessage{
+					Topic:   hasource.SelectionTopic,
+					Payload: string(hasource.SelectionPayload(ids)),
+					Retain:  true,
+				})
+			}
 		}
 
 		// Globaler simulation_active-Sollzustand, retained, bei jedem Connect.
