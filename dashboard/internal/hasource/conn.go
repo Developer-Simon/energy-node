@@ -26,6 +26,14 @@ const maxMessage = 16 << 20
 // callers forever.
 const writeTimeout = 10 * time.Second
 
+// Keepalive timings. A ping goes out every pingInterval. Any pong or received
+// message extends the read deadline by readTimeout, so a silently dropped
+// network closes the connection. Variables so a test can shorten them.
+var (
+	pingInterval = 30 * time.Second
+	readTimeout  = 60 * time.Second
+)
+
 // RestartingError is returned by Dial when Home Assistant answers the upgrade
 // with HTTP 502, 503 or 504, which it does while it restarts.
 type RestartingError struct{ Status int }
@@ -57,10 +65,14 @@ type Conn struct {
 }
 
 // pending is a request waiting for its result. onEvent is set for
-// subscriptions and stays registered until Unsubscribe.
+// subscriptions and stays registered until Unsubscribe. The fields below
+// replied, ok and abandoned are guarded by Conn.mu.
 type pending struct {
-	res     chan reply
-	onEvent func(json.RawMessage)
+	res       chan reply
+	onEvent   func(json.RawMessage)
+	replied   bool // the result has arrived
+	ok        bool // the result was a success
+	abandoned bool // Subscribe gave up before the result arrived
 }
 
 type reply struct {
@@ -98,7 +110,12 @@ func Dial(ctx context.Context, url, token string) (*Conn, error) {
 		pending: map[int]*pending{},
 		done:    make(chan struct{}),
 	}
+	_ = ws.SetReadDeadline(time.Now().Add(readTimeout))
+	ws.SetPongHandler(func(string) error {
+		return ws.SetReadDeadline(time.Now().Add(readTimeout))
+	})
 	go c.readLoop()
+	go c.keepalive()
 	return c, nil
 }
 
@@ -160,10 +177,48 @@ func (c *Conn) Subscribe(ctx context.Context, msg map[string]any, handler func(e
 	if err != nil {
 		return 0, err
 	}
-	if _, err := c.wait(ctx, id, p); err != nil {
-		return 0, err
+	select {
+	case r := <-p.res:
+		if r.err != nil {
+			return 0, r.err
+		}
+		return id, nil
+	case <-ctx.Done():
+		c.abandon(id, p)
+		return 0, ctx.Err()
+	case <-c.done:
+		c.forget(id)
+		return 0, c.Err()
 	}
-	return id, nil
+}
+
+// abandon gives up on a subscription whose context ended. Its handler is
+// dropped. If the server confirms it later, or already has, it is
+// unsubscribed again so it does not leak.
+func (c *Conn) abandon(id int, p *pending) {
+	c.mu.Lock()
+	if !p.replied {
+		p.abandoned = true
+		p.onEvent = nil
+		c.mu.Unlock()
+		return
+	}
+	delete(c.pending, id)
+	ok := p.ok
+	c.mu.Unlock()
+	if ok {
+		c.unsubscribeLate(id)
+	}
+}
+
+// unsubscribeLate asks the server to drop a subscription nobody waits for.
+// It runs in its own goroutine and gives up after a short timeout.
+func (c *Conn) unsubscribeLate(id int) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
+		defer cancel()
+		_ = c.Call(ctx, map[string]any{"type": "unsubscribe_events", "subscription": id}, nil)
+	}()
 }
 
 // Unsubscribe ends the subscription id. Its handler is removed before the
@@ -262,6 +317,25 @@ func (c *Conn) fail(err error) {
 	})
 }
 
+// keepalive pings the server until the connection ends. A failed ping ends the
+// connection.
+func (c *Conn) keepalive() {
+	t := time.NewTicker(pingInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-t.C:
+			if err := c.ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeTimeout)); err != nil {
+				c.fail(err)
+				_ = c.ws.Close()
+				return
+			}
+		}
+	}
+}
+
 func (c *Conn) readLoop() {
 	for {
 		var env struct {
@@ -277,8 +351,10 @@ func (c *Conn) readLoop() {
 		}
 		if err := c.ws.ReadJSON(&env); err != nil {
 			c.fail(err)
+			_ = c.ws.Close()
 			return
 		}
+		_ = c.ws.SetReadDeadline(time.Now().Add(readTimeout))
 		switch env.Type {
 		case "result":
 			c.deliverResult(env.ID, env.Success, env.Result, env.Error)
@@ -294,12 +370,20 @@ func (c *Conn) deliverResult(id int, success bool, result json.RawMessage, rerr 
 }) {
 	c.mu.Lock()
 	p := c.pending[id]
-	// A plain call is finished with its result. A subscription stays until
-	// Unsubscribe, unless its request failed.
-	if p != nil && (p.onEvent == nil || !success) {
-		delete(c.pending, id)
+	orphan := false
+	if p != nil {
+		p.replied, p.ok = true, success
+		// A plain call is finished with its result. A subscription stays until
+		// Unsubscribe, unless its request failed or nobody waits for it.
+		if p.onEvent == nil || !success {
+			delete(c.pending, id)
+		}
+		orphan = p.abandoned && success
 	}
 	c.mu.Unlock()
+	if orphan {
+		c.unsubscribeLate(id)
+	}
 	if p == nil {
 		return
 	}
