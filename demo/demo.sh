@@ -225,6 +225,8 @@ if [[ "$SOURCE" == ha ]]; then
   export DEVICE_SOURCE=ha
   export ENERGY_NODE_HA_URL="ws://127.0.0.1:$HA_PORT/core/websocket"
   export SUPERVISOR_TOKEN=fake-token
+  # Der Automationsdienst liest dann Geraete ueber dasselbe Fake-HA und braucht alle Manifeste.
+  export AUTOMATION=1
 fi
 
 PIDFILE="$WORK/demo.pid"
@@ -321,6 +323,9 @@ printf '%s\n' "${ENERGY_NODE_FORM:-pi}" | tr '[:upper:]' '[:lower:]' > "$WORK/fo
 env_start_console
 if [[ "$MODE" == example ]]; then
   env_start_example_services
+fi
+if [[ "$SOURCE" == ha ]]; then
+  env_start_automation
 fi
 
 echo "Startcheck:"
