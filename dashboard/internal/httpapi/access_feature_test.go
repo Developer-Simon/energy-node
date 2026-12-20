@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"path/filepath"
@@ -9,6 +10,8 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/haselect"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/hasource"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/netmgr"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
@@ -68,6 +71,10 @@ func TestPiKeepsEveryRoute(t *testing.T) {
 		if pattern == "/api/v1/homeassistant/roles" || pattern == "/api/v1/homeassistant/accounts/" {
 			continue
 		}
+		// The device selection exists only where the device source is Home Assistant.
+		if pattern == "/api/v1/homeassistant/devices" || pattern == "/api/v1/homeassistant/devices/summary" {
+			continue
+		}
 		if !available[pattern] {
 			t.Errorf("pattern %s is missing on the Pi form", pattern)
 		}
@@ -120,4 +127,42 @@ func TestIgnoreWorksWithoutDiscoveryDelete(t *testing.T) {
 	}
 	preview := usersCall(router, http.MethodGet, "/api/v1/devices/sensor.x/discovery-delete/preview", "", cookie, csrf, true)
 	wantFeatureMissing(t, preview.Body.Bytes(), preview.Code)
+}
+
+// fakeHASource stands in for the Home Assistant device source in the router tests.
+type fakeHASource struct {
+	catalog hasource.Catalog
+}
+
+func (f *fakeHASource) Catalog(context.Context) (hasource.Catalog, error) {
+	return f.catalog, nil
+}
+
+func (f *fakeHASource) Summary() hasource.Summary {
+	return hasource.Summary{Initialized: true, Total: 1, Taken: 1}
+}
+
+func (f *fakeHASource) Status() hasource.Status {
+	return hasource.Status{Connected: true}
+}
+
+func (f *fakeHASource) Apply(map[string]haselect.Decision) error {
+	return nil
+}
+
+func TestHADevicesRoutesOnlyWithHASource(t *testing.T) {
+	paths := []string{"/api/v1/homeassistant/devices", "/api/v1/homeassistant/devices/summary"}
+	for _, set := range []features.Set{features.Default(), features.Build(features.Inputs{Form: features.FormAddon})} {
+		manager, err := auth.NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
+		if err != nil {
+			t.Fatal(err)
+		}
+		router := NewAuthenticatedRouter(registry.New(), config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, nil, nil, nil, nil,
+			RouterDependencies{Auth: manager, FeatureSet: set, HASource: &fakeHASource{}})
+		cookie, _ := loginWithRoles(t, router, manager, "nora", []string{auth.RoleViewDevices})
+		for _, path := range paths {
+			recorder := usersCall(router, http.MethodGet, path, "", cookie, "", true)
+			wantFeatureMissing(t, recorder.Body.Bytes(), recorder.Code)
+		}
+	}
 }

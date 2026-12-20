@@ -15,7 +15,7 @@ const haAccountsPathPrefix = "/api/v1/homeassistant/accounts/"
 // Home Assistant shows about pairing, presets and accounts. Each part needs the
 // right that may change it, the rest stays empty, so the page can show the
 // return path to a user who may only configure MQTT.
-func handleHomeAssistant(manager *auth.Manager, hub *companion.Hub, set features.Set) http.HandlerFunc {
+func handleHomeAssistant(manager *auth.Manager, hub *companion.Hub, set features.Set, source HASource) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w, http.MethodGet)
@@ -31,7 +31,13 @@ func handleHomeAssistant(manager *auth.Manager, hub *companion.Hub, set features
 			return
 		}
 		manage := auth.HasRole(user, auth.RoleUserManagement) && requestTrusted(r)
-		out := map[string]any{"form": string(set.Form())}
+		out := map[string]any{"form": string(set.Form()), "source": "mqtt"}
+		if set.Has(features.HASource) {
+			out["source"] = "ha"
+			if source != nil {
+				out["selection"] = map[string]any{"status": source.Status(), "summary": source.Summary()}
+			}
+		}
 		if manage && set.Has(features.Companion) {
 			out["companion"] = companionListing(manager, hub)
 			out["companion_http"] = manager.CompanionHTTPAllowed()

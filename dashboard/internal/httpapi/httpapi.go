@@ -152,6 +152,9 @@ type RouterDependencies struct {
 	// RestartLedger merkt die Dienste mit ausstehendem Neustart, geteilt mit PerformanceDeps.
 	RestartLedger *RestartLedger
 	Auth          *auth.Manager
+	// HASource liefert die Geraeteauswahl der Quelle Home Assistant. nil heisst:
+	// die Routen unter /api/v1/homeassistant/devices fehlen.
+	HASource HASource
 	// Ingress schaltet die Anmeldung über Home Assistant ein (Add-on). nil heisst: aus.
 	Ingress            *IngressOptions
 	SystemActions      SystemActionExecutor
@@ -488,7 +491,11 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/auth/logout", handleAuthLogout(dependencies.Auth))
 		g.HandleFunc("/api/v1/users", handleUsers(dependencies.Auth, dependencies.Companion))
 		g.HandleFunc("/api/v1/users/", handleUserSub(dependencies.Auth, dependencies.Companion))
-		g.HandleFunc("/api/v1/homeassistant", handleHomeAssistant(dependencies.Auth, dependencies.Companion, dependencies.FeatureSet))
+		g.HandleFunc("/api/v1/homeassistant", handleHomeAssistant(dependencies.Auth, dependencies.Companion, dependencies.FeatureSet, dependencies.HASource))
+		if dependencies.HASource != nil {
+			g.HandleFunc("/api/v1/homeassistant/devices", handleHADevices(dependencies.HASource, configs, store))
+			g.HandleFunc("/api/v1/homeassistant/devices/summary", handleHADeviceSummary(dependencies.HASource))
+		}
 		g.HandleFunc("/api/v1/homeassistant/roles", handleHARoles(dependencies.Auth))
 		g.HandleFunc("/api/v1/homeassistant/accounts/", handleHomeAssistantAccount(dependencies.Auth))
 		g.HandleFunc("/api/v1/user-sessions", handleUserSessions(dependencies.Auth))

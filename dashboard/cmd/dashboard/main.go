@@ -1658,6 +1658,12 @@ func main() {
 			return errors.Join(learnHub.Reset(), suggestions.Reset())
 		},
 	}
+	// Nur mit Quelle Home Assistant gibt es die Geraeteauswahl. Ein nil
+	// *hasource.Source darf nicht als Interface-Wert im Feld landen.
+	var haDevices httpapi.HASource
+	if haSource != nil {
+		haDevices = haSource
+	}
 	handler := perfTiming.Middleware(basepath.Middleware(httpapi.NewAuthenticatedRouter(reg, configManager, settingsStore, tinytuya.NewClient(
 		cfg.TinyTuya.ProbePython,
 		cfg.TinyTuya.ProbeScript,
@@ -1692,6 +1698,7 @@ func main() {
 		StartedAt:            startedAt,
 		DeviceFilter:         deviceFilterStore,
 		DeviceActions:        deviceActions,
+		HASource:             haDevices,
 		ShellyPresets:        shellyPresetsStore,
 		Version:              buildVersion,
 		BridgeCredentials:    bridgeCredentialStore,
