@@ -1,0 +1,497 @@
+// Package hafake is a fake Home Assistant websocket server for tests. It speaks
+// the subset of the Home Assistant API that the hasource package uses.
+package hafake
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/Developer-Simon/energy-node-dashboard/internal/hasource"
+	"github.com/gorilla/websocket"
+)
+
+// Token is the only access token the fake accepts.
+const Token = "fake-token"
+
+const haVersion = "2026.12.2"
+
+// Fixture is the initial content of a fake Home Assistant instance.
+type Fixture struct {
+	Areas    []hasource.Area   `json:"areas"`
+	Devices  []hasource.Device `json:"devices"`
+	Entities []hasource.Entity `json:"entities"`
+	States   []hasource.State  `json:"states"`
+	Later    *Fixture          `json:"later,omitempty"` // kommt mit AddLater dazu
+}
+
+// Call is one recorded call_service request for a single entity.
+type Call struct {
+	Domain, Service string
+	EntityID        string
+	Data            map[string]any
+}
+
+// LoadFixture reads a JSON fixture file.
+func LoadFixture(path string) (Fixture, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return Fixture{}, fmt.Errorf("hafake: read fixture: %w", err)
+	}
+	var f Fixture
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return Fixture{}, fmt.Errorf("hafake: parse fixture %s: %w", path, err)
+	}
+	return f, nil
+}
+
+// Server is the fake Home Assistant. All shared state is guarded by mu, and
+// every message to a client goes through that client's writer goroutine.
+type Server struct {
+	mu           sync.Mutex
+	areas        []hasource.Area
+	devices      []hasource.Device
+	entities     []hasource.Entity
+	states       map[string]hasource.State
+	later        *Fixture
+	tick         float64
+	calls        []Call
+	subscribed   []string
+	clients      map[*client]struct{}
+	restartUntil time.Time
+}
+
+type client struct {
+	ws       *websocket.Conn
+	out      chan []byte
+	done     chan struct{}
+	stopOnce sync.Once
+	entities map[int]map[string]bool // subscription id -> entity ids, guarded by Server.mu
+	events   map[int]string          // subscription id -> event type, guarded by Server.mu
+}
+
+type command struct {
+	ID           int            `json:"id"`
+	Type         string         `json:"type"`
+	AccessToken  string         `json:"access_token"`
+	EntityIDs    []string       `json:"entity_ids"`
+	EventType    string         `json:"event_type"`
+	Subscription int            `json:"subscription"`
+	Domain       string         `json:"domain"`
+	Service      string         `json:"service"`
+	Target       commandTarget  `json:"target"`
+	ServiceData  map[string]any `json:"service_data"`
+}
+
+type commandTarget struct {
+	EntityID any `json:"entity_id"`
+}
+
+var upgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+
+// New creates a fake Home Assistant with the given fixture.
+func New(f Fixture) *Server {
+	s := &Server{
+		areas:    append(make([]hasource.Area, 0, len(f.Areas)), f.Areas...),
+		devices:  append(make([]hasource.Device, 0, len(f.Devices)), f.Devices...),
+		entities: append(make([]hasource.Entity, 0, len(f.Entities)), f.Entities...),
+		states:   make(map[string]hasource.State, len(f.States)),
+		later:    f.Later,
+		tick:     1,
+		clients:  make(map[*client]struct{}),
+	}
+	for _, st := range f.States {
+		st = normalize(st)
+		s.states[st.EntityID] = st
+	}
+	return s
+}
+
+func normalize(st hasource.State) hasource.State {
+	if st.Attributes == nil {
+		st.Attributes = map[string]any{}
+	}
+	return st
+}
+
+// ServeHTTP serves the websocket endpoint. During a restart window it answers
+// HTTP 502 instead.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	restarting := time.Now().Before(s.restartUntil)
+	s.mu.Unlock()
+	if restarting {
+		http.Error(w, "restarting", http.StatusBadGateway)
+		return
+	}
+	ws, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	c := &client{
+		ws:       ws,
+		out:      make(chan []byte, 256),
+		done:     make(chan struct{}),
+		entities: map[int]map[string]bool{},
+		events:   map[int]string{},
+	}
+	if !s.authenticate(c) {
+		ws.Close()
+		return
+	}
+	s.mu.Lock()
+	s.clients[c] = struct{}{}
+	s.mu.Unlock()
+	go c.writeLoop()
+	defer s.drop(c)
+	s.serve(c)
+}
+
+// authenticate runs before the writer goroutine starts, so it writes directly.
+func (s *Server) authenticate(c *client) bool {
+	if err := c.ws.WriteJSON(map[string]any{"type": "auth_required", "ha_version": haVersion}); err != nil {
+		return false
+	}
+	var msg command
+	if err := c.ws.ReadJSON(&msg); err != nil {
+		return false
+	}
+	if msg.Type != "auth" || msg.AccessToken != Token {
+		_ = c.ws.WriteJSON(map[string]any{"type": "auth_invalid", "message": "Invalid access token"})
+		return false
+	}
+	return c.ws.WriteJSON(map[string]any{"type": "auth_ok"}) == nil
+}
+
+func (s *Server) serve(c *client) {
+	for {
+		var cmd command
+		if err := c.ws.ReadJSON(&cmd); err != nil {
+			return
+		}
+		s.handle(c, cmd)
+	}
+}
+
+func (c *client) writeLoop() {
+	for {
+		select {
+		case msg := <-c.out:
+			if err := c.ws.WriteMessage(websocket.TextMessage, msg); err != nil {
+				return
+			}
+		case <-c.done:
+			return
+		}
+	}
+}
+
+func (c *client) stop() {
+	c.stopOnce.Do(func() { close(c.done) })
+}
+
+// enqueue must be called with Server.mu held. A client that falls too far
+// behind is disconnected.
+func (s *Server) sendTo(c *client, v any) {
+	b, err := json.Marshal(v)
+	if err == nil {
+		select {
+		case c.out <- b:
+			return
+		default:
+		}
+	}
+	c.stop()
+	c.ws.Close()
+}
+
+func (s *Server) drop(c *client) {
+	s.mu.Lock()
+	delete(s.clients, c)
+	s.mu.Unlock()
+	c.stop()
+	c.ws.Close()
+}
+
+func (s *Server) handle(c *client, cmd command) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch cmd.Type {
+	case "config/area_registry/list":
+		s.result(c, cmd.ID, s.areas)
+	case "config/device_registry/list":
+		s.result(c, cmd.ID, s.devices)
+	case "config/entity_registry/list":
+		s.result(c, cmd.ID, s.entities)
+	case "get_states":
+		s.result(c, cmd.ID, s.statesList())
+	case "subscribe_entities":
+		s.subscribeEntities(c, cmd)
+	case "subscribe_events":
+		c.events[cmd.ID] = cmd.EventType
+		s.result(c, cmd.ID, nil)
+	case "unsubscribe_events":
+		delete(c.events, cmd.Subscription)
+		delete(c.entities, cmd.Subscription)
+		s.result(c, cmd.ID, nil)
+	case "call_service":
+		s.callService(c, cmd)
+	default:
+		s.sendTo(c, map[string]any{
+			"id":      cmd.ID,
+			"type":    "result",
+			"success": false,
+			"error":   map[string]any{"code": "unknown_command", "message": "Unknown command."},
+		})
+	}
+}
+
+func (s *Server) result(c *client, id int, res any) {
+	s.sendTo(c, map[string]any{"id": id, "type": "result", "success": true, "result": res})
+}
+
+func (s *Server) statesList() []hasource.State {
+	out := make([]hasource.State, 0, len(s.states))
+	for _, st := range s.states {
+		out = append(out, st)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].EntityID < out[j].EntityID })
+	return out
+}
+
+func (s *Server) subscribeEntities(c *client, cmd command) {
+	ids := map[string]bool{}
+	if cmd.EntityIDs == nil {
+		for id := range s.states {
+			ids[id] = true
+		}
+	}
+	for _, id := range cmd.EntityIDs {
+		ids[id] = true
+	}
+	requested := make([]string, 0, len(ids))
+	for id := range ids {
+		requested = append(requested, id)
+	}
+	sort.Strings(requested)
+	s.subscribed = requested
+	c.entities[cmd.ID] = ids
+
+	s.result(c, cmd.ID, nil)
+	added := map[string]any{}
+	for id := range ids {
+		if st, ok := s.states[id]; ok {
+			added[id] = map[string]any{"s": st.State, "a": st.Attributes, "lc": 1.0, "lu": 1.0}
+		}
+	}
+	s.sendTo(c, eventMessage(cmd.ID, map[string]any{"a": added}))
+}
+
+func (s *Server) callService(c *client, cmd command) {
+	targets := targetIDs(cmd.Target.EntityID)
+	for _, id := range targets {
+		if _, ok := s.states[id]; !ok {
+			s.sendTo(c, map[string]any{
+				"id":      cmd.ID,
+				"type":    "result",
+				"success": false,
+				"error":   map[string]any{"code": "not_found", "message": fmt.Sprintf("Entity %s not found.", id)},
+			})
+			return
+		}
+	}
+	for _, id := range targets {
+		s.calls = append(s.calls, Call{Domain: cmd.Domain, Service: cmd.Service, EntityID: id, Data: cmd.ServiceData})
+	}
+	s.result(c, cmd.ID, nil)
+}
+
+func targetIDs(raw any) []string {
+	switch v := raw.(type) {
+	case string:
+		return []string{v}
+	case []any:
+		out := make([]string, 0, len(v))
+		for _, item := range v {
+			if text, ok := item.(string); ok {
+				out = append(out, text)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func eventMessage(id int, body map[string]any) map[string]any {
+	return map[string]any{"id": id, "type": "event", "event": body}
+}
+
+// notifyStates sends state changes to every entity subscription that covers
+// them. Must be called with Server.mu held.
+func (s *Server) notifyStates(adds map[string]hasource.State, removes []string) {
+	for c := range s.clients {
+		for subID, ids := range c.entities {
+			changes := map[string]any{}
+			for id, st := range adds {
+				if ids[id] {
+					changes[id] = map[string]any{"+": map[string]any{"s": st.State, "a": st.Attributes, "lu": s.tick}}
+				}
+			}
+			if len(changes) > 0 {
+				s.sendTo(c, eventMessage(subID, map[string]any{"c": changes}))
+			}
+			var gone []string
+			for _, id := range removes {
+				if ids[id] {
+					gone = append(gone, id)
+				}
+			}
+			if len(gone) > 0 {
+				s.sendTo(c, eventMessage(subID, map[string]any{"r": gone}))
+			}
+		}
+	}
+}
+
+// registryEvent sends a registry event to every event subscription of that
+// type. Must be called with Server.mu held.
+func (s *Server) registryEvent(eventType string, data map[string]any) {
+	for c := range s.clients {
+		for subID, subType := range c.events {
+			if subType == eventType {
+				s.sendTo(c, eventMessage(subID, map[string]any{"event_type": eventType, "data": data}))
+			}
+		}
+	}
+}
+
+// SetState sets or replaces the state of an entity and notifies subscribers.
+func (s *Server) SetState(entityID, state string, attrs map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := normalize(hasource.State{EntityID: entityID, State: state, Attributes: attrs})
+	s.states[entityID] = st
+	s.tick++
+	s.notifyStates(map[string]hasource.State{entityID: st}, nil)
+}
+
+// RenameEntity changes the entity_id of a registry entry. A state under the
+// old entity_id moves to the new one.
+func (s *Server) RenameEntity(registryID, newEntityID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idx := -1
+	for i, e := range s.entities {
+		if e.ID == registryID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	oldEntityID := s.entities[idx].EntityID
+	if oldEntityID == newEntityID {
+		return
+	}
+	s.entities[idx].EntityID = newEntityID
+
+	adds := map[string]hasource.State{}
+	var removes []string
+	if st, ok := s.states[oldEntityID]; ok {
+		delete(s.states, oldEntityID)
+		st.EntityID = newEntityID
+		s.states[newEntityID] = st
+		s.tick++
+		adds[newEntityID] = st
+		removes = append(removes, oldEntityID)
+	}
+	s.notifyStates(adds, removes)
+	s.registryEvent("entity_registry_updated", map[string]any{
+		"action":        "update",
+		"entity_id":     newEntityID,
+		"old_entity_id": oldEntityID,
+	})
+}
+
+// AddLater adds the Later part of the fixture to the registries and states and
+// sends the matching registry events. It does nothing after the first call or
+// when the fixture has no Later part.
+func (s *Server) AddLater() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	later := s.later
+	if later == nil {
+		return
+	}
+	s.later = nil
+
+	for _, a := range later.Areas {
+		s.areas = append(s.areas, a)
+		s.registryEvent("area_registry_updated", map[string]any{"action": "create", "area_id": a.ID})
+	}
+	for _, d := range later.Devices {
+		s.devices = append(s.devices, d)
+		s.registryEvent("device_registry_updated", map[string]any{"action": "create", "device_id": d.ID})
+	}
+	for _, e := range later.Entities {
+		s.entities = append(s.entities, e)
+		s.registryEvent("entity_registry_updated", map[string]any{"action": "create", "entity_id": e.EntityID})
+	}
+	adds := map[string]hasource.State{}
+	for _, st := range later.States {
+		st = normalize(st)
+		s.states[st.EntityID] = st
+		adds[st.EntityID] = st
+	}
+	s.tick++
+	s.notifyStates(adds, nil)
+}
+
+// DropStates removes the states of the given entities, as if the integration
+// had not loaded them, and notifies subscribers.
+func (s *Server) DropStates(entityIDs []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var removes []string
+	for _, id := range entityIDs {
+		if _, ok := s.states[id]; ok {
+			delete(s.states, id)
+			removes = append(removes, id)
+		}
+	}
+	s.notifyStates(nil, removes)
+}
+
+// Restart closes every connection with close code 1000 and answers HTTP 502
+// for d.
+func (s *Server) Restart(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.restartUntil = time.Now().Add(d)
+	closeMsg := websocket.FormatCloseMessage(websocket.CloseNormalClosure, "")
+	for c := range s.clients {
+		_ = c.ws.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(time.Second))
+		c.stop()
+		c.ws.Close()
+	}
+}
+
+// Calls returns the recorded service calls in order.
+func (s *Server) Calls() []Call {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Call(nil), s.calls...)
+}
+
+// Subscribed returns the entity_ids of the last subscribe_entities request,
+// sorted.
+func (s *Server) Subscribed() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.subscribed...)
+}
