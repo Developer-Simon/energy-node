@@ -19,7 +19,7 @@ dashboard/test/smoke/smoke.sh --list           # the runs and their check groups
 ```
 
 The runs always execute in the same order (`kern`, `updates`, `zugang`, `system`,
-`ohne-dienste`, `bilanz`, `seed`, `falsches-passwort`, `austausch`),
+`ohne-dienste`, `bilanz`, `seed`, `falsches-passwort`, `austausch`, `ha-quelle`),
 whatever order `--run` names them in. Each run starts a fresh dashboard in its
 own directory `.run/<name>-XXXXXX` below this folder. A passed run deletes that
 directory, a failed run keeps it for analysis. The script exits with 0 only when
@@ -42,6 +42,7 @@ use makes the run fail, and the script leaves the process that holds it alone.
 | `seed` | The demo sources, plus an installer `onboarding-seed.json` next to `auth.pw` before the start | `onboarding_seed` |
 | `falsches-passwort` | The demo sources, but the MQTT password of the dashboard is wrong. The fake broker accepts only the right one (`--login`) and rejects the connection | `mqtt_falsch` |
 | `austausch` | Form `addon` with an exchange section. The source broker carries the demo fixture plus the foreign node `fixtures/fremder-node.json` (merged into `.run/austausch-quelle.json`), the second broker on its own port is empty | `exchange` |
+| `ha-quelle` | Form `addon` with `device_source: ha`. A fake Home Assistant (`fakeha`) serves the house `fixtures/ha/haus.json` on its own port, the MQTT broker stays for the exchange | `ha_source` |
 
 Why each run exists:
 
@@ -63,6 +64,13 @@ Why each run exists:
   source broker only, and the dashboard's retained `outstation/energy_node/state`
   lives on the exchange broker. Both brokers have a control port, because
   `minibroker.py` logs client publishes only there (`GET /log`, `GET /state`).
+- **`ha-quelle`** checks the Home Assistant device source: nothing is decided
+  before the first selection, the selection saves all suggested devices, the
+  device list and the switches carry the `ha/` prefix, a switch command reaches
+  the fake as a service call, a restart of the connection shows in the status and
+  recovers, and three devices added later raise the count of undecided devices
+  by three. The control routes of the fake are `POST /control/restart`,
+  `POST /control/add-later` and `GET /control/calls`.
 
 The check groups are the functions in `checks/`. Each group sets `FAILED=1` on
 an error and continues, so one run reports all its failures.
@@ -79,6 +87,7 @@ an error and continues, so one run reports all its failures.
 | `DASHBOARD_SMOKE_EXCHANGE_MQTT_PORT` | 18885 | exchange broker (run `austausch` only) |
 | `DASHBOARD_SMOKE_BROKER_CONTROL_PORT` | 18886 | control port of the source broker (run `austausch` only) |
 | `DASHBOARD_SMOKE_EXCHANGE_BROKER_CONTROL_PORT` | 18887 | control port of the exchange broker (run `austausch` only) |
+| `DASHBOARD_SMOKE_HA_PORT` | 18888 | fake Home Assistant (run `ha-quelle` only) |
 
 The demo uses the 182xx range by default, so both can run side by side. To use
 other ports, set the variables above before the call.

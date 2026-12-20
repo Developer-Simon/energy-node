@@ -15,6 +15,8 @@
 # config.json bekommt den Abschnitt exchange (Konto und Passwortdatei wie mqtt).
 # EXCHANGE_BROKER_CONTROL_PORT ist optional: Steuerport des zweiten Brokers (wie BROKER_CONTROL_PORT).
 # FORM ist optional: mit ihm setzt das Dashboard ENERGY_NODE_FORM (pi, addon, compose).
+# DEVICE_SOURCE ist optional: mit ihm schreibt config.json device_source (ha nur mit FORM addon).
+# HA_FAKE_PORT ist optional: mit ihm startet das Fake-Home-Assistant (fakeha, Log: $WORK/fakeha.log).
 
 _ENV_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEMO_DIR="$(cd "$_ENV_LIB_DIR/.." && pwd)"
@@ -262,6 +264,7 @@ env_write_cert() {
 
 # Schreibt auth.pw und config.json (Vorlage dashboard/internal/appconfig/energy-node.config.json).
 # MQTT_USERNAME setzt Konto und Passwortdatei (MQTT_PASSWORD) der MQTT-Verbindung.
+# DEVICE_SOURCE setzt device_source, leer laesst die Vorlage unberuehrt.
 env_write_config() {
   printf '%s' "$PASSWORD" > "$WORK/auth.pw" || return 1
   chmod 600 "$WORK/auth.pw" || return 1
@@ -279,13 +282,13 @@ env_write_config() {
            "$HTTP_PORT" "$WORK/devices" "$WORK/data" "$MQTT_PORT" "$WORK/auth.pw" \
            "${SERVICES_OFF:-0}" "$WORK/tls.crt" "$WORK/tls.key" "${HTTPS:-0}" \
            "${JOURNAL:-0}" "$journal_helper" "${MQTT_USERNAME:-}" "$mqtt_password_file" \
-           "${EXCHANGE_MQTT_PORT:-}" <<'PY' || return 1
+           "${EXCHANGE_MQTT_PORT:-}" "${DEVICE_SOURCE:-}" <<'PY' || return 1
 import json
 import sys
 
 (vorlage, ziel, http_port, devices_dir, data_dir, mqtt_port, admin_pw,
  services_off, tls_cert, tls_key, https, simulate_journal, journal_helper,
- mqtt_user, mqtt_pw_file, exchange_port) = sys.argv[1:17]
+ mqtt_user, mqtt_pw_file, exchange_port, device_source) = sys.argv[1:18]
 config = json.loads(open(vorlage, encoding="utf-8").read())
 config["mqtt"]["host"] = "127.0.0.1"
 config["mqtt"]["port"] = int(mqtt_port)
@@ -299,6 +302,8 @@ if exchange_port:
         "username": mqtt_user,
         "password_file": mqtt_pw_file,
     }
+if device_source:
+    config["device_source"] = device_source
 config["paths"]["devices_dir"] = devices_dir
 config["paths"]["data_dir"] = data_dir
 config["dashboard"]["port"] = int(http_port)
@@ -360,6 +365,24 @@ env_start_exchange_broker() {
   python3 "$FAKES/minibroker.py" "${args[@]}" > "$WORK/exchange-broker.log" 2>&1 &
   EXCHANGE_BROKER_PID=$!
   env_track "$EXCHANGE_BROKER_PID"
+  sleep 1
+}
+
+# Baut das Fake-Home-Assistant nach OUT.
+env_build_fakeha() {
+  local out="$1"
+  (
+    cd "$DASHBOARD_DIR" && go build -o "$out" ./cmd/fakeha
+  )
+}
+
+# Startet das Fake-Home-Assistant BIN mit FIXTURE auf PORT (Log: $WORK/fakeha.log).
+# Lauscht nur auf 127.0.0.1. Weitere Argumente (z. B. --tick 2s) werden angehaengt.
+env_start_fakeha() {
+  local bin="$1" fixture="$2" port="$3"
+  shift 3
+  "$bin" --listen "127.0.0.1:$port" --fixture "$fixture" "$@" > "$WORK/fakeha.log" 2>&1 &
+  env_track $!
   sleep 1
 }
 
@@ -467,7 +490,7 @@ env_login() {
     printf '%s\n' "X-Forwarded-Proto: https" "X-Remote-User-Id: smoke-admin" \
       "X-Remote-User-Name: admin" "X-Remote-User-Groups: system-admin" > "$WORK/ingress-headers" || return 1
     SECURE_HEADER="@$WORK/ingress-headers"
-    curl -sf -m 5 -c "$COOKIES" -H "$SECURE_HEADER" -o /dev/null "$BASE/api/v1/auth/session" || return 1
+    curl -sf ${CURL_INSECURE[@]+"${CURL_INSECURE[@]}"} -m 5 -c "$COOKIES" -H "$SECURE_HEADER" -o /dev/null "$BASE/api/v1/auth/session" || return 1
   else
     curl -sf ${CURL_INSECURE[@]+"${CURL_INSECURE[@]}"} -m 5 -c "$COOKIES" -H "$SECURE_HEADER" -H 'Content-Type: application/json' \
       -X POST "$BASE/api/v1/auth/login" \
