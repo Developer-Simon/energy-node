@@ -1840,7 +1840,9 @@ func handleIgnoredDevices(store *devicefilter.Store) http.HandlerFunc {
 
 func handleDevice(reg *registry.Registry, engine *diagnostics.Engine, store *settings.Store, reloader DeviceReloader, now func() time.Time, history *commandHistory, configs *config.Manager, authManager *auth.Manager, filter *devicefilter.Store, actions DeviceActioner, featureSet features.Set) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/api/v1/devices/")
+		// EscapedPath, because IDs of the Home Assistant source contain a slash
+		// (ha/<key>), sent as %2F. The decoded path would split the ID in two.
+		path := strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/devices/")
 		parts := strings.Split(strings.TrimSuffix(path, "/"), "/")
 		if len(parts) == 0 || parts[0] == "" {
 			writeErrorKey(w, http.StatusNotFound, "device_not_found", "error.device_not_found.device", nil, "Gerät wurde nicht gefunden")
@@ -3143,9 +3145,11 @@ func handleDevicePrefs(store *settings.Store) http.HandlerFunc {
 // overwrite each other, and the merge happens under the store's lock.
 func handleDevicePrefsEntry(store *settings.Store, manager *auth.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		raw := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/device/prefs/"), "/")
+		// The escaped path keeps the %2F of an ID like ha/<key> in one piece, a
+		// real slash in it still means a sub path.
+		raw := strings.TrimSuffix(strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/device/prefs/"), "/")
 		deviceID, err := url.PathUnescape(raw)
-		if err != nil || strings.TrimSpace(deviceID) == "" || strings.Contains(deviceID, "/") {
+		if err != nil || strings.TrimSpace(deviceID) == "" || strings.Contains(raw, "/") {
 			writeError(w, http.StatusNotFound, "route_not_found", "Route wurde nicht gefunden")
 			return
 		}

@@ -78,6 +78,22 @@ print(sum(1 for v in devices.values() if v["state"] == "taken"))
     "any(d['id'].startswith('ha/') and 'Stromz' in d.get('name', '') and any(e.get('has_value') for e in d.get('entities', [])) for d in data)" \
     "$BASE/api/v1/devices" 20
 
+  # Das Detail eines ha/-Geraets (Geraete-Modal): die ID enthaelt einen Schraegstrich, der Browser
+  # schickt ihn als %2F. Die Route darf die ID nicht an dem Schraegstrich teilen.
+  local detail_id
+  detail_id="$(api "$BASE/api/v1/devices" | python3 -c '
+import json, sys
+from urllib.parse import quote
+ids = [d["id"] for d in json.load(sys.stdin) if d["id"].startswith("ha/")]
+print(quote(ids[0], safe="") if ids else "")
+')"
+  if [[ -z "$detail_id" ]]; then
+    echo "  FEHL Geraetedetail: kein ha/-Geraet in der Liste"; FAILED=1
+  else
+    check "Geraetedetail eines ha/-Geraets ist erreichbar" \
+      "data.get('id', '').startswith('ha/')" "$BASE/api/v1/devices/$detail_id"
+  fi
+
   # 4. Schaltbefehl an ein ha/-Schalter ueber die vorhandene Befehlsroute. Die Schalter aus Home Assistant
   # kennen die Werte on und off (wie ihr Discovery-Eintrag), der Fake protokolliert den Dienstaufruf.
   local target code
