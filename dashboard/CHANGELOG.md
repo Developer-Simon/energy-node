@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.7-pre.27 (2026-12-07)
+## v0.12.7-pre.28 (2026-12-07)
 
 ### Features
 
@@ -21,6 +21,12 @@
 - **dashboard:** show a save bar with discard on the settings pages (#363) (d590e55)
 - **dashboard:** save energy, MQTT, performance and backup from the save bar (#364) (2db7cb5)
 - **dashboard:** give Home Assistant its own settings page (#365) (5feb0b5)
+- **dashboard:** read devices from Home Assistant in the add-on (#366) (2ef6922)
+- **automation:** map Home Assistant states and commands from the shared cases (0cdfd60)
+- **dashboard:** share the Home Assistant selection with the automations (9110b31)
+- **dashboard:** offer the new name when Home Assistant renames an entity (5a174c0)
+- **automation:** switch Home Assistant devices from rules (#367)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** add the device_source setting and the ha_source feature (dcb36d2)
 - **dashboard:** map Home Assistant entities to registry entries with shared test cases (a150bf1)
 - **dashboard:** store the Home Assistant device selection (2238b23)
@@ -36,8 +42,6 @@
 - **dashboard:** add the entry points to the Home Assistant device selection (76017e8)
 - **dashboard:** translate the Home Assistant device selection to English (c5bd738)
 - **dashboard:** open the Home Assistant device dialog from the tour (972debd)
-- **dashboard:** read devices from Home Assistant in the add-on (#366)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** offer user management on every form and add the ha_return feature (e5a5236)
 - **dashboard:** add the texts of the Home Assistant settings page (f2fc699)
 - **dashboard:** add a Home Assistant endpoint for the settings page (9ad5f98)
@@ -138,6 +142,10 @@
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
 - **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
+- **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
+- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
+- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** keep a corrupt device selection aside (90b27b3)
 - **dashboard:** close a silent Home Assistant connection and drop late subscriptions (d453aec)
 - **dashboard:** ignore changes for unknown Home Assistant entities (9c8ddfa)
@@ -149,10 +157,6 @@
 - **dashboard:** resolve ha/ device IDs behind the ingress proxy and hide the quiet hint (16bd0b9)
 - **dashboard:** skip MQTT-only diagnostics for Home Assistant devices and show names (9a8c0aa)
 - **ci:** run the ha-quelle smoke test and settle the fake restart close (c3db2bb)
-- **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
-- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
-- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
-- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** keep the Home Assistant draft consistent across reloads (cbe1697)
 - **dashboard:** complete the Home Assistant page for add-on accounts and missing rights (0fc2b98)
 - **dashboard:** lay out the Home Assistant cards in the settings grid (7d8e4a1)
@@ -229,6 +233,7 @@
 
 ### Documentation
 
+- describe Home Assistant devices in the automations (6578696)
 - **dashboard:** describe the save bar of the settings (91c4cb5)
 - **dashboard:** point test path comments at the area folders (c34b371)
 - **webui:** document the area folders and fix two smoke asset paths (6193eb8)
@@ -240,6 +245,7 @@
 
 ### Tests
 
+- **smoke:** run the automations against the fake Home Assistant (ec8a0aa)
 - **dashboard:** add a fake Home Assistant websocket server (c69130e)
 - **dashboard:** make the fake Home Assistant restart deterministic (9e2944e)
 - **dashboard:** add a fake Home Assistant program with a house fixture (4970d59)
