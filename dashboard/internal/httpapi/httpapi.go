@@ -493,7 +493,7 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/users/", handleUserSub(dependencies.Auth, dependencies.Companion))
 		g.HandleFunc("/api/v1/homeassistant", handleHomeAssistant(dependencies.Auth, dependencies.Companion, dependencies.FeatureSet, dependencies.HASource))
 		if dependencies.HASource != nil {
-			g.HandleFunc("/api/v1/homeassistant/devices", handleHADevices(dependencies.HASource, configs, store))
+			g.HandleFunc("/api/v1/homeassistant/devices", handleHADevices(dependencies.Auth, dependencies.HASource, configs, store))
 			g.HandleFunc("/api/v1/homeassistant/devices/summary", handleHADeviceSummary(dependencies.HASource))
 		}
 		g.HandleFunc("/api/v1/homeassistant/roles", handleHARoles(dependencies.Auth))

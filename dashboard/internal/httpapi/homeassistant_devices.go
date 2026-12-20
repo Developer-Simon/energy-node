@@ -2,6 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
 	"net/http"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
@@ -22,29 +26,188 @@ type HASource interface {
 	Apply(changes map[string]haselect.Decision) error
 }
 
-// handleHADevices serves GET /api/v1/homeassistant/devices: the catalog of
-// Home Assistant devices with the usage of each entity. It needs view_devices.
-func handleHADevices(source HASource, configs *config.Manager, store *settings.Store) http.HandlerFunc {
+// maxHADeviceBodyBytes limits the body of a PUT on the device selection.
+const maxHADeviceBodyBytes = 1 << 20
+
+// haDeviceSelection is the body of PUT /api/v1/homeassistant/devices.
+type haDeviceSelection struct {
+	Devices       map[string]haselect.Decision `json:"devices"`
+	ReenableRules []string                     `json:"reenable_rules"`
+}
+
+// handleHADevices serves /api/v1/homeassistant/devices. GET returns the catalog
+// of Home Assistant devices with the usage of each entity and needs
+// view_devices. PUT saves the selection and switches off the rules that use an
+// entity that is no longer taken; it needs delete_device_discovery and CSRF.
+func handleHADevices(manager *auth.Manager, source HASource, configs *config.Manager, store *settings.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			methodNotAllowed(w, http.MethodGet)
-			return
+		switch r.Method {
+		case http.MethodGet:
+			listHADevices(w, r, source, configs, store)
+		case http.MethodPut:
+			saveHADevices(w, r, manager, source, configs)
+		default:
+			methodNotAllowed(w, http.MethodGet, http.MethodPut)
 		}
-		if !requireRoleIfUser(w, r, auth.RoleViewDevices, "view_forbidden", "error.view_forbidden", "Für diese Seite fehlt die Berechtigung zum Ansehen.") {
-			return
-		}
-		catalog, err := source.Catalog(r.Context())
-		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, "ha_unavailable", "Home Assistant antwortet nicht")
-			return
-		}
-		annotateUsage(&catalog, loadRuleDoc(configs), energyRoleLookup(store))
-		writeJSON(w, map[string]any{
-			"status":   source.Status(),
-			"may_edit": haMayEdit(r),
-			"catalog":  catalog,
-		})
 	}
+}
+
+// listHADevices answers the GET of handleHADevices.
+func listHADevices(w http.ResponseWriter, r *http.Request, source HASource, configs *config.Manager, store *settings.Store) {
+	if !requireRoleIfUser(w, r, auth.RoleViewDevices, "view_forbidden", "error.view_forbidden", "Für diese Seite fehlt die Berechtigung zum Ansehen.") {
+		return
+	}
+	catalog, err := source.Catalog(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "ha_unavailable", "Home Assistant antwortet nicht")
+		return
+	}
+	annotateUsage(&catalog, loadRuleDoc(configs), energyRoleLookup(store))
+	writeJSON(w, map[string]any{
+		"status":   source.Status(),
+		"may_edit": haMayEdit(r),
+		"catalog":  catalog,
+	})
+}
+
+// saveHADevices answers the PUT of handleHADevices. It saves the decisions,
+// then switches off the active rules that use an entity which is no longer
+// taken, and switches on the rules named in reenable_rules.
+func saveHADevices(w http.ResponseWriter, r *http.Request, manager *auth.Manager, source HASource, configs *config.Manager) {
+	if !requireDeviceMutation(w, r, manager, true, true) {
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHADeviceBodyBytes))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "Die Auswahl ist nicht lesbar")
+		return
+	}
+	var body haDeviceSelection
+	if err := json.Unmarshal(raw, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "Die Auswahl ist nicht lesbar")
+		return
+	}
+	if source.Status().Restarting {
+		writeError(w, http.StatusConflict, "ha_restarting", "Home Assistant startet neu, bitte versuche es gleich erneut")
+		return
+	}
+	catalog, err := source.Catalog(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "ha_unavailable", "Home Assistant antwortet nicht")
+		return
+	}
+	known := map[string]bool{}
+	for _, device := range catalog.Devices {
+		known[device.Key] = true
+	}
+	for key := range body.Devices {
+		if !known[key] {
+			writeErrorKey(w, http.StatusBadRequest, "unknown_device", "error.ha_unknown_device", nil, "Das Gerät ist in Home Assistant nicht bekannt")
+			return
+		}
+	}
+	if err := source.Apply(body.Devices); err != nil {
+		if errors.Is(err, haselect.ErrInvalid) {
+			writeError(w, http.StatusBadRequest, "invalid_selection", "Die Auswahl ist ungültig")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "selection_save_failed", "Die Auswahl konnte nicht gespeichert werden")
+		return
+	}
+	// The selection is saved now. Re-read the catalog to see which entities
+	// are taken after the save.
+	after, err := source.Catalog(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "ha_unavailable", "Die Auswahl ist gespeichert, Home Assistant antwortet aber nicht")
+		return
+	}
+	annotateUsage(&after, loadRuleDoc(configs), nil)
+	var untaken []string
+	for _, device := range after.Devices {
+		for _, entity := range device.Entities {
+			if entity.Taken {
+				continue
+			}
+			for _, use := range entity.Usage {
+				if use.Kind == "rule" {
+					untaken = append(untaken, use.ID)
+				}
+			}
+		}
+	}
+	disabled, err := setRulesEnabled(configs, untaken, false)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "rules_save_failed", "Die Automatisierungsregeln konnten nicht gespeichert werden")
+		return
+	}
+	reenabled, err := setRulesEnabled(configs, body.ReenableRules, true)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "rules_save_failed", "Die Automatisierungsregeln konnten nicht gespeichert werden")
+		return
+	}
+	writeJSON(w, map[string]any{
+		"summary":         source.Summary(),
+		"disabled_rules":  disabled,
+		"reenabled_rules": reenabled,
+	})
+}
+
+// setRulesEnabled sets the enabled flag of the rules with the given IDs and
+// returns the rules whose flag changed. The rule file is saved once, only when
+// something changed. The save reloads the rules itself, and a failed reload is
+// logged, not returned.
+func setRulesEnabled(configs *config.Manager, ids []string, enabled bool) ([]autolearn.RuleRef, error) {
+	changed := []autolearn.RuleRef{}
+	if len(ids) == 0 {
+		return changed, nil
+	}
+	if configs == nil {
+		return nil, errors.New("httpapi: no configuration manager for the rules")
+	}
+	raw, err := configs.Read("automation_rules")
+	if err != nil {
+		return nil, err
+	}
+	var root map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		return nil, err
+	}
+	wanted := map[string]bool{}
+	for _, id := range ids {
+		wanted[id] = true
+	}
+	rules, _ := root["rules"].([]any)
+	for _, item := range rules {
+		rule, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		id, _ := rule["id"].(string)
+		if !wanted[id] {
+			continue
+		}
+		if current, _ := rule["enabled"].(bool); current == enabled {
+			continue
+		}
+		rule["enabled"] = enabled
+		name, _ := rule["name"].(string)
+		changed = append(changed, autolearn.RuleRef{ID: id, Name: name})
+	}
+	if len(changed) == 0 {
+		return changed, nil
+	}
+	data, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	saved, err := configs.Save("automation_rules", append(data, '\n'))
+	if err != nil {
+		return nil, err
+	}
+	if saved.ReloadFailed {
+		log.Printf("httpapi: automation_rules reload after the device selection: %s", saved.ReloadError)
+	}
+	return changed, nil
 }
 
 // handleHADeviceSummary serves GET /api/v1/homeassistant/devices/summary from

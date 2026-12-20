@@ -131,11 +131,24 @@ func TestIgnoreWorksWithoutDiscoveryDelete(t *testing.T) {
 
 // fakeHASource stands in for the Home Assistant device source in the router tests.
 type fakeHASource struct {
-	catalog hasource.Catalog
+	catalog   hasource.Catalog
+	decisions map[string]haselect.Decision
 }
 
+// Catalog returns the catalog. An ignored device has no taken entity, as the
+// real source computes it from the saved decisions.
 func (f *fakeHASource) Catalog(context.Context) (hasource.Catalog, error) {
-	return f.catalog, nil
+	out := hasource.Catalog{Initialized: f.catalog.Initialized}
+	for _, device := range f.catalog.Devices {
+		device.Entities = append([]hasource.CatalogEntity(nil), device.Entities...)
+		if d, ok := f.decisions[device.Key]; ok && d.State == haselect.StateIgnored {
+			for i := range device.Entities {
+				device.Entities[i].Taken = false
+			}
+		}
+		out.Devices = append(out.Devices, device)
+	}
+	return out, nil
 }
 
 func (f *fakeHASource) Summary() hasource.Summary {
@@ -146,7 +159,13 @@ func (f *fakeHASource) Status() hasource.Status {
 	return hasource.Status{Connected: true}
 }
 
-func (f *fakeHASource) Apply(map[string]haselect.Decision) error {
+func (f *fakeHASource) Apply(changes map[string]haselect.Decision) error {
+	if f.decisions == nil {
+		f.decisions = map[string]haselect.Decision{}
+	}
+	for key, d := range changes {
+		f.decisions[key] = d
+	}
 	return nil
 }
 

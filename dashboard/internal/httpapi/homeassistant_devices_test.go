@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/auth"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/autolearn"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
@@ -41,6 +42,14 @@ func haDevicesFixture() hasource.Catalog {
 // Assistant), and an energy assignment of the grid meter.
 func haDevicesRouter(t *testing.T, source HASource) (http.Handler, *auth.Manager) {
 	t.Helper()
+	router, manager, _ := haDevicesRouterDir(t, source)
+	return router, manager
+}
+
+// haDevicesRouterDir is haDevicesRouter and also returns the config directory,
+// so a test can read the rule file that the handler saves.
+func haDevicesRouterDir(t *testing.T, source HASource) (http.Handler, *auth.Manager, string) {
+	t.Helper()
 	dir := t.TempDir()
 	manager, err := auth.NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
 	if err != nil {
@@ -65,7 +74,7 @@ func haDevicesRouter(t *testing.T, source HASource) (http.Handler, *auth.Manager
 	set := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"})
 	router := NewAuthenticatedRouter(registry.New(), config.NewManager(dir), store, nil, nil, nil, nil, nil,
 		RouterDependencies{Auth: manager, FeatureSet: set, HASource: source})
-	return router, manager
+	return router, manager, dir
 }
 
 func TestHADevicesGetNeedsViewDevices(t *testing.T) {
@@ -156,5 +165,128 @@ func TestHomeAssistantReportsSource(t *testing.T) {
 				t.Fatalf("selection present %v, want %v", hasSelection, tc.selection)
 			}
 		})
+	}
+}
+
+// ruleEnabledIn reads the rule file in dir and returns the enabled flag of the
+// rule with the given ID.
+func ruleEnabledIn(t *testing.T, dir, id string) bool {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "automation_rules.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root struct {
+		Rules []struct {
+			ID      string `json:"id"`
+			Enabled bool   `json:"enabled"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal(raw, &root); err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range root.Rules {
+		if rule.ID == id {
+			return rule.Enabled
+		}
+	}
+	t.Fatalf("rule %s not in the rule file", id)
+	return false
+}
+
+func TestHADevicesPutNeedsRightAndCSRF(t *testing.T) {
+	router, manager, dir := haDevicesRouterDir(t, &fakeHASource{catalog: haDevicesFixture()})
+	body := `{"devices":{"ha:wp":{"state":"ignored"}}}`
+	path := "/api/v1/homeassistant/devices"
+
+	cookie, csrf := loginWithRoles(t, router, manager, "nora", []string{auth.RoleViewDevices})
+	recorder := usersCall(router, http.MethodPut, path, body, cookie, csrf, true)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("PUT with view_devices only: status %d, want 403: %s", recorder.Code, recorder.Body.String())
+	}
+
+	cookie, csrf = loginWithRoles(t, router, manager, "olaf", []string{auth.RoleViewDevices, auth.RoleDeleteDeviceDiscovery})
+	recorder = usersCall(router, http.MethodPut, path, body, cookie, "", true)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("PUT without CSRF token: status %d, want 403: %s", recorder.Code, recorder.Body.String())
+	}
+	if !ruleEnabledIn(t, dir, "r1") {
+		t.Fatal("a refused PUT switched rule r1 off")
+	}
+}
+
+func TestHADevicesPutDisablesRules(t *testing.T) {
+	router, manager, dir := haDevicesRouterDir(t, &fakeHASource{catalog: haDevicesFixture()})
+	cookie, csrf := loginWithRoles(t, router, manager, "olaf", []string{auth.RoleViewDevices, auth.RoleDeleteDeviceDiscovery})
+
+	recorder := usersCall(router, http.MethodPut, "/api/v1/homeassistant/devices",
+		`{"devices":{"ha:wp":{"state":"ignored"}}}`, cookie, csrf, true)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var answer struct {
+		DisabledRules  []autolearn.RuleRef `json:"disabled_rules"`
+		ReenabledRules []autolearn.RuleRef `json:"reenabled_rules"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	want := []autolearn.RuleRef{{ID: "r1", Name: "Wärmepumpe sperren"}}
+	if !reflect.DeepEqual(answer.DisabledRules, want) {
+		t.Fatalf("disabled_rules %+v, want %+v", answer.DisabledRules, want)
+	}
+	if ruleEnabledIn(t, dir, "r1") {
+		t.Fatal("rule r1 is still enabled")
+	}
+	if !ruleEnabledIn(t, dir, "r2") {
+		t.Fatal("rule r2 was changed")
+	}
+}
+
+func TestHADevicesPutReenablesRules(t *testing.T) {
+	router, manager, dir := haDevicesRouterDir(t, &fakeHASource{catalog: haDevicesFixture()})
+	cookie, csrf := loginWithRoles(t, router, manager, "olaf", []string{auth.RoleViewDevices, auth.RoleDeleteDeviceDiscovery})
+	path := "/api/v1/homeassistant/devices"
+
+	if recorder := usersCall(router, http.MethodPut, path, `{"devices":{"ha:wp":{"state":"ignored"}}}`, cookie, csrf, true); recorder.Code != http.StatusOK {
+		t.Fatalf("switch off: status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	recorder := usersCall(router, http.MethodPut, path,
+		`{"devices":{"ha:wp":{"state":"taken"}},"reenable_rules":["r1"]}`, cookie, csrf, true)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var answer struct {
+		ReenabledRules []autolearn.RuleRef `json:"reenabled_rules"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	want := []autolearn.RuleRef{{ID: "r1", Name: "Wärmepumpe sperren"}}
+	if !reflect.DeepEqual(answer.ReenabledRules, want) {
+		t.Fatalf("reenabled_rules %+v, want %+v", answer.ReenabledRules, want)
+	}
+	if !ruleEnabledIn(t, dir, "r1") {
+		t.Fatal("rule r1 is still disabled")
+	}
+}
+
+func TestHADevicesPutUnknownKey(t *testing.T) {
+	router, manager, _ := haDevicesRouterDir(t, &fakeHASource{catalog: haDevicesFixture()})
+	cookie, csrf := loginWithRoles(t, router, manager, "olaf", []string{auth.RoleViewDevices, auth.RoleDeleteDeviceDiscovery})
+
+	recorder := usersCall(router, http.MethodPut, "/api/v1/homeassistant/devices",
+		`{"devices":{"ha:unbekannt":{"state":"taken"}}}`, cookie, csrf, true)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status %d, want 400: %s", recorder.Code, recorder.Body.String())
+	}
+	var answer struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer.Code != "unknown_device" {
+		t.Fatalf("code %q, want unknown_device", answer.Code)
 	}
 }
