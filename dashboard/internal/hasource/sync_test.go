@@ -96,3 +96,25 @@ func TestMergeAddChangeRemove(t *testing.T) {
 		t.Fatalf("removed state still present")
 	}
 }
+
+func TestMergeIgnoresChangeForUnknownEntity(t *testing.T) {
+	states := map[string]State{}
+	event := json.RawMessage(`{"c": {"ghost": {"+": {"s": "9"}}}}`)
+	changed, removed, err := Merge(states, event)
+	if err != nil {
+		t.Fatalf("Merge: %v", err)
+	}
+	if len(changed) != 0 || len(removed) != 0 {
+		t.Fatalf("changed=%v removed=%v, want none", changed, removed)
+	}
+	if _, ok := states["ghost"]; ok {
+		t.Fatalf("change for unknown entity created a state: %#v", states["ghost"])
+	}
+}
+
+func TestMergeNilMapIsError(t *testing.T) {
+	changed, removed, err := Merge(nil, json.RawMessage(`{"a": {"x": {"s": "1"}}}`))
+	if err == nil {
+		t.Fatalf("Merge on nil map: no error, changed=%v removed=%v", changed, removed)
+	}
+}

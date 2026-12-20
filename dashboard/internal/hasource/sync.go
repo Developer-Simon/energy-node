@@ -143,12 +143,16 @@ type attrRemoval struct {
 }
 
 // Merge applies one subscribe_entities event to states, which it changes in
-// place. It returns the sorted entity_ids that were added or changed and the
+// place. Changes for entities that are not in states are ignored. A nil
+// states map is an error. It returns the sorted entity_ids that were added or changed and the
 // sorted entity_ids that were removed.
 func Merge(states map[string]State, event json.RawMessage) (changed, removed []string, err error) {
 	var ev mergeEvent
 	if err := json.Unmarshal(event, &ev); err != nil {
 		return nil, nil, fmt.Errorf("hasource: state event: %w", err)
+	}
+	if states == nil {
+		return nil, nil, fmt.Errorf("hasource: state event: nil state map")
 	}
 	changedSet := map[string]bool{}
 	for id, add := range ev.Added {
@@ -156,9 +160,11 @@ func Merge(states map[string]State, event json.RawMessage) (changed, removed []s
 		changedSet[id] = true
 	}
 	for id, change := range ev.Changed {
+		// A change for an entity we never received a state for cannot be
+		// applied to anything. Ignore it rather than invent an empty state.
 		st, ok := states[id]
 		if !ok {
-			st = State{EntityID: id}
+			continue
 		}
 		attrs := copyAttributes(st.Attributes)
 		if change.Plus != nil {
