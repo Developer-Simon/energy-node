@@ -3642,7 +3642,7 @@
   "ha_select.hint.new.text": "The devices are only read once you decide.",
   "ha_select.hits": "{n} matches",
   "ha_select.ignore_all": "Ignore all",
-  "ha_select.intro_first": "Choose which devices Energy Node reads. Devices that measure power, energy or current, and batteries with a state of charge, are suggested and already ticked. Energy Node reads nothing before you apply.",
+  "ha_select.intro_first": "Choose which devices Energy Node reads. Devices that measure power, energy or current are suggested and already ticked. Energy Node reads nothing before you apply.",
   "ha_select.line.entities": "Entities changed",
   "ha_select.line.stop": "no longer take",
   "ha_select.line.take": "take",

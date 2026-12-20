@@ -3642,7 +3642,7 @@
   "ha_select.hint.new.text": "Die Geräte werden erst gelesen, wenn du entscheidest.",
   "ha_select.hits": "{n} Treffer",
   "ha_select.ignore_all": "Alle ignorieren",
-  "ha_select.intro_first": "Wähle, welche Geräte Energy Node liest. Vorgeschlagen und schon angehakt sind Geräte, die Leistung, Energie oder Strom messen, und Speicher mit Ladezustand. Vor dem Übernehmen liest Energy Node nichts.",
+  "ha_select.intro_first": "Wähle, welche Geräte Energy Node liest. Vorgeschlagen und schon angehakt sind Geräte, die Leistung, Energie oder Strom messen. Vor dem Übernehmen liest Energy Node nichts.",
   "ha_select.line.entities": "Entitäten geändert",
   "ha_select.line.stop": "nicht mehr übernehmen",
   "ha_select.line.take": "übernehmen",
