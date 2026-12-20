@@ -141,7 +141,7 @@ test('warn bei abgewaehltem Geraet mit Regel', () => {
   const ch = M.changes(c, work);
   const hp = ch.find(x => x.key === 'd:hp');
   assert.deepEqual({ from: hp.from, to: hp.to, warn: hp.warn }, { from: 'taken', to: 'ignored', warn: true });
-  assert.deepEqual(M.summaryText(ch), { take: 1, ignore: 1, partial: 0 });
+  assert.deepEqual(M.summaryText(ch, c, work), { take: 1, ignore: 2, partial: 0 });
 });
 
 test('nur echte Unterschiede in changes', () => {
@@ -152,10 +152,20 @@ test('nur echte Unterschiede in changes', () => {
   M.bulk(work, [c.devices[2], c.devices[3]], true);
   const ch = M.changes(c, work);
   assert.deepEqual(ch.map(x => [x.key, x.from, x.to]), [['d:lamp', 'ignored', 'taken'], ['d:balk', 'ignored', 'taken']]);
-  assert.deepEqual(M.summaryText(ch), { take: 2, ignore: 0, partial: 0 });
+  assert.deepEqual(M.summaryText(ch, c, work), { take: 2, ignore: 1, partial: 0 });
   M.bulk(work, c.devices, false);
   assert.equal(work['d:lamp'].on, false);
   assert.deepEqual(work['d:lamp'].off, []);
+});
+
+test('Ersteinrichtung: nicht angehakte Geraete zaehlen in der Zusammenfassung als ignoriert', () => {
+  const c = firstCatalog();
+  const work = M.initialWork(c);
+  // Vorschlaege an: Stromzaehler, Waermepumpe, Balkonkraftwerk. Lampe und Bewegungsmelder aus.
+  assert.deepEqual(M.summaryText(M.changes(c, work), c, work), { take: 3, ignore: 2, partial: 0 });
+  // Gruppen zaehlen nur, wenn sie angehakt sind.
+  M.toggleDevice(work, c.devices[5], true);
+  assert.deepEqual(M.summaryText(M.changes(c, work), c, work), { take: 4, ignore: 2, partial: 0 });
 });
 
 test('undoRequest stellt den Stand vor dem PUT her und schaltet Regeln wieder ein', () => {

@@ -296,7 +296,7 @@
       return t('ha_select.restarting', { time });
     },
     summaryText() {
-      const parts = window.HASelectModel.summaryText(this.changes());
+      const parts = window.HASelectModel.summaryText(this.changes(), this.catalog, this.work);
       const out = [];
       if (parts.take) out.push(t('ha_select.summary.take', { n: parts.take }));
       if (parts.ignore) out.push(t('ha_select.summary.ignore', { n: parts.ignore }));

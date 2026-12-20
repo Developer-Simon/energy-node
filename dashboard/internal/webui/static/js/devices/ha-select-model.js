@@ -204,10 +204,16 @@
   }
 
   // Zaehlung fuer den Text unter dem Dialog. partial zaehlt Geraete mit abgewaehlten Entitaeten.
-  function summaryText(list) {
+  // Neue Geraete, die nicht angehakt sind, zaehlen als ignoriert, auch ohne Aenderung in changes.
+  // Gruppen zaehlen nur, wenn sie angehakt sind.
+  function summaryText(list, catalog, work) {
+    const listed = new Set(list.map(c => c.key));
+    const unticked = catalog
+      ? catalog.devices.filter(d => !d.group && isFresh(catalog, d) && !listed.has(d.key) && !(work && work[d.key] && work[d.key].on)).length
+      : 0;
     return {
       take: list.filter(c => c.to === 'taken' && c.from !== 'taken').length,
-      ignore: list.filter(c => c.to === 'ignored').length,
+      ignore: list.filter(c => c.to === 'ignored').length + unticked,
       partial: list.filter(c => c.partial).length,
     };
   }
