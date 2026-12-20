@@ -482,7 +482,12 @@ func (s *Server) Restart(d time.Duration) {
 	for c := range s.clients {
 		_ = c.ws.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(time.Second))
 		c.stop()
-		c.ws.Close()
+		// Closing the socket at once can reset the connection while the close
+		// frame is still on its way, and the client then sees 1006 instead of
+		// 1000. The client answers the frame, the connection ends by itself,
+		// the timer only catches a client that never reads.
+		ws := c.ws
+		time.AfterFunc(500*time.Millisecond, func() { ws.Close() })
 	}
 }
 

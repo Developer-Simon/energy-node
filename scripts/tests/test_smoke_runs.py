@@ -26,7 +26,7 @@ def laeufe() -> dict[str, list[str]]:
 def test_every_group_runs_exactly_where_expected():
     found = laeufe()
     assert {name: found.get(name) for name in TEILE} == TEILE
-    assert set(found) == set(TEILE) | {"ohne-dienste", "bilanz", "seed", "falsches-passwort", "austausch"}
+    assert set(found) == set(TEILE) | {"ohne-dienste", "bilanz", "seed", "falsches-passwort", "austausch", "ha-quelle"}
 
 
 def test_every_group_of_gruppe_is_in_a_run():
