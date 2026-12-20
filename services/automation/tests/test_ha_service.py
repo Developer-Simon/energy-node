@@ -88,13 +88,21 @@ def test_selection_message_reaches_ha_source():
     service = _ha_service()
     service.client = FakeClient()
 
-    service._process_message(service.client, automation.HA_SELECTION_TOPIC, '["switch.b", "sensor.a"]')
+    service._process_message(service.client, automation.HA_SELECTION_TOPIC,
+                             '{"entity_ids": ["switch.b", "sensor.a"]}')
 
     assert service.ha_source.selections == [["switch.b", "sensor.a"]]
     assert "outstation/energy_node/ha/selection" not in service.topic_values
 
 
-@pytest.mark.parametrize("payload", ["kein json", '{"entity_ids": []}', "[1, 2]", '["a", 3]'])
+@pytest.mark.parametrize("payload", [
+    "kein json",
+    '["switch.b", "sensor.a"]',
+    '{"entities": ["switch.b"]}',
+    '{"entity_ids": "switch.b"}',
+    '{"entity_ids": ["switch.b", 3]}',
+    '{"entity_ids": [1, 2]}',
+])
 def test_bad_selection_message_is_ignored(payload, caplog):
     service = _ha_service()
     service.client = FakeClient()

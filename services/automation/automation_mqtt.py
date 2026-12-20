@@ -2206,16 +2206,18 @@ class AutomationService:
         self.topic_seen_at[topic] = time.time()
 
     def _apply_ha_selection(self, payload: str) -> None:
-        """Uebernimmt die Liste der Entity-IDs, die Home Assistant freigegeben hat.
-        Alles andere als eine Liste von Texten wird verworfen."""
+        """Uebernimmt die Entity-IDs, die Home Assistant freigegeben hat.
+        Erwartet wird das Objekt {"entity_ids": [...]} mit Texten. Alles
+        andere wird verworfen."""
         if self.ha_source is None:
             return
         try:
-            entity_ids = json.loads(payload)
+            data = json.loads(payload)
         except (TypeError, ValueError):
-            entity_ids = None
+            data = None
+        entity_ids = data.get("entity_ids") if isinstance(data, dict) else None
         if not isinstance(entity_ids, list) or not all(isinstance(e, str) for e in entity_ids):
-            LOG.warning("Home-Assistant-Auswahl ist keine Liste von Texten, nichts geaendert")
+            LOG.warning("Home-Assistant-Auswahl ist kein Objekt mit entity_ids aus Texten, nichts geaendert")
             return
         self.ha_source.set_selection(entity_ids)
 
