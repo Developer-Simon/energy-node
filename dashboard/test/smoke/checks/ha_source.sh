@@ -34,15 +34,24 @@ checks_ha_source() {
     "data['summary']['initialized'] is False and data['summary']['new'] > 0" \
     "$summary"
 
-  # 2. Alle vorgeschlagenen Geraete als belegt speichern. Die Anzahl kommt aus dem Katalog.
+  # 2. Jedes Geraet ohne Gruppe entscheiden, wie der Dialog beim ersten Einrichten: die vorgeschlagenen
+  # als belegt, die uebrigen als ignoriert. Gruppen werden nicht gesendet. Die Anzahl kommt aus dem Katalog.
   local body count
   body="$(api "$BASE/api/v1/homeassistant/devices" | python3 -c '
 import json, sys
 catalog = json.load(sys.stdin)["catalog"]
-keys = [d["key"] for d in catalog["devices"] if d.get("suggested")]
-print(json.dumps({"devices": {k: {"state": "taken"} for k in keys}, "reenable_rules": []}))
+devices = {}
+for d in catalog["devices"]:
+    if d.get("group"):
+        continue
+    devices[d["key"]] = {"state": "taken" if d.get("suggested") else "ignored"}
+print(json.dumps({"devices": devices, "reenable_rules": []}))
 ')"
-  count="$(printf '%s' "$body" | python3 -c 'import json, sys; print(len(json.load(sys.stdin)["devices"]))')"
+  count="$(printf '%s' "$body" | python3 -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"]
+print(sum(1 for v in devices.values() if v["state"] == "taken"))
+')"
   if [[ -z "$count" || "$count" == 0 ]]; then
     echo "  FEHL Auswahl: der Katalog schlaegt kein Geraet vor"; FAILED=1
   else
@@ -55,6 +64,8 @@ print(json.dumps({"devices": {k: {"state": "taken"} for k in keys}, "reenable_ru
     else
       check "Summary zeigt alle vorgeschlagenen Geraete als belegt" \
         "data['summary']['taken'] == $count" "$summary"
+      check "Keine Entscheidung mehr offen" \
+        "data['summary']['new'] == 0" "$summary"
     fi
   fi
 
@@ -104,15 +115,13 @@ print(switches[0]["entity_id"] if switches else "")
     poll_check "Nach dem Neustart wieder verbunden" "data['status']['connected'] is True" "$summary" 15
   fi
 
-  # 6. Drei spaeter dazukommende Geraete des Fakes erscheinen als neu. Der Zaehler "neu" zaehlt
-  # alle unentschiedenen Geraete (nicht nur die drei), daher wird der Stand vorher gemerkt.
-  local neu_vorher
-  neu_vorher="$(api "$summary" | python3 -c 'import json, sys; print(json.load(sys.stdin)["summary"]["new"])')"
+  # 6. Drei spaeter dazukommende Geraete des Fakes erscheinen als neu. Nach der Auswahl oben ist der
+  # Zaehler "neu" vorher null, daher genau drei.
   code="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST "$ha/control/add-later")"
   if [[ "$code" != "204" ]]; then
     echo "  FEHL Spaeter-Geraete des Fake-HA (HTTP $code)"; FAILED=1
   else
-    poll_check "Drei neue Geraete nach add-later" "data['summary']['new'] == $((neu_vorher + 3))" "$summary" 10
+    poll_check "Drei neue Geraete nach add-later" "data['summary']['new'] == 3" "$summary" 10
   fi
 }
 
