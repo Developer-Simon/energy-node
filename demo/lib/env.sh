@@ -532,6 +532,7 @@ env_start_console() {
   fi
   if [[ "${FORM_TAB:-0}" == "1" ]]; then
     args+=(--form-state "$WORK/form-current" --form-request "$WORK/form-request")
+    args+=(--source-state "$WORK/source-current" --source-request "$WORK/source-request")
   fi
   args+=(--storage-dir "$WORK/storage" --performance-state "$WORK/fake-performance.json"
          --automation-rules "$WORK/devices/automation_rules.json" --data-dir "$WORK/data"
@@ -562,6 +563,21 @@ env_start_example_services() {
     > "$WORK/apsystems.log" 2>&1 &
   APSYSTEMS_PID=$!
   env_track "$APSYSTEMS_PID"
+}
+
+# Startet den Ingress-Proxy auf INGRESS_PORT vor dem Dashboard (Log: $WORK/ingress-proxy.log).
+# Das Ziel ist immer 127.0.0.1: das Dashboard in der Form addon nimmt nur Anfragen von dort an.
+env_start_ingress_proxy() {
+  local scheme=http
+  [[ "${HTTPS:-0}" == "1" ]] && scheme=https
+  python3 "$DEMO_DIR/ingress_proxy.py" --listen "$INGRESS_PORT" \
+    --upstream "$scheme://127.0.0.1:$HTTP_PORT" > "$WORK/ingress-proxy.log" 2>&1 &
+  local pid=$!
+  env_track "$pid"
+  sleep 1
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "Warnung: Ingress-Proxy ist nicht gestartet (Log: $WORK/ingress-proxy.log)" >&2
+  fi
 }
 
 # Startet den Automationsdienst (Logs: $WORK/automation.log). Er liest config.json wie die
