@@ -1377,3 +1377,14 @@ test('ein Fehler beim Senden stellt den eingetippten Entwurf wieder her', async 
   assert.equal(panel.controlStatus(e).tone, 'error');
   assert.equal(panel.controlValue(e), 'zz');
 });
+
+test('entityLabel nennt bei Home-Assistant-Entitaeten nur den Namen, sonst Name und ID', () => {
+  const panel = createDevicesPanel();
+  panel.deviceDetail = { name: 'x', entities: [
+    entity({ unique_id: 'ha/0123abcd', name: 'Battery Power', object_id: 'sensor.battery_power' }),
+    entity({ unique_id: 'shelly_power', name: 'Leistung', object_id: 'power' }),
+  ] };
+  assert.equal(panel.entityLabel('ha/0123abcd'), 'Battery Power');
+  assert.equal(panel.entityLabel('shelly_power'), 'Leistung (shelly_power)');
+  assert.equal(panel.entityLabel('unbekannt'), 'unbekannt');
+});

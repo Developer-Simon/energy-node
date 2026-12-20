@@ -1,5 +1,6 @@
 version,date,asset,v,note
 v0.12.7-pre.27,2026-12-20,css/ha-select.css,1,
+v0.12.7-pre.27,2026-12-20,js/devices/device-modal.js,9,
 v0.12.7-pre.27,2026-12-20,js/devices/ha-select-model.js,1,
 v0.12.7-pre.27,2026-12-20,js/devices/ha-select.js,1,
 v0.12.7-pre.27,2026-12-20,js/onboarding/onboarding-actions.js,7,

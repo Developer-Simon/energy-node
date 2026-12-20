@@ -414,6 +414,8 @@
     entityLabel(entityID) {
       const entity = (this.deviceDetail?.entities || []).find(item => item.unique_id === entityID);
       if (!entity) return entityID;
+      // IDs of Home Assistant entities are opaque hashes, the name is enough.
+      if (entityID.startsWith('ha/')) return entity.name || entity.object_id;
       return `${entity.name || entity.object_id} (${entityID})`;
     },
 

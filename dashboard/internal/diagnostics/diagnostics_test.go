@@ -598,3 +598,21 @@ func TestStorageDriveMissingWarningWhileOnFallback(t *testing.T) {
 		t.Fatalf("drive in use still raises %d warnings", len(warnings))
 	}
 }
+
+func TestHomeAssistantEntitiesAreExemptFromMQTTRules(t *testing.T) {
+	now := time.Now().UTC()
+	device := registry.DeviceView{
+		ID: "ha/dev1",
+		Entities: []registry.EntityView{
+			{UniqueID: "ha/e1", Component: "sensor", StateTopic: "ha/sensor.x", DiscoveryTopic: "ha/sensor.x/config", DiscoverySource: "ha", HasValue: true, LastSeen: now.Add(-24 * time.Hour)},
+			{UniqueID: "mqtt1", Component: "sensor", StateTopic: "state/x", DiscoveryTopic: "homeassistant/sensor/d/x/config", HasValue: true, LastSeen: now.Add(-24 * time.Hour)},
+		},
+	}
+	ctx := Context{Now: now, NoStateUpdateAfter: time.Minute}
+	for _, rule := range []DiagnosticRule{DiscoveryRetainedRule{}, NoStateUpdateRule{}} {
+		warnings := rule.Evaluate(device, ctx)
+		if len(warnings) != 1 || warnings[0].EntityID != "mqtt1" {
+			t.Fatalf("%s warned for %#v, want only the MQTT entity", rule.RuleID(), warnings)
+		}
+	}
+}
