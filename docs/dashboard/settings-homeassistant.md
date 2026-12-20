@@ -43,13 +43,17 @@ On the Pi, the card pairs the companion with the dashboard:
 
 On the add-on, the card shows two facts instead of the pairing:
 
-- **Device source** says that the devices come from MQTT.
+- **Device source** says where the devices come from, either *Devices that report
+  over MQTT* or *Devices from Home Assistant*. With Home Assistant, the line counts
+  the taken devices, and **Select devices** opens the dialog described under
+  [Devices from Home Assistant](devices.md#devices-from-home-assistant).
 - **Broker** shows the host, the port and the user of the broker. Home Assistant
   supplies these login details from the Mosquitto add-on on every start, so they
-  cannot be changed here.
+  cannot be changed here. The broker line appears only with the MQTT source.
 
-The add-on only receives devices that report over MQTT in this version. Devices
-from other Home Assistant integrations are not yet part of it.
+With the MQTT source, the add-on only receives devices that report over MQTT.
+Devices from other Home Assistant integrations need the source *Devices from Home
+Assistant*.
 
 ### Uses the connection
 
