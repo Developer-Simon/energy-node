@@ -23,7 +23,8 @@
 # Lauf austausch: Form addon mit Quell-Broker (Demo plus fremder Knoten aus
 #   fixtures/fremder-node.json) und zweitem Broker fuer den Austausch.
 # Lauf ha-quelle: Form addon, Geraete aus einem Fake-Home-Assistant (fakeha, Haus aus
-#   fixtures/ha/haus.json) statt aus MQTT-Discovery. Prueft checks/ha_source.sh.
+#   fixtures/ha/haus.json) statt aus MQTT-Discovery. Prueft checks/ha_source.sh und
+#   checks/ha_automation.sh (Automationsdienst schaltet ueber das Fake-HA).
 
 set -uo pipefail
 
@@ -60,6 +61,8 @@ source "$SMOKE_DIR/checks/monitoring.sh"
 source "$SMOKE_DIR/checks/exchange.sh"
 # shellcheck source=dashboard/test/smoke/checks/ha_source.sh
 source "$SMOKE_DIR/checks/ha_source.sh"
+# shellcheck source=dashboard/test/smoke/checks/ha_automation.sh
+source "$SMOKE_DIR/checks/ha_automation.sh"
 
 # Smoke-Ports. Die Demo nutzt 182xx, der Smoke-Test 181xx.
 HTTP_PORT="${DASHBOARD_SMOKE_PORT:-18100}"
@@ -103,7 +106,7 @@ gruppen_fuer() {
     seed) echo "onboarding_seed" ;;
     falsches-passwort) echo "mqtt_falsch" ;;
     austausch) echo "exchange" ;;
-    ha-quelle) echo "ha_source" ;;
+    ha-quelle) echo "ha_source ha_automation" ;;
     *) return 1 ;;
   esac
 }
@@ -132,6 +135,7 @@ setze_grundstand() {
   EXCHANGE_BROKER_CONTROL_PORT=""
   FAKE_HA_PORT=""
   DEVICE_SOURCE=""
+  AUTOMATION=0
   unset ENERGY_NODE_HA_URL SUPERVISOR_TOKEN
 }
 
@@ -167,6 +171,7 @@ konfiguriere_ha_quelle() {
   setze_demo_quellen
   FORM=addon
   DEVICE_SOURCE=ha
+  AUTOMATION=1
   FAKE_HA_PORT="$HA_SMOKE_PORT"
   export ENERGY_NODE_HA_URL="ws://127.0.0.1:$FAKE_HA_PORT/core/websocket"
   export SUPERVISOR_TOKEN=fake-token
@@ -247,6 +252,7 @@ gruppe() {
     monitoring) checks_monitoring ;;
     exchange) checks_exchange ;;
     ha_source) checks_ha_source ;;
+    ha_automation) checks_ha_automation ;;
     *)
       echo "FEHLER: unbekannte Gruppe $1" >&2
       return 1
@@ -279,6 +285,9 @@ starte_und_pruefe() {
     echo "FEHLER: Admin-Anmeldung fehlgeschlagen" >&2
     return 1
   }
+  if [[ "${AUTOMATION:-0}" == "1" ]]; then
+    env_start_automation
+  fi
   env_start_fake_companion
   env_start_console
 

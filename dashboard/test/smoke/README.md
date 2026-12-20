@@ -42,7 +42,7 @@ use makes the run fail, and the script leaves the process that holds it alone.
 | `seed` | The demo sources, plus an installer `onboarding-seed.json` next to `auth.pw` before the start | `onboarding_seed` |
 | `falsches-passwort` | The demo sources, but the MQTT password of the dashboard is wrong. The fake broker accepts only the right one (`--login`) and rejects the connection | `mqtt_falsch` |
 | `austausch` | Form `addon` with an exchange section. The source broker carries the demo fixture plus the foreign node `fixtures/fremder-node.json` (merged into `.run/austausch-quelle.json`), the second broker on its own port is empty | `exchange` |
-| `ha-quelle` | Form `addon` with `device_source: ha`. A fake Home Assistant (`fakeha`) serves the house `fixtures/ha/haus.json` on its own port, the MQTT broker stays for the exchange | `ha_source` |
+| `ha-quelle` | Form `addon` with `device_source: ha`. A fake Home Assistant (`fakeha`) serves the house `fixtures/ha/haus.json` on its own port, the MQTT broker stays for the exchange, and the automation service runs against the fake | `ha_source`, `ha_automation` |
 
 Why each run exists:
 
@@ -71,6 +71,14 @@ Why each run exists:
   recovers, and three devices added later raise the count of undecided devices
   by three. The control routes of the fake are `POST /control/restart`,
   `POST /control/add-later` and `GET /control/calls`.
+  `ha_automation` runs the automation service (`env_start_automation`, log
+  `automation.log`) after the login. It writes a rule document through
+  `PUT /api/v1/configurations/automation_rules`: a rule for a taken switch and
+  one for an ignored switch, both on the same taken sensor. The taken switch must
+  get a `turn_on` call, the ignored one none, its rule reports `ha_not_taken`, and
+  after a restart of the fake (5 s) the taken switch gets a new `turn_on`. The
+  rules use the cooldown and hold minimum that the validator demands for a publish
+  action, which is `publish_min_interval_s` (5 s).
 
 The check groups are the functions in `checks/`. Each group sets `FAILED=1` on
 an error and continues, so one run reports all its failures.
