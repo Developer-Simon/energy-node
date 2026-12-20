@@ -1,0 +1,124 @@
+{{define "ha-select-dialog"}}
+<dialog id="ha-select-dialog" class="app-modal hs-dlg" data-tour="ha-select-dialog" aria-labelledby="hs-title" x-data="haSelectDialog()" x-ref="dlg" x-on:cancel.prevent="close(false)" x-on:click="if ($event.target === $el) close(false)">
+  <div class="hs-form" x-bind:class="{ 'hs-has-dock': bar() }">
+    <header class="hs-head">
+      <div>
+        <h2 class="app-modal-title" id="hs-title">{{t "ha_select.title"}}</h2>
+        <p class="hs-count" x-show="loaded" x-text="headCount()"></p>
+      </div>
+      <button type="button" class="hs-x" aria-label="{{t "ha_select.close"}}" x-on:click="close(false)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+
+    <p class="hs-intro" x-show="loaded && first()">{{t "ha_select.intro_first"}}</p>
+    <p class="hs-banner hs-banner--warn" x-show="restarting()" x-text="restartText()"></p>
+    <p class="hs-banner" x-show="loaded && !mayEdit && !restarting()">{{t "ha_select.view_only"}}</p>
+    <p class="hs-banner hs-banner--warn" x-show="error" x-text="error"></p>
+    <p class="hs-banner" x-show="loading && !loaded">{{t "ha_select.loading"}}</p>
+
+    <label class="device-picker-search hs-search" x-show="loaded">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+      <input type="search" x-model="query" placeholder="{{t "ha_select.search_placeholder"}}" aria-label="{{t "ha_select.search_label"}}" autocomplete="off">
+    </label>
+    <div class="device-picker-filters hs-filters" role="radiogroup" aria-label="{{t "ha_select.filter_label"}}" x-show="loaded">
+      <template x-for="c in chips()" x-bind:key="c.key">
+        <button type="button" class="device-picker-chip" role="radio" x-bind:class="{ 'is-active': filter === c.key }" x-bind:aria-checked="filter === c.key ? 'true' : 'false'" x-on:click="filter = c.key" x-text="c.label"></button>
+      </template>
+    </div>
+    <div class="hs-bulk" x-show="loaded && narrowed() && canEdit() && hits().length">
+      <span x-text="hitsText()"></span>
+      <button type="button" class="hs-textbtn" x-on:click="bulk(true)">{{t "ha_select.take_all"}}</button>
+      <button type="button" class="hs-textbtn" x-on:click="bulk(false)">{{t "ha_select.ignore_all"}}</button>
+    </div>
+
+    <div class="hs-list" x-show="loaded" x-bind:class="{ 'hs-locked': !canEdit() }">
+      <template x-for="sec in sections()" x-bind:key="sec.key">
+        <section class="hs-sec">
+          <div class="hs-sec-head"><h3 x-text="sec.label"></h3></div>
+          <template x-for="d in sec.items" x-bind:key="d.key">
+            <div class="hs-row" x-bind:class="{ 'hs-on': isOn(d), 'hs-open': openRows[d.key] }">
+              <div class="hs-line">
+                <label class="hs-check" x-bind:title="checkTitle(d)">
+                  <input type="checkbox" x-bind:checked="isOn(d)" x-effect="$el.indeterminate = tri(d) === 'mixed'" x-bind:disabled="!canEdit()" x-on:change="toggleDevice(d, $event.target.checked)" x-bind:aria-label="checkLabel(d)">
+                  <span class="hs-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="hs-tick" pathLength="1" d="m5 12.5 4.5 4.5L19 7.5"/><path class="hs-dash" pathLength="1" d="M6 12h12"/></svg></span>
+                </label>
+                <button type="button" class="hs-main" x-on:click="expand(d)" x-bind:aria-expanded="openRows[d.key] ? 'true' : 'false'">
+                  <span class="device-picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use x-bind:href="iconRef(d)"></use></svg></span>
+                  <span class="hs-text">
+                    <span class="hs-name">
+                      <span x-text="d.name"></span>
+                      <span class="hs-badge hs-badge--new" x-show="isNew(d)">{{t "ha_select.badge.new"}}</span>
+                      <span class="hs-badge" x-show="d.suggested">{{t "ha_select.badge.suggested"}}</span>
+                      <span class="hs-badge hs-badge--muted" x-show="d.service">{{t "ha_select.badge.service"}}</span>
+                    </span>
+                    <span class="hs-sub" x-text="sub(d)"></span>
+                    <span class="hs-use" x-show="usageText(d)" x-text="usageText(d)"></span>
+                  </span>
+                  <span class="hs-val" x-text="lead(d)"></span>
+                  <svg class="hs-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                </button>
+              </div>
+              <div class="hs-more">
+                <div class="hs-more-clip">
+                  <ul class="hs-ents" x-bind:inert="!openRows[d.key]">
+                    <template x-for="x in d.entities" x-bind:key="x.id">
+                      <li>
+                        <label class="hs-ent">
+                          <input type="checkbox" x-bind:checked="entityOn(d, x)" x-bind:disabled="!canEdit()" x-on:change="toggleEntity(d, x, $event.target.checked)">
+                          <span class="hs-ent-name" x-text="x.name"></span>
+                          <span class="hs-ent-cls" x-text="cls(x)"></span>
+                          <span class="hs-ent-val" x-text="fmt(x)"></span>
+                        </label>
+                      </li>
+                    </template>
+                    <li class="hs-ent-skip" x-show="(d.unsupported || []).length" x-text="skipText(d)"></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </template>
+        </section>
+      </template>
+      <p class="device-picker-empty" x-show="!sections().length" x-text="emptyText()"></p>
+      <p class="hs-foot-note" x-show="showHidden()" x-text="hiddenText()"></p>
+    </div>
+
+    <!-- Speicherleiste: erscheint mit der ersten Aenderung -->
+    <div class="hs-dock" x-bind:class="{ 'hs-show': bar() }" x-bind:inert="!bar()">
+      <div class="hs-dock-clip">
+        <div class="hs-dock-list" x-bind:class="{ 'hs-open': listOpen }">
+          <div class="hs-dock-list-clip">
+            <ul>
+              <template x-for="x in lines()" x-bind:key="x.key">
+                <li><b x-text="x.name"></b> <span x-text="lineText(x)"></span></li>
+              </template>
+            </ul>
+          </div>
+        </div>
+        <p class="hs-dock-warn" x-show="warnText()" x-text="warnText()"></p>
+        <div class="hs-dock-bar" x-show="!askClose" x-transition:enter="hs-fade-in" x-transition:enter-start="hs-fade-from">
+          <button type="button" class="hs-dock-sum" x-on:click="listOpen = !listOpen" x-bind:aria-expanded="listOpen ? 'true' : 'false'">
+            <span x-text="summaryText()"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+          </button>
+          <span class="hs-dock-effect" x-text="effectText()"></span>
+          <div class="hs-dock-actions">
+            <button type="button" x-show="!first()" x-on:click="discard()">{{t "ha_select.discard"}}</button>
+            <button type="button" class="primary" x-on:click="apply()" x-text="applyLabel()"></button>
+          </div>
+        </div>
+        <div class="hs-dock-bar hs-dock-ask" x-show="askClose" x-transition:enter="hs-fade-in" x-transition:enter-start="hs-fade-from">
+          <span>{{t "ha_select.ask_discard"}}</span>
+          <div class="hs-dock-actions">
+            <button type="button" x-on:click="askClose = false">{{t "ha_select.ask_keep"}}</button>
+            <button type="button" class="hs-danger" x-on:click="discard(); close(true)">{{t "ha_select.discard"}}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="hs-flash" x-show="flash" role="status" x-transition:enter="hs-flash-in" x-transition:enter-start="hs-flash-from" x-transition:leave="hs-flash-out" x-transition:leave-end="hs-flash-from">
+      <span x-text="flash"></span>
+      <button type="button" class="hs-textbtn" x-show="undoBody" x-on:click="undo()">{{t "ha_select.undo"}}</button>
+    </div>
+  </div>
+</dialog>
+{{end}}
