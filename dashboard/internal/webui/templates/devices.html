@@ -7,6 +7,7 @@
       <span class="device-density-toggle-label" x-text="viewMode === 'control' ? $t('devices.view_mode.details') : $t('devices.view_mode.compact')"></span>
     </button>
   </div>
+  {{if index .Has "ha_source"}}{{template "ha-select-hint" .}}{{end}}
   {{template "devices-live" .}}
   {{template "device-modal" .}}
 </section>

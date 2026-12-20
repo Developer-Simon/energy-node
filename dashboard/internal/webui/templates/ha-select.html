@@ -122,3 +122,26 @@
   </div>
 </dialog>
 {{end}}
+
+{{define "ha-select-hint"}}
+<div class="hs-hint" data-tour="ha-select-hint" aria-live="polite" x-data="{ get s() { return Alpine.store('haSelection').summary || {}; }, get first() { return this.s.initialized === false; }, get fresh() { return !this.first && (this.s.new || 0) > 0; } }" x-show="$store.haSelection.summary && !$store.haSelection.status.restarting" x-cloak>
+  <template x-if="first">
+    <div class="hs-hint-in hs-hint--accent">
+      <div><b>{{t "ha_select.hint.first.title"}}</b><span>{{t "ha_select.hint.first.text"}}</span></div>
+      <button type="button" class="primary" x-on:click="window.dispatchEvent(new CustomEvent('ha-select-open', { detail: {} }))">{{t "ha_select.hint.first.action"}}</button>
+    </div>
+  </template>
+  <template x-if="fresh">
+    <div class="hs-hint-in hs-hint--accent">
+      <div><b x-text="$tn('ha_select.hint.new', s.new, { n: s.new })"></b><span>{{t "ha_select.hint.new.text"}}</span></div>
+      <button type="button" class="primary" x-on:click="window.dispatchEvent(new CustomEvent('ha-select-open', { detail: { filter: 'new' } }))">{{t "ha_select.hint.new.action"}}</button>
+    </div>
+  </template>
+  <template x-if="!first && !fresh">
+    <div class="hs-hint-in">
+      <div><span x-text="$t('ha_select.hint.count', { taken: s.taken || 0, total: s.total || 0, ignored: s.ignored || 0 })"></span></div>
+      <button type="button" class="hs-textbtn" x-on:click="window.dispatchEvent(new CustomEvent('ha-select-open', { detail: { filter: 'taken' } }))">{{t "ha_select.hint.change"}}</button>
+    </div>
+  </template>
+</div>
+{{end}}

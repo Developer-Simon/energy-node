@@ -178,3 +178,12 @@
   .hs-dock-clip, .hs-flash, .hs-sec-head h3 { background: var(--panel-alt); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .hs-sec-head h3 { background: var(--panel); }
 }
+
+/* Hinweis auf der Geraeteseite, nur mit der Quelle Home Assistant */
+.hs-hint { margin: .25rem 0 1rem; }
+.hs-hint-in { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .7rem .9rem; border: 1px solid var(--border-soft); border-radius: var(--radius-md, 14px); background: var(--panel-alt); font-size: .84rem; color: var(--text-muted); }
+.hs-hint-in > div { flex: 1 1 16rem; display: grid; gap: .15rem; }
+.hs-hint-in b { color: var(--text-strong); font-weight: 600; }
+.hs-hint--accent { border-color: var(--accent-line); background: var(--accent-bg); }
+.hs-hint-in button.primary { min-height: 2.25rem; padding: .4rem .9rem; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; transition: transform .1s var(--ease-out); }
+.hs-hint-in button.primary:active { transform: scale(.97); }
