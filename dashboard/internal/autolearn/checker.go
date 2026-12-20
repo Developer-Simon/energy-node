@@ -31,6 +31,8 @@ type Checker struct {
 	season       SeasonalSource
 	readDoc      func() ([]byte, error)
 	entityExists func(string) bool
+	// entityTopics gives the topics of a registry entity, nil until SetEntityTopics is called.
+	entityTopics func(uniqueID string) (EntityTopics, bool)
 	ignoredPath  string
 	logf         func(string, ...any)
 
@@ -92,6 +94,14 @@ func (c *Checker) SetThresholds(th Thresholds) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.thresholds = th
+}
+
+// SetEntityTopics connects the registry. The renamed check compares the topics
+// of a rule with the topics an entity has now.
+func (c *Checker) SetEntityTopics(fn func(uniqueID string) (EntityTopics, bool)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entityTopics = fn
 }
 
 // SetPV gives the checker the roof model and the sky raster, the same source
@@ -184,7 +194,7 @@ func (c *Checker) Findings(now time.Time) []Finding {
 	// A request wants the current document: after saving a rule the finding
 	// must follow at once, not up to checkerDocEvery later.
 	c.refreshLocked(now, true)
-	all := StaticFindings(c.doc, c.entityExists)
+	all := StaticFindings(c.doc, c.entityExists, c.entityTopics)
 	all = append(all, ObservedFindingsWithPV(c.doc, c.obs.Snapshot(), c.season, c.pv, c.replayInputLocked(now), now, c.thresholds)...)
 	all = append(all, c.reliabilityLocked()...)
 	all = append(all, c.effectsLocked(now)...)
@@ -224,7 +234,10 @@ func (c *Checker) Preview(raw []byte) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	all := StaticFindings(doc, c.entityExists)
+	c.mu.Lock()
+	topics := c.entityTopics
+	c.mu.Unlock()
+	all := StaticFindings(doc, c.entityExists, topics)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()

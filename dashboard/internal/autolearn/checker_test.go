@@ -522,3 +522,20 @@ func TestCheckerEffectFindingsNeedReadableDocument(t *testing.T) {
 		t.Fatalf("effect findings without a document: %v", got)
 	}
 }
+
+func TestCheckerSetEntityTopicsReportsRename(t *testing.T) {
+	doc := `{"rules":[{"id":"r","name":"Umbau","enabled":true,` +
+		`"conditions":[{"type":"entity_value","entity_id":"ha/1","topic":"ha/sensor.alt","comparison":"above","value":5}],"actions":[]}]}`
+	exists := func(string) bool { return true }
+	c := NewChecker(NewObserver(time.UTC), nil, staticRead(doc), exists, "", t.Logf)
+	if got := c.Findings(testBase); len(got) != 0 {
+		t.Fatalf("before SetEntityTopics: findings = %+v, want none", got)
+	}
+	c.SetEntityTopics(func(uniqueID string) (EntityTopics, bool) {
+		return EntityTopics{State: "ha/sensor.neu"}, uniqueID == "ha/1"
+	})
+	got := c.Findings(testBase)
+	if len(got) != 1 || got[0].Kind != "renamed" {
+		t.Fatalf("after SetEntityTopics: findings = %+v, want one renamed finding", got)
+	}
+}

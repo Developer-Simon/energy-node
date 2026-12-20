@@ -482,6 +482,18 @@ func main() {
 		log.Printf,
 	)
 	automationChecker.SetThresholds(autolearn.ThresholdsFromEnv(os.Getenv))
+	// Die Regelpruefung vergleicht die Themen einer Regel mit den Themen der
+	// Entitaet in der Registry, so faellt eine Umbenennung in Home Assistant auf.
+	automationChecker.SetEntityTopics(func(uniqueID string) (autolearn.EntityTopics, bool) {
+		for _, device := range reg.Snapshot() {
+			for _, entity := range device.Entities {
+				if entity.UniqueID == uniqueID {
+					return autolearn.EntityTopics{State: entity.StateTopic, Command: entity.CommandTopic}, true
+				}
+			}
+		}
+		return autolearn.EntityTopics{}, false
+	})
 	automationEntityValue := func(entityID string) (float64, bool) {
 		for _, value := range reg.Values([]string{entityID}) {
 			if !value.HasValue {

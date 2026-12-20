@@ -9,12 +9,16 @@ import (
 
 var severityRank = map[string]int{"bad": 0, "warn": 1, "info": 2}
 
+// EntityTopics are the state and command topic a registry entity has now.
+type EntityTopics struct{ State, Command string }
+
 // StaticFindings checks the rule document without any history: regulator
 // conflicts, contradicting and duplicate rules, conditions that can never be
-// true and references to unknown entities. Only enabled rules and scenarios
-// are checked. entityExists may be nil, which skips the orphan check. The
+// true, references to unknown entities and Home Assistant entities that were
+// renamed. Only enabled rules and scenarios are checked. entityExists and
+// entityTopics may be nil, which skips the orphan and the renamed check. The
 // findings are sorted by severity, then by ID.
-func StaticFindings(doc Doc, entityExists func(entityID string) bool) []Finding {
+func StaticFindings(doc Doc, entityExists func(entityID string) bool, entityTopics func(uniqueID string) (EntityTopics, bool)) []Finding {
 	var findings []Finding
 	var enabled []Rule
 	for _, rule := range doc.Rules {
@@ -25,6 +29,7 @@ func StaticFindings(doc Doc, entityExists func(entityID string) bool) []Finding 
 		findings = append(findings, regulatorConflicts(rule, doc.Scenarios)...)
 		findings = append(findings, unsatisfiable(rule)...)
 		findings = append(findings, orphans(rule, entityExists)...)
+		findings = append(findings, renamed(rule, entityTopics)...)
 	}
 	findings = append(findings, pairFindings(enabled)...)
 	sort.SliceStable(findings, func(i, j int) bool {
@@ -133,6 +138,115 @@ func hasLearned(rule Rule) bool {
 		}
 	}
 	return false
+}
+
+// haEntity returns the entity_id of a Home Assistant state topic ha/<x>, where
+// <x> has no further slash.
+func haEntity(topic string) (string, bool) {
+	rest, ok := strings.CutPrefix(topic, "ha/")
+	if !ok || rest == "" || strings.Contains(rest, "/") {
+		return "", false
+	}
+	return rest, true
+}
+
+// haCommandEntity returns the entity_id of a Home Assistant command topic
+// ha/<x>/set, where <x> has no further slash.
+func haCommandEntity(topic string) (string, bool) {
+	rest, ok := strings.CutSuffix(topic, "/set")
+	if !ok {
+		return "", false
+	}
+	return haEntity(rest)
+}
+
+// renamed reports the Home Assistant entities of a rule whose topics in the
+// registry differ from the topics the rule uses, which happens when Home
+// Assistant renames an entity. It reports one finding per registry ID. Other
+// prefixes are never checked, and an entity without a usable state topic is
+// skipped.
+func renamed(rule Rule, entityTopics func(uniqueID string) (EntityTopics, bool)) []Finding {
+	if entityTopics == nil {
+		return nil
+	}
+	var ids []string
+	seen := map[string]bool{}
+	note := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for _, c := range rule.Conditions {
+		note(c.EntityID)
+	}
+	for _, a := range rule.Actions {
+		note(a.EntityID)
+	}
+	var out []Finding
+	for _, id := range ids {
+		topics, ok := entityTopics(id)
+		if !ok {
+			continue
+		}
+		newName, ok := haEntity(topics.State)
+		if !ok {
+			continue
+		}
+		_, commandable := haCommandEntity(topics.Command)
+		var ops []Op
+		oldName := ""
+		mark := func(old string) {
+			if oldName == "" {
+				oldName = old
+			}
+		}
+		for i, c := range rule.Conditions {
+			if c.EntityID != id {
+				continue
+			}
+			if old, ok := haEntity(c.Topic); ok && c.Topic != topics.State {
+				mark(old)
+				ops = append(ops, Op{Path: []any{"conditions", i, "topic"}, Value: topics.State})
+			}
+		}
+		for j, a := range rule.Actions {
+			if a.EntityID != id {
+				continue
+			}
+			old, isCommand := haCommandEntity(a.Topic)
+			if !isCommand {
+				continue
+			}
+			if commandable && a.Topic != topics.Command {
+				mark(old)
+				ops = append(ops, Op{Path: []any{"actions", j, "topic"}, Value: topics.Command})
+			}
+			if src, ok := haEntity(a.SourceTopic); ok && a.SourceTopic != topics.State {
+				mark(src)
+				ops = append(ops, Op{Path: []any{"actions", j, "source_topic"}, Value: topics.State})
+			}
+		}
+		if len(ops) == 0 {
+			continue
+		}
+		out = append(out, Finding{
+			ID:         FindingID("renamed", rule.ID) + ":" + id,
+			Kind:       "renamed",
+			Group:      "check",
+			RuleIDs:    []string{rule.ID},
+			Severity:   "warn",
+			Confidence: "high",
+			Summary: Text{Code: "check.renamed", Params: map[string]any{
+				"rule": rule.Name, "old": oldName, "new": newName}},
+			Evidence: Evidence{Shape: "links", Target: id},
+			Apply: []Fix{
+				{Code: "rename_entity", RuleID: rule.ID, Ops: ops},
+				{Code: "open_rule", RuleID: rule.ID},
+			},
+		})
+	}
+	return out
 }
 
 func orphans(rule Rule, entityExists func(entityID string) bool) []Finding {

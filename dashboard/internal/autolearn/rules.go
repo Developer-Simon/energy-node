@@ -112,6 +112,8 @@ type Action struct {
 	PayloadSource string
 	Payload       string
 	EntityID      string
+	// SourceTopic is the state topic a Home Assistant action reads its value from.
+	SourceTopic string
 }
 
 // Scenario is a regulator scenario: its topics are the topics of the
@@ -220,6 +222,7 @@ type wireAction struct {
 	PayloadSource string `json:"payload_source"`
 	Payload       string `json:"payload"`
 	EntityID      string `json:"entity_id"`
+	SourceTopic   string `json:"source_topic"`
 }
 
 type wireScenario struct {
@@ -414,7 +417,7 @@ func learnedRef(raw json.RawMessage, name string, learned map[string]LearnedRef)
 
 func toAction(wa wireAction) Action {
 	return Action{Type: wa.Type, Topic: wa.Topic, PayloadSource: wa.PayloadSource,
-		Payload: wa.Payload, EntityID: wa.EntityID}
+		Payload: wa.Payload, EntityID: wa.EntityID, SourceTopic: wa.SourceTopic}
 }
 
 // ValueKey names the value a condition reads, so that conditions on the same

@@ -27,6 +27,7 @@ var learnLineGaps = map[string]bool{
 	"check.never_fired_season": true,
 	"check.orphan":             true,
 	"check.regulator_conflict": true,
+	"check.renamed":            true,
 	"check.seasonal_rest":      true,
 	"check.unsatisfiable":      true,
 }

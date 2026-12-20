@@ -1,6 +1,8 @@
 package autolearn
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -40,7 +42,7 @@ func TestStaticRegulatorConflict(t *testing.T) {
 	  "scenarios": [{"id": "heater", "name": "Heater regulator", "enabled": true,
 	    "while": {"regulator": {"output": {"topic": "heater/power/set"}}}}]
 	}`)
-	f := expectSingleFinding(t, StaticFindings(doc, staticExists()))
+	f := expectSingleFinding(t, StaticFindings(doc, staticExists(), nil))
 	if f.ID != "regulator_conflict:pump:heater" || f.Kind != "regulator_conflict" {
 		t.Errorf("ID/Kind = %q/%q", f.ID, f.Kind)
 	}
@@ -75,7 +77,7 @@ func TestStaticContradiction(t *testing.T) {
 	     "actions": [{"type": "publish", "topic": "wallbox/set", "payload_source": "constant", "payload": "off"}]}
 	  ]
 	}`)
-	f := expectSingleFinding(t, StaticFindings(doc, staticExists()))
+	f := expectSingleFinding(t, StaticFindings(doc, staticExists(), nil))
 	if f.ID != "contradiction:a:b" || f.Kind != "contradiction" {
 		t.Errorf("ID/Kind = %q/%q", f.ID, f.Kind)
 	}
@@ -106,7 +108,7 @@ func TestStaticDuplicate(t *testing.T) {
 	     "actions": [{"type": "publish", "topic": "pump/set", "payload_source": "constant", "payload": "on"}]}
 	  ]
 	}`)
-	f := expectSingleFinding(t, StaticFindings(doc, staticExists()))
+	f := expectSingleFinding(t, StaticFindings(doc, staticExists(), nil))
 	if f.ID != "duplicate:first:second" || f.Kind != "duplicate" {
 		t.Errorf("ID/Kind = %q/%q", f.ID, f.Kind)
 	}
@@ -133,7 +135,7 @@ func TestStaticUnsatisfiable(t *testing.T) {
 	      {"type": "balance_threshold", "field": "grid_export", "comparison": "below", "threshold": 50}],
 	    "actions": [{"type": "publish", "topic": "x/set", "payload_source": "constant", "payload": "on"}]}]
 	}`)
-	f := expectSingleFinding(t, StaticFindings(doc, staticExists()))
+	f := expectSingleFinding(t, StaticFindings(doc, staticExists(), nil))
 	if f.ID != "unsatisfiable:impossible" || f.Kind != "unsatisfiable" {
 		t.Errorf("ID/Kind = %q/%q", f.ID, f.Kind)
 	}
@@ -155,7 +157,7 @@ func TestStaticOrphan(t *testing.T) {
 	    "conditions": [{"type": "entity_value", "entity_id": "sensor.gone", "comparison": "above", "value": 18.5}],
 	    "actions": [{"type": "publish", "topic": "x/set", "payload_source": "constant", "payload": "on"}]}]
 	}`)
-	f := expectSingleFinding(t, StaticFindings(doc, staticExists("sensor.known")))
+	f := expectSingleFinding(t, StaticFindings(doc, staticExists("sensor.known"), nil))
 	if f.ID != "orphan:warm:sensor.gone" || f.Kind != "orphan" {
 		t.Errorf("ID/Kind = %q/%q", f.ID, f.Kind)
 	}
@@ -199,7 +201,7 @@ func TestStaticSkipsDisabledAndOnOff(t *testing.T) {
 	     "while": {"regulator": {"output": {"topic": "old/out"}}}}
 	  ]
 	}`)
-	if findings := StaticFindings(doc, staticExists()); len(findings) != 0 {
+	if findings := StaticFindings(doc, staticExists(), nil); len(findings) != 0 {
 		t.Fatalf("got %d findings, want none: %+v", len(findings), findings)
 	}
 }
@@ -220,7 +222,7 @@ func TestStaticSortsBySeverity(t *testing.T) {
 	     "actions": [{"type": "publish", "topic": "x/set", "payload_source": "constant", "payload": "on"}]}
 	  ]
 	}`)
-	findings := StaticFindings(doc, staticExists())
+	findings := StaticFindings(doc, staticExists(), nil)
 	if len(findings) != 2 {
 		t.Fatalf("got %d findings, want 2: %+v", len(findings), findings)
 	}
@@ -272,7 +274,7 @@ func TestStaticSkipsRulesWithLearnedValues(t *testing.T) {
 	     "actions": [{"type": "publish", "topic": "x/set", "payload_source": "constant", "payload": "on"}]}
 	  ]
 	}`)
-	if findings := StaticFindings(doc, staticExists()); len(findings) != 0 {
+	if findings := StaticFindings(doc, staticExists(), nil); len(findings) != 0 {
 		t.Errorf("findings = %+v, want none", findings)
 	}
 }
@@ -355,5 +357,93 @@ func TestPairFindingsMidnightWindows(t *testing.T) {
 	}
 	if f.Severity != "warn" {
 		t.Errorf("Severity = %q, want warn", f.Severity)
+	}
+}
+
+// staticTopics returns an entityTopics lookup that knows one registry entity.
+func staticTopics(id string, topics EntityTopics) func(string) (EntityTopics, bool) {
+	return func(uniqueID string) (EntityTopics, bool) {
+		if uniqueID != id {
+			return EntityTopics{}, false
+		}
+		return topics, true
+	}
+}
+
+func TestStaticRenamed(t *testing.T) {
+	doc := staticDoc(t, `{
+	  "rules": [{"id": "r", "name": "Umbau", "enabled": true,
+	    "conditions": [{"type": "entity_value", "entity_id": "ha/1", "topic": "ha/sensor.alt", "comparison": "above", "value": 18.5}],
+	    "actions": [{"type": "publish", "entity_id": "ha/1", "topic": "ha/switch.alt/set", "source_topic": "ha/switch.alt", "payload_source": "constant", "payload": "on"}]}]
+	}`)
+	topics := EntityTopics{State: "ha/sensor.neu", Command: "ha/switch.neu/set"}
+	f := expectSingleFinding(t, StaticFindings(doc, staticExists("ha/1"), staticTopics("ha/1", topics)))
+	if f.Kind != "renamed" || f.Severity != "warn" || f.Confidence != "high" {
+		t.Errorf("Kind/Severity/Confidence = %q/%q/%q", f.Kind, f.Severity, f.Confidence)
+	}
+	if f.Summary.Code != "check.renamed" || f.Summary.Params["old"] != "sensor.alt" || f.Summary.Params["new"] != "sensor.neu" {
+		t.Errorf("Summary = %+v", f.Summary)
+	}
+	if f.Evidence.Shape != "links" || f.Evidence.Target != "ha/1" {
+		t.Errorf("Evidence = %+v", f.Evidence)
+	}
+	if len(f.Apply) != 2 || f.Apply[0].Code != "rename_entity" || f.Apply[0].RuleID != "r" ||
+		f.Apply[1].Code != "open_rule" || f.Apply[1].RuleID != "r" {
+		t.Fatalf("Apply = %+v, want rename_entity then open_rule", f.Apply)
+	}
+	want := []struct {
+		path  string
+		value string
+	}{
+		{"[conditions 0 topic]", "ha/sensor.neu"},
+		{"[actions 0 topic]", "ha/switch.neu/set"},
+		{"[actions 0 source_topic]", "ha/sensor.neu"},
+	}
+	ops := f.Apply[0].Ops
+	if len(ops) != len(want) {
+		t.Fatalf("got %d ops, want %d: %+v", len(ops), len(want), ops)
+	}
+	for i, w := range want {
+		if fmt.Sprint(ops[i].Path) != w.path || ops[i].Value != w.value {
+			t.Errorf("op %d = %v -> %v, want %s -> %s", i, ops[i].Path, ops[i].Value, w.path, w.value)
+		}
+	}
+}
+
+func TestStaticRenamedIgnoresOtherPrefixes(t *testing.T) {
+	doc := staticDoc(t, `{
+	  "rules": [{"id": "pi", "name": "Pi", "enabled": true,
+	    "conditions": [{"type": "entity_value", "entity_id": "ha/1", "topic": "shelly/x", "comparison": "above", "value": 1}],
+	    "actions": [{"type": "publish", "entity_id": "ha/1", "topic": "shelly/x/set", "payload_source": "constant", "payload": "on"}]}]
+	}`)
+	topics := EntityTopics{State: "ha/sensor.neu", Command: "ha/switch.neu/set"}
+	if findings := StaticFindings(doc, staticExists("ha/1"), staticTopics("ha/1", topics)); len(findings) != 0 {
+		t.Fatalf("got %d findings, want none: %+v", len(findings), findings)
+	}
+}
+
+func TestStaticRenamedSkipsDisabled(t *testing.T) {
+	doc := staticDoc(t, `{
+	  "rules": [{"id": "r", "name": "Aus", "enabled": false,
+	    "conditions": [{"type": "entity_value", "entity_id": "ha/1", "topic": "ha/sensor.alt", "comparison": "above", "value": 18.5}],
+	    "actions": []}]
+	}`)
+	topics := EntityTopics{State: "ha/sensor.neu"}
+	if findings := StaticFindings(doc, staticExists("ha/1"), staticTopics("ha/1", topics)); len(findings) != 0 {
+		t.Fatalf("got %d findings, want none: %+v", len(findings), findings)
+	}
+}
+
+func TestStaticRenamedNotOrphan(t *testing.T) {
+	doc := staticDoc(t, `{
+	  "rules": [{"id": "r", "name": "Umbau", "enabled": true,
+	    "conditions": [{"type": "entity_value", "entity_id": "ha/1", "topic": "ha/sensor.alt", "comparison": "above", "value": 18.5}],
+	    "actions": []}]
+	}`)
+	topics := EntityTopics{State: "ha/sensor.neu"}
+	findings := StaticFindings(doc, staticExists("ha/1"), staticTopics("ha/1", topics))
+	f := expectSingleFinding(t, findings)
+	if f.Kind != "renamed" || strings.Contains(f.ID, "orphan") {
+		t.Errorf("finding = %q (%s), want a renamed finding and no orphan", f.ID, f.Kind)
 	}
 }
