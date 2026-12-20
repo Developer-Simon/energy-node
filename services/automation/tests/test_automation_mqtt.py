@@ -207,6 +207,10 @@ def test_publish_guard_blocks_balance_and_availability_allows_settings():
     assert automation.validate_publish_topic("outstation/apsystems/settings/simulation_active/set") is None
 
 
+def test_validate_publish_topic_rejects_ha_selection_topic():
+    assert automation.validate_publish_topic(automation.HA_SELECTION_TOPIC) is not None
+
+
 def test_publish_guard_blocks_node_state_and_diagnostics_topics():
     # The dashboard is the sole publisher of retained node telemetry; a rule
     # must not be able to forge outstation/energy_node/state or .../diagnostics.
@@ -2454,3 +2458,18 @@ def test_scenario_on_start_notification_publishes_event():
     ev = json.loads(published[0][1])
     assert ev["kind"] == "scenario"
     assert ev["rule_id"] == "s1"
+
+
+def test_blocked_preview_carries_block_reason_and_sends_nothing():
+    published = []
+    executor = automation.ActionExecutor(publish_fn=lambda t, p, r: published.append((t, p, r)),
+                                          publish_allowed_prefixes=["ha/"],
+                                          block_fn=lambda topic: "ha_not_connected" if topic.startswith("ha/") else None)
+    action = {"type": "publish", "topic": "ha/switch.b/set", "retain": False,
+              "payload_source": "constant", "payload": "on"}
+    outcome = executor.preview(action, balance=None, topic_values={})
+    assert outcome["blocked"] is True
+    assert outcome["reason"] == "ha_not_connected"
+    events = []
+    executor.execute(action, balance=None, topic_values={}, event_sink=events.append)
+    assert published == []

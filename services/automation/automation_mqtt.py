@@ -40,6 +40,8 @@ LOG = logging.getLogger("automation_mqtt")
 BALANCE_TOPIC = "outstation/energy_node/energy/balance"
 CHAINS_TOPIC = "outstation/energy_node/energy/chains"
 CHAINS_MAX_AGE_S = 60
+HA_SELECTION_TOPIC = "outstation/energy_node/ha/selection"
+SUPERVISOR_WS_URL = "ws://supervisor/core/websocket"
 CHAIN_FINDING_KINDS = ("any", "drift", "frozen", "contradiction", "sign", "unit")
 CHAIN_VALUE_FIELDS = ("loss_w", "efficiency_pct", "standby_w")
 
@@ -118,8 +120,9 @@ def validate_publish_topic(topic: str) -> Optional[str]:
         "outstation/energy_node/state",
         "outstation/energy_node/diagnostics",
         CHAINS_TOPIC,
+        HA_SELECTION_TOPIC,
     ):
-        return "topic must not forge the dashboard's own topics (energy balance / availability / node telemetry / chain signals)"
+        return "topic must not forge the dashboard's own topics (energy balance / availability / node telemetry / chain signals / HA selection)"
     return None
 
 
@@ -1134,10 +1137,11 @@ def build_notification_event(action: dict, source: dict, settings: "Settings", *
 
 
 class ActionExecutor:
-    def __init__(self, publish_fn, publish_allowed_prefixes: list, notification_fn=None):
+    def __init__(self, publish_fn, publish_allowed_prefixes: list, notification_fn=None, block_fn=None):
         self.publish_fn = publish_fn
         self.publish_allowed_prefixes = publish_allowed_prefixes
         self.notification_fn = notification_fn
+        self.block_fn = block_fn
 
     def preview(self, action: dict, *, balance: Optional[dict], topic_values: dict) -> dict:
         """Resolves the action's effect without executing it. Called every
@@ -1156,6 +1160,10 @@ class ActionExecutor:
         if not allowed:
             reason = "no publish_allowed_prefixes configured" if not self.publish_allowed_prefixes else "topic does not match any allowed prefix"
             return {"topic": topic, "payload": payload, "blocked": True, "reason": reason}
+
+        block_reason = self.block_fn(topic) if self.block_fn is not None else None
+        if block_reason is not None:
+            return {"topic": topic, "payload": payload, "blocked": True, "reason": block_reason}
 
         return {"topic": topic, "payload": payload, "blocked": False, "reason": None}
 
