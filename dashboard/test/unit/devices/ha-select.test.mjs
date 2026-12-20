@@ -43,9 +43,15 @@ function catalogResponse(restarting = false) {
   };
 }
 
+// Katalogsymbole wie GET /api/v1/device/icons: ein Geraetesymbol und der Chip als Ersatz.
+const iconsResponse = [
+  { name: 'energy-node:meter-electric', markup: '<path d="M1 1"/>' },
+  { name: 'energy-node:chip', markup: '<rect id="chip"/>' },
+];
+
 // Startet den Dialog in einem leeren Fenster. fetch antwortet mit dem Katalog,
 // der Sitzung mit einem CSRF-Token und einer PUT-Anfrage mit einer leeren Zusammenfassung.
-function mountDialog({ restarting = false } = {}) {
+function mountDialog({ restarting = false, store = null } = {}) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', {
     runScripts: 'outside-only',
     url: 'http://localhost/',
@@ -55,6 +61,7 @@ function mountDialog({ restarting = false } = {}) {
     calls.push({ url, options });
     let body;
     if (url.endsWith('/api/v1/auth/session')) body = { csrf_token: 'csrf-test-token' };
+    else if (url.endsWith('/api/v1/device/icons')) body = iconsResponse;
     else if (options.method === 'PUT') body = { summary: {}, disabled_rules: [], reenabled_rules: [] };
     else body = catalogResponse(restarting);
     return { ok: true, status: 200, json: async () => body };
@@ -66,7 +73,12 @@ function mountDialog({ restarting = false } = {}) {
   dom.window.setInterval = () => 0;
   dom.window.clearInterval = () => {};
   const factories = {};
-  dom.window.Alpine = { data: (name, fn) => { factories[name] = fn; }, magic() {}, directive() {} };
+  dom.window.Alpine = {
+    data: (name, fn) => { factories[name] = fn; },
+    store: (name) => (store && name === 'haSelection' ? store : undefined),
+    magic() {},
+    directive() {},
+  };
   installI18n(dom.window);
   const context = dom.getInternalVMContext();
   vm.runInContext(modelSource, context);
@@ -132,4 +144,29 @@ test('während HA neu startet ist die Leiste gesperrt', async () => {
   assert.equal(dialog.canEdit(), false);
   assert.equal(dialog.bar(), false);
   assert.match(dialog.restartText(), /startet neu, seit/);
+});
+
+test('die Geraeteicons kommen aus dem Katalog, mit oder ohne Praefix', async () => {
+  const { dialog, calls } = mountDialog();
+  await dialog.loadDeviceIcons();
+  assert.ok(calls.some(c => c.url.endsWith('/api/v1/device/icons')));
+  const meter = { icon: 'energy-node:meter-electric' };
+  const bare = { icon: 'meter-electric' };
+  assert.match(dialog.iconMarkup(meter), /<path d="M1 1"\/>/);
+  assert.match(dialog.iconMarkup(bare), /<path d="M1 1"\/>/);
+  assert.match(dialog.iconMarkup({ icon: 'unbekannt' }), /<rect id="chip"\/>/);
+  assert.doesNotMatch(dialog.iconMarkup(meter), /<use/);
+});
+
+test('ohne geladene Icons bleibt das Symbol leer statt zu brechen', () => {
+  const { dialog } = mountDialog();
+  assert.equal(dialog.iconMarkup({ icon: 'energy-node:meter-electric' }), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"></svg>');
+});
+
+test('die Sperre folgt dem Store, wenn HA neu startet', () => {
+  const store = { loaded: true, status: { restarting: true, since: '2026-12-20T10:00:00Z' }, refresh() {} };
+  const { dialog } = mountDialog({ store });
+  assert.equal(dialog.restarting(), true);
+  store.status = { restarting: false, since: null };
+  assert.equal(dialog.restarting(), false);
 });

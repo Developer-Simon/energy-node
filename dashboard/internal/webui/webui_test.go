@@ -5428,3 +5428,26 @@ func TestHomeAssistantPairingCodeHasEntryClass(t *testing.T) {
 		t.Fatalf("homeassistant fragment lacks the is-in class binding for the pairing code")
 	}
 }
+
+// The device dialog for Home Assistant is wired only on the add-on with the
+// HA device source: body flag, dialog markup and scripts. Pi and the add-on
+// with MQTT get none of it.
+func TestHASelectDialogOnlyWithHASource(t *testing.T) {
+	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
+	mqtt := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "mqtt"}).Map()
+	pi := map[string]bool{}
+	_, body := renderFeatureRequest(t, haSource, "/")
+	for _, want := range []string{`data-ha-source="true"`, `id="ha-select-dialog"`, "ha-select.js?v=1"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("addon mit ha: %s fehlt", want)
+		}
+	}
+	for name, has := range map[string]map[string]bool{"pi": pi, "addon mit mqtt": mqtt} {
+		_, page := renderFeatureRequest(t, has, "/")
+		for _, unwanted := range []string{`data-ha-source="true"`, `id="ha-select-dialog"`, "ha-select.js", "ha-select-model.js", "ha-select.css"} {
+			if strings.Contains(page, unwanted) {
+				t.Errorf("%s: %s darf nicht geladen werden", name, unwanted)
+			}
+		}
+	}
+}

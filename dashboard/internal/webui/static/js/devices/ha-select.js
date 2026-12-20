@@ -23,23 +23,9 @@
     return body;
   };
 
-  // Symbol der Sprite je Katalogsymbol aus der Go-Liste. Unbekannte fallen auf das Geraet zurueck.
-  const SPRITE = {
-    sun: 'ico-sun',
-    battery: 'ico-battery',
-    'battery-home': 'ico-battery',
-    grid: 'ico-grid',
-    'meter-electric': 'ico-grid',
-    thermometer: 'ico-thermo',
-    home: 'ico-load',
-    inverter: 'ico-inverter',
-    wallbox: 'ico-wallbox',
-    'heat-pump': 'ico-heatpump',
-  };
-  const spriteRef = (device) => {
-    const name = String(device.icon || '').replace(/^energy-node:/, '');
-    return `#${SPRITE[name] || 'ico-device'}`;
-  };
+  // Die Geraeteicons kommen aus dem Katalog (GET /api/v1/device/icons), wie im Geraetedialog.
+  const STORE_MS = 60000;
+  const LIVE_EVERY = 5;
 
   // Text je Entitaetsklasse (device_class, sonst Domaene). Ohne Eintrag bleibt der Rohname.
   const CLASS_LABEL = {
@@ -75,6 +61,7 @@
     error: '',
     catalog: { initialized: false, devices: [], hidden_devices: 0 },
     status: { restarting: false, since: null },
+    deviceIcons: [],
     mayEdit: false,
     csrfToken: '',
     work: {},
@@ -95,7 +82,16 @@
 
     // ---- Zustand ----
     first() { return !this.catalog.initialized; },
-    restarting() { void this.tick; return !!this.status.restarting; },
+    // Der Status kommt aus dem Store haSelection, damit die Sperre einem Neustart folgt.
+    liveStatus() {
+      const store = window.Alpine && window.Alpine.store ? window.Alpine.store('haSelection') : null;
+      return (store && store.loaded && store.status) || this.status;
+    },
+    refreshStatus() {
+      const store = window.Alpine && window.Alpine.store ? window.Alpine.store('haSelection') : null;
+      if (store) store.refresh();
+    },
+    restarting() { void this.tick; return !!this.liveStatus().restarting; },
     canEdit() { return this.mayEdit && !this.restarting() && !this.saving; },
     changes() { return this.loaded ? window.HASelectModel.changes(this.catalog, this.work) : []; },
     bar() { return this.loaded && this.canEdit() && this.changes().length > 0; },
@@ -116,9 +112,24 @@
       const dialog = this.$refs.dlg;
       if (dialog && !dialog.open) dialog.showModal();
       clearInterval(this.timer);
-      this.timer = setInterval(() => { this.tick++; }, TICK_MS);
+      this.timer = setInterval(() => {
+        this.tick++;
+        // Alle paar Sekunden die Statusanzeige nachziehen, damit die Sperre einem Neustart folgt.
+        if (this.tick % LIVE_EVERY === 0) this.refreshStatus();
+      }, TICK_MS);
+      this.loadDeviceIcons();
       await this.load();
       this.filter = filter || window.HASelectModel.startFilter(this.catalog);
+    },
+
+    async loadDeviceIcons() {
+      if (this.deviceIcons.length) return;
+      try {
+        const list = await requestJSON('/api/v1/device/icons');
+        this.deviceIcons = Array.isArray(list) ? list : [];
+      } catch (err) {
+        this.deviceIcons = [];
+      }
     },
 
     async load() {
@@ -189,7 +200,18 @@
     showHidden() { return !this.query.trim() && this.filter === 'all' && (this.catalog.hidden_devices || 0) > 0; },
 
     isNew(device) { return !this.first() && device.state === 'new' && !device.group; },
-    iconRef(device) { return spriteRef(device); },
+    // Dasselbe Muster wie iconMarkup im Geraetedialog: Katalogname mit oder ohne Praefix, sonst der Chip.
+    iconMarkup(device) {
+      const name = String(device.icon || '');
+      const bare = name.replace(/^energy-node:/, '');
+      const icons = Array.isArray(this.deviceIcons) ? this.deviceIcons : [];
+      const found = icons.find((icon) => icon.name === name)
+        || icons.find((icon) => icon.name === `energy-node:${bare}`)
+        || icons.find((icon) => icon.name === bare)
+        || icons.find((icon) => icon.name === 'energy-node:chip');
+      const markup = found ? found.markup : '';
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${markup}</svg>`;
+    },
     cls(entity) { return classLabel(entity); },
     fmt(entity) {
       const number = Number(entity.value);
@@ -257,7 +279,7 @@
     },
     restartText() {
       void this.tick;
-      const since = Date.parse(this.status.since || '');
+      const since = Date.parse(this.liveStatus().since || '');
       const seconds = Number.isFinite(since) ? Math.max(0, Math.floor((Date.now() - since) / 1000)) : 0;
       const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
       return t('ha_select.restarting', { time });
@@ -350,8 +372,37 @@
     },
   });
 
+  // Summe und Status fuer den Punkt am Reiter Geraete und die Sperre des Dialogs.
+  // Nur auf einer Home-Assistant-Quelle (body data-ha-source) laeuft etwas.
+  const haSelectStore = () => ({
+    summary: null,
+    status: { restarting: false, since: null },
+    loaded: false,
+    enabled() { return document.body.dataset.haSource === 'true'; },
+    init() {
+      if (!this.enabled()) return;
+      this.refresh();
+      window.setInterval(() => this.refresh(), STORE_MS);
+      window.addEventListener('ha-selection-changed', () => this.refresh());
+    },
+    async refresh() {
+      if (!this.enabled()) return;
+      try {
+        const data = await requestJSON('/api/v1/homeassistant');
+        const selection = data.selection || {};
+        this.summary = selection.summary || null;
+        this.status = selection.status || { restarting: false, since: null };
+        this.loaded = true;
+      } catch (err) {
+        // Die letzte Summe bleibt stehen, der naechste Lauf versucht es erneut.
+      }
+    },
+  });
+
   const register = () => {
-    if (window.Alpine) window.Alpine.data('haSelectDialog', haSelectDialog);
+    if (!window.Alpine) return;
+    window.Alpine.data('haSelectDialog', haSelectDialog);
+    window.Alpine.store('haSelection', haSelectStore());
   };
   if (window.Alpine) register(); else document.addEventListener('alpine:init', register, { once: true });
 })();

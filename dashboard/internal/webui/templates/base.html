@@ -75,6 +75,7 @@
   <link rel="apple-touch-icon" href="{{.BasePath}}/static/img/apple-touch-icon.png">
   <link rel="stylesheet" href="{{.BasePath}}/static/css/base.css?v=58">
   <link rel="stylesheet" href="{{.BasePath}}/static/css/onboarding.css?v=9">
+  {{if index .Has "ha_source"}}<link rel="stylesheet" href="{{.BasePath}}/static/css/ha-select.css?v=1">{{end}}
   <!-- Not deferred: every defer-Skript below (and every lazily loaded panel
        script) reads dashboardPath()/__DASHBOARD_BASE_PATH__ at request time,
        so the prefix has to exist before the first of them runs. -->
@@ -86,7 +87,7 @@
   <script src="{{.BasePath}}/static/js/core/i18n.js?v=5"></script>
   <script src="{{.BasePath}}/static/js/core/features.js?v=1"></script>
 </head>
-<body x-data="dashboardShell()" x-init="initWidePanels(); initNav()" data-wide-panels="{{.WidePanels}}" data-initial-panel="{{.InitialPanel}}" data-has-chains="{{.HasChains}}" data-features="{{.FeatureList}}">
+<body x-data="dashboardShell()" x-init="initWidePanels(); initNav()" data-wide-panels="{{.WidePanels}}" data-initial-panel="{{.InitialPanel}}" data-has-chains="{{.HasChains}}" data-features="{{.FeatureList}}"{{if index .Has "ha_source"}} data-ha-source="true"{{end}}>
   {{template "icon-sprite" .}}
   <header class="masthead">
     <div class="masthead-title">
@@ -193,7 +194,7 @@
     <button id="tab-overview" class="tab" role="tab" aria-controls="overview-panel" aria-selected="true" type="button" x-bind:class="{ active: activePanel === 'overview-panel' }" x-bind:aria-selected="activePanel === 'overview-panel'" x-on:click="setActivePanel('overview-panel')">{{t "nav.overview"}}</button>
     {{end}}
     {{end}}
-{{if index .Can "view_devices"}}    <button id="tab-devices" class="tab" role="tab" aria-controls="devices-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'devices-panel' }" x-bind:aria-selected="activePanel === 'devices-panel'" x-on:click="setActivePanel('devices-panel')">{{t "nav.devices"}}</button>{{end}}
+{{if index .Can "view_devices"}}    <button id="tab-devices" class="tab" role="tab" aria-controls="devices-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'devices-panel' }" x-bind:aria-selected="activePanel === 'devices-panel'" x-on:click="setActivePanel('devices-panel')">{{t "nav.devices"}}{{if index .Has "ha_source"}}<span class="tab-dot" aria-hidden="true" x-show="tabHasDot('tab-devices')" x-cloak></span>{{end}}</button>{{end}}
 {{if index .Can "view_history"}}    <button id="tab-history" class="tab" role="tab" aria-controls="history-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'history-panel' }" x-bind:aria-selected="activePanel === 'history-panel'" x-on:click="setActivePanel('history-panel')">{{t "nav.history"}}</button>{{end}}
 {{if index .Can "view_stats"}}    <button id="tab-stats" class="tab" role="tab" aria-controls="stats-panel" aria-selected="false" type="button" x-bind:class="{ active: activePanel === 'stats-panel' }" x-bind:aria-selected="activePanel === 'stats-panel'" x-on:click="setActivePanel('stats-panel')">{{t "nav.stats"}}</button>{{end}}
 {{if and .Manager (index .Can "view_efficiency")}}<button id="tab-efficiency" class="tab" role="tab" aria-controls="efficiency-panel" aria-selected="false" type="button" x-show="hasChains" x-bind:class="{ active: activePanel === 'efficiency-panel' }" x-bind:aria-selected="activePanel === 'efficiency-panel'" x-on:click="setActivePanel('efficiency-panel')">{{t "nav.efficiency"}}<span class="tab-dot" aria-hidden="true" x-show="tabHasDot('tab-efficiency')" x-cloak></span><span class="visually-hidden" x-show="efficiencyTabNew">{{t "nav.new"}}</span></button>{{end}}
@@ -354,6 +355,8 @@
   <script src="{{.BasePath}}/static/js/onboarding/onboarding.js?v=11" defer></script>
   <script src="{{.BasePath}}/static/js-deps/htmx.min.js" defer></script>
   <script src="{{.BasePath}}/static/js-deps/alpine-collapse.min.js" defer></script>
+  {{if index .Has "ha_source"}}<script src="{{.BasePath}}/static/js/devices/ha-select-model.js?v=1" defer></script>
+  <script src="{{.BasePath}}/static/js/devices/ha-select.js?v=1" defer></script>{{end}}
   <script src="{{.BasePath}}/static/js-deps/alpine.min.js" defer></script>
   {{/*
   <script>
@@ -603,6 +606,7 @@
     </div>
   </div>
 </div>
+  {{if index .Has "ha_source"}}{{template "ha-select-dialog" .}}{{end}}
 </body>
 </html>
 {{end}}
