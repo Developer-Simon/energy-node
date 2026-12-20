@@ -148,6 +148,7 @@
 - **dashboard:** open devices whose ID contains a slash (b1ceb08)
 - **dashboard:** resolve ha/ device IDs behind the ingress proxy and hide the quiet hint (16bd0b9)
 - **dashboard:** skip MQTT-only diagnostics for Home Assistant devices and show names (9a8c0aa)
+- **ci:** run the ha-quelle smoke test and settle the fake restart close (c3db2bb)
 - **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
