@@ -1,0 +1,5 @@
+[
+  {"name": "nicht verfügbar", "state": "unavailable", "want": {"available": false, "has_value": false}},
+  {"name": "unbekannt ist verfügbar ohne Wert", "state": "unknown", "want": {"available": true, "has_value": false}},
+  {"name": "Zahl als Wert", "state": "12.5", "want": {"available": true, "has_value": true, "value": "12.5"}}
+]
