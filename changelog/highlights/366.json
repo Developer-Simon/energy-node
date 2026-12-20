@@ -1,0 +1,53 @@
+{
+  "de": {
+    "*": "Geräte im Add-on direkt aus Home Assistant lesen und im Dialog auswählen"
+  },
+  "en": {
+    "*": "Read devices from Home Assistant in the add-on"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "view_devices",
+          "panel": "devices-panel",
+          "target": "ha-select-hint",
+          "text": {
+            "de": "Hier wählst du, welche Geräte aus Home Assistant Energy Node liest. Vor dem Übernehmen liest Energy Node nichts.",
+            "en": "Choose here which devices from Home Assistant Energy Node reads. Energy Node reads nothing before you take a device."
+          },
+          "title": {
+            "de": "Geräte aus Home Assistant",
+            "en": "Devices from Home Assistant"
+          },
+          "unavailable": {
+            "de": "Diesen Schritt zeigt nur das Add-on mit der Gerätequelle Home Assistant.",
+            "en": "Only the add-on with the device source Home Assistant shows this step."
+          }
+        },
+        {
+          "device": "any",
+          "need": "view_devices",
+          "open": [
+            "@ha-select-dialog"
+          ],
+          "panel": "devices-panel",
+          "target": "ha-select-dialog",
+          "text": {
+            "de": "Hake ein Gerät an, um es zu übernehmen, und ab, um es zu ignorieren. Gespeichert wird erst mit Übernehmen. Rückgängig nimmt das letzte Speichern für ein paar Sekunden zurück.",
+            "en": "Tick a device to take it and untick it to ignore it. Nothing is saved until you press Apply. Undo takes back the last save for a few seconds."
+          },
+          "title": {
+            "de": "Geräte übernehmen oder ignorieren",
+            "en": "Take or ignore devices"
+          },
+          "unavailable": {
+            "de": "Diesen Schritt zeigt nur das Add-on mit der Gerätequelle Home Assistant.",
+            "en": "Only the add-on with the device source Home Assistant shows this step."
+          }
+        }
+      ]
+    }
+  }
+}
