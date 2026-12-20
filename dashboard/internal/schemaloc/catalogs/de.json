@@ -249,6 +249,8 @@
   "schema.system.dashboard.tls.key_file.title": "Schlüssel",
   "schema.system.dashboard.tls.title": "TLS",
   "schema.system.description": "Ersetzt die früheren *.env-Dateien aller Dienste. Liegt auf dem Zielgerät unter /etc/energy-node/config.json.",
+  "schema.system.device_source.description": "Woher das Dashboard die Geräte liest. mqtt (Vorgabe) liest die MQTT-Discovery, ha liest Home Assistant direkt. ha ist nur im Add-on erlaubt.",
+  "schema.system.device_source.title": "Geräte-Quelle",
   "schema.system.exchange.description": "Optionaler zweiter Broker für den Austausch der Programme. Den Abschnitt weglassen, wenn er nicht gebraucht wird.",
   "schema.system.exchange.host.description": "Hostname oder IP-Adresse des Austausch-Brokers.",
   "schema.system.exchange.host.title": "Austausch-Broker-Host",

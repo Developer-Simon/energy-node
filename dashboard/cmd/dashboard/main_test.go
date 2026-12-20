@@ -13,6 +13,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/backup"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/chainwatch"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/nodeagent"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
@@ -276,5 +277,30 @@ func TestCompanionPort(t *testing.T) {
 				t.Fatalf("companionPort(%q) = %q, want %q", tc.env, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestLoadFeatureSetHASourceOnlyInAddon(t *testing.T) {
+	env := func(form string) func(string) string {
+		return func(key string) string {
+			if key == features.EnvVar {
+				return form
+			}
+			return ""
+		}
+	}
+	haCfg := appconfig.Config{DeviceSource: "ha"}
+	if _, err := loadFeatureSet(env("pi"), haCfg); err == nil {
+		t.Error("pi with device_source ha: want error, got nil")
+	}
+	if _, err := loadFeatureSet(env("compose"), haCfg); err == nil {
+		t.Error("compose with device_source ha: want error, got nil")
+	}
+	set, err := loadFeatureSet(env("addon"), haCfg)
+	if err != nil {
+		t.Fatalf("addon with device_source ha: %v", err)
+	}
+	if !set.Has(features.HASource) {
+		t.Error("addon with device_source ha: Has(HASource) = false, want true")
 	}
 }

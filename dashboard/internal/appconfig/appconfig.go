@@ -56,13 +56,16 @@ type Config struct {
 	MQTT          MQTTSection `json:"mqtt"`
 	// Exchange ist der optionale Abschnitt fuer den Broker des Quelle-Austauschs.
 	// Fehlt er, bleibt er nil.
-	Exchange  *MQTTSection           `json:"exchange,omitempty"`
-	Paths     PathsSection           `json:"paths"`
-	Logging   LoggingSection         `json:"logging"`
-	Dashboard DashboardSection       `json:"dashboard"`
-	Tailscale TailscaleSection       `json:"tailscale"`
-	TinyTuya  TinyTuyaSection        `json:"tinytuya"`
-	Services  map[string]ServicePoll `json:"services"`
+	Exchange *MQTTSection `json:"exchange,omitempty"`
+	// DeviceSource waehlt, woher das Dashboard Geraete liest: "mqtt" (Vorgabe,
+	// leeres Feld) oder "ha" (Home Assistant, nur im Add-on). Siehe Source.
+	DeviceSource string                 `json:"device_source,omitempty"`
+	Paths        PathsSection           `json:"paths"`
+	Logging      LoggingSection         `json:"logging"`
+	Dashboard    DashboardSection       `json:"dashboard"`
+	Tailscale    TailscaleSection       `json:"tailscale"`
+	TinyTuya     TinyTuyaSection        `json:"tinytuya"`
+	Services     map[string]ServicePoll `json:"services"`
 	// InstalledServices spiegelt den optionalen installed_services-Block
 	// (E7 der Installer-Spec). Ein fehlender Block bedeutet "alles an";
 	// siehe ServiceInstalled.
@@ -195,6 +198,14 @@ func Parse(data []byte) (Config, error) {
 		return Config{}, fmt.Errorf("schema_version %d passt nicht zu erwarteter Version %d", cfg.SchemaVersion, SchemaVersion)
 	}
 	return cfg, nil
+}
+
+// Source liefert die Geraetequelle. Ohne Feld gilt "mqtt".
+func (c Config) Source() string {
+	if c.DeviceSource == "" {
+		return "mqtt"
+	}
+	return c.DeviceSource
 }
 
 // DevicesConfig loest die Konvention devices_dir/<name>_devices.json auf.

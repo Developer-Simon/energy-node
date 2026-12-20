@@ -2206,7 +2206,10 @@ func loadFeatureSet(getenv func(string) string, cfg appconfig.Config) (features.
 	if err != nil {
 		return features.Set{}, err
 	}
-	return features.Build(features.Inputs{Form: form, Installed: cfg.ServiceInstalled}), nil
+	if cfg.Source() == "ha" && form != features.FormAddon {
+		return features.Set{}, fmt.Errorf(`device_source "ha" gibt es nur im Add-on (ENERGY_NODE_FORM=addon)`)
+	}
+	return features.Build(features.Inputs{Form: form, Installed: cfg.ServiceInstalled, DeviceSource: cfg.Source()}), nil
 }
 
 // installedManifests lässt die Manifeste abgewählter Dienste weg.
