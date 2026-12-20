@@ -332,6 +332,25 @@
     },
   });
 
+  // Oeffnet den Dialog zur Geraeteauswahl aus Home Assistant, denselben wie der
+  // Knopf im Geraetebereich. Die Tour zeigt ihn nur, gespeichert wird nichts.
+  // Zuruecknehmen schliesst ihn ohne Rueckfrage, auch bei ungespeicherten
+  // Aenderungen. Ohne den Dialog, etwa ohne Add-on, kommt null zurueck.
+  action('ha-select-dialog', {
+    run: async ({ waitFor }) => {
+      window.dispatchEvent(new CustomEvent('ha-select-open', { detail: {} }));
+      const dialog = await waitFor(() => document.querySelector('dialog#ha-select-dialog[open]'), 3000);
+      if (!dialog) return null;
+      const revert = () => {
+        if (dialog.open) window.Alpine.$data(dialog).close(true);
+      };
+      // Ein modaler Dialog macht die Leiste der Tour unbedienbar, deshalb ist er nur offen.
+      dialog.close();
+      dialog.show();
+      return { el: dialog, scope: dialog, always: true, revert };
+    },
+  });
+
   // Stellt im Monitoring den Filter Erfolgskontrolle ein. Ein Klick auf den Knopf
   // setzt nur, schaltet nicht um, deshalb nimmt Zuruecknehmen den alten Filter
   // (meist Alle) selbst wieder ein.
