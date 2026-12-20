@@ -358,3 +358,23 @@ func TestResyncDoesNotBlock(t *testing.T) {
 		t.Fatalf("Resync blocked without a running source")
 	}
 }
+
+func TestSourcePublishStopsAtOnceOnDeselect(t *testing.T) {
+	h := startHarness(t, sourceFixture())
+	h.waitConnected()
+	h.apply(map[string]haselect.Decision{"wp": {State: haselect.StateTaken}})
+	h.waitFor("switch in registry", func() bool { return h.registered("ha/wp_sperre") })
+
+	// Write the deselection into the store only, without a resync, so nothing
+	// can remove the registry entry before Publish runs.
+	if err := h.sel.Apply(map[string]haselect.Decision{"wp": {State: haselect.StateIgnored}}, time.Now()); err != nil {
+		t.Fatalf("Selection.Apply: %v", err)
+	}
+	err := h.src.Publish("ha/switch.wp_sperre/set", "on")
+	if !errors.Is(err, hasource.ErrNotTaken) {
+		t.Fatalf("Publish right after deselect: %v, want ErrNotTaken", err)
+	}
+	if calls := h.fake.Calls(); len(calls) != 0 {
+		t.Fatalf("calls = %#v, want none after deselect", calls)
+	}
+}

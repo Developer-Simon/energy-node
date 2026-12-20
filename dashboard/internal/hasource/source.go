@@ -626,22 +626,28 @@ func (s *Source) snapshotCopy() Snapshot {
 	return snap
 }
 
-// isTaken reports whether entityID has an entry in the registry. Waiting
+// isTaken reports whether entityID is taken by the selection and has an entry
+// in the registry. The selection is checked too, so a deselected entity stops
+// receiving commands at once, without waiting for the resync. Waiting
 // entities count, because they keep their registry entry.
 func (s *Source) isTaken(entityID string) bool {
 	s.mu.Lock()
-	registryID := ""
+	var entity Entity
+	found := false
 	for _, e := range s.snap.Entities {
 		if e.EntityID == entityID {
-			registryID = e.ID
+			entity, found = e, true
 			break
 		}
 	}
 	s.mu.Unlock()
-	if registryID == "" {
+	if !found {
 		return false
 	}
-	_, ok := s.opts.Registry.DeviceIDForUnique(Prefix + registryID)
+	if !s.opts.Selection.Taken(DeviceKey(entity), entity.ID) {
+		return false
+	}
+	_, ok := s.opts.Registry.DeviceIDForUnique(Prefix + entity.ID)
 	return ok
 }
 
