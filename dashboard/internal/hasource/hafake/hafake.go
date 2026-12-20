@@ -144,6 +144,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
+	if time.Now().Before(s.restartUntil) {
+		s.mu.Unlock()
+		ws.Close()
+		return
+	}
 	s.clients[c] = struct{}{}
 	s.mu.Unlock()
 	go c.writeLoop()

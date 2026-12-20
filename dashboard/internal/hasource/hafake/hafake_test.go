@@ -201,7 +201,7 @@ func TestRestartClosesAndRejects(t *testing.T) {
 	fake, srv := startServer(t, fixture())
 	conn := login(t, srv)
 
-	fake.Restart(200 * time.Millisecond)
+	fake.Restart(time.Second)
 	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -212,11 +212,14 @@ func TestRestartClosesAndRejects(t *testing.T) {
 	}
 
 	_, resp, err := websocket.DefaultDialer.Dial(wsURL(srv), nil)
+	if resp != nil {
+		resp.Body.Close()
+	}
 	if err == nil || resp == nil || resp.StatusCode != http.StatusBadGateway {
 		t.Fatalf("dial during restart: err=%v resp=%v, want HTTP 502", err, resp)
 	}
 
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(1100 * time.Millisecond)
 	conn2, resp, err := websocket.DefaultDialer.Dial(wsURL(srv), nil)
 	if err != nil {
 		t.Fatalf("dial after restart: %v", err)
