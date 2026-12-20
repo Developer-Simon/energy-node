@@ -398,3 +398,18 @@ same detector appear.
 
 The page [Automations: Suggestions](../dashboard/automations-learning.md) lists the
 minimum data of each kind.
+
+## 12. Devices from Home Assistant
+
+With the device source *Devices from Home Assistant* a rule can switch the
+devices that you have taken in the device selection. A device that is not taken
+is never switched. Its rule reports `ha_not_taken`. While the connection to Home
+Assistant is down, the rule reports `ha_not_connected` and nothing is sent.
+
+- Only the entities that are taken are read and can be used in actions. The
+  entities that are not taken do not reach the service.
+- While Home Assistant restarts, the values of its entities disappear. A rule
+  does not switch during that time. Once the connection is back and the values
+  arrive again, the rules work as before.
+- Home Assistant can rename an entity. The rule check then shows the affected
+  rule and offers to take over the new name.

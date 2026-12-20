@@ -467,7 +467,6 @@
   "automations.gate_meta.last_fired": "zuletzt ausgelöst {time}",
   "automations.geolocation.denied": "Standort nicht freigegeben. Bitte im Browser erlauben oder die Werte von Hand eintragen.",
   "automations.geolocation.failed": "Standort konnte nicht ermittelt werden. Bitte die Werte von Hand eintragen.",
-  "automations.ha_source_note": "Regeln können Geräte aus Home Assistant noch nicht schalten. Das kommt mit dem nächsten Update.",
   "automations.history.day_today": "Heute",
   "automations.history.day_yesterday": "Gestern",
   "automations.history.disabled_message": "Verlauf ist für diese Regel aus.",

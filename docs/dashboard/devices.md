@@ -70,8 +70,7 @@ a change switches off. Rules are switched off, not deleted.
 
 After a save, a message shows *Undo* for a few seconds. Undo restores the choice
 from before that save and switches on again the rules that the save had switched
-off. Automations do not switch devices from Home Assistant yet. That comes with a
-later update.
+off. Automations can switch the devices you have taken from Home Assistant.
 
 Without the permission *Ignore and remove devices from discovery*, the dialog is
 view only. While Home Assistant restarts, the list shows the last known state, and

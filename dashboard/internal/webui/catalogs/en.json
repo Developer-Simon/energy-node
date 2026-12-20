@@ -467,7 +467,6 @@
   "automations.gate_meta.last_fired": "last triggered {time}",
   "automations.geolocation.denied": "Location not allowed. Please allow it in the browser or enter the values by hand.",
   "automations.geolocation.failed": "Could not determine the location. Please enter the values by hand.",
-  "automations.ha_source_note": "Rules cannot switch devices from Home Assistant yet. That comes with the next update.",
   "automations.history.day_today": "Today",
   "automations.history.day_yesterday": "Yesterday",
   "automations.history.disabled_message": "History is off for this rule.",
