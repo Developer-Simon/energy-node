@@ -105,9 +105,9 @@ func (s Sources) Accepts(t Tree, e Entry) bool {
 	return RuntimeName(e.Root, e.Pattern) == t.Runtime
 }
 
-// liveDir liefert das Verzeichnis, in das die Datei rel der Wurzel root beim
+// LiveDir liefert das Verzeichnis, in das die Datei rel der Wurzel root beim
 // Einspielen gehoert.
-func (s Sources) liveDir(root Root, rel string) string {
+func (s Sources) LiveDir(root Root, rel string) string {
 	if s.RuntimeDir != "" && RuntimeName(root, rel) {
 		return s.RuntimeDir
 	}

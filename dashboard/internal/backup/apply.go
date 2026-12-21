@@ -280,14 +280,14 @@ func buildPlan(src Sources, staging string, p Pending) (applyPlan, error) {
 			continue
 		case strings.HasPrefix(name, "data/"):
 			rel := strings.TrimPrefix(name, "data/")
-			target, err := safeJoin(src.liveDir(RootData, rel), rel)
+			target, err := safeJoin(src.LiveDir(RootData, rel), rel)
 			if err != nil {
 				return pl, err
 			}
 			pl.writes = append(pl.writes, fileWrite{target: target, data: data})
 		case strings.HasPrefix(name, "devices/"):
 			rel := strings.TrimPrefix(name, "devices/")
-			dir := src.liveDir(RootDevices, rel)
+			dir := src.LiveDir(RootDevices, rel)
 			if dir == "" {
 				return pl, errors.New("Geräteverzeichnis fehlt")
 			}
@@ -304,7 +304,7 @@ func buildPlan(src Sources, staging string, p Pending) (applyPlan, error) {
 		if info, err := os.Stat(srcDir); err == nil && info.IsDir() {
 			pl.statsSrc = srcDir
 			// Statistik liegt bei gesetztem runtime_dir im Laufzeitverzeichnis.
-			pl.statsDst = filepath.Join(src.liveDir(RootData, energystatsName+"/"), energystatsName)
+			pl.statsDst = filepath.Join(src.LiveDir(RootData, energystatsName+"/"), energystatsName)
 		}
 	}
 	return pl, nil
