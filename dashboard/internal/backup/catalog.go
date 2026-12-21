@@ -118,11 +118,11 @@ var catalog = []Entry{
 	// The applied rate change belongs to this node and its measurements.
 	{RootData, "performance/last-change.json", ClassDisposable, ""},
 	{RootData, "storage-health.json", ClassDisposable, ""},
-	// Die Laufwerkswahl gehoert zur Umgebung des Knotens und wird nie archiviert.
-	// Die HA-Schalter-Zuordnung (Schalter aus Home Assistant) gehoert zur Umgebung des Knotens.
+	// Der Stand des Wechsels zu Home Assistant gehoert zur Umgebung des Knotens.
 	{RootData, "ha_switch.json", ClassEnvironment, ""},
-	// Markierungen laufender HA-Schalt-Vorgaenge bis zum Neustart, nie archiviert.
+	// Marke eines laufenden Wechsels bis zum Neustart, nie archiviert.
 	{RootData, "ha-switch-pending/*", ClassDisposable, ""},
+	// Die Laufwerkswahl gehoert zur Umgebung des Knotens und wird nie archiviert.
 	{RootData, "storage.json", ClassEnvironment, ""},
 	// Merkt sich einen laufenden Laufwerksauftrag bis zum Neustart, gehoert ebenfalls zur Umgebung.
 	{RootData, "storage-pending.json", ClassEnvironment, ""},
