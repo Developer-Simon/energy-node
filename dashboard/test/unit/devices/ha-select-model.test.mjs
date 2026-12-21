@@ -194,3 +194,86 @@ test('nach dem Rückgängig der Ersteinrichtung startet der Filter bei den Vorsc
   }
   assert.equal(M.startFilter(c), 'suggested');
 });
+
+// ---- Wechsel zu Home Assistant (Modus switch) ----
+
+test('switchSteps: fünf Schritte in Reihenfolge', () => {
+  assert.deepEqual(M.switchSteps().map(s => s.key), ['backup', 'rewrite', 'source', 'read', 'values']);
+  assert.equal(M.switchSteps()[3].label, 'ha_switch.run.read');
+});
+
+test('switchStepIndex: Job-Phasen auf den laufenden Schritt, done hinter dem letzten', () => {
+  assert.equal(M.switchStepIndex('backup'), 0);
+  assert.equal(M.switchStepIndex('source'), 2);
+  assert.equal(M.switchStepIndex('restart'), 3);
+  assert.equal(M.switchStepIndex('values'), 4);
+  assert.equal(M.switchStepIndex('done'), 5);
+  assert.equal(M.switchStepIndex('unbekannt'), 0);
+});
+
+test('switchRunStates: erledigt, laufend, wartend', () => {
+  assert.deepEqual(M.switchRunStates(3), ['done', 'done', 'done', 'run', 'wait']);
+  assert.deepEqual(M.switchRunStates(5), ['done', 'done', 'done', 'done', 'done']);
+});
+
+test('previewAreas: Reihenfolge roles, map_layout, chains, rules, favorites, history', () => {
+  const report = {
+    areas: {
+      history: { ok: 2, total: 2 },
+      favorites: { ok: 1, total: 1 },
+      rules: { ok: 3, total: 5 },
+      chains: { ok: 1, total: 1 },
+      map_layout: { ok: 7, total: 9 },
+      roles: { ok: 3, total: 5 },
+    },
+    lines: [
+      { area: 'roles', old: 'Netz', ok: true },
+      { area: 'rules', old: 'Pumpe nachts', ok: false, reason: 'payload' },
+      { area: 'roles', old: 'Schalter', ok: false, reason: 'not_in_ha' },
+    ],
+    disabled_rules: [],
+  };
+  const areas = M.previewAreas(report);
+  assert.deepEqual(areas.map(a => a.key), ['roles', 'map_layout', 'chains', 'rules', 'favorites', 'history']);
+  const roles = areas[0];
+  assert.deepEqual([roles.label, roles.ok, roles.total, roles.warn], ['ha_switch.preview.area.roles', 3, 5, true]);
+  assert.deepEqual(roles.lines.map(l => l.old), ['Netz', 'Schalter']);
+  assert.equal(areas[2].warn, false);
+  assert.equal(areas[3].warn, true);
+});
+
+test('previewAreas: leere Bereiche fallen weg, roles und rules bleiben auch leer', () => {
+  const areas = M.previewAreas({ areas: {}, lines: [] });
+  assert.deepEqual(areas.map(a => a.key), ['roles', 'rules']);
+  assert.deepEqual([areas[0].ok, areas[0].total, areas[0].warn], [0, 0, false]);
+  const withChain = M.previewAreas({ areas: { chains: { ok: 0, total: 0 } }, lines: [] });
+  assert.equal(withChain.some(a => a.key === 'chains'), false);
+});
+
+test('previewAreas: ohne Bericht leere Liste der Bereiche mit roles und rules', () => {
+  assert.deepEqual(M.previewAreas(null).map(a => a.key), ['roles', 'rules']);
+});
+
+test('filterDevices: Filter previous trifft die Geräte, die per MQTT kamen', () => {
+  const c = savedCatalog();
+  c.devices[0].previous = true;
+  c.devices[3].previous = true;
+  assert.deepEqual(M.filterDevices(c, 'previous', '').map(d => d.key), ['d:meter', 'd:balk']);
+  assert.deepEqual(M.filterDevices(c, 'previous', 'balkon').map(d => d.key), ['d:balk']);
+});
+
+test('switchWork liest die Vorauswahl, switchDecisions schickt den Stand', () => {
+  const c = savedCatalog();
+  const selection = {
+    'd:meter': { state: 'taken', off: ['e2'] },
+    'd:lamp': { state: 'ignored' },
+  };
+  const work = M.switchWork(selection, c);
+  assert.deepEqual(work['d:meter'], { on: true, off: ['e2'] });
+  assert.deepEqual(work['d:lamp'], { on: false, off: [] });
+  assert.deepEqual(work['d:bewe'], { on: false, off: [] });
+  const body = M.switchDecisions(c, work);
+  assert.deepEqual(body.devices['d:meter'], { state: 'taken', off: ['e2'] });
+  assert.deepEqual(body.devices['d:lamp'], { state: 'ignored' });
+  assert.deepEqual(body.devices['d:hp'], { state: 'ignored' });
+});
