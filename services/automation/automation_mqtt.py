@@ -31,7 +31,7 @@ from energy_node_common.slave import Slave
 import ha_template
 import regulator
 import sun
-from topic_router import SOURCE_PREFIX, TopicRouter
+from topic_router import HA_PREFIX, SOURCE_PREFIX, TopicRouter
 from learned import (LEARNABLE, LEARNED_KEY_RE, cond_learned_keys, evaluate_learned_value, field_kind, is_ref,
                      learned_number, learned_topic, resolve_condition, state_value, validate_ref)
 
@@ -40,6 +40,8 @@ LOG = logging.getLogger("automation_mqtt")
 BALANCE_TOPIC = "outstation/energy_node/energy/balance"
 CHAINS_TOPIC = "outstation/energy_node/energy/chains"
 CHAINS_MAX_AGE_S = 60
+HA_SELECTION_TOPIC = "outstation/energy_node/ha/selection"
+SUPERVISOR_WS_URL = "ws://supervisor/core/websocket"
 CHAIN_FINDING_KINDS = ("any", "drift", "frozen", "contradiction", "sign", "unit")
 CHAIN_VALUE_FIELDS = ("loss_w", "efficiency_pct", "standby_w")
 
@@ -118,8 +120,9 @@ def validate_publish_topic(topic: str) -> Optional[str]:
         "outstation/energy_node/state",
         "outstation/energy_node/diagnostics",
         CHAINS_TOPIC,
+        HA_SELECTION_TOPIC,
     ):
-        return "topic must not forge the dashboard's own topics (energy balance / availability / node telemetry / chain signals)"
+        return "topic must not forge the dashboard's own topics (energy balance / availability / node telemetry / chain signals / HA selection)"
     return None
 
 
@@ -1134,10 +1137,11 @@ def build_notification_event(action: dict, source: dict, settings: "Settings", *
 
 
 class ActionExecutor:
-    def __init__(self, publish_fn, publish_allowed_prefixes: list, notification_fn=None):
+    def __init__(self, publish_fn, publish_allowed_prefixes: list, notification_fn=None, block_fn=None):
         self.publish_fn = publish_fn
         self.publish_allowed_prefixes = publish_allowed_prefixes
         self.notification_fn = notification_fn
+        self.block_fn = block_fn
 
     def preview(self, action: dict, *, balance: Optional[dict], topic_values: dict) -> dict:
         """Resolves the action's effect without executing it. Called every
@@ -1156,6 +1160,10 @@ class ActionExecutor:
         if not allowed:
             reason = "no publish_allowed_prefixes configured" if not self.publish_allowed_prefixes else "topic does not match any allowed prefix"
             return {"topic": topic, "payload": payload, "blocked": True, "reason": reason}
+
+        block_reason = self.block_fn(topic) if self.block_fn is not None else None
+        if block_reason is not None:
+            return {"topic": topic, "payload": payload, "blocked": True, "reason": block_reason}
 
         return {"topic": topic, "payload": payload, "blocked": False, "reason": None}
 
@@ -1985,6 +1993,7 @@ def _uses_chains(doc: RulesDocument) -> bool:
 
 class AutomationService:
     source_client = None  # nur mit AppConfig.exchange; sonst gibt es nur self.client
+    ha_source = None  # nur mit device_source "ha", gesetzt in run()
 
     def __init__(self, service_config, mqtt_config, config_store, app_config=None, service_name: str = "automation", history_path: Optional[str] = None, started_at: Optional[float] = None):
         self.service_config = service_config
@@ -2000,7 +2009,8 @@ class AutomationService:
         self.test_result_topic = f"{self.base_topic}/test/result"
         self.executor = ActionExecutor(publish_fn=self._publish_action,
                                         publish_allowed_prefixes=self.doc.settings.publish_allowed_prefixes,
-                                        notification_fn=self._on_notification)
+                                        notification_fn=self._on_notification,
+                                        block_fn=self._ha_block_reason)
         self._history_path = history_path
         self.history = RuleHistory(history_path if self.doc.settings.history_persist else None)
         if started_at is None:
@@ -2028,6 +2038,8 @@ class AutomationService:
         topics = {BALANCE_TOPIC, self.test_command_topic}
         if _uses_chains(doc):
             topics.add(CHAINS_TOPIC)
+        if self.ha_source is not None:
+            topics.add(HA_SELECTION_TOPIC)
         for rule in doc.rules:
             self._add_condition_topics(topics, rule["conditions"])
             self._add_action_topics(topics, rule["actions"])
@@ -2060,10 +2072,12 @@ class AutomationService:
     def router(self) -> TopicRouter:
         """Verteilt Adressen auf Austausch- und Quell-Client. Entsteht bei
         jedem Zugriff, weil self.client erst in run() gesetzt wird."""
-        return TopicRouter(exchange=self.client, source=self.source_client)
+        return TopicRouter(exchange=self.client, source=self.source_client, ha=self.ha_source)
 
     def apply_subscriptions(self, doc: RulesDocument) -> None:
         wanted = self.required_topics(doc)
+        if self.ha_source is not None:
+            self.ha_source.set_wanted({topic for topic in wanted if topic.startswith(HA_PREFIX)})
         for topic in wanted - self.subscribed_topics:
             self.router.subscribe(topic)
         for topic in self.subscribed_topics - wanted:
@@ -2185,8 +2199,48 @@ class AutomationService:
             self.last_balance = data.get("balance")
             self.last_balance_at = time.time()
             return
+        if topic == HA_SELECTION_TOPIC:
+            self._apply_ha_selection(payload)
+            return
         self.topic_values[topic] = payload
         self.topic_seen_at[topic] = time.time()
+
+    def _apply_ha_selection(self, payload: str) -> None:
+        """Uebernimmt die Entity-IDs, die Home Assistant freigegeben hat.
+        Erwartet wird das Objekt {"entity_ids": [...]} mit Texten. Alles
+        andere wird verworfen."""
+        if self.ha_source is None:
+            return
+        try:
+            data = json.loads(payload)
+        except (TypeError, ValueError):
+            data = None
+        entity_ids = data.get("entity_ids") if isinstance(data, dict) else None
+        if not isinstance(entity_ids, list) or not all(isinstance(e, str) for e in entity_ids):
+            LOG.warning("Home-Assistant-Auswahl ist kein Objekt mit entity_ids aus Texten, nichts geaendert")
+            return
+        self.ha_source.set_selection(entity_ids)
+
+    def _ha_block_reason(self, topic: str) -> Optional[str]:
+        if self.ha_source is None or not topic.startswith(HA_PREFIX):
+            return None
+        return self.ha_source.block_reason(topic)
+
+    def _on_ha_value(self, address: str, value: Optional[str]) -> None:
+        if value is None:
+            self.topic_values.pop(address, None)
+            self.topic_seen_at.pop(address, None)
+            return
+        self.topic_values[address] = value
+        self.topic_seen_at[address] = time.time()
+
+    def _on_ha_connection(self, connected: bool) -> None:
+        if not connected:
+            # list(...): der Tick liest topic_values parallel
+            for address in [a for a in list(self.topic_values) if a.startswith(HA_PREFIX)]:
+                self.topic_values.pop(address, None)
+                self.topic_seen_at.pop(address, None)
+        self._on_event("Home Assistant verbunden" if connected else "Home Assistant getrennt")
 
     def run_test_action(self, payload: str, now_ts: float) -> dict:
         """Fuehrt genau eine Aktion einer Regel aus - ohne Bedingungen,
@@ -2292,6 +2346,8 @@ class AutomationService:
         if hasattr(self, 'app_config') and self.app_config is not None:
             new_app_config = appconfig.load(self.app_config.path)
             new_service_config = new_app_config.service(self.service_name)
+            if new_app_config.source() != self.app_config.source():
+                LOG.warning("device_source geaendert, Neustart nötig")
             self.app_config = new_app_config
             self.service_config = new_service_config
             self.mqtt_config = new_app_config.mqtt
@@ -2319,26 +2375,39 @@ class AutomationService:
     def run(self):
         service_id = self.service_config.service_id
         exchange = getattr(self.app_config, "exchange", None)
+        ha_mode = self.app_config is not None and self.app_config.source() == "ha"
         if exchange is None:
             self.client = build_client(client_id=f"{service_id}-service", host=self.mqtt_config.host, port=self.mqtt_config.port,
                                         user=self.mqtt_config.username, password=self.mqtt_config.password(), will_topic=f"{self.base_topic}/status/online")
         else:
             self.client = build_client(client_id=f"{service_id}-service", host=exchange.host, port=exchange.port,
                                         user=exchange.username, password=exchange.password(), will_topic=f"{self.base_topic}/status/online")
-            self.source_client = build_client(client_id=f"{service_id}-service-source", host=self.mqtt_config.host, port=self.mqtt_config.port,
-                                               user=self.mqtt_config.username, password=self.mqtt_config.password())
-            self.source_client.enable_logger(LOG)
-            self.source_client.on_connect = self.on_source_connect
-            self.source_client.on_message = self.on_source_message
+            if not ha_mode:  # mit Home Assistant als Quelle gibt es keinen Quell-Client
+                self.source_client = build_client(client_id=f"{service_id}-service-source", host=self.mqtt_config.host, port=self.mqtt_config.port,
+                                                   user=self.mqtt_config.username, password=self.mqtt_config.password())
+                self.source_client.enable_logger(LOG)
+                self.source_client.on_connect = self.on_source_connect
+                self.source_client.on_message = self.on_source_message
         self.client.enable_logger(LOG)
         self.client.on_connect = self.on_connect
         self.client.on_message = self.on_message
 
         self.slave = self._make_slave()
 
+        if ha_mode:
+            import ha_source  # nur in diesem Zweig, damit websocket-client sonst nicht gebraucht wird
+            self.ha_source = ha_source.HASource(
+                os.environ.get("ENERGY_NODE_HA_URL", SUPERVISOR_WS_URL),
+                os.environ.get("SUPERVISOR_TOKEN", ""),
+                on_value=self._on_ha_value,
+                on_connection=self._on_ha_connection,
+            )
+
         self.client.loop_start()
         if self.source_client is not None:
             self.source_client.loop_start()  # erst nach dem Slave, dessen on_message-Pfad er nutzt
+        if self.ha_source is not None:
+            self.ha_source.start()
         LOG.info("Automations-Dienst gestartet (%d Regeln, tick=%ss)", len(self.doc.rules), self.doc.settings.tick_interval_s)
         try:
             while True:
@@ -2347,6 +2416,8 @@ class AutomationService:
             pass
         finally:
             self.slave.stop()
+            if self.ha_source is not None:
+                self.ha_source.stop()
             publish_online_status(self.client, self.base_topic, online=False, reason="shutdown")
             self.client.loop_stop()
             self.client.disconnect()

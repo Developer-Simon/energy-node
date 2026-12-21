@@ -5474,3 +5474,15 @@ func TestHASelectEntryPointsOnlyWithHASource(t *testing.T) {
 		}
 	}
 }
+
+// With the HA device source the rules can switch Home Assistant devices, so
+// the automations page no longer carries the "not yet" note.
+func TestAutomationsNoteGoneWithHASource(t *testing.T) {
+	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
+	_, page := renderFeatureRequest(t, haSource, "/?fragment=panel&panel=automations")
+	for _, unwanted := range []string{"Regeln können Geräte aus Home Assistant noch nicht schalten", "Rules cannot switch devices from Home Assistant yet"} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("addon mit ha: Hinweis %q darf nicht stehen", unwanted)
+		}
+	}
+}

@@ -118,3 +118,47 @@ func TestMergeNilMapIsError(t *testing.T) {
 		t.Fatalf("Merge on nil map: no error, changed=%v removed=%v", changed, removed)
 	}
 }
+
+type mergeCase struct {
+	Name   string            `json:"name"`
+	States map[string]string `json:"states"`
+	Event  json.RawMessage   `json:"event"`
+	Want   struct {
+		States  map[string]*string `json:"states"` // null means the entity must be gone
+		Changed []string           `json:"changed"`
+		Removed []string           `json:"removed"`
+	} `json:"want"`
+}
+
+func TestMergeCases(t *testing.T) {
+	for _, c := range loadCases[mergeCase](t, "merge.json") {
+		t.Run(c.Name, func(t *testing.T) {
+			states := map[string]State{}
+			for id, text := range c.States {
+				states[id] = State{EntityID: id, State: text}
+			}
+			changed, removed, err := Merge(states, c.Event)
+			if err != nil {
+				t.Fatalf("Merge: %v", err)
+			}
+			for id, want := range c.Want.States {
+				st, ok := states[id]
+				if want == nil {
+					if ok {
+						t.Errorf("%s still present with state %q", id, st.State)
+					}
+					continue
+				}
+				if !ok || st.State != *want {
+					t.Errorf("%s = %q (present %v), want %q", id, st.State, ok, *want)
+				}
+			}
+			if !equalStrings(changed, c.Want.Changed) {
+				t.Errorf("changed = %v, want %v", changed, c.Want.Changed)
+			}
+			if !equalStrings(removed, c.Want.Removed) {
+				t.Errorf("removed = %v, want %v", removed, c.Want.Removed)
+			}
+		})
+	}
+}

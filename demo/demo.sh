@@ -49,6 +49,7 @@ Umgebungsvariablen (Ports, Standard in Klammern):
   DASHBOARD_DEMO_UPDATES_API_PORT   GitHub-Releases-Fake (18284)
   DASHBOARD_DEMO_BROKER_CONTROL_PORT  Steuerport des Brokers (18285)
   DASHBOARD_DEMO_HA_PORT            Fake-Home-Assistant bei --source ha (18450)
+  DASHBOARD_DEMO_INGRESS_PORT       Ingress-Proxy fuer die Form addon (18310)
 EOT
 }
 
@@ -135,6 +136,7 @@ MQTT_PORT="${DASHBOARD_DEMO_MQTT_PORT:-18283}"
 UPDATES_API_PORT="${DASHBOARD_DEMO_UPDATES_API_PORT:-18284}"
 BROKER_CONTROL_PORT="${DASHBOARD_DEMO_BROKER_CONTROL_PORT:-18285}"
 HA_PORT="${DASHBOARD_DEMO_HA_PORT:-18450}"
+INGRESS_PORT="${DASHBOARD_DEMO_INGRESS_PORT:-18310}"
 
 HTTPS=1
 JOURNAL=1
@@ -216,16 +218,28 @@ if [[ -f "$WORK/demo.pid" ]] && running_pid="$(<"$WORK/demo.pid")" && [[ "$runni
 fi
 
 # Nichts starten und nichts loeschen, solange einer der Ports belegt ist.
-for port in "$HTTP_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$BROKER_CONTROL_PORT"; do
+for port in "$HTTP_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$BROKER_CONTROL_PORT" "$INGRESS_PORT"; do
   env_require_port "$port" || exit 1
 done
-if [[ "$SOURCE" == ha ]]; then
+# Das Fake-Home-Assistant laeuft in jeder Demo, damit man zur Laufzeit auf ha wechseln kann.
+# Ausserhalb der Demo nur bei ha oder der Form addon.
+WITH_HA=0
+if [[ "$MODE" == demo || "$SOURCE" == ha || "$FORM_CHOICE" == addon ]]; then
+  WITH_HA=1
   env_require_port "$HA_PORT" || exit 1
-  # Die Konfiguration setzt device_source, das Dashboard liest das Fake-HA ueber diese Adresse.
-  export DEVICE_SOURCE=ha
-  export ENERGY_NODE_HA_URL="ws://127.0.0.1:$HA_PORT/core/websocket"
-  export SUPERVISOR_TOKEN=fake-token
 fi
+# Die Konfiguration setzt device_source, das Dashboard liest das Fake-HA ueber diese Adresse.
+# Die Zugangsdaten gelten auch, wenn die Quelle erst zur Laufzeit auf ha wechselt.
+if [[ "$SOURCE" == ha ]]; then
+  export DEVICE_SOURCE=ha
+fi
+export ENERGY_NODE_HA_URL="ws://127.0.0.1:$HA_PORT/core/websocket"
+export SUPERVISOR_TOKEN=fake-token
+# Die Quelle, die gerade gilt. Der Automationsdienst laeuft in der Form addon und bei ha.
+RUN_SOURCE="$SOURCE"
+automation_wanted() {
+  [[ "${ENERGY_NODE_FORM:-}" == addon || "$RUN_SOURCE" == ha ]]
+}
 
 PIDFILE="$WORK/demo.pid"
 cleanup_all() {
@@ -267,6 +281,8 @@ if [[ "$MODE" == demo ]]; then
   export ENERGY_NODE_CHAIN_SUGGEST_FAST=1
   # Regelpruefung der Automationen schon ab 3 Ausloesungen pro Stunde statt 12.
   export ENERGY_NODE_AUTOLEARN_FAST=1
+  # Der Automationsdienst laedt alle Manifeste, also auch fuer Dienste ohne Demo-Geraete.
+  export AUTOMATION=1
   # Home-Assistant-Ports: ein Expertenport (nina) und ein kuratierter (forecast_solar) fuer die Protokolle.
   env_seed_port_manifests || exit 1
   PORT_MANIFESTS=1
@@ -296,7 +312,7 @@ env_build_dashboard "$WORK/bin/dashboard" || {
   echo "FEHLER: Dashboard konnte nicht gebaut werden" >&2
   exit 1
 }
-if [[ "$SOURCE" == ha ]]; then
+if [[ "$WITH_HA" == 1 ]]; then
   echo "Baue Fake-Home-Assistant"
   env_build_fakeha "$WORK/bin/fakeha" || {
     echo "FEHLER: Fake-Home-Assistant konnte nicht gebaut werden" >&2
@@ -306,21 +322,31 @@ fi
 
 env_start_broker
 env_start_fake_github
-if [[ "$SOURCE" == ha ]]; then
+if [[ "$WITH_HA" == 1 ]]; then
   # Vor dem Dashboard, damit der erste Verbindungsversuch schon ins Leere geht. Tick: Leistungen schwanken.
   env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/haus.json" "$HA_PORT" --tick 2s
 fi
 env_start_dashboard "$WORK/bin/dashboard"
 env_wait_dashboard || exit 1
+if [[ "$MODE" == demo ]]; then
+  # Ingress-Proxy vor dem Dashboard: die Form addon nimmt nur seine Anfragen an.
+  env_start_ingress_proxy
+fi
 env_start_fake_companion
 COMPANION_PID="${ENV_PIDS[-1]}"
 # Reiter Form der Konsole: aktuelle Form und Anfrage fuer einen Wechsel (siehe supervise_dashboard).
 FORM_TAB=1
 rm -f "$WORK/form-request"
 printf '%s\n' "${ENERGY_NODE_FORM:-pi}" | tr '[:upper:]' '[:lower:]' > "$WORK/form-current"
+# Reiter Container der Konsole: aktuelle Quelle und Anfrage fuer einen Wechsel (siehe supervise_dashboard).
+rm -f "$WORK/source-request"
+printf '%s\n' "$SOURCE" > "$WORK/source-current"
 env_start_console
 if [[ "$MODE" == example ]]; then
   env_start_example_services
+fi
+if automation_wanted; then
+  env_start_automation
 fi
 
 echo "Startcheck:"
@@ -366,9 +392,15 @@ check_part "MQTT-Broker" "$WORK/broker.log" check_broker
 check_part "Broker-Steuerung" "$WORK/broker.log" check_broker_control
 check_part "Fake-Companion" "$WORK/fake-companion.log" check_companion
 check_part "Fake-Konsole" "$WORK/fake-console.log" check_console
+check_ingress() {
+  [[ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$INGRESS_PORT/api/v1/health")" != 000 ]]
+}
 check_part "Fake-GitHub" "$WORK/updates-api.log" check_updates
-if [[ "$SOURCE" == ha ]]; then
+if [[ "$WITH_HA" == 1 ]]; then
   check_part "Fake-Home-Assistant" "$WORK/fakeha.log" check_fakeha
+fi
+if [[ "$MODE" == demo ]]; then
+  check_part "Ingress-Proxy" "$WORK/ingress-proxy.log" check_ingress
 fi
 if [[ "$MODE" == example ]]; then
   # Ein Dienst mit falscher Konfiguration stirbt in Sekunden, daher kurz warten.
@@ -384,6 +416,9 @@ echo ""
 echo "Dashboard:    $BASE"
 echo "Login admin / $PASSWORD"
 echo "Konsole:      http://127.0.0.1:$CONSOLE_PORT"
+if [[ "$MODE" == demo ]]; then
+  echo "Add-on Zugang:  http://127.0.0.1:$INGRESS_PORT (Ingress-Proxy, setzt den HA-Benutzer)"
+fi
 if [[ "$SOURCE" == ha ]]; then
   echo "Home Assistant: http://127.0.0.1:$HA_PORT (Geraetequelle ha)"
 fi
@@ -409,6 +444,54 @@ restart_dashboard() {
   env_wait_dashboard
 }
 
+# Nimmt die Quellenanfrage der Konsole auf. Gueltige Quelle: mqtt oder ha, ha nur mit Form addon.
+# Schreibt source-current und device_source in config.json. Die Anfrage wird immer geloescht.
+take_source_request() {
+  local source=""
+  read -r source < "$WORK/source-request" 2>/dev/null || true
+  rm -f "$WORK/source-request"
+  source="$(printf '%s' "$source" | tr '[:upper:]' '[:lower:]')"
+  case "$source" in
+    mqtt) ;;
+    ha)
+      if [[ "${ENERGY_NODE_FORM:-}" != addon ]]; then
+        echo "Quelle ha braucht die Form addon, Anfrage verworfen"
+        return 1
+      fi
+      ;;
+    *) echo "Unbekannte Quelle '$source', Anfrage verworfen"; return 1 ;;
+  esac
+  RUN_SOURCE="$source"
+  export DEVICE_SOURCE="$source"
+  printf '%s\n' "$source" > "$WORK/source-current"
+  python3 - "$WORK/config.json" "$source" <<'PY' || return 1
+import json
+import sys
+
+path, source = sys.argv[1], sys.argv[2]
+with open(path, encoding="utf-8") as f:
+    config = json.load(f)
+config["device_source"] = source
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(config, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PY
+  echo "Quelle wird auf $source gewechselt"
+}
+
+# Startet den Automationsdienst nach jedem Neustart des Dashboards neu. Laeuft er in
+# der neuen Form oder Quelle nicht mehr, endet er.
+restart_automation() {
+  if [[ -n "${AUTOMATION_PID:-}" ]]; then
+    kill "$AUTOMATION_PID" 2>/dev/null
+    wait "$AUTOMATION_PID" 2>/dev/null
+    AUTOMATION_PID=""
+  fi
+  if automation_wanted; then
+    env_start_automation
+  fi
+}
+
 # Nimmt die Formanfrage der Konsole auf. Gueltige Form: ENERGY_NODE_FORM setzen, form-current
 # schreiben, Erfolg (0). Unbekannte Form wird verworfen (1). Die Anfrage wird immer geloescht.
 take_form_request() {
@@ -426,24 +509,30 @@ take_form_request() {
 }
 
 supervise_dashboard() {
-  local request="$WORK/restart-request" form_request="$WORK/form-request" form_switch
+  local request="$WORK/restart-request" form_request="$WORK/form-request"
+  local source_request="$WORK/source-request" form_switch source_switch
   while true; do
-    while kill -0 "$DASHBOARD_PID" 2>/dev/null && [[ ! -f "$request" && ! -f "$form_request" ]]; do
+    while kill -0 "$DASHBOARD_PID" 2>/dev/null \
+      && [[ ! -f "$request" && ! -f "$form_request" && ! -f "$source_request" ]]; do
       sleep 1
     done
-    if [[ ! -f "$request" && ! -f "$form_request" ]]; then
+    if [[ ! -f "$request" && ! -f "$form_request" && ! -f "$source_request" ]]; then
       wait "$DASHBOARD_PID" 2>/dev/null
       return 0
     fi
-    # Eine Formanfrage startet nur neu, wenn die Form gueltig ist.
+    # Erst die Form, dann die Quelle, die dann die (moeglicherweise neue) Form prueft.
+    # Eine Anfrage startet nur neu, wenn sie gueltig ist.
     form_switch=0
     if [[ -f "$form_request" ]] && take_form_request; then form_switch=1; fi
-    if [[ ! -f "$request" && "$form_switch" == 0 ]]; then
+    source_switch=0
+    if [[ -f "$source_request" ]] && take_source_request; then source_switch=1; fi
+    if [[ ! -f "$request" && "$form_switch" == 0 && "$source_switch" == 0 ]]; then
       continue
     fi
     rm -f "$request"
     echo "Dashboard wird neu gestartet"
     restart_dashboard || return 1
+    restart_automation
   done
 }
 supervise_dashboard || exit 1

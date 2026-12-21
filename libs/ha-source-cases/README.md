@@ -19,6 +19,10 @@ Dateien:
 - `payload.json`: Eingabe `state`. `want` mit `available`, `has_value`, `value`.
 - `service.json`: Eingabe `entity_id`, `payload`. `want` mit `domain`,
   `service`, `data` oder `error: true`.
+- `merge.json`: Eingabe `states` (entity_id zu Zustandstext) und `event`
+  (ein subscribe_entities-Ereignis). `want` mit `states`, `changed` und
+  `removed`. In `want.states` heißt `null`, dass die Entität nicht mehr
+  vorhanden sein darf. Verglichen wird nur der Zustandstext.
 - `suggest.json`: Eingabe `classes`, optional `device` und `devices`. Das
   Ergebnis ist `true`, wenn die Klassen vorgeschlagen werden und das Gerät
   kein eigenes Gerät ist. `want` ist ein Wahrheitswert.

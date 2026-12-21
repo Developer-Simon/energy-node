@@ -1,0 +1,8 @@
+[
+  {"name": "Hinzufügen", "states": {}, "event": {"a": {"a": {"s": "5"}}}, "want": {"states": {"a": "5"}, "changed": ["a"], "removed": []}},
+  {"name": "Zustand ändert sich", "states": {"c": "1"}, "event": {"c": {"c": {"+": {"s": "7"}}}}, "want": {"states": {"c": "7"}, "changed": ["c"], "removed": []}},
+  {"name": "nur Attribute ändern sich", "states": {"c": "1"}, "event": {"c": {"c": {"+": {"a": {"friendly_name": "Neu"}}}}}, "want": {"states": {"c": "1"}, "changed": ["c"], "removed": []}},
+  {"name": "Änderung für unbekannte Entität wird übergangen", "states": {}, "event": {"c": {"ghost": {"+": {"s": "9"}}}}, "want": {"states": {"ghost": null}, "changed": [], "removed": []}},
+  {"name": "Entfernen", "states": {"r": "2"}, "event": {"r": ["r"]}, "want": {"states": {"r": null}, "changed": [], "removed": ["r"]}},
+  {"name": "Hinzufügen und Entfernen im selben Ereignis", "states": {}, "event": {"a": {"x": {"s": "1"}}, "r": ["x"]}, "want": {"states": {"x": null}, "changed": [], "removed": ["x"]}}
+]

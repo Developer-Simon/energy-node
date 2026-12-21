@@ -175,6 +175,10 @@ CONTAINER_PATHS = re.compile(
     r"^(container/|scripts/build/make_image_state\.py$|dashboard/(?!test/|.*\.md$|(.*/)?VERSION$)|installer/webui/|services/automation/|services/[^/]+/manifest\.json$|libs/energy_node_common/)"
 )
 
+# Der Automationsdienst und die gemeinsame Lib laufen im Smoke-Test (Lauf ha-quelle, fakeha). Die Pfade ergaenzen
+# die Bereiche der ersten Regel, auch fuer Tests unter services/automation/ und die Lib (gewollt).
+SMOKE_PATHS = re.compile(r"^(services/automation/|libs/energy_node_common/)")
+
 
 def _rule_areas(path: str) -> frozenset[str]:
     for pattern, areas in RULES:
@@ -187,6 +191,8 @@ def areas_for(path: str) -> frozenset[str]:
     areas = _rule_areas(path)
     if CONTAINER_PATHS.search(path):
         areas = areas | {"container"}
+    if SMOKE_PATHS.search(path):
+        areas = areas | {"dashboard_smoke"}
     return areas
 
 

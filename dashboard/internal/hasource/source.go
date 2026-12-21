@@ -70,6 +70,9 @@ type Source struct {
 	snap     Snapshot
 	stateObs func([]registry.StateChange)
 	discObs  func(registry.Discovery)
+	selObs   func([]string)
+	taken    []string // entity_ids of the last reconcile, sorted
+	hasTaken bool     // false until the first reconcile
 }
 
 // New creates a Source. Nothing is connected until Start.
@@ -120,6 +123,26 @@ func (s *Source) SetDiscoveryObserver(observer func(registry.Discovery)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.discObs = observer
+}
+
+// SetSelectionObserver registers the callback for the entity_ids the source
+// takes from Home Assistant. It runs on the source goroutine after a reconcile
+// that changed the sorted list, and must not block.
+func (s *Source) SetSelectionObserver(observer func([]string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.selObs = observer
+}
+
+// TakenEntityIDs returns the entity_ids of the last reconcile, sorted, waiting
+// ones included. It reports false before the first reconcile.
+func (s *Source) TakenEntityIDs() ([]string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.hasTaken {
+		return nil, false
+	}
+	return append([]string(nil), s.taken...), true
 }
 
 // Publish sends a command for topic, which must be Prefix + entity_id + "/set".
@@ -435,7 +458,27 @@ func (s *Source) reconcile(ctx context.Context, sess *session) error {
 	}
 	s.removeUnwanted(keep)
 	s.notifyState(changes)
+	s.publishSelection(sess.wanted)
 	return s.refreshStateSubscription(ctx, sess)
+}
+
+// publishSelection stores the sorted entity_ids of wanted and tells the
+// selection observer when the list differs from the previous one.
+func (s *Source) publishSelection(wanted map[string]bool) {
+	ids := make([]string, 0, len(wanted))
+	for id := range wanted {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+
+	s.mu.Lock()
+	changed := !s.hasTaken || !sameStrings(ids, s.taken)
+	s.taken, s.hasTaken = ids, true
+	observer := s.selObs
+	s.mu.Unlock()
+	if changed && observer != nil {
+		observer(append([]string(nil), ids...))
+	}
 }
 
 // removeUnwanted removes every Home Assistant registry entity that is not in
@@ -649,6 +692,20 @@ func (s *Source) isTaken(entityID string) bool {
 	}
 	_, ok := s.opts.Registry.DeviceIDForUnique(Prefix + entity.ID)
 	return ok
+}
+
+// SelectionTopic carries the Home Assistant entity_ids the dashboard has taken.
+const SelectionTopic = "outstation/energy_node/ha/selection"
+
+// SelectionPayload encodes entityIDs sorted as {"entity_ids":[...]}. A nil
+// list encodes as an empty list, never as null.
+func SelectionPayload(entityIDs []string) []byte {
+	ids := append(make([]string, 0, len(entityIDs)), entityIDs...)
+	sort.Strings(ids)
+	b, _ := json.Marshal(struct {
+		EntityIDs []string `json:"entity_ids"`
+	}{EntityIDs: ids})
+	return b
 }
 
 // entityFromCommandTopic extracts entity_id from Prefix + entity_id + "/set".

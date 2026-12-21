@@ -1,0 +1,32 @@
+{
+  "de": {
+    "*": "Regeln und Szenarien schalten Geräte aus Home Assistant"
+  },
+  "en": {
+    "*": "Switch Home Assistant devices from rules"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "view_automations",
+          "panel": "automations-panel",
+          "target": "automations-rules",
+          "text": {
+            "de": "Regeln können jetzt die Geräte aus Home Assistant lesen und schalten, die du übernommen hast. Ignorierte Geräte bleiben gesperrt. Benennst du eine Entität in Home Assistant um, bietet die Regelprüfung den neuen Namen an.",
+            "en": "Rules can now read and switch the devices you took over from Home Assistant. Devices you ignore stay locked. If you rename an entity in Home Assistant, the rule check offers the new name."
+          },
+          "title": {
+            "de": "Regeln mit Geräten aus Home Assistant",
+            "en": "Rules with Home Assistant devices"
+          },
+          "unavailable": {
+            "de": "Diesen Schritt zeigt nur das Add-on mit der Gerätequelle Home Assistant.",
+            "en": "Only the add-on with the device source Home Assistant shows this step."
+          }
+        }
+      ]
+    }
+  }
+}

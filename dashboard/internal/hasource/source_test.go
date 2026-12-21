@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -60,6 +61,13 @@ type harness struct {
 
 func startHarness(t *testing.T, f hafake.Fixture) *harness {
 	t.Helper()
+	return startHarnessWith(t, f, nil)
+}
+
+// startHarnessWith is startHarness, but before runs on the Source before Start,
+// so an observer sees the first reconcile too.
+func startHarnessWith(t *testing.T, f hafake.Fixture, before func(*hasource.Source)) *harness {
+	t.Helper()
 	fake := hafake.New(f)
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
@@ -74,6 +82,9 @@ func startHarness(t *testing.T, f hafake.Fixture) *harness {
 		RetryDelay:  20 * time.Millisecond,
 		ResyncDelay: 20 * time.Millisecond,
 	})
+	if before != nil {
+		before(src)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	src.Start(ctx)
@@ -376,5 +387,113 @@ func TestSourcePublishStopsAtOnceOnDeselect(t *testing.T) {
 	}
 	if calls := h.fake.Calls(); len(calls) != 0 {
 		t.Fatalf("calls = %#v, want none after deselect", calls)
+	}
+}
+
+// selectionRecorder keeps every list the selection observer receives.
+type selectionRecorder struct {
+	mu    sync.Mutex
+	calls [][]string
+}
+
+func (r *selectionRecorder) observe(ids []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, ids)
+}
+
+func (r *selectionRecorder) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.calls)
+}
+
+func (r *selectionRecorder) all() [][]string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([][]string(nil), r.calls...)
+}
+
+func (r *selectionRecorder) last() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.calls) == 0 {
+		return nil
+	}
+	return r.calls[len(r.calls)-1]
+}
+
+func TestSelectionObserverAfterFirstReconcile(t *testing.T) {
+	rec := &selectionRecorder{}
+	h := startHarnessWith(t, sourceFixture(), func(s *hasource.Source) {
+		s.SetSelectionObserver(rec.observe)
+	})
+	// The energy sensor has no state yet, so it waits and still counts as taken.
+	h.fake.DropStates([]string{"sensor.zaehler_energie"})
+	h.waitConnected()
+	h.waitFor("first selection", func() bool { return rec.count() == 1 })
+	if got := rec.all()[0]; len(got) != 0 {
+		t.Fatalf("first selection = %v, want empty", got)
+	}
+
+	h.apply(map[string]haselect.Decision{"zaehler": {State: haselect.StateTaken}})
+	want := []string{"sensor.zaehler_energie", "sensor.zaehler_leistung"}
+	h.waitFor("taken selection", func() bool { return equalList(rec.last(), want) })
+}
+
+func TestSelectionObserverNotCalledWhenUnchanged(t *testing.T) {
+	rec := &selectionRecorder{}
+	h := startHarnessWith(t, sourceFixture(), func(s *hasource.Source) {
+		s.SetSelectionObserver(rec.observe)
+	})
+	h.waitConnected()
+	h.apply(map[string]haselect.Decision{"zaehler": {State: haselect.StateTaken}})
+	h.waitFor("taken selection", func() bool { return rec.count() == 2 })
+
+	h.apply(map[string]haselect.Decision{"zaehler": {State: haselect.StateTaken}})
+	time.Sleep(200 * time.Millisecond)
+	if n := rec.count(); n != 2 {
+		t.Fatalf("observer calls = %d after an unchanged reconcile, want 2", n)
+	}
+}
+
+func TestSelectionFollowsRename(t *testing.T) {
+	rec := &selectionRecorder{}
+	h := startHarnessWith(t, sourceFixture(), func(s *hasource.Source) {
+		s.SetSelectionObserver(rec.observe)
+	})
+	h.waitConnected()
+	h.apply(map[string]haselect.Decision{"zaehler": {State: haselect.StateTaken}})
+	h.waitFor("taken selection", func() bool {
+		return equalList(rec.last(), []string{"sensor.zaehler_energie", "sensor.zaehler_leistung"})
+	})
+
+	h.fake.RenameEntity("zaehler_power", "sensor.zaehler_leistung_neu")
+	want := []string{"sensor.zaehler_energie", "sensor.zaehler_leistung_neu"}
+	h.waitFor("renamed selection", func() bool { return equalList(rec.last(), want) })
+}
+
+func TestTakenEntityIDsBeforeConnect(t *testing.T) {
+	src := hasource.New(hasource.Options{Registry: registry.New(), Selection: haselect.NewStore(t.TempDir())})
+	ids, ok := src.TakenEntityIDs()
+	if ok || ids != nil {
+		t.Fatalf("TakenEntityIDs before Start = %v, %v, want nil, false", ids, ok)
+	}
+}
+
+func TestSelectionPayloadEmpty(t *testing.T) {
+	if got := string(hasource.SelectionPayload(nil)); got != `{"entity_ids":[]}` {
+		t.Fatalf("SelectionPayload(nil) = %s, want {\"entity_ids\":[]}", got)
+	}
+}
+
+func TestSelectionPayloadSorted(t *testing.T) {
+	in := []string{"switch.wp_sperre", "sensor.zaehler_energie"}
+	want := `{"entity_ids":["sensor.zaehler_energie","switch.wp_sperre"]}`
+	if got := string(hasource.SelectionPayload(in)); got != want {
+		t.Fatalf("SelectionPayload = %s, want %s", got, want)
+	}
+	if in[0] != "switch.wp_sperre" {
+		t.Fatalf("SelectionPayload sorted its argument in place")
 	}
 }

@@ -482,6 +482,18 @@ func main() {
 		log.Printf,
 	)
 	automationChecker.SetThresholds(autolearn.ThresholdsFromEnv(os.Getenv))
+	// Die Regelpruefung vergleicht die Themen einer Regel mit den Themen der
+	// Entitaet in der Registry, so faellt eine Umbenennung in Home Assistant auf.
+	automationChecker.SetEntityTopics(func(uniqueID string) (autolearn.EntityTopics, bool) {
+		for _, device := range reg.Snapshot() {
+			for _, entity := range device.Entities {
+				if entity.UniqueID == uniqueID {
+					return autolearn.EntityTopics{State: entity.StateTopic, Command: entity.CommandTopic}, true
+				}
+			}
+		}
+		return autolearn.EntityTopics{}, false
+	})
 	automationEntityValue := func(entityID string) (float64, bool) {
 		for _, value := range reg.Values([]string{entityID}) {
 			if !value.HasValue {
@@ -1079,6 +1091,13 @@ func main() {
 			Selection: haSelection,
 			Logf:      log.Printf,
 		})
+		haSource.SetSelectionObserver(func(entityIDs []string) {
+			payload := hasource.SelectionPayload(entityIDs)
+			if err := exchange.PublishRetained(hasource.SelectionTopic, string(payload)); err != nil {
+				// Getrennt: der naechste Connect sendet die Auswahl neu.
+				log.Printf("energy-node-dashboard: Home-Assistant-Auswahl nicht gesendet: %v", err)
+			}
+		})
 		routeSource = haSource
 		routePrefix = hasource.Prefix
 		deviceActions = &hasource.Actions{Source: haSource, Fallback: exchange}
@@ -1442,6 +1461,18 @@ func main() {
 		// outstation/energy_node/... der einzige Node-Topic-Baum.
 		for _, m := range energydiscovery.LegacyCleanupMessages(exchange.DiscoveryPrefix()) {
 			msgs = append(msgs, mqttclient.OutboundMessage{Topic: m.Topic, Payload: string(m.Payload), Retain: true})
+		}
+
+		// Die Auswahl der Home-Assistant-Entitaeten, retained, bei jedem Connect,
+		// sobald der Quellabgleich einmal gelaufen ist.
+		if haSource != nil {
+			if ids, ok := haSource.TakenEntityIDs(); ok {
+				msgs = append(msgs, mqttclient.OutboundMessage{
+					Topic:   hasource.SelectionTopic,
+					Payload: string(hasource.SelectionPayload(ids)),
+					Retain:  true,
+				})
+			}
 		}
 
 		// Globaler simulation_active-Sollzustand, retained, bei jedem Connect.

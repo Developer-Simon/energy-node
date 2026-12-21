@@ -328,6 +328,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Smoke test dependencies
+        run: pip install paho-mqtt==2.2.0 websocket-client==1.9.2
       - name: Smoke test
         run: dashboard/test/smoke/smoke.sh ${{ matrix.laeufe }}
       - if: failure()
