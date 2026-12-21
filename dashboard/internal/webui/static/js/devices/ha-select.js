@@ -14,6 +14,32 @@
   const UNDO_DONE_MS = 2000;
   const TICK_MS = 2000;
   const ENDPOINT = '/api/v1/homeassistant/devices';
+  // Wechsel zu Home Assistant (Modus switch): Auftrag alle Sekunde, Neustart alle 2 s, höchstens 120 s.
+  const SWITCH = '/api/v1/homeassistant/switch';
+  const SUMMARY = '/api/v1/homeassistant/devices/summary';
+  const JOB_MS = 1000;
+  const RESTART_MS = 2000;
+  const RESTART_MAX_MS = 120 * 1000;
+  const JOB_MISS_MAX = 60;
+  const PHASE_NO = { check: 1, devices: 2, preview: 3 };
+
+  const freshSwitch = () => ({
+    phase: 'check',
+    busy: false,
+    check: null,
+    report: null,
+    areas: [],
+    job: '',
+    step: 0,
+    restarting: false,
+    since: 0,
+    missed: 0,
+    staleFailed: '',
+    timedOut: false,
+    failed: false,
+    result: { devices: 0, rules: 0 },
+    timer: null,
+  });
 
   const requestJSON = async (url, options) => {
     // Hinter einem Reverse-Proxy setzt base.html das Praefix, sonst bleibt es leer.
@@ -70,6 +96,8 @@
     openRows: {},
     listOpen: false,
     askClose: false,
+    mode: 'manage',
+    sw: freshSwitch(),
     flash: '',
     undoBody: null,
     flashTimer: null,
@@ -77,8 +105,12 @@
     timer: null,
 
     init() {
-      window.addEventListener('ha-select-open', (event) => this.openWith(event.detail && event.detail.filter));
+      window.addEventListener('ha-select-open', (event) => this.openWith(event.detail || {}));
     },
+
+    isSwitch() { return this.mode === 'switch'; },
+    // Die Liste mit Suche und Chips zeigt sich in der Verwaltung und im Schritt Geräte.
+    listShown() { return this.loaded && (!this.isSwitch() || this.sw.phase === 'devices'); },
 
     // ---- Zustand ----
     first() { return !this.catalog.initialized; },
@@ -93,8 +125,8 @@
     },
     restarting() { void this.tick; return !!this.liveStatus().restarting; },
     canEdit() { return this.mayEdit && !this.restarting() && !this.saving; },
-    changes() { return this.loaded ? window.HASelectModel.changes(this.catalog, this.work) : []; },
-    bar() { return this.loaded && this.canEdit() && this.changes().length > 0; },
+    changes() { return this.loaded && !this.isSwitch() ? window.HASelectModel.changes(this.catalog, this.work) : []; },
+    bar() { return !this.isSwitch() && this.loaded && this.canEdit() && this.changes().length > 0; },
     isOn(device) { const entry = this.work[device.key]; return !!(entry && entry.on); },
     tri(device) { return window.HASelectModel.tri(this.work, device); },
     entityOn(device, entity) {
@@ -103,7 +135,10 @@
     },
 
     // ---- Oeffnen, Laden, Schliessen ----
-    async openWith(filter) {
+    async openWith(detail) {
+      if (detail.mode === 'switch') return this.openSwitch();
+      this.mode = 'manage';
+      this.sw = freshSwitch();
       this.openRows = {};
       this.query = '';
       this.listOpen = false;
@@ -122,7 +157,218 @@
       }, TICK_MS);
       this.loadDeviceIcons();
       await this.load();
-      this.filter = filter || window.HASelectModel.startFilter(this.catalog);
+      this.filter = detail.filter || window.HASelectModel.startFilter(this.catalog);
+    },
+
+    // Wechsel zu Home Assistant: Prüfen, Geräte, Vorschau, Wechseln, Ergebnis im selben Dialog.
+    async openSwitch() {
+      this.mode = 'switch';
+      this.sw = freshSwitch();
+      this.openRows = {};
+      this.query = '';
+      this.listOpen = false;
+      this.askClose = false;
+      this.error = '';
+      this.catalog = { initialized: false, devices: [], hidden_devices: 0 };
+      this.work = {};
+      this.loaded = false;
+      this.mayEdit = true;
+      const dialog = this.$refs.dlg;
+      if (dialog && !dialog.open) dialog.showModal();
+      clearInterval(this.timer);
+      this.timer = null;
+      this.loadDeviceIcons();
+      await this.runCheck();
+    },
+
+    titleText() { return this.isSwitch() ? t('ha_switch.dialog.title') : t('ha_select.title'); },
+
+    // Schreibwege des Wechsels brauchen das CSRF-Token wie das Speichern.
+    async postSwitch(path, body) {
+      await this.ensureCsrf();
+      return requestJSON(`${SWITCH}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken },
+        body: JSON.stringify(body || {}),
+      });
+    },
+
+    goSwitch(phase) {
+      this.error = '';
+      this.sw.phase = phase;
+    },
+
+    async runCheck() {
+      this.sw.busy = true;
+      this.error = '';
+      try {
+        const data = await this.postSwitch('/check');
+        const catalog = data.catalog || {};
+        if (!Array.isArray(catalog.devices)) catalog.devices = [];
+        this.catalog = catalog;
+        this.sw.check = data.check || null;
+        this.work = window.HASelectModel.switchWork(data.selection, this.catalog);
+        this.loaded = true;
+        this.filter = catalog.devices.some((d) => d.previous) ? 'previous' : 'suggested';
+      } catch (err) {
+        this.error = err.message;
+      } finally {
+        this.sw.busy = false;
+      }
+    },
+
+    async toPreview() {
+      if (this.sw.busy) return;
+      this.sw.busy = true;
+      this.error = '';
+      try {
+        const report = await this.postSwitch('/preview', window.HASelectModel.switchDecisions(this.catalog, this.work));
+        this.sw.report = report;
+        this.sw.areas = window.HASelectModel.previewAreas(report);
+        this.sw.phase = 'preview';
+      } catch (err) {
+        this.error = err.message;
+      } finally {
+        this.sw.busy = false;
+      }
+    },
+
+    // Schritte 1 bis 3 folgen dem Auftrag, danach wartet der Dialog auf den Neustart.
+    async startSwitch() {
+      if (this.sw.busy || this.sw.phase !== 'preview') return;
+      this.sw.busy = true;
+      this.error = '';
+      this.sw.phase = 'run';
+      this.sw.step = 0;
+      this.sw.restarting = false;
+      this.sw.missed = 0;
+      this.sw.timedOut = false;
+      this.sw.failed = false;
+      try {
+        await this.ensureCsrf();
+        const before = await requestJSON(SWITCH).catch(() => null);
+        this.sw.staleFailed = (before && before.failed) || '';
+        const started = await requestJSON(SWITCH, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken },
+          body: JSON.stringify(window.HASelectModel.switchDecisions(this.catalog, this.work)),
+        });
+        this.sw.job = started.job;
+        this.scheduleRun(JOB_MS);
+      } catch (err) {
+        this.error = err.message;
+        this.sw.phase = 'preview';
+      } finally {
+        this.sw.busy = false;
+      }
+    },
+
+    scheduleRun(ms) {
+      clearTimeout(this.sw.timer);
+      this.sw.timer = setTimeout(() => this.pollRun(), ms);
+    },
+
+    async pollRun() {
+      if (this.sw.phase !== 'run') return;
+      if (this.sw.restarting) return this.pollRestart();
+      let job = null;
+      try {
+        job = await requestJSON('/api/v1/backup/job');
+      } catch (err) {
+        job = null;
+      }
+      if (!job || job.id !== this.sw.job) {
+        // Der Neustart nimmt den Auftrag mit. Nach der Phase Neustart oder nach vielen Ausfällen wartet der Dialog.
+        this.sw.missed += 1;
+        if (this.sw.step >= 3 || this.sw.missed >= JOB_MISS_MAX) return this.startRestart();
+        return this.scheduleRun(JOB_MS);
+      }
+      this.sw.missed = 0;
+      if (job.error) {
+        this.error = job.error;
+        return this.endRun({ failed: true, status: null });
+      }
+      const phase = ((job.phases || [])[job.current] || {}).key;
+      if (job.running) {
+        this.sw.step = window.HASelectModel.switchStepIndex(phase);
+        return this.scheduleRun(JOB_MS);
+      }
+      return this.startRestart();
+    },
+
+    startRestart() {
+      this.sw.restarting = true;
+      this.sw.since = Date.now();
+      this.sw.step = window.HASelectModel.switchStepIndex('restart');
+      this.scheduleRun(0);
+    },
+
+    // Fehler beim Abfragen sind im Neustart normal. Der Dialog fragt weiter, bis die Zeit abläuft.
+    async pollRestart() {
+      if (Date.now() - this.sw.since > RESTART_MAX_MS) {
+        this.sw.timedOut = true;
+        return this.endRun({ failed: false, status: null });
+      }
+      const status = await requestJSON(SWITCH).catch(() => null);
+      if (status && status.failed && status.failed !== this.sw.staleFailed) {
+        return this.endRun({ failed: true, status });
+      }
+      if (status && status.source === 'ha') {
+        const data = await requestJSON(SUMMARY).catch(() => null);
+        if (data && data.status && data.status.connected) {
+          this.sw.step = window.HASelectModel.switchStepIndex('values');
+          if (data.summary && data.summary.entities > 0) {
+            this.sw.step = window.HASelectModel.switchStepIndex('done');
+            return this.endRun({ failed: false, status });
+          }
+        }
+      }
+      return this.scheduleRun(RESTART_MS);
+    },
+
+    endRun({ failed, status }) {
+      clearTimeout(this.sw.timer);
+      this.sw.timer = null;
+      this.sw.restarting = false;
+      this.sw.failed = failed;
+      this.sw.phase = 'done';
+      this.sw.step = window.HASelectModel.switchStepIndex('done');
+      this.sw.result = {
+        devices: status ? status.devices || 0 : 0,
+        rules: status && status.disabled_rules ? status.disabled_rules.length : 0,
+      };
+    },
+
+    runSteps() {
+      const states = window.HASelectModel.switchRunStates(this.sw.step);
+      return window.HASelectModel.switchSteps().map((s, i) => ({ key: s.key, label: t(s.label), state: states[i] }));
+    },
+    stepClass(n) {
+      const current = PHASE_NO[this.sw.phase] || 0;
+      if (n === current) return 'is-active';
+      return n < current ? 'is-done' : '';
+    },
+    foundText() { return t('ha_switch.check.found', { found: this.sw.check ? this.sw.check.found : 0, total: this.sw.check ? this.sw.check.total : 0 }); },
+    reasonText(code) { return t(`ha_switch.reason.${code}`); },
+    areaName(area) { return t(area.label); },
+    countText(area) { return t('ha_switch.preview.count', { ok: area.ok, total: area.total }); },
+    // Zu einer Zeile der Vorschau: das neue Ziel oder der Grund, warum sie nicht übernommen wird.
+    lineText(area, line) {
+      if (!line.ok) return this.reasonText(line.reason);
+      if (area.key === 'rules') return `→ ${t('ha_switch.preview.rule_runs')}`;
+      return line.new ? `→ ${line.new}` : '';
+    },
+    prevTag(device) { return this.isSwitch() && device.previous ? t('ha_switch.devices.previous_tag') : ''; },
+    doneDevices() { return t('ha_switch.done.devices', { count: this.sw.result.devices }); },
+    doneRules() { return t('ha_switch.done.rules_off', { count: this.sw.result.rules }); },
+    openRules() {
+      window.location.href = `${window.__DASHBOARD_BASE_PATH__ || ''}/automations`;
+    },
+    // Nach einem gelungenen Wechsel zeigt die Seite die neue Quelle.
+    finishSwitch() {
+      const ok = !this.sw.failed && !this.sw.timedOut;
+      this.close(true);
+      if (ok) window.location.reload();
     },
 
     async loadDeviceIcons() {
@@ -171,7 +417,9 @@
 
     close(force) {
       if (this.saving) return;
+      if (this.isSwitch() && this.sw.phase === 'run') return;
       if (!force && this.changes().length) { this.askClose = true; return; }
+      clearTimeout(this.sw.timer);
       clearInterval(this.timer);
       this.timer = null;
       this.askClose = false;
@@ -182,6 +430,13 @@
     // ---- Liste ----
     chips() {
       const counts = window.HASelectModel.counts(this.catalog);
+      if (this.isSwitch()) {
+        return [
+          { key: 'previous', label: t('ha_switch.devices.previous') },
+          { key: 'suggested', label: t('ha_select.chip.suggested', { n: counts.suggested }) },
+          { key: 'all', label: t('ha_select.chip.all') },
+        ];
+      }
       const list = [];
       if (this.catalog.initialized && counts.new > 0) list.push({ key: 'new', label: t('ha_select.chip.new', { n: counts.new }) });
       list.push({ key: 'suggested', label: t('ha_select.chip.suggested', { n: counts.suggested }) });
@@ -210,7 +465,7 @@
     hiddenText() { return t('ha_select.hidden', { n: this.catalog.hidden_devices || 0 }); },
     showHidden() { return !this.query.trim() && this.filter === 'all' && (this.catalog.hidden_devices || 0) > 0; },
 
-    isNew(device) { return !this.first() && device.state === 'new' && !device.group; },
+    isNew(device) { return !this.isSwitch() && !this.first() && device.state === 'new' && !device.group; },
     // Dasselbe Muster wie iconMarkup im Geraetedialog: Katalogname mit oder ohne Praefix, sonst der Chip.
     iconMarkup(device) {
       const name = String(device.icon || '');

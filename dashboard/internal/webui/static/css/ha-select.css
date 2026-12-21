@@ -204,3 +204,103 @@
 .hs-sw-bar i { display: block; width: 35%; height: 100%; border-radius: 2px; background: var(--accent); animation: hs-sw-run 1.2s ease-in-out infinite; }
 @keyframes hs-sw-run { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .hs-sw-bar i { animation: none; width: 100%; opacity: .45; } }
+
+/* Wechsel zu Home Assistant im Gerätewähler (Modus switch), Präfix hsw-.
+   Vier Ansichten im selben Dialog: prüfen, Geräte (die Liste oben), Vorschau, Ablauf. */
+.hs-form > .hsw-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .2rem 1.25rem 1rem; }
+.hsw-steps { display: flex; flex-wrap: wrap; gap: .4rem .9rem; margin: 0 1.25rem .7rem; padding: 0; list-style: none; font-size: .8rem; color: var(--text-subtle); }
+.hsw-steps li { display: flex; align-items: center; gap: .4rem; }
+.hsw-steps li.is-active { color: var(--text-strong); font-weight: 600; }
+.hsw-steps li.is-done { color: var(--text-muted); }
+.hsw-num { display: grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--border); font-size: .7rem; font-variant-numeric: tabular-nums; }
+.hsw-steps li.is-active .hsw-num { background: var(--accent); box-shadow: none; color: var(--accent-ink); }
+.hsw-steps li.is-done .hsw-num { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent-line); color: var(--text-strong); }
+.hsw-intro { margin: 0 0 .8rem; font-size: .85rem; line-height: 1.5; color: var(--text-muted); }
+.hsw-note { margin: .6rem 0 0; font-size: .8rem; line-height: 1.45; color: var(--text-subtle); }
+.hsw-area .hsw-note { margin: .5rem .9rem 0 2.2rem; }
+.hsw-banner { margin: .6rem 0 0; padding: .6rem .8rem; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-bg); font-size: .85rem; line-height: 1.45; color: var(--text); }
+.hsw-banner p { margin: 0; }
+
+/* Prüfen: Zeilen mit Punkt, die fehlenden Geräte aufklappbar */
+.hsw-checks { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.hsw-check { display: flex; align-items: flex-start; gap: .6rem; padding: .7rem .9rem; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--panel-alt); }
+.hsw-check > div { display: grid; gap: .15rem; min-width: 0; }
+.hsw-check b { font-size: .9rem; font-weight: 600; color: var(--text-strong); }
+.hsw-check span { font-size: .8rem; line-height: 1.4; color: var(--text-muted); }
+.hsw-check details { flex: 1; min-width: 0; }
+.hsw-check summary { display: flex; align-items: center; gap: .6rem; cursor: pointer; list-style: none; }
+.hsw-check summary::-webkit-details-marker { display: none; }
+.hsw-check summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.hsw-check.is-warn { border-color: var(--warn-line); background: var(--warn-bg); }
+.hsw-more { padding: .5rem 0 0 1.15rem; font-size: .82rem; color: var(--text-muted); }
+.hsw-more p { margin: 0 0 .3rem; }
+.hsw-missing { margin: 0; padding-left: 1rem; display: grid; gap: .25rem; }
+.hsw-missing li { font-size: .82rem; }
+.hsw-missing b { color: var(--text-strong); font-weight: 550; }
+.hsw-dot { flex: none; width: .55rem; height: .55rem; margin-top: .35rem; border-radius: 50%; background: var(--accent); }
+.hsw-check summary .hsw-dot, .hsw-area summary .hsw-dot { margin-top: 0; }
+.hsw-check.is-warn .hsw-dot, .hsw-area.is-warn .hsw-dot { background: var(--warn-line); }
+
+/* Vorschau: je Bereich eine aufklappbare Zeile */
+.hsw-area { margin-bottom: .45rem; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--panel-alt); }
+.hsw-area.is-warn { border-color: var(--warn-line); }
+.hsw-area summary { display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; cursor: pointer; list-style: none; }
+.hsw-area summary::-webkit-details-marker { display: none; }
+.hsw-area summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
+.hsw-area summary b { flex: 1; min-width: 0; font-size: .9rem; font-weight: 600; color: var(--text-strong); }
+.hsw-count { font-size: .8rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.hsw-area[open] { padding-bottom: .6rem; }
+.hsw-lines { display: grid; gap: .35rem; margin: 0; padding: 0 .9rem 0 2.2rem; list-style: none; font-size: .82rem; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+.hsw-lines li.is-warn { color: var(--warn); }
+.hsw-tail { color: var(--text-subtle); }
+
+/* Wechseln: fünf Schritte, Haken zeichnen sich, laufender Schritt mit Ring */
+.hsw-run { display: grid; gap: .1rem; margin: .3rem 0 0; padding: 0; list-style: none; }
+.hsw-run-step { display: flex; align-items: center; gap: .8rem; padding: .55rem .2rem; font-size: .95rem; color: var(--text-subtle); }
+.hsw-run-step.is-done { color: var(--text-strong); }
+.hsw-run-step.is-run { color: var(--text-strong); font-weight: 600; }
+.hsw-mark { position: relative; display: grid; place-items: center; flex: none; width: 1.35rem; height: 1.35rem; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--border); }
+.hsw-mark svg { width: 14px; height: 14px; fill: none; stroke: var(--accent-ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.hsw-tick { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .22s var(--ease-out); }
+.hsw-mark.is-done, .hsw-result .hsw-mark { background: var(--accent); box-shadow: none; }
+.hsw-mark.is-done svg, .hsw-result .hsw-mark svg { opacity: 1; }
+.hsw-mark.is-done .hsw-tick, .hsw-result .hsw-tick { stroke-dashoffset: 0; }
+.hsw-run-step.is-run .hsw-mark { box-shadow: inset 0 0 0 1.5px var(--accent-line); }
+.hsw-ring { display: none; position: absolute; inset: -2px; border-radius: 999px; border: 2px solid transparent; border-top-color: var(--accent); animation: hsw-spin .9s linear infinite; }
+.hsw-run-step.is-run .hsw-ring { display: block; }
+@keyframes hsw-spin { to { transform: rotate(360deg); } }
+
+/* Ergebnis */
+.hsw-result { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .6rem; font-size: 1rem; color: var(--text-strong); }
+.hsw-result b { font-weight: 600; }
+.hsw-link { margin-top: .4rem; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 550; cursor: pointer; }
+.hsw-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* Fußzeile je Ansicht, wie die Speicherleiste */
+.hsw-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; flex: none; padding: .8rem 1.25rem; border-top: 1px solid var(--border-soft); }
+.hsw-foot-actions { display: flex; gap: .5rem; margin-left: auto; }
+.hsw-foot button { min-height: 2.25rem; padding: .4rem .9rem; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--panel); color: var(--text-strong); font: inherit; font-size: .86rem; cursor: pointer; }
+.hsw-foot button:active { transform: scale(.97); }
+.hsw-foot button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.hsw-foot button:disabled { opacity: .6; cursor: default; }
+.hsw-foot button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hsw-dur { font-size: .8rem; color: var(--text-muted); }
+
+/* Schrittwechsel als Blende, 150 ms */
+.hsw-blend { animation: hsw-blend .15s ease both; }
+@keyframes hsw-blend { from { opacity: 0; } to { opacity: 1; } }
+
+/* Reduzierte Bewegung: keine Blende, kein Drehen, der Haken steht sofort */
+@media (prefers-reduced-motion: reduce) {
+  .hsw-blend { animation: none; }
+  .hsw-tick { transition: none; }
+  .hsw-ring { animation: none; border: 2px solid var(--accent-line); }
+  .hsw-foot button:active { transform: none; }
+}
+
+@media (max-width: 560px) {
+  .hsw-foot { padding-bottom: calc(.8rem + env(safe-area-inset-bottom, 0)); }
+  .hsw-foot-actions { width: 100%; }
+  .hsw-foot-actions button { flex: 1; min-height: 2.75rem; }
+  .hsw-foot .hsw-dur { flex-basis: 100%; }
+}
