@@ -16,11 +16,13 @@ func ruleMapping(t *testing.T) Mapping {
 		hasource.Entity{ID: "reg5", EntityID: "number.limit", DeviceID: "dev1", Platform: "mqtt", UniqueID: "wp_limit"},
 		hasource.Entity{ID: "reg6", EntityID: "button.press", DeviceID: "dev1", Platform: "mqtt", UniqueID: "wp_btn"},
 		hasource.Entity{ID: "reg7", EntityID: "select.mode", DeviceID: "dev1", Platform: "mqtt", UniqueID: "wp_mode"},
+		hasource.Entity{ID: "reg8", EntityID: "binary_sensor.door", DeviceID: "dev1", Platform: "mqtt", UniqueID: "wp_door"},
 	)
 	old = append(old,
 		OldEntity{DeviceID: "mqtt/shelly_wp", DeviceName: "Shelly WP", UniqueID: "mqtt/wp_limit", Name: "Limit", Component: "number", StateTopic: "mqtt/tele/limit", CommandTopic: "mqtt/cmnd/limit"},
 		OldEntity{DeviceID: "mqtt/shelly_wp", DeviceName: "Shelly WP", UniqueID: "mqtt/wp_btn", Name: "Taste", Component: "button", CommandTopic: "mqtt/cmnd/btn"},
 		OldEntity{DeviceID: "mqtt/shelly_wp", DeviceName: "Shelly WP", UniqueID: "mqtt/wp_mode", Name: "Modus", Component: "select", Options: []string{"auto", "off"}, StateTopic: "mqtt/tele/mode", CommandTopic: "mqtt/cmnd/mode"},
+		OldEntity{DeviceID: "mqtt/shelly_wp", DeviceName: "Shelly WP", UniqueID: "mqtt/wp_door", Name: "Tuer", Component: "binary_sensor", StateTopic: "mqtt/tele/door"},
 	)
 	m, _ := Build(old, snap)
 	return m
@@ -320,5 +322,131 @@ func TestRuleWithoutMQTTUntouched(t *testing.T) {
 	}
 	if strings.Contains(string(out), "ha/") {
 		t.Errorf("unexpected rewrite")
+	}
+}
+
+func TestRuleDropsJSONKeysOnRewrittenTopics(t *testing.T) {
+	in := `{"version": 1, "settings": {}, "rules": [{
+  "id": "r1", "name": "Json", "enabled": true,
+  "conditions": [{"type": "topic_value", "topic": "mqtt/tele/wp/power", "json_key": "apower", "comparison": "above", "value": 5}],
+  "actions": [{"type": "publish", "source_topic": "mqtt/tele/wp/power", "source_json_key": "apower", "topic": "mqtt/cmnd/wp/POWER", "payload_source": "constant", "payload": "ON"}]
+}]}`
+	doc, rep, _ := rewriteRulesDoc(t, in)
+	rule := pick(t, doc, "rules", 0)
+	if got := pick(t, rule, "conditions", 0, "topic"); got != "ha/sensor.wp_leistung" {
+		t.Fatalf("condition topic = %v, want ha/sensor.wp_leistung", got)
+	}
+	if _, ok := pick(t, rule, "conditions", 0).(map[string]any)["json_key"]; ok {
+		t.Errorf("json_key must be removed when the topic is rewritten")
+	}
+	if got := pick(t, rule, "actions", 0, "source_topic"); got != "ha/sensor.wp_leistung" {
+		t.Fatalf("source_topic = %v, want ha/sensor.wp_leistung", got)
+	}
+	if _, ok := pick(t, rule, "actions", 0).(map[string]any)["source_json_key"]; ok {
+		t.Errorf("source_json_key must be removed when the source_topic is rewritten")
+	}
+	if pick(t, rule, "enabled") != true {
+		t.Errorf("rule must stay enabled")
+	}
+	if len(rep.DisabledRules) != 0 {
+		t.Errorf("disabled = %+v, want none", rep.DisabledRules)
+	}
+}
+
+func TestRuleBinarySensorValues(t *testing.T) {
+	in := `{"version": 1, "settings": {}, "rules": [{
+  "id": "r1", "name": "Tuer", "enabled": true,
+  "conditions": [
+    {"type": "entity_value", "entity_id": "mqtt/wp_door", "comparison": "equals", "value": "ON"},
+    {"type": "entity_value", "entity_id": "mqtt/wp_door", "comparison": "equals", "value": "OFF"}
+  ],
+  "actions": []
+}]}`
+	doc, rep, _ := rewriteRulesDoc(t, in)
+	rule := pick(t, doc, "rules", 0)
+	if got := pick(t, rule, "conditions", 0, "value"); got != "on" {
+		t.Errorf("binary_sensor ON = %v, want on", got)
+	}
+	if got := pick(t, rule, "conditions", 1, "value"); got != "off" {
+		t.Errorf("binary_sensor OFF = %v, want off", got)
+	}
+	if pick(t, rule, "enabled") != true {
+		t.Errorf("rule must stay enabled")
+	}
+	if lines := ruleLines(rep); len(lines) != 1 || !lines[0].OK {
+		t.Errorf("lines = %+v, want one OK line", lines)
+	}
+}
+
+// regulatorScenario builds a scenario that regulates the number entity
+// mqtt/wp_limit with the given output entity and fallback.
+func regulatorScenario(outEntity, outTopic, fallback string) string {
+	fb := ""
+	if fallback != "" {
+		fb = `, "fallback": {"payload": "` + fallback + `"}`
+	}
+	in := `{"version": 1, "settings": {}, "rules": [], "scenarios": [{
+  "id": "s1", "name": "Regler", "enabled": true,
+  "when": {"conditions": [{"type": "balance_threshold", "field": "grid_export", "comparison": "above", "threshold": 500}]},
+  "while": {"mode": "regulate", "regulator": {
+    "output": {"topic": "OUTTOPIC", "entity_id": "OUTENT", "min": 50, "max": 800},
+    "direction": "consumer",
+    "base": {"source": "balance"}FB
+  }}
+}]}`
+	in = strings.Replace(in, "OUTTOPIC", outTopic, 1)
+	in = strings.Replace(in, "OUTENT", outEntity, 1)
+	return strings.Replace(in, "FB", fb, 1)
+}
+
+func TestRegulatorOutputMustBeNumber(t *testing.T) {
+	doc, rep, _ := rewriteRulesDoc(t, regulatorScenario("mqtt/shelly_wp_switch", "mqtt/cmnd/wp/POWER", ""))
+	if pick(t, doc, "scenarios", 0, "enabled") != false {
+		t.Errorf("regulator on a switch must disable the scenario")
+	}
+	lines := ruleLines(rep)
+	if len(lines) != 1 || lines[0].OK || lines[0].Reason != ReasonPayload {
+		t.Errorf("lines = %+v, want one line with reason %s", lines, ReasonPayload)
+	}
+
+	doc, rep, _ = rewriteRulesDoc(t, regulatorScenario("mqtt/wp_limit", "mqtt/cmnd/limit", ""))
+	if pick(t, doc, "scenarios", 0, "enabled") != true {
+		t.Errorf("regulator on a number must stay enabled")
+	}
+	if lines := ruleLines(rep); len(lines) != 1 || !lines[0].OK {
+		t.Errorf("lines = %+v, want one OK line", lines)
+	}
+}
+
+func TestRegulatorFallbackPayloadChecked(t *testing.T) {
+	cases := []struct {
+		payload string
+		ok      bool
+	}{
+		{"12.5", true},
+		{"abc", false},
+		{"NaN", false},
+		{"Inf", false},
+	}
+	for _, c := range cases {
+		doc, _, _ := rewriteRulesDoc(t, regulatorScenario("mqtt/wp_limit", "mqtt/cmnd/limit", c.payload))
+		got := pick(t, doc, "scenarios", 0, "enabled") == true
+		if got != c.ok {
+			t.Errorf("fallback %q: enabled = %v, want %v", c.payload, got, c.ok)
+		}
+	}
+}
+
+func TestNumberPayloadRejectsNonFinite(t *testing.T) {
+	for _, p := range []string{"NaN", "nan", "Inf", "-Inf", "+Inf", "infinity"} {
+		in := `{"version": 1, "settings": {}, "rules": [{
+  "id": "r1", "name": "Grenze", "enabled": true,
+  "conditions": [],
+  "actions": [{"type": "publish", "topic": "mqtt/cmnd/limit", "payload_source": "constant", "payload": "` + p + `"}]
+}]}`
+		doc, _, _ := rewriteRulesDoc(t, in)
+		if pick(t, doc, "rules", 0, "enabled") != false {
+			t.Errorf("payload %q must disable the rule", p)
+		}
 	}
 }

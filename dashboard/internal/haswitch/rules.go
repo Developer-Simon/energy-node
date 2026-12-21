@@ -1,6 +1,7 @@
 package haswitch
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -118,7 +119,7 @@ func (rr *ruleRewrite) actions(v any) {
 func (rr *ruleRewrite) condition(c map[string]any) {
 	ent := rr.entityField(c)
 	uid := ent
-	if t := rr.topicField(c, "topic", ent); uid == "" {
+	if t := rr.topicField(c, "topic", ent, "json_key"); uid == "" {
 		uid = t
 	}
 	rr.points(c)
@@ -131,10 +132,10 @@ func (rr *ruleRewrite) condition(c map[string]any) {
 func (rr *ruleRewrite) action(a map[string]any) {
 	ent := rr.entityField(a)
 	uid := ent
-	if t := rr.topicField(a, "topic", ent); uid == "" {
+	if t := rr.topicField(a, "topic", ent, ""); uid == "" {
 		uid = t
 	}
-	rr.topicField(a, "source_topic", ent)
+	rr.topicField(a, "source_topic", ent, "source_json_key")
 	if uid == "" {
 		return
 	}
@@ -158,9 +159,21 @@ func (rr *ruleRewrite) action(a map[string]any) {
 
 func (rr *ruleRewrite) regulator(reg map[string]any) {
 	out := ruleMap(reg, "output")
-	rr.topicField(out, "topic", rr.entityField(out))
+	uid := rr.entityField(out)
+	if t := rr.topicField(out, "topic", uid, ""); uid == "" {
+		uid = t
+	}
+	// The output must be a number, its fallback payload is a number too.
+	if old, ok := rr.m.Old(uid); ok {
+		if old.Component != "number" {
+			rr.fail(ReasonPayload)
+		}
+		if fb := ruleMap(reg, "fallback"); len(fb) > 0 {
+			rr.translateKey(fb, "payload", old)
+		}
+	}
 	base := ruleMap(reg, "base")
-	rr.topicField(base, "topic", rr.entityField(base))
+	rr.topicField(base, "topic", rr.entityField(base), "")
 }
 
 // entityField rewrites entity_id when it is an old entity and returns its old
@@ -182,9 +195,10 @@ func (rr *ruleRewrite) entityField(obj map[string]any) string {
 }
 
 // topicField rewrites obj[key] when it is an MQTT address, with the old entity
-// help as the decider for a shared topic. It returns the old entity behind the
-// address, "" when there is none.
-func (rr *ruleRewrite) topicField(obj map[string]any, key, help string) string {
+// help as the decider for a shared topic. A rewritten topic drops dropKey, the
+// JSON key of a message that no longer applies. It returns the old entity
+// behind the address, "" when there is none.
+func (rr *ruleRewrite) topicField(obj map[string]any, key, help, dropKey string) string {
 	s, ok := obj[key].(string)
 	if !ok || !isMQTT(s) {
 		return ""
@@ -195,6 +209,9 @@ func (rr *ruleRewrite) topicField(obj map[string]any, key, help string) string {
 		rr.fail(reason)
 	} else {
 		obj[key] = id
+		if dropKey != "" {
+			delete(obj, dropKey)
+		}
 		rr.changed = true
 	}
 	return rr.m.oldFor(s, help)
@@ -245,14 +262,14 @@ func (rr *ruleRewrite) learned(obj map[string]any) {
 	rr.changed = true
 }
 
-// switchValues translates the state values of a switch or light entity. Other
-// entities keep their values.
+// switchValues translates the state values of a switch, light or binary
+// sensor entity. Other entities keep their values.
 func (rr *ruleRewrite) switchValues(obj map[string]any, uid string, keys ...string) {
 	if uid == "" {
 		return
 	}
 	old, ok := rr.m.Old(uid)
-	if !ok || (old.Component != "switch" && old.Component != "light") {
+	if !ok || (old.Component != "switch" && old.Component != "light" && old.Component != "binary_sensor") {
 		return
 	}
 	for _, k := range keys {
@@ -282,16 +299,24 @@ func (rr *ruleRewrite) translateKey(obj map[string]any, key string, old OldEntit
 // expects. The bool is false when the value cannot be translated.
 func translatePayload(old OldEntity, v string) (string, bool) {
 	switch old.Component {
-	case "switch", "light":
-		if v != "" && v == old.PayloadOn {
+	case "switch", "light", "binary_sensor":
+		on, off := old.PayloadOn, old.PayloadOff
+		if on == "" {
+			on = "ON"
+		}
+		if off == "" {
+			off = "OFF"
+		}
+		if v != "" && v == on {
 			return "on", true
 		}
-		if v != "" && v == old.PayloadOff {
+		if v != "" && v == off {
 			return "off", true
 		}
 		return v, false
 	case "number":
-		if _, err := strconv.ParseFloat(v, 64); err != nil {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			return v, false
 		}
 		return v, true
