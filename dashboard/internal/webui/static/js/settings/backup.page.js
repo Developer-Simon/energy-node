@@ -35,6 +35,7 @@
     auto: 'backup.trigger.auto',
     update: 'backup.trigger.update',
     pre_import: 'backup.trigger.pre_import',
+    ha_switch: 'backup.trigger.ha_switch',
   };
   const PLACE_LABELS = { system: 'backup.place.system', drive: 'backup.place.drive' };
   const JOB_POLL_MS = 1000;
