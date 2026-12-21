@@ -32,6 +32,7 @@ var notNodeData = map[string]bool{
 	"announced.json":          true,
 	"current.json":            true,
 	"pending.json":            true,
+	"marker.json":             true, // liegt in ha-switch-pending/, im Katalog ueber das Verzeichnis eingeordnet
 	"status.json":             true,
 	"manifest.json":           true,
 	"installed-manifest.json": true,
