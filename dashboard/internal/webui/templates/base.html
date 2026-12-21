@@ -75,7 +75,7 @@
   <link rel="apple-touch-icon" href="{{.BasePath}}/static/img/apple-touch-icon.png">
   <link rel="stylesheet" href="{{.BasePath}}/static/css/base.css?v=58">
   <link rel="stylesheet" href="{{.BasePath}}/static/css/onboarding.css?v=9">
-  {{if index .Has "ha_source"}}<link rel="stylesheet" href="{{.BasePath}}/static/css/ha-select.css?v=1">{{end}}
+  {{if or (index .Has "ha_source") (index .Has "ha_switch")}}<link rel="stylesheet" href="{{.BasePath}}/static/css/ha-select.css?v=1">{{end}}
   <!-- Not deferred: every defer-Skript below (and every lazily loaded panel
        script) reads dashboardPath()/__DASHBOARD_BASE_PATH__ at request time,
        so the prefix has to exist before the first of them runs. -->
@@ -355,7 +355,7 @@
   <script src="{{.BasePath}}/static/js/onboarding/onboarding.js?v=11" defer></script>
   <script src="{{.BasePath}}/static/js-deps/htmx.min.js" defer></script>
   <script src="{{.BasePath}}/static/js-deps/alpine-collapse.min.js" defer></script>
-  {{if index .Has "ha_source"}}<script src="{{.BasePath}}/static/js/devices/ha-select-model.js?v=1" defer></script>
+  {{if or (index .Has "ha_source") (index .Has "ha_switch")}}<script src="{{.BasePath}}/static/js/devices/ha-select-model.js?v=1" defer></script>
   <script src="{{.BasePath}}/static/js/devices/ha-select.js?v=1" defer></script>{{end}}
   {{if index .Has "ha_switch"}}<script src="{{.BasePath}}/static/js/settings/ha-model.js?v=1" defer></script>{{end}}
   <script src="{{.BasePath}}/static/js-deps/alpine.min.js" defer></script>
@@ -607,7 +607,7 @@
     </div>
   </div>
 </div>
-  {{if index .Has "ha_source"}}{{template "ha-select-dialog" .}}{{end}}
+  {{if or (index .Has "ha_source") (index .Has "ha_switch")}}{{template "ha-select-dialog" .}}{{end}}
 </body>
 </html>
 {{end}}

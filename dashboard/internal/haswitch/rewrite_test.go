@@ -1,6 +1,9 @@
 package haswitch
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"strings"
 	"testing"
 
@@ -202,5 +205,75 @@ func TestRewriteLearnedDeviceReferences(t *testing.T) {
 	}
 	if len(rep.Lines) != 0 {
 		t.Errorf("learned references must not produce lines, got %d", len(rep.Lines))
+	}
+}
+
+func gzipBytes(t *testing.T, s string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write([]byte(s)); err != nil {
+		t.Fatalf("gzip write: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("gzip close: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func gunzipString(t *testing.T, data []byte) string {
+	t.Helper()
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	defer zr.Close()
+	out, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("gzip read: %v", err)
+	}
+	return string(out)
+}
+
+func TestRewriteCompressedDayProfile(t *testing.T) {
+	snap, old := fixture()
+	m, _ := Build(old, snap)
+	in := `{"v": 1, "day": "2026-11-30", "devices": {"mqtt/shelly_wp": {"seen": []}}}`
+	out, rep, err := RewriteFile("data/autolearn/days/2026-11-30.json.gz", gzipBytes(t, in), m)
+	if err != nil {
+		t.Fatalf("RewriteFile: %v", err)
+	}
+	plain := gunzipString(t, out)
+	if !strings.Contains(plain, `"ha/dev1"`) || strings.Contains(plain, `"mqtt/shelly_wp"`) {
+		t.Errorf("device key not rewritten in gzipped day profile:\n%s", plain)
+	}
+	if rep.Areas["history"] == nil || rep.Areas["history"].OK != 1 {
+		t.Errorf("history = %+v, want OK 1", rep.Areas["history"])
+	}
+}
+
+func TestRewriteUntouchedCompressedDayProfileByteIdentical(t *testing.T) {
+	snap, old := fixture()
+	m, _ := Build(old, snap)
+	in := gzipBytes(t, `{"v": 1, "day": "2026-11-29", "devices": {"ha/dev1": {"seen": []}}}`)
+	out, _, err := RewriteFile("data/autolearn/days/2026-11-29.json.gz", in, m)
+	if err != nil {
+		t.Fatalf("RewriteFile: %v", err)
+	}
+	if !bytes.Equal(out, in) {
+		t.Errorf("untouched gzipped profile changed")
+	}
+}
+
+func TestRewriteListedFileWithOtherSuffixUntouched(t *testing.T) {
+	snap, old := fixture()
+	m, _ := Build(old, snap)
+	in := []byte("not json at all")
+	out, rep, err := RewriteFile("data/autolearn/days/2026-11-29.bak", in, m)
+	if err != nil {
+		t.Fatalf("RewriteFile: %v", err)
+	}
+	if !bytes.Equal(out, in) || len(rep.Lines) != 0 {
+		t.Errorf("file with other suffix should come back unchanged, got %q", out)
 	}
 }

@@ -1,6 +1,8 @@
 package haswitch
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -173,5 +175,30 @@ func TestTransformAndPreviewAcceptMissingDirs(t *testing.T) {
 	}
 	if _, err := Transform(missing, m, haselect.File{Version: 1}); err != nil {
 		t.Errorf("Transform with missing dirs: %v", err)
+	}
+}
+
+func TestPreviewCompressedDayProfiles(t *testing.T) {
+	snap, old := fixture()
+	m, _ := Build(old, snap)
+
+	data := t.TempDir()
+	days := filepath.Join(data, "autolearn", "days")
+	if err := os.MkdirAll(days, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	zw.Write([]byte(`{"v": 1, "day": "2026-11-30", "devices": {"mqtt/shelly_wp": {"seen": []}}}`))
+	zw.Close()
+	writeTestFile(t, filepath.Join(days, "2026-11-30.json.gz"), buf.String())
+
+	src := backup.Sources{DataDir: data, DevicesDir: t.TempDir()}
+	rep, err := Preview(src, m)
+	if err != nil {
+		t.Fatalf("Preview with gzipped day profile: %v", err)
+	}
+	if rep.Areas["history"] == nil || rep.Areas["history"].OK == 0 {
+		t.Errorf("gzipped day profile not counted: %+v", rep.Areas)
 	}
 }

@@ -5429,9 +5429,10 @@ func TestHomeAssistantPairingCodeHasEntryClass(t *testing.T) {
 	}
 }
 
-// The device dialog for Home Assistant is wired only on the add-on with the
-// HA device source: body flag, dialog markup and scripts. Pi and the add-on
-// with MQTT get none of it.
+// The device dialog for Home Assistant is wired on the add-on with the HA
+// device source (body flag, dialog markup and scripts) and, for the switch to
+// Home Assistant, on the add-on with ha_switch even while the source is MQTT
+// (dialog and scripts, but no body flag). Pi gets none of it.
 func TestHASelectDialogOnlyWithHASource(t *testing.T) {
 	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
 	mqtt := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "mqtt"}).Map()
@@ -5442,12 +5443,19 @@ func TestHASelectDialogOnlyWithHASource(t *testing.T) {
 			t.Errorf("addon mit ha: %s fehlt", want)
 		}
 	}
-	for name, has := range map[string]map[string]bool{"pi": pi, "addon mit mqtt": mqtt} {
-		_, page := renderFeatureRequest(t, has, "/")
-		for _, unwanted := range []string{`data-ha-source="true"`, `id="ha-select-dialog"`, "ha-select.js", "ha-select-model.js", "ha-select.css"} {
-			if strings.Contains(page, unwanted) {
-				t.Errorf("%s: %s darf nicht geladen werden", name, unwanted)
-			}
+	_, switching := renderFeatureRequest(t, mqtt, "/")
+	for _, want := range []string{`id="ha-select-dialog"`, "ha-select.js", "ha-select-model.js", "ha-select.css"} {
+		if !strings.Contains(switching, want) {
+			t.Errorf("addon mit mqtt (Wechsel): %s fehlt", want)
+		}
+	}
+	if strings.Contains(switching, `data-ha-source="true"`) {
+		t.Error("addon mit mqtt: data-ha-source darf nicht stehen")
+	}
+	_, page := renderFeatureRequest(t, pi, "/")
+	for _, unwanted := range []string{`data-ha-source="true"`, `id="ha-select-dialog"`, "ha-select.js", "ha-select-model.js", "ha-select.css"} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("pi: %s darf nicht geladen werden", unwanted)
 		}
 	}
 }
@@ -5542,5 +5550,27 @@ func TestStage1NoteIsGone(t *testing.T) {
 	_, add := renderFeatureRequest(t, features.Build(features.Inputs{Form: features.FormAddon}).Map(), "/?fragment=settings-page&page=homeassistant")
 	if strings.Contains(add, "homeassistant.addon.stage1_note") || strings.Contains(add, "In dieser Version kommen nur Geräte an") {
 		t.Error("Add-on: der alte Hinweis zur ersten Stufe steht noch auf der Seite")
+	}
+}
+
+// The switch dialog loads with the feature ha_switch alone, as on MQTT, where
+// the switch is prepared but the source is not Home Assistant yet.
+func TestHASwitchDialogLoadsWithoutHASource(t *testing.T) {
+	_, page := renderFeatureRequest(t, map[string]bool{"ha_switch": true}, "/")
+	for _, want := range []string{
+		"ha-select.css",
+		"devices/ha-select-model.js",
+		"devices/ha-select.js",
+		`id="ha-select-dialog"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("nur ha_switch: %s fehlt auf der Seite", want)
+		}
+	}
+	_, pi := renderFeatureRequest(t, nil, "/")
+	for _, unwanted := range []string{"devices/ha-select.js", `id="ha-select-dialog"`} {
+		if strings.Contains(pi, unwanted) {
+			t.Errorf("Pi: %s darf nicht stehen", unwanted)
+		}
 	}
 }

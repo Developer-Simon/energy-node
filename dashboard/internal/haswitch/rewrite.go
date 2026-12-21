@@ -2,8 +2,10 @@ package haswitch
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 
@@ -120,11 +122,52 @@ func areaOf(name string) string {
 // Assistant references of m. Files that are not listed come back unchanged
 // without lines. A file without any replacement returns the input bytes.
 func RewriteFile(name string, data []byte, m Mapping) ([]byte, Report, error) {
-	rep := newReport()
-	area := areaOf(name)
-	if area == "" {
+	if areaOf(name) == "" {
+		return data, newReport(), nil
+	}
+	switch {
+	case strings.HasSuffix(name, ".json.gz"):
+		return rewriteGzipFile(name, data, m)
+	case strings.HasSuffix(name, ".json"):
+		return rewriteJSONFile(name, data, m)
+	}
+	return data, newReport(), nil
+}
+
+// rewriteGzipFile rewrites a gzip-compressed JSON file, such as the day
+// profiles of autolearn. The input bytes come back when nothing was replaced.
+func rewriteGzipFile(name string, data []byte, m Mapping) ([]byte, Report, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return data, newReport(), fmt.Errorf("%s: %w", name, err)
+	}
+	defer zr.Close()
+	plain, err := io.ReadAll(zr)
+	if err != nil {
+		return data, newReport(), fmt.Errorf("%s: %w", name, err)
+	}
+	out, rep, err := rewriteJSONFile(name, plain, m)
+	if err != nil {
+		return data, rep, err
+	}
+	if bytes.Equal(out, plain) {
 		return data, rep, nil
 	}
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(out); err != nil {
+		return data, rep, fmt.Errorf("%s: %w", name, err)
+	}
+	if err := zw.Close(); err != nil {
+		return data, rep, fmt.Errorf("%s: %w", name, err)
+	}
+	return buf.Bytes(), rep, nil
+}
+
+// rewriteJSONFile rewrites a plain JSON file of a listed area.
+func rewriteJSONFile(name string, data []byte, m Mapping) ([]byte, Report, error) {
+	rep := newReport()
+	area := areaOf(name)
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	var doc any
