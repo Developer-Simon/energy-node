@@ -1603,6 +1603,24 @@ func main() {
 		Scheduler: sched,
 		Exec:      systemExecutor,
 	}
+	// Wechsel von MQTT zu Home Assistant: nur im Add-on, mit denselben Zugangsdaten wie die Quelle.
+	var haSwitch *httpapi.HASwitchDeps
+	if set.Has(features.HASwitch) {
+		switchURL := strings.TrimSpace(os.Getenv("ENERGY_NODE_HA_URL"))
+		if switchURL == "" {
+			switchURL = supervisorWSURL
+		}
+		haSwitch = &httpapi.HASwitchDeps{
+			URL:           switchURL,
+			Token:         os.Getenv("SUPERVISOR_TOKEN"),
+			Registry:      reg,
+			Backup:        backupDeps,
+			AppConfigPath: *configPath,
+			FeatureSet:    set,
+			Now:           time.Now,
+			ReadSnapshot:  hasource.ReadSnapshot,
+		}
+	}
 	go func() {
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
@@ -1750,6 +1768,7 @@ func main() {
 		DeviceFilter:         deviceFilterStore,
 		DeviceActions:        deviceActions,
 		HASource:             haDevices,
+		HASwitch:             haSwitch,
 		ShellyPresets:        shellyPresetsStore,
 		Version:              buildVersion,
 		BridgeCredentials:    bridgeCredentialStore,

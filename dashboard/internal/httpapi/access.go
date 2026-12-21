@@ -103,6 +103,8 @@ var routeTable = map[string]routeAccess{
 	"/api/v1/homeassistant":                 {group: groupOpen},
 	"/api/v1/homeassistant/devices":         {group: groupOpen, feature: features.HASource},
 	"/api/v1/homeassistant/devices/summary": {group: groupOpen, feature: features.HASource},
+	"/api/v1/homeassistant/switch":          {group: groupOpen, feature: features.HASwitch},
+	"/api/v1/homeassistant/switch/stay":     {group: groupOpen, feature: features.HASwitch},
 	"/api/v1/homeassistant/roles":           {group: groupOpen, feature: features.HALogin},
 	"/api/v1/homeassistant/accounts/":       {group: groupOpen, feature: features.HALogin},
 	"/api/v1/onboarding":                    {group: groupOpen},
