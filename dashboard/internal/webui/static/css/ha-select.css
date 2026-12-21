@@ -166,7 +166,7 @@
 
 /* Reduzierte Bewegung: keine Wege, nur Blenden, die das Verstehen stützen */
 @media (prefers-reduced-motion: reduce) {
-  .hs-more, .hs-chev, .hs-dock-sum svg, .hs-dock-list, .hs-box, .hs-box path { transition: none; }
+  .hs-more, .hs-chev, .hsw-chev, .hs-dock-sum svg, .hs-dock-list, .hs-box, .hs-box path { transition: none; }
   .hs-ents, .hs-row.hs-open .hs-ents { transform: none; transition: opacity .15s ease; }
   .hs-dock, .hs-dock.hs-show { transform: none; transition: opacity .2s ease, visibility 0s linear .2s; }
   .hs-dock.hs-show { transition: opacity .2s ease, visibility 0s; }
@@ -250,6 +250,8 @@
 .hsw-area summary b { flex: 1; min-width: 0; font-size: .9rem; font-weight: 600; color: var(--text-strong); }
 .hsw-count { font-size: .8rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .hsw-area[open] { padding-bottom: .6rem; }
+.hsw-chev { margin-left: auto; }
+.hsw-area[open] .hs-chev, .hsw-check details[open] .hs-chev { transform: rotate(90deg); }
 .hsw-lines { display: grid; gap: .35rem; margin: 0; padding: 0 .9rem 0 2.2rem; list-style: none; font-size: .82rem; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
 .hsw-lines li.is-warn { color: var(--warn); }
 .hsw-tail { color: var(--text-subtle); }

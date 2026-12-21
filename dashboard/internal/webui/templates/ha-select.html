@@ -131,7 +131,7 @@
         <li class="hsw-check is-warn" x-show="sw.check && !sw.check.mqtt_integration"><span class="hsw-dot" aria-hidden="true"></span><div><b>{{t "ha_switch.check.mqtt_missing"}}</b><span>{{t "ha_switch.check.mqtt_missing_sub"}}</span></div></li>
         <li class="hsw-check" x-bind:class="sw.check && sw.check.found < sw.check.total ? 'is-warn' : 'is-ok'">
           <details>
-            <summary><span class="hsw-dot" aria-hidden="true"></span><b x-text="foundText()"></b></summary>
+            <summary><span class="hsw-dot" aria-hidden="true"></span><b x-text="foundText()"></b><svg class="hs-chev hsw-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
             <div class="hsw-more">
               <p>{{t "ha_switch.check.missing_intro"}}</p>
               <ul class="hsw-missing">
@@ -149,7 +149,7 @@
       <p class="hsw-intro">{{t "ha_switch.preview.intro"}}</p>
       <template x-for="a in sw.areas" x-bind:key="a.key">
         <details class="hsw-area" x-bind:class="a.warn ? 'is-warn' : 'is-ok'">
-          <summary><span class="hsw-dot" aria-hidden="true"></span><b x-text="areaName(a)"></b><span class="hsw-count" x-text="countText(a)"></span></summary>
+          <summary><span class="hsw-dot" aria-hidden="true"></span><b x-text="areaName(a)"></b><span class="hsw-count" x-text="countText(a)"></span><svg class="hs-chev hsw-chev" x-show="a.lines.length" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
           <ul class="hsw-lines">
             <template x-for="(line, i) in a.lines" x-bind:key="a.key + i">
               <li x-bind:class="line.ok ? '' : 'is-warn'"><span x-text="line.old"></span> <span class="hsw-tail" x-text="lineText(a, line)"></span></li>
