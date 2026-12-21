@@ -153,6 +153,12 @@ BROKER_CONTROL_PORT="${DASHBOARD_DEMO_BROKER_CONTROL_PORT:-18285}"
 HA_PORT="${DASHBOARD_DEMO_HA_PORT:-18450}"
 INGRESS_PORT="${DASHBOARD_DEMO_INGRESS_PORT:-18310}"
 
+# Form addon: der zweite Broker ergibt den Abschnitt exchange. Nur damit tragen die
+# MQTT-Geraete die Kennung mqtt/, die der Wechsel auf Home Assistant braucht.
+if [[ "$MODE" == demo && "$FORM_CHOICE" == addon ]]; then
+  EXCHANGE_MQTT_PORT="${EXCHANGE_MQTT_PORT:-${DASHBOARD_DEMO_EXCHANGE_MQTT_PORT:-18290}}"
+fi
+
 HTTPS=1
 JOURNAL=1
 INSTALLED=1
@@ -233,7 +239,7 @@ if [[ -f "$WORK/demo.pid" ]] && running_pid="$(<"$WORK/demo.pid")" && [[ "$runni
 fi
 
 # Nichts starten und nichts loeschen, solange einer der Ports belegt ist.
-for port in "$HTTP_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$BROKER_CONTROL_PORT" "$INGRESS_PORT"; do
+for port in "$HTTP_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$BROKER_CONTROL_PORT" "$INGRESS_PORT" ${EXCHANGE_MQTT_PORT:-}; do
   env_require_port "$port" || exit 1
 done
 # Das Fake-Home-Assistant laeuft in jeder Demo, damit man zur Laufzeit auf ha wechseln kann.
@@ -277,6 +283,9 @@ fi
 
 mkdir -p "$WORK/bin" "$WORK/data" || exit 1
 echo "$$" > "$PIDFILE"
+# Neustart der Container-Formen (Wechsel der Geraetequelle). $WORK/bin steht beim Dashboard im PATH.
+cp "$FAKES/fake_s6_svc.sh" "$WORK/bin/s6-svc" && chmod +x "$WORK/bin/s6-svc" || exit 1
+export FAKE_S6_WORK="$WORK"
 if [[ ! -f "$WORK/.initialized" ]]; then
   echo "Erster Start, Zustand wird eingerichtet"
   # Ein abgebrochener Erststart hinterlaesst halbe Daten. Die werden verworfen.

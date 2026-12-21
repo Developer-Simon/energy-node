@@ -34,6 +34,9 @@ What always runs:
 - the MQTT broker (`minibroker.py`)
 - the fake Home Assistant companion and its history peer, which fills the statistics page
 - the fake console
+- with `--form addon` a second, empty MQTT broker (port 18290) as the exchange broker, so MQTT
+  devices carry the id `mqtt/...` that the switch to Home Assistant rewrites
+- a fake `s6-svc` for the dashboard, so the restart of the switch works without a container
 - the fake GitHub releases API
 - the ingress proxy for the add-on form, at http://127.0.0.1:18310. The dashboard
   in the form addon only accepts requests from the Home Assistant ingress, and the
@@ -63,7 +66,8 @@ code, stop the demo and start it again.
 Default ports are in the 182xx range, so the demo can run next to the smoke
 test (181xx). Set `DASHBOARD_DEMO_PORT`, `DASHBOARD_DEMO_COMPANION_PORT`,
 `DASHBOARD_DEMO_CONSOLE_PORT`, `DASHBOARD_DEMO_MQTT_PORT`,
-`DASHBOARD_DEMO_UPDATES_API_PORT`, `DASHBOARD_DEMO_BROKER_CONTROL_PORT`
+`DASHBOARD_DEMO_UPDATES_API_PORT`, `DASHBOARD_DEMO_EXCHANGE_MQTT_PORT` (default 18290,
+add-on form only), `DASHBOARD_DEMO_BROKER_CONTROL_PORT`
 (default 18285, the control port of the broker) and `DASHBOARD_DEMO_HA_PORT`
 (default 18450, the fake Home Assistant) and `DASHBOARD_DEMO_INGRESS_PORT`
 (default 18310, the ingress proxy) to use other ports. The demo refuses to start
