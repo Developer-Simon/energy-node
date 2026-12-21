@@ -59,5 +59,22 @@
     return out;
   };
 
-  window.HAModel = { METRIC_KEYS, snapshot, changes, requests };
+  // switchOffer says what the switch to Home Assistant shows: 'offer' (with a
+  // card and a dot), 'quiet' (dismissed, card without emphasis), 'switched'
+  // (the device source is Home Assistant after a switch) or 'none'. A missing
+  // broker brings the offer back even after a dismissal.
+  const switchOffer = (sw) => {
+    if (!sw) return 'none';
+    if (sw.source === 'ha' && sw.switched_at) return 'switched';
+    if (!sw.offered) return 'none';
+    if (sw.broker_missing) return 'offer';
+    if (sw.dismissed) return 'quiet';
+    return 'offer';
+  };
+
+  // switchDot is the hint on the tab Einstellungen and on the Home Assistant
+  // settings entry: an offer the user may act on.
+  const switchDot = (sw) => switchOffer(sw) === 'offer' && Boolean(sw.may_switch);
+
+  window.HAModel = { METRIC_KEYS, snapshot, changes, requests, switchOffer, switchDot };
 })();

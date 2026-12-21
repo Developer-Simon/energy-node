@@ -357,6 +357,7 @@
   <script src="{{.BasePath}}/static/js-deps/alpine-collapse.min.js" defer></script>
   {{if index .Has "ha_source"}}<script src="{{.BasePath}}/static/js/devices/ha-select-model.js?v=1" defer></script>
   <script src="{{.BasePath}}/static/js/devices/ha-select.js?v=1" defer></script>{{end}}
+  {{if index .Has "ha_switch"}}<script src="{{.BasePath}}/static/js/settings/ha-model.js?v=1" defer></script>{{end}}
   <script src="{{.BasePath}}/static/js-deps/alpine.min.js" defer></script>
   {{/*
   <script>

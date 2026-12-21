@@ -55,6 +55,7 @@
         <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-home-assistant"></use></svg>
         <span class="settings-nav-title">Home Assistant</span>
         <span class="settings-nav-desc">{{t "settings.nav.homeassistant_desc"}}</span>
+        {{if index .Has "ha_switch"}}<span class="tab-dot" aria-hidden="true" data-ha-dot="switch" x-show="tabHasDot('settings-homeassistant')" x-cloak></span>{{end}}
       </button>
       {{end}}
       {{if index .Has "tailscale"}}

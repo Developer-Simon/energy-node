@@ -5486,3 +5486,26 @@ func TestAutomationsNoteGoneWithHASource(t *testing.T) {
 		}
 	}
 }
+
+// The hint of the switch to Home Assistant needs ha_switch: the entry Home
+// Assistant of the settings menu carries its dot only with the feature, and the
+// script that feeds the tab Einstellungen dot (HAModel.switchDot) loads only with it.
+func TestHASwitchDotOnlyWithFeature(t *testing.T) {
+	const dot = `data-ha-dot="switch"`
+	const model = "settings/ha-model.js"
+	addon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	none := map[string]bool{}
+	for name, tc := range map[string]struct {
+		has  map[string]bool
+		want int
+	}{"addon mit ha_switch": {addon, 1}, "pi": {none, 0}} {
+		_, menu := renderFeatureRequest(t, tc.has, "/?fragment=panel&panel=settings")
+		if got := strings.Count(menu, dot); got != tc.want {
+			t.Errorf("%s: Punkt am Eintrag Home Assistant: %d, erwartet %d", name, got, tc.want)
+		}
+		_, page := renderFeatureRequest(t, tc.has, "/")
+		if got := strings.Contains(page, model); got != (tc.want == 1) {
+			t.Errorf("%s: ha-model.js geladen: %v, erwartet %v", name, got, tc.want == 1)
+		}
+	}
+}

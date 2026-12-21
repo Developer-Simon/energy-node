@@ -261,7 +261,9 @@
         case 'tab-automations': return this.automationFindingsOpen;
         case 'tab-devices': return this.haSelectDot();
         // Ein Punkt fuer beides: ungesehene Neuerungen und neue Lernfunktionen.
-        case 'tab-settings': return this.learningNewOpen || Boolean(this.$store?.onboarding?.unseenCount);
+        // Der Wechsel zu Home Assistant zeigt hier und am Eintrag Home Assistant einen Punkt.
+        case 'tab-settings': return this.learningNewOpen || Boolean(this.$store?.onboarding?.unseenCount) || this.switchDot();
+        case 'settings-homeassistant': return this.switchDot();
         default: return false;
       }
     },
@@ -272,6 +274,13 @@
       const store = this.$store?.haSelection;
       if (!store || !store.loaded || !store.summary || store.status?.restarting) return false;
       return store.summary.initialized === false || store.summary.new > 0;
+    },
+
+    // Punkt des Wechsels zu Home Assistant: Angebot, zu dem der Nutzer etwas tun darf.
+    // Die Auswertung liegt in HAModel.switchDot (ha-model.js, nur mit ha_switch geladen).
+    switchDot() {
+      const store = this.$store?.haSwitch;
+      return Boolean(store && store.loaded && window.HAModel && window.HAModel.switchDot(store.sw));
     },
 
     get anyTabDot() {
@@ -2001,6 +2010,23 @@
     },
   };
 
+  // Stand des Wechsels zu Home Assistant (GET /api/v1/homeassistant/switch). Nur mit
+  // der Funktion ha_switch registriert. Die Karte auf der Home-Assistant-Seite ruft
+  // reload() nach jeder Aktion erneut auf.
+  const haSwitchStore = () => ({
+    sw: null,
+    loaded: false,
+    init() { this.reload(); },
+    async reload() {
+      try {
+        this.sw = await requestJSON('/api/v1/homeassistant/switch');
+        this.loaded = true;
+      } catch (err) {
+        // Der letzte Stand bleibt stehen, der naechste Aufruf versucht es erneut.
+      }
+    },
+  });
+
   document.addEventListener('alpine:init', () => {
     registerRollDirective(Alpine);
     registerFadeTextDirective(Alpine);
@@ -2010,5 +2036,6 @@
     Alpine.data('runtimeStatusPanel', runtimeStatusPanel);
     Alpine.data('diagnosticsPanel', diagnosticsPanel);
     Alpine.data('devicesPanel', devicesPanel);
+    if (hasFeature('ha_switch')) Alpine.store('haSwitch', haSwitchStore());
   });
 })();

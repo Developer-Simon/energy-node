@@ -100,3 +100,59 @@ test('snapshot is a deep copy', () => {
   assert.equal(source.metrics.ram, true);
   assert.deepStrictEqual(source.presets.admin, ['ha_admin', 'ha_owner']);
 });
+
+// The switch to Home Assistant as GET /api/v1/homeassistant/switch reports it.
+function sw(overrides = {}) {
+  return {
+    source: 'mqtt',
+    offered: true,
+    dismissed: false,
+    switched_at: null,
+    archive: '',
+    archive_present: false,
+    devices: 0,
+    disabled_rules: [],
+    failed: false,
+    broker_missing: false,
+    may_switch: true,
+    may_stay: true,
+    ...overrides,
+  };
+}
+
+test('switchOffer offers the switch from MQTT that is not dismissed, with a dot', () => {
+  assert.equal(M.switchOffer(sw()), 'offer');
+  assert.equal(M.switchDot(sw()), true);
+});
+
+test('switchOffer is quiet after dismissal, without a dot', () => {
+  assert.equal(M.switchOffer(sw({ dismissed: true })), 'quiet');
+  assert.equal(M.switchDot(sw({ dismissed: true })), false);
+});
+
+test('switchOffer offers again when the broker is missing, even if dismissed', () => {
+  const broker = sw({ dismissed: true, broker_missing: true });
+  assert.equal(M.switchOffer(broker), 'offer');
+  assert.equal(M.switchDot(broker), true);
+});
+
+test('switchOffer reports a switched device source', () => {
+  const switched = sw({ source: 'ha', offered: false, switched_at: '2026-12-20T10:00:00Z', archive: 'backup-1', archive_present: true });
+  assert.equal(M.switchOffer(switched), 'switched');
+  assert.equal(M.switchDot(switched), false);
+});
+
+test('switchOffer is none without an offer and without a switch', () => {
+  assert.equal(M.switchOffer(sw({ offered: false })), 'none');
+  assert.equal(M.switchDot(sw({ offered: false })), false);
+});
+
+test('switchDot needs the right to switch', () => {
+  assert.equal(M.switchOffer(sw({ may_switch: false })), 'offer');
+  assert.equal(M.switchDot(sw({ may_switch: false })), false);
+});
+
+test('switchOffer and switchDot accept a missing response as none', () => {
+  assert.equal(M.switchOffer(null), 'none');
+  assert.equal(M.switchDot(null), false);
+});
