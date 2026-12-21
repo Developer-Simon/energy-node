@@ -196,3 +196,22 @@ func hasourceCatalog() hasource.Catalog {
 		{Key: "platform:mqtt", Group: true},
 	}}
 }
+
+func TestRestrictDeselectsDevice(t *testing.T) {
+	snap, old := fixture()
+	m, _ := Build(old, snap)
+
+	ignored := m.Restrict(func(key, registryID string) bool { return key != "dev1" })
+	if _, reason := ignored.Device("mqtt/shelly_wp"); reason != "deselected" {
+		t.Fatalf("ignored device: reason = %q, want deselected", reason)
+	}
+	if _, reason := m.Device("mqtt/shelly_wp"); reason != "" {
+		t.Fatalf("original mapping changed: reason = %q", reason)
+	}
+
+	// One entity is switched off, the device stays taken and keeps its mapping.
+	partial := m.Restrict(func(key, registryID string) bool { return registryID != "reg2" })
+	if id, reason := partial.Device("mqtt/shelly_wp"); reason != "" || id != "ha/dev1" {
+		t.Fatalf("taken device with one entity off: Device = %q, %q; want ha/dev1", id, reason)
+	}
+}

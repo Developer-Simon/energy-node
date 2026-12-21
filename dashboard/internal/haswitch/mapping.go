@@ -243,8 +243,9 @@ func roles(o OldEntity) []role {
 }
 
 // Restrict returns a copy in which every mapped entity whose selection key
-// and registry ID are not taken gets the reason deselected. taken receives
-// hasource.DeviceKey of the entity and its raw registry ID.
+// and registry ID are not taken gets the reason deselected, and so does every
+// mapped device whose key is not taken. taken receives the key and a raw
+// registry ID, which is empty for devices. The original stays unchanged.
 func (m Mapping) Restrict(taken func(key, registryID string) bool) Mapping {
 	out := m
 	out.entities = make(map[string]entry, len(m.entities))
@@ -253,6 +254,13 @@ func (m Mapping) Restrict(taken func(key, registryID string) bool) Mapping {
 			e.reason = ReasonDeselected
 		}
 		out.entities[uid] = e
+	}
+	out.devices = make(map[string]device, len(m.devices))
+	for id, d := range m.devices {
+		if d.reason == "" && !taken(d.haID, "") {
+			d.reason = ReasonDeselected
+		}
+		out.devices[id] = d
 	}
 	return out
 }
