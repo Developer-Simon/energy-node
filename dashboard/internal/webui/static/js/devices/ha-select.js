@@ -201,6 +201,9 @@
     async runCheck() {
       this.sw.busy = true;
       this.error = '';
+      // Ohne erfolgreiche Prüfung gibt es weder Weiter noch Vorschau.
+      this.sw.check = null;
+      this.sw.report = null;
       try {
         const data = await this.postSwitch('/check');
         const catalog = data.catalog || {};
@@ -218,9 +221,10 @@
     },
 
     async toPreview() {
-      if (this.sw.busy) return;
+      if (this.sw.busy || !this.sw.check) return;
       this.sw.busy = true;
       this.error = '';
+      this.sw.report = null;
       try {
         const report = await this.postSwitch('/preview', window.HASelectModel.switchDecisions(this.catalog, this.work));
         this.sw.report = report;
@@ -235,7 +239,7 @@
 
     // Schritte 1 bis 3 folgen dem Auftrag, danach wartet der Dialog auf den Neustart.
     async startSwitch() {
-      if (this.sw.busy || this.sw.phase !== 'preview') return;
+      if (this.sw.busy || this.sw.phase !== 'preview' || !this.sw.report) return;
       this.sw.busy = true;
       this.error = '';
       this.sw.phase = 'run';
@@ -304,11 +308,14 @@
     },
 
     // Fehler beim Abfragen sind im Neustart normal. Der Dialog fragt weiter, bis die Zeit abläuft.
+    // Der Auftrag lebt nur im alten Prozess: erst wenn der Auftrag mit dieser ID fehlt, antwortet der neue.
     async pollRestart() {
       if (Date.now() - this.sw.since > RESTART_MAX_MS) {
         this.sw.timedOut = true;
         return this.endRun({ failed: false, status: null });
       }
+      const job = await requestJSON('/api/v1/backup/job').catch(() => null);
+      if (!job || job.id === this.sw.job) return this.scheduleRun(RESTART_MS);
       const status = await requestJSON(SWITCH).catch(() => null);
       if (status && status.failed && status.failed !== this.sw.staleFailed) {
         return this.endRun({ failed: true, status });

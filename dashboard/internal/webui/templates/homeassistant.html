@@ -109,7 +109,7 @@
             <h4 class="hs-sw-title">{{t "ha_switch.card.title"}}</h4>
             <p class="hs-sw-text">{{t "ha_switch.card.text"}}</p>
             <p class="hs-sw-warn" x-show="switchKind() === 'offer' && switchStatus() && switchStatus().broker_missing">{{t "ha_switch.card.broker_missing"}}</p>
-            <p class="hs-sw-warn" x-show="switchKind() === 'offer' && switchStatus() && switchStatus().failed">{{t "ha_switch.card.failed"}}</p>
+            <p class="hs-sw-warn" x-show="switchStatus() && switchStatus().failed">{{t "ha_switch.card.failed"}}</p>
             <div class="hs-sw-actions">
               <button type="button" class="users-btn users-btn--primary" x-show="switchStatus() && switchStatus().may_switch" x-bind:disabled="busy" x-on:click="window.dispatchEvent(new CustomEvent('ha-select-open', { detail: { mode: 'switch' } }))">{{t "ha_switch.card.prepare"}}</button>
               <button type="button" class="users-btn" x-show="switchKind() === 'offer' && switchStatus() && switchStatus().may_stay" x-bind:disabled="busy" x-on:click="switchStay()">{{t "ha_switch.card.stay"}}</button>
@@ -119,6 +119,7 @@
           <div x-show="switchKind() === 'switched'">
             <p class="hs-sw-text" x-text="$t('ha_switch.card.switched', {date: switchDate(), name: switchStatus() ? switchStatus().archive : ''})"></p>
             <p class="hs-sw-warn" x-show="switchStatus() && !switchStatus().archive_present">{{t "ha_switch.card.archive_deleted"}}</p>
+            <p class="hs-sw-warn" x-show="switchError" x-text="switchError"></p>
             <div class="hs-sw-confirm" x-show="switchConfirmBack">
               <p>{{t "ha_switch.card.back_confirm"}}</p>
               <div class="hs-sw-actions">

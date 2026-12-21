@@ -622,18 +622,22 @@ func (h *HASwitchDeps) handleSwitch(manager *auth.Manager) http.HandlerFunc {
 			writeErrorKey(w, http.StatusConflict, "ha_switch_no_session", "error.ha_switch_no_session", nil, "Bitte zuerst erneut prüfen")
 			return
 		}
-		if h.Backup.Exec == nil {
-			writeErrorDetail(w, http.StatusInternalServerError, "backup_failed", errors.New("Systemaktionen sind nicht eingerichtet"))
-			return
-		}
-		sel := switchSelection{decisions: body.Devices}
-		mapping := session.mapping.Restrict(sel.Taken)
 		devices := 0
 		for _, d := range body.Devices {
 			if d.State == haselect.StateTaken {
 				devices++
 			}
 		}
+		if devices == 0 {
+			writeErrorKey(w, http.StatusBadRequest, "ha_switch_no_devices", "error.ha_switch_no_devices", nil, "Es ist kein Gerät angehakt")
+			return
+		}
+		if h.Backup.Exec == nil {
+			writeErrorDetail(w, http.StatusInternalServerError, "backup_failed", errors.New("Systemaktionen sind nicht eingerichtet"))
+			return
+		}
+		sel := switchSelection{decisions: body.Devices}
+		mapping := session.mapping.Restrict(sel.Taken)
 		h.startSwitchJob(w, func(ctx context.Context, phase func(int)) (string, error) {
 			return h.runSwitch(ctx, phase, mapping, body.Devices, devices)
 		})

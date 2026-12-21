@@ -73,6 +73,8 @@
     switchConfirmBack: false,
     // True from the switch back until the restarted dashboard is reloaded.
     switchRestarting: false,
+    // The error of a failed switch back, shown on the card.
+    switchError: '',
 
     has(name) { return window.hasFeature(name); },
     isAddon() { return this.form === 'addon'; },
@@ -419,8 +421,10 @@
     async switchBack() {
       if (this.busy) return false;
       this.busy = true;
+      this.switchError = '';
+      let started = null;
       try {
-        await this.send('POST', '/api/v1/homeassistant/switch/back');
+        started = await this.send('POST', '/api/v1/homeassistant/switch/back');
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
         return false;
@@ -429,19 +433,25 @@
       }
       this.switchConfirmBack = false;
       this.switchRestarting = true;
-      this.waitForSwitchBack();
+      this.waitForSwitchBack(started && started.job ? started.job : '');
       return true;
     },
 
-    // Polls the health endpoint until the dashboard answers and the switch reads
-    // MQTT again. The outage itself is not required: the restart can be over
-    // before the first check. Then reloads the page.
-    async waitForSwitchBack() {
+    // Waits for the restart of the switch back. The job lives only in the old
+    // process, so the new process is the one that no longer knows the job id.
+    // The config file flips before the restart, so source alone does not end
+    // the wait. A failed job shows its error on the card and ends the wait.
+    async waitForSwitchBack(jobId) {
       const deadline = Date.now() + SWITCH_RESTART_MAX_MS;
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, SWITCH_POLL_MS));
-        const up = await requestJSON('/api/v1/health').then(() => true, () => false); // i18n-ignore
-        if (!up) continue;
+        const job = await requestJSON('/api/v1/backup/job').catch(() => null); // i18n-ignore
+        if (job && job.id === jobId && job.error) {
+          this.switchRestarting = false;
+          this.switchError = job.error;
+          return;
+        }
+        if (!job || job.id === jobId) continue;
         const status = await requestJSON('/api/v1/homeassistant/switch').catch(() => null);
         if (status && status.source !== 'ha') break;
       }

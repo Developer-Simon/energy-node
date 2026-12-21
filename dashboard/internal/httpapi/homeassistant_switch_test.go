@@ -416,6 +416,23 @@ func storeSwitchArchive(t *testing.T, f switchFixture) string {
 	return info.ID
 }
 
+func TestSwitchStartWithoutTakenDeviceIsRejected(t *testing.T) {
+	f := newSwitchFixture(t, "")
+	cookie, csrf := loginWithRoles(t, f.router, f.manager, "nora", switchRights)
+	if recorder := postCheck(t, f, cookie, csrf); recorder.Code != http.StatusOK {
+		t.Fatalf("check: status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	for _, body := range []string{`{"devices":{}}`, `{"devices":{"ha-wp":{"state":"ignored"}}}`} {
+		recorder := usersCall(f.router, http.MethodPost, haSwitchJobPath, body, cookie, csrf, true)
+		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "ha_switch_no_devices") {
+			t.Fatalf("body %s: status %d, want 400 ha_switch_no_devices: %s", body, recorder.Code, recorder.Body.String())
+		}
+	}
+	if job := f.deps.Backup.Jobs.Status(); job.ID != "" {
+		t.Fatalf("a job started without a taken device: %+v", job)
+	}
+}
+
 func TestSwitchRunStagesAndRestarts(t *testing.T) {
 	f := newSwitchFixture(t, "")
 	writeSwitchFile(t, filepath.Join(f.dataDir, "energy.json"), `{"groups": [{"ref": "mqtt/shelly_wp"}]}`)

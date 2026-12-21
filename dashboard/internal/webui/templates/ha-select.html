@@ -126,7 +126,7 @@
     <div class="hsw-body" x-show="isSwitch() && sw.phase === 'check'" x-transition:enter="hsw-blend">
       <p class="hsw-intro">{{t "ha_switch.check.intro"}}</p>
       <ul class="hsw-checks">
-        <li class="hsw-check is-ok"><span class="hsw-dot" aria-hidden="true"></span><div><b>{{t "ha_switch.check.reachable"}}</b></div></li>
+        <li class="hsw-check is-ok" x-show="sw.check"><span class="hsw-dot" aria-hidden="true"></span><div><b>{{t "ha_switch.check.reachable"}}</b></div></li>
         <li class="hsw-check is-ok" x-show="sw.check && sw.check.mqtt_integration"><span class="hsw-dot" aria-hidden="true"></span><div><b>{{t "ha_switch.check.mqtt_active"}}</b><span>{{t "ha_switch.check.mqtt_active_sub"}}</span></div></li>
         <li class="hsw-check is-warn" x-show="sw.check && !sw.check.mqtt_integration"><span class="hsw-dot" aria-hidden="true"></span><div><b>{{t "ha_switch.check.mqtt_missing"}}</b><span>{{t "ha_switch.check.mqtt_missing_sub"}}</span></div></li>
         <li class="hsw-check" x-bind:class="sw.check && sw.check.found < sw.check.total ? 'is-warn' : 'is-ok'">
@@ -190,17 +190,17 @@
 
     <footer class="hsw-foot" x-show="isSwitch() && sw.phase === 'check'">
       <button type="button" x-on:click="close(false)">{{t "ha_switch.card.cancel"}}</button>
-      <button type="button" class="primary" x-bind:disabled="sw.busy" x-on:click="goSwitch('devices')">{{t "ha_switch.check.next"}}</button>
+      <button type="button" class="primary" x-bind:disabled="sw.busy || !sw.check" x-on:click="goSwitch('devices')">{{t "ha_switch.check.next"}}</button>
     </footer>
     <footer class="hsw-foot" x-show="isSwitch() && sw.phase === 'devices'">
       <button type="button" x-on:click="goSwitch('check')">{{t "ha_switch.back_step"}}</button>
-      <button type="button" class="primary" x-bind:disabled="sw.busy" x-on:click="toPreview()">{{t "ha_switch.devices.next"}}</button>
+      <button type="button" class="primary" x-bind:disabled="sw.busy || !sw.check" x-on:click="toPreview()">{{t "ha_switch.devices.next"}}</button>
     </footer>
     <footer class="hsw-foot" x-show="isSwitch() && sw.phase === 'preview'">
       <span class="hsw-dur">{{t "ha_switch.preview.duration"}}</span>
       <div class="hsw-foot-actions">
         <button type="button" x-on:click="goSwitch('devices')">{{t "ha_switch.back_step"}}</button>
-        <button type="button" class="primary" x-bind:disabled="sw.busy" x-on:click="startSwitch()">{{t "ha_switch.preview.switch"}}</button>
+        <button type="button" class="primary" x-bind:disabled="sw.busy || !sw.report" x-on:click="startSwitch()">{{t "ha_switch.preview.switch"}}</button>
       </div>
     </footer>
     <footer class="hsw-foot" x-show="isSwitch() && sw.phase === 'done'">
