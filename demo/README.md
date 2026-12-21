@@ -22,6 +22,7 @@ demo/demo.sh --new-cert         # create a new TLS certificate, the state stays
 demo/demo.sh --devices DIR      # extra device configurations, the later source wins
 demo/demo.sh --form addon       # node form: pi (default), addon or compose
 demo/demo.sh --form addon --source ha   # devices from a fake Home Assistant instead of MQTT discovery
+demo/demo.sh --form addon --source mqtt --ha-fixture mqtt-spiegel.json   # MQTT devices, the fake Home Assistant mirrors four of them (switch offer)
 ```
 
 Stop everything with Ctrl-C. The dashboard and all fakes end with it.
@@ -40,6 +41,9 @@ What always runs:
   through the dashboard port.
 - the fake Home Assistant, started in every demo so the form and the device source
   can switch at runtime
+  `--ha-fixture <datei>` picks its house from `fixtures/ha/` (default `haus.json`).
+  `mqtt-spiegel.json` mirrors four MQTT demo devices as `platform: mqtt` entries, one of them
+  disabled in Home Assistant, for the switch from MQTT to Home Assistant.
 
 The Home Assistant ports of the demo are two manifests from `demo/fixtures/ha-ports/`:
 `nina` is an expert port (smoke ok), `forecast_solar` a curated one. The service logs

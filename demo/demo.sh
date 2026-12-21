@@ -12,6 +12,7 @@
 #   demo/demo.sh --devices DIR       # zusaetzliche Konfigurationen, spaetere Quelle gewinnt
 #   demo/demo.sh --form addon        # Form des Knotens: pi (Standard), addon oder compose
 #   demo/demo.sh --form addon --source ha   # Geraete aus einem Fake-Home-Assistant statt MQTT-Discovery
+#   demo/demo.sh --ha-fixture mqtt-spiegel.json   # anderes Haus fuer das Fake-Home-Assistant (fixtures/ha/)
 #   demo/demo.sh --stop              # laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
 #
 # Abbruch mit Strg-C beendet Dashboard und alle Fakes.
@@ -25,7 +26,7 @@ source "$SCRIPT_DIR/lib/env.sh"
 usage() {
   cat >&2 <<'EOT'
 Aufruf: demo/demo.sh [--reset] [--new-cert] [--docs | --example] [--no-simulate] [--devices DIR]...
-        demo/demo.sh [--form <pi|addon|compose>] [--source <mqtt|ha>]
+        demo/demo.sh [--form <pi|addon|compose>] [--source <mqtt|ha>] [--ha-fixture <datei>]
         demo/demo.sh --stop [--docs | --example]
         demo/demo.sh -h | --help
 
@@ -38,6 +39,7 @@ Optionen:
   --devices DIR    zusaetzliche Konfigurationen, mehrfach moeglich, spaetere Quelle gewinnt
   --form FORM      Form des Knotens: pi (Standard), addon oder compose
   --source QUELLE  Geraetequelle: mqtt (Standard) oder ha (Fake-Home-Assistant), nur mit --form addon
+  --ha-fixture DATEI  Haus des Fake-Home-Assistant, Datei in fixtures/ha (Standard haus.json)
   --stop           laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
   -h, --help       diese Hilfe
 
@@ -60,6 +62,7 @@ STOP=0
 SIMULATE=1
 EXTRA_DEVICES=()
 SOURCE=mqtt
+HA_FIXTURE_FILE=haus.json
 FORM_CHOICE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -113,6 +116,18 @@ while [[ $# -gt 0 ]]; do
         mqtt|ha) SOURCE="$2" ;;
         *) echo "FEHLER: unbekannte Quelle $2, erlaubt: mqtt, ha" >&2; exit 2 ;;
       esac
+      shift 2
+      ;;
+    --ha-fixture)
+      if [[ $# -lt 2 ]]; then
+        echo "FEHLER: --ha-fixture braucht eine Datei aus fixtures/ha" >&2
+        exit 2
+      fi
+      if [[ ! -f "$FIXTURES/ha/$2" ]]; then
+        echo "FEHLER: Haus $2 fehlt in fixtures/ha" >&2
+        exit 2
+      fi
+      HA_FIXTURE_FILE="$2"
       shift 2
       ;;
     -h|--help) usage; exit 0 ;;
@@ -324,7 +339,7 @@ env_start_broker
 env_start_fake_github
 if [[ "$WITH_HA" == 1 ]]; then
   # Vor dem Dashboard, damit der erste Verbindungsversuch schon ins Leere geht. Tick: Leistungen schwanken.
-  env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/haus.json" "$HA_PORT" --tick 2s
+  env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/$HA_FIXTURE_FILE" "$HA_PORT" --tick 2s
 fi
 env_start_dashboard "$WORK/bin/dashboard"
 env_wait_dashboard || exit 1

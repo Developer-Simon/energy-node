@@ -318,7 +318,7 @@ jobs:
           - teil: system
             laeufe: --run system
           - teil: varianten
-            laeufe: --run ohne-dienste --run bilanz --run seed --run falsches-passwort --run austausch --run ha-quelle
+            laeufe: --run ohne-dienste --run bilanz --run seed --run falsches-passwort --run austausch --run ha-quelle --run ha-wechsel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
