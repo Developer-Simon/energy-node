@@ -5509,3 +5509,38 @@ func TestHASwitchDotOnlyWithFeature(t *testing.T) {
 		}
 	}
 }
+
+// The switch card sits in the connection card of the add-on page, only with
+// the feature ha_switch. The old stage-1 note is gone, and the stylesheet of
+// the card loads with the page.
+func TestHASwitchCardOnlyWithFeature(t *testing.T) {
+	addon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+	_, add := renderFeatureRequest(t, addon, "/?fragment=settings-page&page=homeassistant")
+	if !strings.Contains(add, `data-ha-switch="card"`) {
+		t.Fatal("Add-on mit ha_switch: Karte data-ha-switch fehlt")
+	}
+	if title := readCatalogs(t)["de"]["ha_switch.card.title"]; title == "" || !strings.Contains(add, title) {
+		t.Errorf("Add-on mit ha_switch: Titel der Karte fehlt (%q)", title)
+	}
+	_, pi := renderFeatureRequest(t, nil, "/?fragment=settings-page&page=homeassistant")
+	if strings.Contains(pi, `data-ha-switch="card"`) {
+		t.Error("Pi: Karte data-ha-switch darf nicht stehen")
+	}
+	_, panel := renderFeatureRequest(t, addon, "/?fragment=panel&panel=settings")
+	wrapper := regexp.MustCompile(`<[^>]*id="settings-sub-homeassistant"[^>]*>`).FindString(panel)
+	if !strings.Contains(wrapper, "ha-select.css") {
+		t.Errorf("Add-on mit ha_switch: ha-select.css fehlt auf der Home-Assistant-Seite: %s", wrapper)
+	}
+}
+
+func TestStage1NoteIsGone(t *testing.T) {
+	for lang, catalog := range readCatalogs(t) {
+		if _, ok := catalog["homeassistant.addon.stage1_note"]; ok {
+			t.Errorf("%s: homeassistant.addon.stage1_note darf nicht mehr stehen", lang)
+		}
+	}
+	_, add := renderFeatureRequest(t, features.Build(features.Inputs{Form: features.FormAddon}).Map(), "/?fragment=settings-page&page=homeassistant")
+	if strings.Contains(add, "homeassistant.addon.stage1_note") || strings.Contains(add, "In dieser Version kommen nur Geräte an") {
+		t.Error("Add-on: der alte Hinweis zur ersten Stufe steht noch auf der Seite")
+	}
+}

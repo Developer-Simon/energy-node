@@ -187,3 +187,20 @@
 .hs-hint--accent { border-color: var(--accent-line); background: var(--accent-bg); }
 .hs-hint-in button.primary { min-height: 2.25rem; padding: .4rem .9rem; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; transition: transform .1s var(--ease-out); }
 .hs-hint-in button.primary:active { transform: scale(.97); }
+
+/* Karte „Wechsel zu Home Assistant“ auf der Home-Assistant-Seite, Präfix hs-sw.
+   Angebot mit Hervorhebung, ruhig nach dem Ablehnen, Rückweg mit Bestätigung. */
+.hs-sw { margin-top: .9rem; padding: .9rem 1rem; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--panel-alt); }
+.hs-sw--offer { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent-bg) 45%, transparent); }
+.hs-sw--quiet { background: transparent; }
+.hs-sw-title { margin: 0 0 .35rem; font-size: .95rem; font-weight: 600; color: var(--text-strong); }
+.hs-sw-text { margin: 0; font-size: .85rem; line-height: 1.45; color: var(--text-muted); }
+.hs-sw-warn { margin: .6rem 0 0; padding: .5rem .7rem; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-bg); font-size: .82rem; line-height: 1.45; color: var(--text); }
+.hs-sw-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+.hs-sw-confirm { margin-top: .7rem; }
+.hs-sw-confirm p { margin: 0; font-size: .85rem; line-height: 1.45; color: var(--text-muted); }
+.hs-sw-confirm .hs-sw-actions { margin-top: .6rem; }
+.hs-sw-bar { height: 4px; margin-top: .8rem; border-radius: 2px; background: var(--sunken); overflow: hidden; }
+.hs-sw-bar i { display: block; width: 35%; height: 100%; border-radius: 2px; background: var(--accent); animation: hs-sw-run 1.2s ease-in-out infinite; }
+@keyframes hs-sw-run { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .hs-sw-bar i { animation: none; width: 100%; opacity: .45; } }

@@ -101,7 +101,43 @@
           <span class="ha-sub">{{t "homeassistant.addon.broker_note"}}</span>
         </dd>
       </dl>
-      <p class="users-ha-note" x-show="!info || info.source !== 'ha'">{{t "homeassistant.addon.stage1_note"}}</p>
+{{if index .Has "ha_switch"}}
+      <!-- Wechsel zu Home Assistant: Angebot, ruhiges Angebot, gewechselt, Rückweg, Neustart -->
+      <div class="hs-sw" data-ha-switch="card" x-show="switchKind() !== 'none' || switchRestarting" x-bind:class="{ 'hs-sw--offer': switchKind() === 'offer' && !switchRestarting, 'hs-sw--quiet': switchKind() === 'quiet' && !switchRestarting }">
+        <div x-show="!switchRestarting">
+          <div x-show="switchKind() === 'offer' || switchKind() === 'quiet'">
+            <h4 class="hs-sw-title">{{t "ha_switch.card.title"}}</h4>
+            <p class="hs-sw-text">{{t "ha_switch.card.text"}}</p>
+            <p class="hs-sw-warn" x-show="switchKind() === 'offer' && switchStatus() && switchStatus().broker_missing">{{t "ha_switch.card.broker_missing"}}</p>
+            <p class="hs-sw-warn" x-show="switchKind() === 'offer' && switchStatus() && switchStatus().failed">{{t "ha_switch.card.failed"}}</p>
+            <div class="hs-sw-actions">
+              <button type="button" class="users-btn users-btn--primary" x-show="switchStatus() && switchStatus().may_switch" x-bind:disabled="busy" x-on:click="window.dispatchEvent(new CustomEvent('ha-select-open', { detail: { mode: 'switch' } }))">{{t "ha_switch.card.prepare"}}</button>
+              <button type="button" class="users-btn" x-show="switchKind() === 'offer' && switchStatus() && switchStatus().may_stay" x-bind:disabled="busy" x-on:click="switchStay()">{{t "ha_switch.card.stay"}}</button>
+            </div>
+          </div>
+
+          <div x-show="switchKind() === 'switched'">
+            <p class="hs-sw-text" x-text="$t('ha_switch.card.switched', {date: switchDate(), name: switchStatus() ? switchStatus().archive : ''})"></p>
+            <p class="hs-sw-warn" x-show="switchStatus() && !switchStatus().archive_present">{{t "ha_switch.card.archive_deleted"}}</p>
+            <div class="hs-sw-confirm" x-show="switchConfirmBack">
+              <p>{{t "ha_switch.card.back_confirm"}}</p>
+              <div class="hs-sw-actions">
+                <button type="button" class="users-btn users-btn--ghost" x-bind:disabled="busy" x-on:click="switchConfirmBack = false">{{t "ha_switch.card.cancel"}}</button>
+                <button type="button" class="users-btn users-btn--danger" x-bind:disabled="busy" x-on:click="switchBack()">{{t "ha_switch.card.back"}}</button>
+              </div>
+            </div>
+            <div class="hs-sw-actions" x-show="!switchConfirmBack && switchStatus() && switchStatus().may_switch">
+              <button type="button" class="users-btn users-btn--ghost users-btn--danger" x-bind:disabled="busy || !switchStatus().archive_present" x-on:click="switchConfirmBack = true">{{t "ha_switch.card.back"}}</button>
+            </div>
+          </div>
+        </div>
+
+        <div x-show="switchRestarting" role="status">
+          <p class="hs-sw-text">{{t "ha_switch.card.restarting"}}</p>
+          <div class="hs-sw-bar" aria-hidden="true"><i></i></div>
+        </div>
+      </div>
+{{end}}
     </div>
 
     <!-- beide Formen: wer die Verbindung nutzt -->
