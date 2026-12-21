@@ -195,3 +195,20 @@ func TestEveryJSONFileInCodeIsClassified(t *testing.T) {
 			strings.Join(unclassified, "\n"))
 	}
 }
+
+func TestHASwitchFilesAreClassified(t *testing.T) {
+	e, ok := Lookup(RootData, "ha_switch.json")
+	if !ok {
+		t.Fatal("Lookup(RootData, ha_switch.json): kein Katalogeintrag")
+	}
+	if e.Class != ClassEnvironment {
+		t.Errorf("ha_switch.json Klasse = %q, want %q", e.Class, ClassEnvironment)
+	}
+	e, ok = Lookup(RootData, "ha-switch-pending/marker.json")
+	if !ok {
+		t.Fatal("Lookup(RootData, ha-switch-pending/marker.json): kein Katalogeintrag")
+	}
+	if e.Class != ClassDisposable {
+		t.Errorf("ha-switch-pending/marker.json Klasse = %q, want %q", e.Class, ClassDisposable)
+	}
+}
