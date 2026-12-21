@@ -1,4 +1,12 @@
 version,date,asset,v,note
+v0.12.7-pre.29,2026-12-22,css/ha-select.css,2,
+v0.12.7-pre.29,2026-12-22,css/settings-controls.css,25,
+v0.12.7-pre.29,2026-12-22,js/devices/ha-select-model.js,2,
+v0.12.7-pre.29,2026-12-22,js/devices/ha-select.js,2,
+v0.12.7-pre.29,2026-12-22,js/pages/dashboard.js,62,
+v0.12.7-pre.29,2026-12-22,js/settings/backup.page.js,6,
+v0.12.7-pre.29,2026-12-22,js/settings/ha-model.js,2,
+v0.12.7-pre.29,2026-12-22,js/settings/homeassistant.page.js,2,
 v0.12.7-pre.27,2026-12-20,css/ha-select.css,1,
 v0.12.7-pre.27,2026-12-20,js/devices/device-modal.js,9,
 v0.12.7-pre.27,2026-12-20,js/devices/ha-select-model.js,1,

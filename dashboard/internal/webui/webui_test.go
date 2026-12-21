@@ -193,7 +193,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 			t.Fatalf("%s does not declare lazy script %q", path, script)
 		}
 	}
-	if !strings.Contains(body, `data-panel-css="/static/css/choices.min.css,/static/css/choices.css?v=2,/static/css/manager.css?v=58,/static/css/settings-controls.css?v=24,/static/css/learning-settings.css?v=3,/static/css/save-bar.css?v=1"`) {
+	if !strings.Contains(body, `data-panel-css="/static/css/choices.min.css,/static/css/choices.css?v=2,/static/css/manager.css?v=58,/static/css/settings-controls.css?v=25,/static/css/learning-settings.css?v=3,/static/css/save-bar.css?v=1"`) {
 		t.Fatal("settings-panel does not declare lazy choices.css + manager.css + settings-controls.css")
 	}
 	if strings.Contains(body, `<link rel="stylesheet" href="/static/css/choices.min.css"`) {
@@ -1168,7 +1168,7 @@ func TestOverviewPrefixesEveryURLBehindAForwardedPrefix(t *testing.T) {
 		`<script src="/node/static/js/pages/dashboard.js`,
 		`<script src="/node/static/js-deps/alpine.min.js"`,
 		`data-panel-src="/node/?fragment=panel&panel=devices"`,
-		`data-panel-css="/node/static/css/choices.min.css,/node/static/css/choices.css?v=2,/node/static/css/manager.css?v=58,/node/static/css/settings-controls.css?v=24,/node/static/css/learning-settings.css?v=3,/node/static/css/save-bar.css?v=1"`,
+		`data-panel-css="/node/static/css/choices.min.css,/node/static/css/choices.css?v=2,/node/static/css/manager.css?v=58,/node/static/css/settings-controls.css?v=25,/node/static/css/learning-settings.css?v=3,/node/static/css/save-bar.css?v=1"`,
 	} {
 		if !strings.Contains(body, marker) {
 			t.Fatalf("proxied page does not contain %q", marker)
@@ -5438,7 +5438,7 @@ func TestHASelectDialogOnlyWithHASource(t *testing.T) {
 	mqtt := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "mqtt"}).Map()
 	pi := map[string]bool{}
 	_, body := renderFeatureRequest(t, haSource, "/")
-	for _, want := range []string{`data-ha-source="true"`, `id="ha-select-dialog"`, "ha-select.js?v=1"} {
+	for _, want := range []string{`data-ha-source="true"`, `id="ha-select-dialog"`, "ha-select.js?v=2"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("addon mit ha: %s fehlt", want)
 		}
