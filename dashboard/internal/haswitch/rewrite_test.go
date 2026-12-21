@@ -167,3 +167,40 @@ func TestRewriteUnknownFileUntouched(t *testing.T) {
 		t.Errorf("report not empty: %+v", rep)
 	}
 }
+
+func TestRewriteChainTolerancesWithoutLines(t *testing.T) {
+	snap, old := fixture()
+	m, _ := Build(old, snap)
+	in := `{"chains": {"c1": {"label": "Speicher", "points": ["mqtt/shelly_wp_power"], "counting": "sum", "tolerances": [{"a": "mqtt/shelly_wp_power", "b": "mqtt/zaehler_power", "loss_w": 1}]}}}`
+	out, rep := rewriteJSON(t, "data/energy.json", in, m)
+	if !strings.Contains(out, `"a": "ha/reg1"`) || !strings.Contains(out, `"b": "ha/reg3"`) {
+		t.Errorf("tolerances not rewritten:\n%s", out)
+	}
+	chains := rep.Areas["chains"]
+	if chains == nil || chains.Total != 1 || chains.OK != 1 {
+		t.Fatalf("chains = %+v, want {OK:1 Total:1}", chains)
+	}
+	if len(rep.Lines) != 1 {
+		t.Errorf("lines = %d, want 1 (one per chain)", len(rep.Lines))
+	}
+}
+
+func TestRewriteLearnedDeviceReferences(t *testing.T) {
+	snap, old := fixture()
+	m, _ := Build(old, snap)
+	in := `{"device/mqtt/shelly_wp/usual_off": 3, "x": "device/mqtt/gone/usual_on"}`
+	out, rep := rewriteJSON(t, "data/energystats/learned.json", in, m)
+	if !strings.Contains(out, `"device/ha/dev1/usual_off": 3`) {
+		t.Errorf("learned key not rewritten:\n%s", out)
+	}
+	if !strings.Contains(out, `"device/mqtt/gone/usual_on"`) {
+		t.Errorf("unmapped learned value should stay:\n%s", out)
+	}
+	got := rep.Areas["history"]
+	if got == nil || got.Total != 2 || got.OK != 1 {
+		t.Fatalf("history = %+v, want {OK:1 Total:2}", got)
+	}
+	if len(rep.Lines) != 0 {
+		t.Errorf("learned references must not produce lines, got %d", len(rep.Lines))
+	}
+}

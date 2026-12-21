@@ -31,6 +31,9 @@ const (
 
 const energyFile = "data/energy.json"
 
+// learnedPrefix starts a learned value reference, "device/<deviceID>/<name>".
+const learnedPrefix = "device/" + mqttclient.SourcePrefix
+
 // AreaCount counts the references of one preview area.
 type AreaCount struct {
 	OK    int `json:"ok"`
@@ -255,6 +258,7 @@ func (rw *rewriter) chains(v any) any {
 				reason = res.reason
 			}
 		}
+		rw.tolerances(chain)
 		if !hasMQTT {
 			continue
 		}
@@ -270,12 +274,37 @@ func (rw *rewriter) chains(v any) any {
 	return m
 }
 
+// tolerances maps the entities a and b of a chain's tolerances like the
+// points. Neither lines nor counts are written for them.
+func (rw *rewriter) tolerances(chain map[string]any) {
+	list, _ := chain["tolerances"].([]any)
+	for _, t := range list {
+		tol, ok := t.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, field := range []string{"a", "b"} {
+			s, isStr := tol[field].(string)
+			if !isStr || !isMQTT(s) {
+				continue
+			}
+			if res := rw.m.lookup(s); res.ok {
+				tol[field] = res.id
+				rw.changed = true
+			}
+		}
+	}
+}
+
 // walk replaces every MQTT string and key below v.
 func (rw *rewriter) walk(v any) any {
 	switch t := v.(type) {
 	case string:
 		if isMQTT(t) {
 			return rw.ref(t)
+		}
+		if strings.HasPrefix(t, learnedPrefix) {
+			return rw.learned(t)
 		}
 		return t
 	case []any:
@@ -290,6 +319,8 @@ func (rw *rewriter) walk(v any) any {
 			nk := k
 			if isMQTT(k) {
 				nk = rw.ref(k)
+			} else if strings.HasPrefix(k, learnedPrefix) {
+				nk = rw.learned(k)
 			}
 			out[nk] = rw.walk(t[k])
 		}
@@ -315,6 +346,37 @@ func (rw *rewriter) ref(s string) string {
 		return res.id
 	}
 	return s
+}
+
+// learned rewrites a learned value reference "device/mqtt/<dev>/<name>" to
+// "device/ha/<id>/<name>". It is counted in the current area and has no line.
+func (rw *rewriter) learned(s string) string {
+	id, ok := rw.m.embedded(s)
+	rw.rep.count(rw.area, ok)
+	if ok {
+		rw.changed = true
+		return id
+	}
+	return s
+}
+
+// embedded maps a learned value reference "device/mqtt/<dev>/<name>" to
+// "device/ha/<id>/<name>". The device ID is everything between "device/" and
+// the last "/". Anything else, or an unmapped device, returns false.
+func (m Mapping) embedded(s string) (string, bool) {
+	rest, ok := strings.CutPrefix(s, "device/")
+	if !ok || !isMQTT(rest) {
+		return s, false
+	}
+	idx := strings.LastIndex(rest, "/")
+	if idx <= 0 {
+		return s, false
+	}
+	id, reason := m.Device(rest[:idx])
+	if reason != "" {
+		return s, false
+	}
+	return "device/" + id + rest[idx:], true
 }
 
 func (r *Report) count(area string, ok bool) {
