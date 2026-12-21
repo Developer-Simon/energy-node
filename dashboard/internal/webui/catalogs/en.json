@@ -3363,6 +3363,7 @@
   "error.guest_access_disabled": "Guest access is switched off",
   "error.guest_login_failed": "Guest access could not be created",
   "error.ha_restarting": "Home Assistant is restarting, please try again shortly",
+  "error.ha_switch_no_archive": "There is no archive of the switch to Home Assistant",
   "error.ha_switch_no_session": "Please run the check again first",
   "error.ha_switch_unreachable": "Home Assistant cannot be reached",
   "error.ha_unavailable": "Home Assistant cannot be reached right now. Local accounts keep working.",

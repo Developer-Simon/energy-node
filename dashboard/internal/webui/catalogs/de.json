@@ -3363,6 +3363,7 @@
   "error.guest_access_disabled": "Gastzugang ist abgeschaltet",
   "error.guest_login_failed": "Gastzugang konnte nicht angelegt werden",
   "error.ha_restarting": "Home Assistant startet neu, bitte versuche es gleich erneut",
+  "error.ha_switch_no_archive": "Es liegt kein Archiv vom Wechsel zu Home Assistant vor",
   "error.ha_switch_no_session": "Bitte zuerst erneut prüfen",
   "error.ha_switch_unreachable": "Home Assistant ist nicht erreichbar",
   "error.ha_unavailable": "Home Assistant ist gerade nicht erreichbar. Lokale Konten funktionieren weiter.",

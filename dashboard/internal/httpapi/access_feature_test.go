@@ -77,7 +77,8 @@ func TestPiKeepsEveryRoute(t *testing.T) {
 		}
 		// The switch to Home Assistant exists only in the add-on.
 		if pattern == "/api/v1/homeassistant/switch" || pattern == "/api/v1/homeassistant/switch/stay" ||
-			pattern == "/api/v1/homeassistant/switch/check" || pattern == "/api/v1/homeassistant/switch/preview" {
+			pattern == "/api/v1/homeassistant/switch/check" || pattern == "/api/v1/homeassistant/switch/preview" ||
+			pattern == "/api/v1/homeassistant/switch/back" {
 			continue
 		}
 		if !available[pattern] {
