@@ -552,6 +552,8 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	if haSwitch := dependencies.HASwitch; haSwitch != nil && haSwitch.Backup != nil {
 		g.HandleFunc("/api/v1/homeassistant/switch", haSwitch.handleStatus())
 		g.HandleFunc("/api/v1/homeassistant/switch/stay", haSwitch.handleStay(dependencies.Auth))
+		g.HandleFunc("/api/v1/homeassistant/switch/check", haSwitch.handleCheck(dependencies.Auth))
+		g.HandleFunc("/api/v1/homeassistant/switch/preview", haSwitch.handlePreview(dependencies.Auth))
 	}
 	if dependencies.AppConfigPath != "" {
 		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, dependencies.ConfigReloader, dependencies.SystemActions, dependencies.ApplyLiveConfig, dependencies.RestartLedger, dependencies.PollFloors))
