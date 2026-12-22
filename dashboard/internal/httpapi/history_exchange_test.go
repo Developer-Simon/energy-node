@@ -14,14 +14,39 @@ import (
 )
 
 // readEvent liest ein SSE-Ereignis (event:-Zeile plus data:-Zeile) vom
-// Strom. Leerzeilen trennen die Ereignisse.
+// Strom. Leerzeilen trennen die Ereignisse. Kommt innerhalb von fuenf
+// Sekunden kein Ereignis, schlaegt der Test fehl statt zu haengen.
 func readEvent(t *testing.T, reader *bufio.Reader) (string, map[string]any) {
 	t.Helper()
+	type result struct {
+		event   string
+		payload map[string]any
+		err     error
+	}
+	done := make(chan result, 1)
+	go func() {
+		event, payload, err := nextEvent(reader)
+		done <- result{event, payload, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			t.Fatalf("Strom: %v", r.err)
+		}
+		return r.event, r.payload
+	case <-time.After(5 * time.Second):
+		t.Fatal("kein Ereignis innerhalb von 5 s")
+		return "", nil
+	}
+}
+
+// nextEvent liest das naechste Ereignis ohne Frist; readEvent setzt die Frist.
+func nextEvent(reader *bufio.Reader) (string, map[string]any, error) {
 	event := ""
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
-			t.Fatalf("Strom abgebrochen: %v", err)
+			return "", nil, err
 		}
 		line = strings.TrimRight(line, "\n")
 		switch {
@@ -30,9 +55,9 @@ func readEvent(t *testing.T, reader *bufio.Reader) (string, map[string]any) {
 		case strings.HasPrefix(line, "data: "):
 			payload := map[string]any{}
 			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &payload); err != nil {
-				t.Fatalf("data nicht lesbar: %v", err)
+				return "", nil, err
 			}
-			return event, payload
+			return event, payload, nil
 		}
 	}
 }
@@ -524,5 +549,51 @@ func TestInProcessDeliverToLearn(t *testing.T) {
 	defer learn.mu.Unlock()
 	if len(learn.tiers) != 1 || learn.tiers[0] != "1m" || len(learn.delivers) != 1 || !learn.final {
 		t.Fatalf("Lernfunktionen haben falsch empfangen: tiers=%v rows=%d final=%v", learn.tiers, len(learn.delivers), learn.final)
+	}
+}
+
+func TestInProcessJoinAnnouncesOnce(t *testing.T) {
+	x, server := inProcessExchange(t)
+	_, browserReader, closeBrowser := joinStream(t, server)
+	defer closeBrowser()
+
+	id, _, leave := x.Join()
+	awaitEvent(t, browserReader, "peer-joined", func(p map[string]any) bool { return p["peer"] == id })
+	leave()
+	awaitEvent(t, browserReader, "peer-left", func(p map[string]any) bool { return p["peer"] == id })
+	leave()
+	if x.hub.Has(id) {
+		t.Fatal("Peer nach dem Austritt noch im Hub")
+	}
+
+	// Ein zweiter Beitritt muss als naechstes Ereignis kommen. Ein doppeltes
+	// peer-left vor ihm faellt hier auf.
+	other, _, closeOther := joinStream(t, server)
+	defer closeOther()
+	payload := awaitEvent(t, browserReader, "peer-joined", nil)
+	if payload["peer"] != other {
+		t.Fatalf("naechstes Ereignis ist peer-joined von %v, want %v (doppeltes peer-left?)", payload["peer"], other)
+	}
+}
+
+func TestInProcessOfferWithoutBrowsersSendsNothing(t *testing.T) {
+	x, server := inProcessExchange(t)
+	_, browserReader, closeBrowser := joinStream(t, server)
+	defer closeBrowser()
+
+	id, _, leave := x.Join()
+	defer leave()
+	x.Offer(id, "Home Assistant", nil, nil)
+	x.Offer(id, "Home Assistant", historyexchange.Coverage{}, nil)
+
+	marker := historyexchange.Coverage{
+		"1m": {"role:marker": {From: 0, Step: 3600000, N: []int{1}}},
+	}
+	x.Offer(id, "Home Assistant", marker, nil)
+	payload := awaitEvent(t, browserReader, "offer", func(p map[string]any) bool { return p["peer"] == id })
+	coverage, _ := payload["coverage"].(map[string]any)
+	minute, _ := coverage["1m"].(map[string]any)
+	if _, ok := minute["role:marker"]; !ok {
+		t.Fatalf("leeres Angebot ist hinausgegangen, erstes Angebot: %+v", coverage)
 	}
 }

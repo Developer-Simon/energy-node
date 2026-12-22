@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -378,9 +379,13 @@ func (x *historyExchange) announcePeer(id, event string) {
 func (x *historyExchange) Join() (string, <-chan historyexchange.Message, func()) {
 	id, out, leave := x.hub.Join()
 	x.announcePeer(id, "peer-joined")
+	// Mehrfacher Aufruf meldet nur einmal peer-left ab.
+	var once sync.Once
 	return id, out, func() {
-		x.announcePeer(id, "peer-left")
-		leave()
+		once.Do(func() {
+			x.announcePeer(id, "peer-left")
+			leave()
+		})
 	}
 }
 
