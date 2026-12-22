@@ -67,6 +67,9 @@ type PerformanceLearning struct {
 	// Overload gives the detectors paused because they never fit the round.
 	// Nil answers overload as an empty list.
 	Overload func() []autolearn.Blocked
+	// Location is the zone whose calendar dates key the daily shares. Nil is
+	// time.Local, the zone the engine records them in.
+	Location *time.Location
 }
 
 // performanceBreakdownLimit is the number of items shown per automation group.
@@ -378,10 +381,16 @@ func performanceLearningBody(store *settings.Store, deps *PerformanceDeps, snap 
 	if deps.Learning.State != nil {
 		state = deps.Learning.State()
 	}
+	// The router clock is UTC, the engine records the daily shares by local date.
+	zone := deps.Learning.Location
+	if zone == nil {
+		zone = time.Local
+	}
+	today := now.In(zone)
 	level := learnrec.ResolveLevel(setting, snap.Cores, state.AutoLevel)
 	stats := deps.Learning.Load()
 	share := stats.Share
-	if recorded, ok := learnrec.RecentShare(state, now, performanceLearningDays); ok {
+	if recorded, ok := learnrec.RecentShare(state, today, performanceLearningDays); ok {
 		share = recorded
 	}
 
@@ -425,7 +434,7 @@ func performanceLearningBody(store *settings.Store, deps *PerformanceDeps, snap 
 	}
 	body.Top = append(body.Top, entries...)
 	// A level change does not help while a detector is paused for the round.
-	if next, ok := learnrec.SuggestUp(state, level, now); ok && len(blocked) == 0 {
+	if next, ok := learnrec.SuggestUp(state, level, today); ok && len(blocked) == 0 {
 		body.Suggest = string(next)
 	}
 	return body, part
