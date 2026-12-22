@@ -272,17 +272,17 @@
       return minutesLocation(choice, this.status);
     },
 
-    // Modus der Zeilen: auto zeigt den aufgeloesten Modus. Mit gekoppeltem Companion
+    // Der aufgeloeste Modus: auto richtet sich nach der Lage. Mit gekoppeltem Companion
     // und ohne Laufwerk ist das Pausieren, sonst Immer. Ausdrueckliche Werte bleiben.
     minutesModeOf(mode) {
       if (mode !== 'auto') return mode;
       return this.minutesMeta.companion && !this.minutesDriveConfigured ? 'pause_with_companion' : 'always';
     },
 
-    // Zurueck auf den Modus, den auto ohnehin ergibt, ist keine Aenderung.
-    pickMinutesMode(mode) {
-      const saved = this.savedPayload && this.savedPayload.learning_minutes_mode;
-      this.learningMinutesMode = saved === 'auto' && mode === this.minutesModeOf('auto') ? 'auto' : mode;
+    // Was die Auswahl "Automatisch" gerade bewirkt.
+    get minutesAutoHint() {
+      const mode = this.minutesModeOf('auto') === 'always' ? t('settings.learning.minutes.mode.always') : t('settings.learning.minutes.mode.pause');
+      return t('settings.learning.minutes.mode.auto_now', {mode});
     },
 
     get minutesMeta() {

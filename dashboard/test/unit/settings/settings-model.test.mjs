@@ -183,9 +183,9 @@ test('every catalog key named in the model exists in de and en', () => {
   }
 });
 
-test('the minute mode auto is never named as the old value', () => {
+test('the minute location auto is never named as the old value', () => {
   const M = loadModel();
-  const [change] = M.changes(base(), {...base(), learning_minutes_mode: 'off'});
-  assert.equal(change.key, 'learning_minutes_mode');
+  const [change] = M.changes(base(), {...base(), learning_minutes_location: 'ram'});
+  assert.equal(change.key, 'learning_minutes_location');
   assert.equal(change.from, undefined);
 });

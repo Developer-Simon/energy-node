@@ -5059,6 +5059,8 @@
   "settings.learning.minutes.loc.system": "Systemlaufwerk",
   "settings.learning.minutes.loc.system_sub": "Schreibt etwa {mb} MB am Tag auf die SD-Karte",
   "settings.learning.minutes.mode.always": "Immer",
+  "settings.learning.minutes.mode.auto": "Automatisch",
+  "settings.learning.minutes.mode.auto_now": "Zurzeit: {mode}",
   "settings.learning.minutes.mode.off": "Aus",
   "settings.learning.minutes.mode.pause": "Pausieren, wenn Home Assistant liefert",
   "settings.learning.minutes.mode.pause_connect": "Verbinden ›",
