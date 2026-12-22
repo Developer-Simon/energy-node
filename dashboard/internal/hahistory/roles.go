@@ -25,6 +25,7 @@ type View struct {
 	devices     []registry.DeviceView
 	resolver    *energy.Resolver
 	entityIDs   map[string]string // registry ID -> entity_id
+	units       map[string]string // registry ID -> unit of every Home Assistant entity
 	ids         []string          // sorted entity_ids
 	hasGrid     bool
 	fingerprint string
@@ -37,7 +38,7 @@ func NewView(devices []registry.DeviceView, resolver *energy.Resolver, entityID 
 		resolver = energy.NewResolver(nil)
 	}
 	model := resolver.Model()
-	view := View{resolver: resolver, entityIDs: map[string]string{}}
+	view := View{resolver: resolver, entityIDs: map[string]string{}, units: map[string]string{}}
 	type fingerprintEntity struct {
 		DeviceID string                    `json:"device_id"`
 		UniqueID string                    `json:"unique_id"`
@@ -51,6 +52,7 @@ func NewView(devices []registry.DeviceView, resolver *energy.Resolver, entityID 
 			if !strings.HasPrefix(entity.UniqueID, haPrefix) {
 				continue
 			}
+			view.units[entity.UniqueID] = entity.UnitOfMeasurement
 			assignment, hasRole := resolver.Resolve(entity)
 			_, _, chainPoint := model.ChainOf(entity.UniqueID)
 			if !chainPoint && (!hasRole || assignment.Role == energy.RoleSwitch) {
