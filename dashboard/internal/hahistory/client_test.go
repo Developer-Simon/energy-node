@@ -251,3 +251,31 @@ func TestCountersWithoutPrefs(t *testing.T) {
 		t.Errorf("Counters = %+v, want empty", got)
 	}
 }
+
+func TestChangesKeepsChangeAtBoundary(t *testing.T) {
+	fake := hafake.New(hafake.Fixture{})
+	fake.SetHistory("sensor.a", []hafake.Sample{
+		{At: t0, State: "1"},
+		{At: t0.Add(24 * time.Hour), State: "2"},
+		{At: t0.Add(36 * time.Hour), State: "3"},
+	})
+	client := dialFake(t, fake)
+
+	got, err := client.Changes(callCtx(t), []string{"sensor.a"}, t0, t0.Add(48*time.Hour))
+	if err != nil {
+		t.Fatalf("Changes: %v", err)
+	}
+	rows := got["sensor.a"]
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d, want 3 (change at boundary must be kept)", len(rows))
+	}
+	wantValues := []float64{1, 2, 3}
+	for i, row := range rows {
+		if !row.OK || row.Value != wantValues[i] {
+			t.Errorf("row %d = %+v, want value %v", i, row, wantValues[i])
+		}
+	}
+	if !rows[1].At.Equal(t0.Add(24 * time.Hour)) {
+		t.Errorf("row 1 at %v, want the boundary", rows[1].At)
+	}
+}
