@@ -3710,6 +3710,7 @@
   "ha_switch.preview.backup_note": "Vorher legt Energy Node ein Backup an. Mit Zurück zu MQTT stellst du es wieder her.",
   "ha_switch.preview.count": "{ok} von {total}",
   "ha_switch.preview.duration": "Dauert wenige Sekunden. Automationen pausieren solange.",
+  "ha_switch.preview.history_note": "Gezählt wird jede Stelle, an der Verlauf oder Lernwerte auf ein Gerät verweisen. Verweise auf Geräte, die nicht übernommen werden, bleiben unverändert liegen.",
   "ha_switch.preview.intro": "So übernimmt der Wechsel, was auf deine Geräte verweist. Nichts wird gelöscht.",
   "ha_switch.preview.lost_note": "Minutenwerte der Lernfunktionen und der Verlauf im Browser beginnen neu.",
   "ha_switch.preview.rule_runs": "läuft weiter",

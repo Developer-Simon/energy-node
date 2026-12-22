@@ -148,13 +148,14 @@
     <div class="hsw-body" x-show="isSwitch() && sw.phase === 'preview'" x-transition:enter="hsw-blend">
       <p class="hsw-intro">{{t "ha_switch.preview.intro"}}</p>
       <template x-for="a in sw.areas" x-bind:key="a.key">
-        <details class="hsw-area" x-bind:class="a.warn ? 'is-warn' : 'is-ok'">
-          <summary><span class="hsw-dot" aria-hidden="true"></span><b x-text="areaName(a)"></b><span class="hsw-count" x-text="countText(a)"></span><svg class="hs-chev hsw-chev" x-show="a.lines.length" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+        <details class="hsw-area" x-bind:class="[a.warn ? 'is-warn' : 'is-ok', canExpand(a) ? '' : 'is-flat']">
+          <summary x-on:click="canExpand(a) || $event.preventDefault()" x-bind:tabindex="canExpand(a) ? 0 : -1"><span class="hsw-dot" aria-hidden="true"></span><b x-text="areaName(a)"></b><span class="hsw-count" x-text="countText(a)"></span><svg class="hs-chev hsw-chev" x-show="canExpand(a)" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
           <ul class="hsw-lines">
             <template x-for="(line, i) in a.lines" x-bind:key="a.key + i">
               <li x-bind:class="line.ok ? '' : 'is-warn'"><span x-text="line.old"></span> <span class="hsw-tail" x-text="lineText(a, line)"></span></li>
             </template>
           </ul>
+          <p class="hsw-note" x-show="a.key === 'history'">{{t "ha_switch.preview.history_note"}}</p>
           <p class="hsw-note" x-show="a.key === 'rules'">{{t "ha_switch.preview.rules_note"}}</p>
         </details>
       </template>

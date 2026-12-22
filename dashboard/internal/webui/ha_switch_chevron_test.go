@@ -9,7 +9,7 @@ import (
 
 // The preview rows and the missing-devices row of the switch dialog are
 // <details>. They need the same right-pointing chevron as the device rows,
-// rotated while open, and only where a preview area has lines to show.
+// rotated while open, and only where a preview area has something to show.
 func TestHASwitchDialogRowsShowChevron(t *testing.T) {
 	src, err := os.ReadFile("templates/ha-select.html")
 	if err != nil {
@@ -17,18 +17,18 @@ func TestHASwitchDialogRowsShowChevron(t *testing.T) {
 	}
 	html := string(src)
 
-	areaSummary := regexp.MustCompile(`(?s)<details class="hsw-area".*?<summary>.*?</summary>`).FindString(html)
+	areaSummary := regexp.MustCompile(`(?s)<details class="hsw-area".*?<summary[ >].*?</summary>`).FindString(html)
 	if areaSummary == "" {
 		t.Fatal("hsw-area summary fehlt")
 	}
 	if !strings.Contains(areaSummary, `class="hs-chev hsw-chev"`) {
 		t.Errorf("Vorschau-Zeile ohne Chevron: %s", areaSummary)
 	}
-	if !strings.Contains(areaSummary, `x-show="a.lines.length"`) {
+	if !strings.Contains(areaSummary, `x-show="canExpand(a)"`) {
 		t.Errorf("Chevron der Vorschau-Zeile nicht an Zeilen gebunden: %s", areaSummary)
 	}
 
-	missing := regexp.MustCompile(`(?s)<li class="hsw-check"[^>]*>\s*<details>\s*<summary>.*?</summary>`).FindString(html)
+	missing := regexp.MustCompile(`(?s)<li class="hsw-check"[^>]*>\s*<details>\s*<summary[ >].*?</summary>`).FindString(html)
 	if !strings.Contains(missing, `class="hs-chev hsw-chev"`) {
 		t.Errorf("Fehlende-Geräte-Zeile ohne Chevron: %s", missing)
 	}

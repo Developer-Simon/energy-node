@@ -358,6 +358,8 @@
     foundText() { return t('ha_switch.check.found', { found: this.sw.check ? this.sw.check.found : 0, total: this.sw.check ? this.sw.check.total : 0 }); },
     reasonText(code) { return t(`ha_switch.reason.${code}`); },
     areaName(area) { return t(area.label); },
+    // Verlauf hat keine Einzelzeilen (es wären Hunderte), nur eine Erklärung.
+    canExpand(area) { return area.lines.length > 0 || area.key === 'history'; },
     countText(area) { return t('ha_switch.preview.count', { ok: area.ok, total: area.total }); },
     // Zu einer Zeile der Vorschau: das neue Ziel oder der Grund, warum sie nicht übernommen wird.
     lineText(area, line) {

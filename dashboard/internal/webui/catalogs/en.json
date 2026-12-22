@@ -3710,6 +3710,7 @@
   "ha_switch.preview.backup_note": "Energy Node creates a backup first. Back to MQTT restores it.",
   "ha_switch.preview.count": "{ok} of {total}",
   "ha_switch.preview.duration": "Takes a few seconds. Automations pause meanwhile.",
+  "ha_switch.preview.history_note": "Every place where history or learned values refer to a device counts. References to devices that are not taken over stay unchanged.",
   "ha_switch.preview.intro": "This is how the switch carries over everything that refers to your devices. Nothing is deleted.",
   "ha_switch.preview.lost_note": "Minute values of the learning features and the history in the browser start over.",
   "ha_switch.preview.rule_runs": "keeps running",

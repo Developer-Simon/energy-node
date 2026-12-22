@@ -246,6 +246,7 @@
 .hsw-area.is-warn { border-color: var(--warn-line); }
 .hsw-area summary { display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; cursor: pointer; list-style: none; }
 .hsw-area summary::-webkit-details-marker { display: none; }
+.hsw-area.is-flat summary { cursor: default; }
 .hsw-area summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
 .hsw-area summary b { flex: 1; min-width: 0; font-size: .9rem; font-weight: 600; color: var(--text-strong); }
 .hsw-count { font-size: .8rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
