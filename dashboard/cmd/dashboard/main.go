@@ -45,6 +45,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/hahistory"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/hanotify"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/haselect"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/hasource"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/haswitch"
@@ -1091,6 +1092,7 @@ func main() {
 		routePrefix   = sourceCfg.AddressPrefix
 		deviceActions httpapi.DeviceActioner
 		haSource      *hasource.Source
+		haNotifier    *hanotify.Notifier
 		haSelection   *haselect.Store
 		haURL         string
 	)
@@ -1122,6 +1124,8 @@ func main() {
 				log.Printf("energy-node-dashboard: Home-Assistant-Auswahl nicht gesendet: %v", err)
 			}
 		})
+		haNotifier = hanotify.New(hanotify.Options{Logf: log.Printf})
+		haSource.SetSessionObserver(func(conn *hasource.Conn) { haNotifier.Attach(conn) })
 		routeSource = haSource
 		routePrefix = hasource.Prefix
 		deviceActions = &hasource.Actions{Source: haSource, Fallback: exchange}
@@ -1166,6 +1170,9 @@ func main() {
 	if haSource != nil {
 		haSource.SetStateObserver(stateObserver)
 		haSource.SetDiscoveryObserver(discoveryObserver)
+		if haNotifier != nil {
+			go haNotifier.Run(ctx)
+		}
 		haSource.Start(ctx)
 		haHistory := hahistory.New(hahistory.Options{
 			URL:      haURL,
@@ -1253,16 +1260,17 @@ func main() {
 	// nie eine erst spaeter gesetzte Variable liest. Ohne Companion-Port bleibt er
 	// ungenutzt, Notify auf ihm ist dann folgenlos.
 	notifyHub := companion.NewHub()
+	// Im Add-on mit Quelle Home Assistant gehen Meldungen direkt an HA, sonst an den Hub.
+	var notifyDirect func(companion.Notification)
+	if haNotifier != nil {
+		notifyDirect = haNotifier.Notify
+	}
 	// Ein einziger Aufruf, WatchTopics ersetzt die ganze Liste. Dazu kommen die
 	// Reglerschritte und Benachrichtigungen der Automationen.
 	exchange.WatchTopics(
 		append(nodeAgent.WatchTopicsFor(), stepTopic(automationServiceID), notificationTopic(automationServiceID)),
 		watchHandler(automationServiceID, minutes.steps,
-			func(payload []byte) {
-				if n, ok := companion.ParseNotification(payload); ok {
-					notifyHub.Notify(n)
-				}
-			},
+			notificationSink(notifyDirect, notifyHub.Notify),
 			nodeAgent.ObserveLiveness,
 		),
 	)

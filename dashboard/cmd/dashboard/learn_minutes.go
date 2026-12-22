@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/autolearn"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/companion"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/learnrec"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/storage"
@@ -167,6 +168,25 @@ func stepScenario(serviceID, topic string) (string, bool) {
 // notificationTopic ist das Topic der Benachrichtigungen des Dienstes.
 func notificationTopic(serviceID string) string {
 	return "outstation/" + serviceID + "/notification"
+}
+
+// notificationSink liest eine Meldung und gibt sie an genau einen Empfaenger:
+// an direct, wenn gesetzt (Add-on mit Quelle ha), sonst an relay (Companion-Hub).
+// Ungueltige Meldungen erreichen niemanden.
+func notificationSink(direct, relay func(companion.Notification)) func(payload []byte) {
+	return func(payload []byte) {
+		n, ok := companion.ParseNotification(payload)
+		if !ok {
+			return
+		}
+		if direct != nil {
+			direct(n)
+			return
+		}
+		if relay != nil {
+			relay(n)
+		}
+	}
 }
 
 // watchHandler verteilt die Nachrichten von mqttclient.WatchTopics. Schritte gehen
