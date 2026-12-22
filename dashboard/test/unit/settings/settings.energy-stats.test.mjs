@@ -16,6 +16,7 @@ function panel() {
   const context = dom.getInternalVMContext();
   const factories = {};
   dom.window.Alpine = {data: (name, fn) => { factories[name] = fn; }};
+  dom.window.hasFeature = () => false;
   installI18n(dom.window);
   vm.runInContext(read('history-rollup.js'), context);
   vm.runInContext(read('settings-field.js'), context);
@@ -77,5 +78,22 @@ test('loadEnergyStatsStatus fragt den laufenden Tag ab und meldet Fehler als Zei
   assert.deepEqual(urls, ['/api/v1/energy/stats?period=day']);
   assert.equal(component.energyStats, null);
   assert.ok(component.energyStatsError);
+  dom.window.close();
+});
+
+test('mit ha_source sprechen die Statuszeilen von Home Assistant', () => {
+  const {dom, component} = panel();
+  dom.window.hasFeature = name => name === 'ha_source';
+  component.energyStats = {
+    status: {state: 'paused', mode: 'pause_with_companion'},
+    companion: {connected: true, current: true, missing_days: 120, backfill_from: '2021-03-14T00:00:00Z'},
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(component.energyStatsLines)), [
+    'Eigene Aufzeichnung pausiert, Home Assistant liefert',
+    'Home Assistant verbunden',
+    'Nachladen aus Home Assistant, gerade ab 14.03.2021',
+  ]);
+  component.energyStats = {status: {state: 'recording', mode: 'always'}, companion: {connected: false, missing_days: 0}};
+  assert.equal(component.energyStatsLines.at(-1), 'Home Assistant nicht verbunden');
   dom.window.close();
 });

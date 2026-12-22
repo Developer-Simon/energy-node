@@ -27,6 +27,26 @@ type Census struct {
 	N    []int `json:"n"`
 }
 
+// Series ist eine Serie, die das Dashboard aufzeichnet. Ein Fremd-Peer liest
+// die Liste aus der Ankuendigung und bietet nur diese an.
+type Series struct {
+	ID   string `json:"id"`
+	Unit string `json:"unit"`
+}
+
+// Coverage ist das Deckungsangebot je Stufe und Serie.
+type Coverage = map[string]map[string]Census
+
+// Exchange ist der Zugang eines Peers im selben Prozess. Er tritt wie ein
+// Browser-Peer auf, nur ohne SSE-Strom: Ereignisse kommen aus dem Kanal,
+// Angebote und Lieferungen gehen direkt hinein.
+type Exchange interface {
+	Join() (id string, in <-chan Message, leave func())
+	Series() []Series
+	Offer(from, label string, browsers, learn Coverage)
+	Deliver(from, to, reqID, tier string, seq int, rows []Row, final bool) bool
+}
+
 type key struct {
 	series string
 	ts     int64

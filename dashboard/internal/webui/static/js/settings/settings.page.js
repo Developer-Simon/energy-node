@@ -501,22 +501,27 @@
     // i18n-keys: settings.history.energy_stats.state.recording,
     // settings.history.energy_stats.state.paused,
     // settings.history.energy_stats.state.off,
-    // settings.history.energy_stats.state.waiting_for_clock
+    // settings.history.energy_stats.state.waiting_for_clock,
+    // settings.history.energy_stats.ha.connected,
+    // settings.history.energy_stats.ha.disconnected,
+    // settings.history.energy_stats.ha.running
     get energyStatsLines() {
       if (!this.energyStats) return this.energyStatsError ? [this.energyStatsError] : [];
       const status = this.energyStats.status || {};
       const companion = this.energyStats.companion || {};
+      const viaHA = window.hasFeature('ha_source');
       const lines = [t(`settings.history.energy_stats.state.${status.state || 'recording'}`)];
       if (companion.connected) {
-        lines.push(t('settings.history.energy_stats.companion.connected'));
+        lines.push(t(viaHA ? 'settings.history.energy_stats.ha.connected' : 'settings.history.energy_stats.companion.connected'));
         if (companion.missing_days > 0 && companion.backfill_from) {
           const date = window.I18n.formatDate(companion.backfill_from, {day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC'});
-          lines.push(tn('settings.history.energy_stats.backfill.running', companion.missing_days, {date}));
+          if (viaHA) lines.push(t('settings.history.energy_stats.ha.running', {date}));
+          else lines.push(tn('settings.history.energy_stats.backfill.running', companion.missing_days, {date}));
         } else {
           lines.push(t('settings.history.energy_stats.backfill.done'));
         }
       } else {
-        lines.push(t('settings.history.energy_stats.companion.disconnected'));
+        lines.push(t(viaHA ? 'settings.history.energy_stats.ha.disconnected' : 'settings.history.energy_stats.companion.disconnected'));
       }
       if (status.write_error) lines.push(t('settings.history.energy_stats.write_error', {error: status.write_error}));
       if (status.corrupt_months && status.corrupt_months.length) {

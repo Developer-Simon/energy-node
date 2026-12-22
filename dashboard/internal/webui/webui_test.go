@@ -184,7 +184,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 	}
 	for path, script := range map[string]string{
 		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history/history-export.js?v=3,/static/js/energy/energy-model.js?v=5,/static/js/history/history-chart.js?v=5,/static/js/history/history.js?v=21",
-		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=6,/static/js/shared/settings-field.js?v=1,/static/js/shared/save-bar.js?v=1,/static/js/settings/settings-model.js?v=1,/static/js/settings/settings.page.js?v=50",
+		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=7,/static/js/shared/settings-field.js?v=1,/static/js/shared/save-bar.js?v=1,/static/js/settings/settings-model.js?v=2,/static/js/settings/settings.page.js?v=51",
 	} {
 		if !strings.Contains(body, `id="`+path+`"`) {
 			t.Fatalf("page is missing %s", path)
@@ -4796,7 +4796,7 @@ func TestBackupAssetsAreRegisteredOnTheShell(t *testing.T) {
 	if !strings.Contains(renderPanel(t, "settings"), `data-subpage-css="/static/css/backup.css?v=2"`) {
 		t.Fatal("backup.css ist nicht als Stylesheet der Unterseite Backup eingetragen")
 	}
-	if !strings.Contains(page, "static/js/settings/settings.page.js?v=50") {
+	if !strings.Contains(page, "static/js/settings/settings.page.js?v=51") {
 		t.Fatal("settings.page.js ist nicht auf v=50 hochgezaehlt")
 	}
 }
@@ -5571,6 +5571,50 @@ func TestHASwitchDialogLoadsWithoutHASource(t *testing.T) {
 	for _, unwanted := range []string{"devices/ha-select.js", `id="ha-select-dialog"`} {
 		if strings.Contains(pi, unwanted) {
 			t.Errorf("Pi: %s darf nicht stehen", unwanted)
+		}
+	}
+}
+
+// With the HA device source the own energy recording offers no pause option,
+// because Home Assistant does not deliver values the recording could pause for,
+// and the note says that Home Assistant fills the gaps. Without it the note and
+// the pause option stay as before.
+func TestEnergyStatsRecordingWithHASource(t *testing.T) {
+	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
+	plain := map[string]bool{}
+	catalog := readCatalogs(t)["de"]
+	const pauseOption = `name="energy-stats-recording" value="pause_with_companion"`
+	const noteHA = "settings.history.energy_stats.note_ha"
+	_, withHA := renderFeatureRequest(t, haSource, "/?fragment=panel&panel=settings")
+	if strings.Contains(withHA, pauseOption) {
+		t.Error("addon mit ha_source: Option pause_with_companion darf nicht stehen")
+	}
+	if text := catalog[noteHA]; text == "" || !strings.Contains(withHA, text) {
+		t.Errorf("addon mit ha_source: Hinweis %s fehlt", noteHA)
+	}
+	_, pi := renderFeatureRequest(t, plain, "/?fragment=panel&panel=settings")
+	if !strings.Contains(pi, pauseOption) {
+		t.Error("pi: Option pause_with_companion fehlt")
+	}
+	if text := catalog["settings.history.energy_stats.note"]; text == "" || strings.Contains(pi, catalog[noteHA]) || !strings.Contains(pi, text) {
+		t.Error("pi: Hinweis zur Energiestatistik falsch")
+	}
+	// Minute recording: with Home Assistant, pause is what auto does anyway.
+	const minutePause = `name="learning-minutes-mode" value="pause_with_companion"`
+	if strings.Contains(withHA, minutePause) || !strings.Contains(pi, minutePause) {
+		t.Error("Option Pausieren der Minutenwerte: nur ohne ha_source erwartet")
+	}
+}
+
+// The Home Assistant page names both uses with their own texts when the
+// connection is the HA device source. The keys are rendered through x-text,
+// so the test checks for the keys in the page.
+func TestHomeAssistantUsesTextsWithHASource(t *testing.T) {
+	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
+	_, page := renderFeatureRequest(t, haSource, "/?fragment=settings-page&page=homeassistant")
+	for _, key := range []string{"homeassistant.uses.history_ha", "homeassistant.uses.learning_ha"} {
+		if !strings.Contains(page, key) {
+			t.Errorf("addon mit ha_source: Schlüssel %s fehlt", key)
 		}
 	}
 }

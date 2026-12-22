@@ -225,6 +225,16 @@ type HARecord struct {
 // Messungen derselben Stunde. Geschrieben wird einmal fuer alle
 // geaenderten Monate.
 func (s *Store) SetHA(records []HARecord) error {
+	return s.applyHA(records, false)
+}
+
+// FillHA uebernimmt Stunden aus Home Assistant nur in Luecken: Stunden, die
+// die eigene Messung gedeckt hat (MinOwnCoverage), bleiben unberuehrt.
+func (s *Store) FillHA(records []HARecord) error {
+	return s.applyHA(records, true)
+}
+
+func (s *Store) applyHA(records []HARecord, onlyGaps bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	changed := false
@@ -233,7 +243,7 @@ func (s *Store) SetHA(records []HARecord) error {
 		if err != nil {
 			return err
 		}
-		if m.SetHA(r.Hour, r.Role, r.KWh) {
+		if m.putHA(r.Hour, r.Role, r.KWh, onlyGaps) {
 			s.dirty[monthKey(m.Start)] = true
 			changed = true
 		}

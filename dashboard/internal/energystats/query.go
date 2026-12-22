@@ -238,6 +238,9 @@ type Service struct {
 	Store    *Store
 	Recorder *Recorder
 	Sync     *Sync
+	// Backfill liefert den Stand des Rueckfuellens im Add-on, wenn kein Sync
+	// laeuft. Sync hat Vorrang.
+	Backfill func() SyncStatus
 	Location *time.Location
 	Now      func() time.Time
 	// Categories liefert die Verbraucher- und Erzeugerkategorien aus
@@ -283,6 +286,9 @@ func (s *Service) Stats(period, at string) (Response, error) {
 	}
 	if s.Sync != nil {
 		companion := s.Sync.Status()
+		resp.Companion = &companion
+	} else if s.Backfill != nil {
+		companion := s.Backfill()
 		resp.Companion = &companion
 	}
 	return resp, nil

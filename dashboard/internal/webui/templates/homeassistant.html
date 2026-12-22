@@ -145,8 +145,8 @@
     <div class="ha-uses">
       <p class="ha-uses-title">{{t "homeassistant.uses.title"}}</p>
       <ul>
-        <li><button type="button" class="ha-link" x-on:click="activeSettingsPage = 'history'">{{t "settings.nav.history"}}</button><span x-text="isAddon() ? $t('homeassistant.uses.history_addon') : $t('homeassistant.uses.history')"></span></li>
-        <li><button type="button" class="ha-link" x-on:click="activeSettingsPage = 'general'">{{t "settings.nav.learning"}}</button><span x-text="isAddon() ? $t('homeassistant.uses.history_addon') : $t('homeassistant.uses.learning')"></span></li>
+        <li><button type="button" class="ha-link" x-on:click="activeSettingsPage = 'history'">{{t "settings.nav.history"}}</button><span x-text="info && info.source === 'ha' ? $t('homeassistant.uses.history_ha') : (isAddon() ? $t('homeassistant.uses.history_addon') : $t('homeassistant.uses.history'))"></span></li>
+        <li><button type="button" class="ha-link" x-on:click="activeSettingsPage = 'general'">{{t "settings.nav.learning"}}</button><span x-text="info && info.source === 'ha' ? $t('homeassistant.uses.learning_ha') : (isAddon() ? $t('homeassistant.uses.history_addon') : $t('homeassistant.uses.learning'))"></span></li>
         <li x-show="has('automation')"><button type="button" class="ha-link" x-on:click="window.dispatchEvent(new CustomEvent('dashboard-open-panel', {detail: {panel: 'automations-panel'}}))">{{t "nav.automations"}}</button><span>{{t "homeassistant.uses.automations"}}</span></li>
       </ul>
       <p class="users-ha-note" x-show="!isAddon() && pairingStage() !== 'paired'">{{t "homeassistant.uses.unpaired"}}</p>

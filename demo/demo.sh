@@ -200,6 +200,10 @@ else
     "$FIXTURES/devices/demo"
   )
 fi
+# Startet die Quelle ha, tragen die Energie-Zuordnungen die Kennungen ha/<Registry-ID>.
+if [[ "$SOURCE" == ha ]]; then
+  SEED_ENERGY="$FIXTURES/seed/ha/energy.json"
+fi
 if (( ${#EXTRA_DEVICES[@]} > 0 )); then
   DEVICE_SOURCES+=("${EXTRA_DEVICES[@]}")
 fi
@@ -348,7 +352,13 @@ env_start_broker
 env_start_fake_github
 if [[ "$WITH_HA" == 1 ]]; then
   # Vor dem Dashboard, damit der erste Verbindungsversuch schon ins Leere geht. Tick: Leistungen schwanken.
-  env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/$HA_FIXTURE_FILE" "$HA_PORT" --tick 2s
+  # 14 Tage Verlauf und Statistik mit Zaehlern. In der Demo immer, weil die Konsole zur Laufzeit
+  # auf ha wechseln kann.
+  HA_HISTORY_ARGS=()
+  if [[ "$MODE" == demo || "$SOURCE" == ha ]]; then
+    HA_HISTORY_ARGS=(--history-days 14)
+  fi
+  env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/$HA_FIXTURE_FILE" "$HA_PORT" --tick 2s ${HA_HISTORY_ARGS[@]+"${HA_HISTORY_ARGS[@]}"}
 fi
 env_start_dashboard "$WORK/bin/dashboard"
 env_wait_dashboard || exit 1

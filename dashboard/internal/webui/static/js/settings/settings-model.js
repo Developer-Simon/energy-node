@@ -14,7 +14,7 @@
   // settings.number_format.grouping_match, settings.number_format.grouping_thin,
   // settings.history.retention.mode.time, settings.history.retention.mode.size,
   // settings.history.energy_stats.mode.always, settings.history.energy_stats.mode.pause,
-  // settings.history.energy_stats.mode.off, settings.learning.minutes.mode.always,
+  // settings.history.energy_stats.mode.off, settings.learning.minutes.mode.always, settings.learning.minutes.mode.auto,
   // settings.learning.minutes.mode.pause, settings.learning.minutes.mode.off,
   // settings.learning.minutes.loc.system, settings.learning.minutes.loc.drive,
   // settings.learning.minutes.loc.ram, nav.<tab key>
@@ -79,7 +79,7 @@
     { key: 'learning_profile_days', label: 'settings.learning.record.days', kind: 'number', min: 14, max: 365, unit: 'settings.unit.days' },
     { key: 'learning_season_year_disabled', label: 'settings.learning.record.season_year', kind: 'inverted', text: inverted },
     { key: 'learning_minutes_mode', label: 'settings.learning.minutes.toggle', kind: 'choice',
-      text: choice('settings.learning.minutes.mode.', { auto: 'settings.number_format.auto', pause_with_companion: 'settings.learning.minutes.mode.pause' }) },
+      text: choice('settings.learning.minutes.mode.', { pause_with_companion: 'settings.learning.minutes.mode.pause' }) },
     { key: 'learning_minutes_location', label: 'settings.learning.minutes.where', kind: 'choice',
       text: choice('settings.learning.minutes.loc.', { auto: 'settings.number_format.auto' }) },
     { key: 'learning_minutes_days', label: 'settings.learning.minutes.days', kind: 'number', min: 1, max: 365, unit: 'settings.unit.days' },
@@ -146,7 +146,9 @@
       if (field.kind === 'count' && (saved[field.key] || []).length === (current[field.key] || []).length) {
         change.to = t('save_bar.changed');
       } else {
-        change.from = shownText(field, saved[field.key]);
+        // The location has no radio for "auto", so it is not named.
+        const hidden = field.key === 'learning_minutes_location' && saved[field.key] === 'auto';
+        if (!hidden) change.from = shownText(field, saved[field.key]);
         change.to = shownText(field, current[field.key]);
       }
       out.push(change);

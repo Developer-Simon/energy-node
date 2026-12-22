@@ -194,7 +194,8 @@ env_apply_example() {
   echo "Beispiel-Set: angelegt"
 }
 
-# Kopiert $SEED_DATA/*.json nach $WORK/data. Vorhandene Dateien bleiben.
+# Kopiert $SEED_DATA/*.json nach $WORK/data. Vorhandene Dateien bleiben. Ist SEED_ENERGY gesetzt,
+# ersetzt diese Datei die energy.json aus SEED_DATA (Geraetequelle ha: andere Kennungen).
 env_seed_data() {
   [[ -n "$SEED_DATA" ]] || return 0
   mkdir -p "$WORK/data" || return 1
@@ -203,6 +204,9 @@ env_seed_data() {
     [[ -f "$f" ]] || continue
     [[ -e "$WORK/data/$(basename "$f")" ]] || cp "$f" "$WORK/data/" || return 1
   done
+  if [[ -n "${SEED_ENERGY:-}" ]]; then
+    cp "$SEED_ENERGY" "$WORK/data/energy.json" || return 1
+  fi
   echo "Seed-Daten: $(find "$WORK/data" -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ')"
 }
 

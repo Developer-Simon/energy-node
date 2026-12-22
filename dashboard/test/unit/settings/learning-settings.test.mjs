@@ -460,3 +460,9 @@ test('minutesModeOf zeigt bei auto den aufgeloesten Modus, ausdrueckliche Werte 
   await unpaired.page.load();
   assert.equal(unpaired.page.minutesModeOf('auto'), 'always');
 });
+
+test('minutesAutoHint nennt, was Automatisch gerade bewirkt', async () => {
+  const paired = createPage({ routes: minutesRoutes(minutesStatus({ companion: true, drive_configured: false })) });
+  await paired.page.load();
+  assert.match(paired.page.minutesAutoHint, /mode\.auto_now|Zurzeit/);
+});

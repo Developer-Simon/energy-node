@@ -45,6 +45,9 @@ What always runs:
 - the fake Home Assistant, started in every demo so the form and the device source
   can switch at runtime
   `--ha-fixture <datei>` picks its house from `fixtures/ha/` (default `haus.json`).
+  With `--source ha` it records 14 days of history and statistics (`--history-days 14`),
+  power sensors per minute and counters as hourly change in Wh, so the history and
+  statistics pages have data from the first start.
   `mqtt-spiegel.json` mirrors four MQTT demo devices as `platform: mqtt` entries, one of them
   disabled in Home Assistant, for the switch from MQTT to Home Assistant.
 

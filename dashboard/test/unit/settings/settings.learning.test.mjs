@@ -232,14 +232,14 @@ test('payload() schickt pause_with_companion und den Abgleich-Schalter als Boole
   dom.window.close();
 });
 
-test('Der Modus ist eine Radiogruppe mit Immer, Pausieren und Aus, an canEditSetup gebunden, der alte Schalter ist weg', () => {
+test('Der Modus ist eine Radiogruppe mit Automatisch, Immer, Pausieren und Aus, an canEditSetup gebunden, der alte Schalter ist weg', () => {
   const doc = new JSDOM(templateSource).window.document;
   assert.equal(doc.getElementById('learning-minutes-toggle'), null, 'alter Schalter noch da');
   const group = doc.querySelector('[role="radiogroup"][aria-labelledby="lbl-learning-minutes-mode"]');
   assert.ok(group, 'Radiogruppe Modus fehlt');
   assert.ok(doc.getElementById('lbl-learning-minutes-mode'), 'Gruppen-Label fehlt');
   const inputs = [...group.querySelectorAll('input[type="radio"][name="learning-minutes-mode"]')];
-  assert.deepEqual(inputs.map(input => input.value), ['always', 'pause_with_companion', 'off']);
+  assert.deepEqual(inputs.map(input => input.value), ['auto', 'always', 'pause_with_companion', 'off']);
   for (const input of inputs) {
     assert.ok(input.getAttribute('x-bind:disabled').includes('!canEditSetup'), `${input.value}: nicht an canEditSetup gebunden`);
   }

@@ -345,3 +345,142 @@ func TestConcurrentSetStateWhileSubscribed(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// roundTrip sends one command with the given id and returns the result message.
+func roundTrip(t *testing.T, conn *websocket.Conn, id int, msg map[string]any) map[string]any {
+	t.Helper()
+	msg["id"] = id
+	writeJSON(t, conn, msg)
+	got := readMsg(t, conn)
+	if got["type"] != "result" || int(got["id"].(float64)) != id {
+		t.Fatalf("reply to %v = %v", msg["type"], got)
+	}
+	return got
+}
+
+var histT0 = time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+
+func TestHistoryDuringPeriodWindowAndStartState(t *testing.T) {
+	fake, srv := startServer(t, fixture())
+	fake.SetHistory("sensor.a", []hafake.Sample{
+		{At: histT0.Add(-10 * time.Minute), State: "5"},
+		{At: histT0.Add(1 * time.Minute), State: "7"},
+		{At: histT0.Add(2 * time.Minute), State: "8"},
+		{At: histT0.Add(10 * time.Minute), State: "9"},
+	})
+	conn := login(t, srv)
+	got := roundTrip(t, conn, 1, map[string]any{
+		"type":       "history/history_during_period",
+		"entity_ids": []string{"sensor.a"},
+		"start_time": histT0.Format(time.RFC3339),
+		"end_time":   histT0.Add(5 * time.Minute).Format(time.RFC3339),
+	})
+	if got["success"] != true {
+		t.Fatalf("history = %v", got)
+	}
+	rows := got["result"].(map[string]any)["sensor.a"].([]any)
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d, want 3 (start state, 7, 8): %v", len(rows), rows)
+	}
+	want := []struct {
+		state string
+		at    time.Time
+	}{{"5", histT0}, {"7", histT0.Add(time.Minute)}, {"8", histT0.Add(2 * time.Minute)}}
+	for i, w := range want {
+		row := rows[i].(map[string]any)
+		if row["s"] != w.state {
+			t.Errorf("row %d state = %v, want %s", i, row["s"], w.state)
+		}
+		if lc := row["lc"].(float64); lc != float64(w.at.Unix()) {
+			t.Errorf("row %d lc = %v, want %d", i, lc, w.at.Unix())
+		}
+	}
+}
+
+func TestStatisticsDuringPeriodFiltersRowsAndTypes(t *testing.T) {
+	fake, srv := startServer(t, fixture())
+	mean := func(v float64) *float64 { return &v }
+	fake.SetStatistics("sensor.a", "hour", []hafake.StatRow{
+		{Start: histT0, Mean: mean(1), Min: mean(0), Max: mean(2), Change: mean(3)},
+		{Start: histT0.Add(time.Hour), Mean: mean(4), Min: mean(3), Max: mean(5), Change: mean(6)},
+		{Start: histT0.Add(2 * time.Hour), Mean: mean(7), Change: mean(8)},
+	})
+	conn := login(t, srv)
+	got := roundTrip(t, conn, 1, map[string]any{
+		"type":          "recorder/statistics_during_period",
+		"statistic_ids": []string{"sensor.a"},
+		"period":        "hour",
+		"types":         []string{"mean", "change"},
+		"start_time":    histT0.Add(time.Hour).Format(time.RFC3339),
+		"end_time":      histT0.Add(3 * time.Hour).Format(time.RFC3339),
+	})
+	if got["success"] != true {
+		t.Fatalf("statistics = %v", got)
+	}
+	rows := got["result"].(map[string]any)["sensor.a"].([]any)
+	if len(rows) != 2 {
+		t.Fatalf("rows = %d, want 2: %v", len(rows), rows)
+	}
+	first := rows[0].(map[string]any)
+	if first["start"] != float64(histT0.Add(time.Hour).UnixMilli()) {
+		t.Errorf("start = %v", first["start"])
+	}
+	if first["end"] != float64(histT0.Add(2*time.Hour).UnixMilli()) {
+		t.Errorf("end = %v", first["end"])
+	}
+	if first["mean"] != 4.0 || first["change"] != 6.0 {
+		t.Errorf("mean/change = %v/%v", first["mean"], first["change"])
+	}
+	if _, ok := first["min"]; ok {
+		t.Errorf("min present although not requested: %v", first)
+	}
+}
+
+func TestEnergyPrefsNotFoundThenReturned(t *testing.T) {
+	fake, srv := startServer(t, fixture())
+	conn := login(t, srv)
+	got := roundTrip(t, conn, 1, map[string]any{"type": "energy/get_prefs"})
+	errObj, _ := got["error"].(map[string]any)
+	if got["success"] != false || errObj["code"] != "not_found" {
+		t.Fatalf("without prefs = %v, want not_found", got)
+	}
+
+	fake.SetEnergyPrefs(json.RawMessage(`{"energy_sources":[{"type":"solar","stat_energy_from":"sensor.pv_energy"}]}`))
+	got = roundTrip(t, conn, 2, map[string]any{"type": "energy/get_prefs"})
+	res, _ := got["result"].(map[string]any)
+	sources, _ := res["energy_sources"].([]any)
+	if got["success"] != true || len(sources) != 1 {
+		t.Fatalf("with prefs = %v", got)
+	}
+}
+
+func TestRequestsCountsPerCommandType(t *testing.T) {
+	fake, srv := startServer(t, fixture())
+	conn := login(t, srv)
+	window := map[string]any{
+		"start_time": histT0.Format(time.RFC3339),
+		"end_time":   histT0.Add(time.Hour).Format(time.RFC3339),
+	}
+	for i := 1; i <= 2; i++ {
+		msg := map[string]any{"type": "history/history_during_period", "entity_ids": []string{"sensor.a"}}
+		for k, v := range window {
+			msg[k] = v
+		}
+		roundTrip(t, conn, i, msg)
+	}
+	msg := map[string]any{"type": "recorder/statistics_during_period", "statistic_ids": []string{"sensor.a"}, "period": "hour"}
+	for k, v := range window {
+		msg[k] = v
+	}
+	roundTrip(t, conn, 3, msg)
+
+	if n := fake.Requests("history/history_during_period"); n != 2 {
+		t.Errorf("history requests = %d, want 2", n)
+	}
+	if n := fake.Requests("recorder/statistics_during_period"); n != 1 {
+		t.Errorf("statistics requests = %d, want 1", n)
+	}
+	if n := fake.Requests("energy/get_prefs"); n != 0 {
+		t.Errorf("prefs requests = %d, want 0", n)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -44,13 +45,6 @@ const (
 )
 
 var exchangeTiers = []string{"1m", "5m", "1h"}
-
-// exchangeSeries ist eine Serie, die das Dashboard aufzeichnet (siehe
-// history_exchange_series.go).
-type exchangeSeries struct {
-	ID   string `json:"id"`
-	Unit string `json:"unit"`
-}
 
 // rasterFor spiegelt RASTER aus history-coverage.js. Beide Seiten muessen
 // dieselben Zahlen fuehren, sonst passen die Raster nicht aufeinander.
@@ -86,11 +80,15 @@ type learnPeer interface {
 	OnDeliver(peer, reqID, tier string, rows []historyexchange.Row, final bool)
 }
 
+// historyExchange erfuellt historyexchange.Exchange: ein Peer im selben
+// Prozess tritt dieselbe Verteilung wie ein Browser, nur ohne HTTP.
+var _ historyexchange.Exchange = (*historyExchange)(nil)
+
 type historyExchange struct {
 	hub    *historyexchange.Hub
 	buffer *historyexchange.Buffer
 	now    func() time.Time
-	series func() []exchangeSeries
+	series func() []historyexchange.Series
 	stats  statsPeer
 	learn  learnPeer
 }
@@ -109,7 +107,7 @@ func (x *historyExchange) attachStats(stats statsPeer) {
 	}, x.hub.Has)
 }
 
-func newHistoryExchange(series func() []exchangeSeries) *historyExchange {
+func newHistoryExchange(series func() []historyexchange.Series) *historyExchange {
 	return &historyExchange{
 		// Vier Nachrichten Vorlauf reichen: ein Client, der nicht mitkommt,
 		// soll getrennt werden und neu beginnen, nicht gepuffert werden.
@@ -122,14 +120,19 @@ func newHistoryExchange(series func() []exchangeSeries) *historyExchange {
 
 // recordedSeries liefert nie nil: ein Fremd-Peer unterscheidet "nichts
 // aufgezeichnet" ([]) von "Dashboard zu alt" (Feld fehlt).
-func (x *historyExchange) recordedSeries() []exchangeSeries {
+func (x *historyExchange) recordedSeries() []historyexchange.Series {
 	if x.series == nil {
-		return []exchangeSeries{}
+		return []historyexchange.Series{}
 	}
 	if list := x.series(); list != nil {
 		return list
 	}
-	return []exchangeSeries{}
+	return []historyexchange.Series{}
+}
+
+// Series ist die Serienliste der Ankuendigung, fuer Peers im selben Prozess.
+func (x *historyExchange) Series() []historyexchange.Series {
+	return x.recordedSeries()
 }
 
 func (x *historyExchange) routes(mux routeRegistrar) {
@@ -148,15 +151,15 @@ type exchangeBufferInfo struct {
 }
 
 type exchangeAnnouncement struct {
-	Protocol              int                `json:"protocol"`
-	Tiers                 []string           `json:"tiers"`
-	MaxRowsPerDeliver     int                `json:"max_rows_per_deliver"`
-	MaxRowsPerRequest     int                `json:"max_rows_per_request"`
-	MaxBodyBytes          int                `json:"max_body_bytes"`
-	RequestTimeoutSeconds int                `json:"request_timeout_seconds"`
-	Peers                 int                `json:"peers"`
-	Buffer                exchangeBufferInfo `json:"buffer"`
-	Series                []exchangeSeries   `json:"series"`
+	Protocol              int                      `json:"protocol"`
+	Tiers                 []string                 `json:"tiers"`
+	MaxRowsPerDeliver     int                      `json:"max_rows_per_deliver"`
+	MaxRowsPerRequest     int                      `json:"max_rows_per_request"`
+	MaxBodyBytes          int                      `json:"max_body_bytes"`
+	RequestTimeoutSeconds int                      `json:"request_timeout_seconds"`
+	Peers                 int                      `json:"peers"`
+	Buffer                exchangeBufferInfo       `json:"buffer"`
+	Series                []historyexchange.Series `json:"series"`
 }
 
 // Announcement ist die selbstbeschreibende Adresse der Schnittstelle: ein
@@ -226,8 +229,8 @@ func (x *historyExchange) handleStream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	x.hub.Broadcast(id, historyexchange.Message{Event: "peer-joined", Data: json.RawMessage(fmt.Sprintf(`{"peer":%q}`, id))})
-	defer x.hub.Broadcast(id, historyexchange.Message{Event: "peer-left", Data: json.RawMessage(fmt.Sprintf(`{"peer":%q}`, id))})
+	x.announcePeer(id, "peer-joined")
+	defer x.announcePeer(id, "peer-left")
 
 	ticker := time.NewTicker(exchangePingInterval)
 	defer ticker.Stop()
@@ -327,16 +330,11 @@ func (x *historyExchange) handleOffer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Die Bezeichnung zeigt dem Nutzer, woher ergaenzte Messwerte stammen.
-	// Browser-Peers senden keine, ihr Angebot bleibt unveraendert.
-	message := map[string]any{"peer": from, "coverage": payload.Coverage}
-	if payload.Label != "" {
-		message["label"] = payload.Label
-	}
-	// Nur der Companion fuehrt die Langzeitstatistik. Andere Werte werden
-	// nicht weitergegeben.
+	// Nur der Companion fuehrt die Langzeitstatistik und die Lernfunktionen.
+	// Andere Werte werden nicht weitergegeben.
+	kind := ""
 	if payload.Kind == "companion" {
-		message["kind"] = payload.Kind
+		kind = payload.Kind
 		if x.stats != nil {
 			x.stats.OnOffer(from, payload.Coverage["1h"])
 		}
@@ -344,13 +342,100 @@ func (x *historyExchange) handleOffer(w http.ResponseWriter, r *http.Request) {
 			x.learn.OnOffer(from, payload.Coverage)
 		}
 	}
-	data, err := json.Marshal(message)
-	if err != nil {
+	if err := x.broadcastOffer(from, payload.Label, kind, payload.Coverage); err != nil {
 		writeErrorDetail(w, http.StatusInternalServerError, "encode_failed", err)
 		return
 	}
-	x.hub.Broadcast(from, historyexchange.Message{Event: "offer", Data: data})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// broadcastOffer verteilt ein Angebot an alle Browser ausser dem Absender.
+// Die Bezeichnung zeigt dem Nutzer, woher ergaenzte Messwerte stammen.
+// Browser-Peers senden keine, ihr Angebot bleibt unveraendert.
+func (x *historyExchange) broadcastOffer(from, label, kind string, coverage map[string]map[string]historyexchange.Census) error {
+	message := map[string]any{"peer": from, "coverage": coverage}
+	if label != "" {
+		message["label"] = label
+	}
+	if kind != "" {
+		message["kind"] = kind
+	}
+	data, err := json.Marshal(message)
+	if err != nil {
+		return err
+	}
+	x.hub.Broadcast(from, historyexchange.Message{Event: "offer", Data: data})
+	return nil
+}
+
+// announcePeer meldet einen Beitritt oder Austritt an alle anderen Peers.
+func (x *historyExchange) announcePeer(id, event string) {
+	x.hub.Broadcast(id, historyexchange.Message{Event: event, Data: json.RawMessage(fmt.Sprintf(`{"peer":%q}`, id))})
+}
+
+// Join meldet einen Peer im selben Prozess an. Er bekommt die Ereignisse des
+// Stroms in den Kanal und meldet sich wie ein Browser mit peer-joined und
+// peer-left. Der Kanal schliesst, sobald der Hub den Peer verwirft.
+func (x *historyExchange) Join() (string, <-chan historyexchange.Message, func()) {
+	id, out, leave := x.hub.Join()
+	x.announcePeer(id, "peer-joined")
+	// Mehrfacher Aufruf meldet nur einmal peer-left ab.
+	var once sync.Once
+	return id, out, func() {
+		once.Do(func() {
+			x.announcePeer(id, "peer-left")
+			leave()
+		})
+	}
+}
+
+// Offer verteilt das Angebot eines Peers im selben Prozess. browsers geht mit
+// label und kind "companion" an alle Browser, leer geht nichts hinaus. learn
+// geht nur an die Lernfunktionen und nie an einen Browser.
+func (x *historyExchange) Offer(from, label string, browsers, learn historyexchange.Coverage) {
+	if len(browsers) > 0 {
+		// Census besteht nur aus Ganzzahlen, Marshal kann hier nicht scheitern.
+		_ = x.broadcastOffer(from, label, "companion", browsers)
+	}
+	if x.learn != nil {
+		x.learn.OnOffer(from, learn)
+	}
+}
+
+// Deliver stellt eine Lieferung eines Peers im selben Prozess zu. false heisst:
+// der Empfaenger ist nicht (mehr) da, oder die Lieferung liess sich nicht
+// kodieren.
+func (x *historyExchange) Deliver(from, to, reqID, tier string, seq int, rows []historyexchange.Row, final bool) bool {
+	sent, err := x.routeDelivery(from, to, reqID, tier, seq, rows, final)
+	return err == nil && sent
+}
+
+// routeDelivery stellt eine Lieferung zu: an die Energiestatistik oder die
+// Lernfunktionen, die der Server selbst beantwortet, sonst an genau einen
+// Peer. Der Rueckgabewert sagt, ob der Empfaenger erreichbar war.
+func (x *historyExchange) routeDelivery(from, to, reqID, tier string, seq int, rows []historyexchange.Row, final bool) (bool, error) {
+	switch to {
+	case historyexchange.StatsPeerID:
+		if x.stats == nil {
+			return false, nil
+		}
+		x.stats.OnDeliver(from, reqID, rows, final)
+		return true, nil
+	case historyexchange.LearnPeerID:
+		if x.learn == nil {
+			return false, nil
+		}
+		x.learn.OnDeliver(from, reqID, tier, rows, final)
+		return true, nil
+	}
+	data, err := json.Marshal(map[string]any{
+		"peer": from, "req_id": reqID, "seq": seq,
+		"final": final, "tier": tier, "rows": rows,
+	})
+	if err != nil {
+		return false, err
+	}
+	return x.hub.SendTo(to, historyexchange.Message{Event: "deliver", Data: data}), nil
 }
 
 func (x *historyExchange) handleRequest(w http.ResponseWriter, r *http.Request) {
@@ -452,36 +537,12 @@ func (x *historyExchange) handleDeliver(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "tier_unknown", "Nur die Stufen 1m, 5m und 1h werden getauscht")
 		return
 	}
-	// Lieferungen an die Energiestatistik beantwortet der Server selbst,
-	// wie Nachfragen an den Ringpuffer.
-	if payload.To == historyexchange.StatsPeerID {
-		if x.stats == nil {
-			relay(w, false)
-			return
-		}
-		x.stats.OnDeliver(from, payload.ReqID, payload.Rows, payload.Final)
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	// Dasselbe fuer den Abgleich der Lernfunktionen.
-	if payload.To == historyexchange.LearnPeerID {
-		if x.learn == nil {
-			relay(w, false)
-			return
-		}
-		x.learn.OnDeliver(from, payload.ReqID, payload.Tier, payload.Rows, payload.Final)
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	data, err := json.Marshal(map[string]any{
-		"peer": from, "req_id": payload.ReqID, "seq": payload.Seq,
-		"final": payload.Final, "tier": payload.Tier, "rows": payload.Rows,
-	})
+	sent, err := x.routeDelivery(from, payload.To, payload.ReqID, payload.Tier, payload.Seq, payload.Rows, payload.Final)
 	if err != nil {
 		writeErrorDetail(w, http.StatusInternalServerError, "encode_failed", err)
 		return
 	}
-	relay(w, x.hub.SendTo(payload.To, historyexchange.Message{Event: "deliver", Data: data}))
+	relay(w, sent)
 }
 
 func (x *historyExchange) handleBuffer(w http.ResponseWriter, r *http.Request) {

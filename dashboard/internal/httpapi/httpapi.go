@@ -215,6 +215,10 @@ type RouterDependencies struct {
 	// pro Minute mit role:grid und den Szenario-Ausgaben. nil heisst: nur
 	// der Browser schreibt in den Puffer.
 	HistorySampler *historyexchange.Sampler
+	// HAHistory bekommt den Austausch im selben Prozess. nil heisst: kein Peer im Prozess.
+	HAHistory interface {
+		Attach(historyexchange.Exchange)
+	}
 	// ServiceLogs liefert /api/v1/system/logs. nil heisst "nicht verfuegbar":
 	// die Routen fehlen dann ganz (404), etwa ohne System-Action-Helper.
 	ServiceLogs ServiceLogReader
@@ -479,6 +483,9 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 	}
 	if dependencies.LearnHA != nil {
 		exchange.attachLearn(dependencies.LearnHA)
+	}
+	if dependencies.HAHistory != nil {
+		dependencies.HAHistory.Attach(exchange)
 	}
 	exchange.routes(g)
 	g.HandleFunc("/api/v1/diagnostics", handleDiagnostics(engine))

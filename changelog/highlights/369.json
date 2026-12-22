@@ -1,0 +1,32 @@
+{
+  "de": {
+    "*": "Das Add-on füllt Verlauf und Statistik direkt aus Home Assistant"
+  },
+  "en": {
+    "*": "Fill history and statistics from Home Assistant in the add-on"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "view_stats",
+          "panel": "stats-panel",
+          "target": "stats-kpis",
+          "text": {
+            "de": "Das Add-on füllt Verlauf und Energiestatistik jetzt direkt aus Home Assistant, auch für die Zeit vor der Installation. Eigene Messungen haben Vorrang.",
+            "en": "The add-on now fills history and energy statistics straight from Home Assistant, including the time before it was installed. Its own measurements take precedence."
+          },
+          "title": {
+            "de": "Werte aus Home Assistant",
+            "en": "Values from Home Assistant"
+          },
+          "unavailable": {
+            "de": "Diesen Schritt zeigt nur das Add-on mit Home Assistant als Quelle.",
+            "en": "Only the add-on with Home Assistant as its source shows this step."
+          }
+        }
+      ]
+    }
+  }
+}

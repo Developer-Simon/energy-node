@@ -24,7 +24,8 @@
 #   fixtures/fremder-node.json) und zweitem Broker fuer den Austausch.
 # Lauf ha-quelle: Form addon, Geraete aus einem Fake-Home-Assistant (fakeha, Haus aus
 #   fixtures/ha/haus.json) statt aus MQTT-Discovery. Prueft checks/ha_source.sh und
-#   checks/ha_automation.sh (Automationsdienst schaltet ueber das Fake-HA).
+#   checks/ha_automation.sh (Automationsdienst schaltet ueber das Fake-HA) und
+#   checks/ha_history.sh (Statistik des Vortags, Angebot im Austausch, Lernstatus).
 # Lauf ha-wechsel: Form addon, Quelle mqtt mit Austausch-Broker. Das Fake-HA spiegelt vier
 #   MQTT-Geraete (fixtures/ha/mqtt-spiegel.json, eines deaktiviert). Prueft checks/ha_switch.sh
 #   (Angebot, Pruefung, Vorschau, Abwahl, Bleiben). Der Wechsel selbst laeuft nicht.
@@ -66,6 +67,8 @@ source "$SMOKE_DIR/checks/exchange.sh"
 source "$SMOKE_DIR/checks/ha_source.sh"
 # shellcheck source=dashboard/test/smoke/checks/ha_automation.sh
 source "$SMOKE_DIR/checks/ha_automation.sh"
+# shellcheck source=dashboard/test/smoke/checks/ha_history.sh
+source "$SMOKE_DIR/checks/ha_history.sh"
 # shellcheck source=dashboard/test/smoke/checks/ha_switch.sh
 source "$SMOKE_DIR/checks/ha_switch.sh"
 
@@ -111,7 +114,7 @@ gruppen_fuer() {
     seed) echo "onboarding_seed" ;;
     falsches-passwort) echo "mqtt_falsch" ;;
     austausch) echo "exchange" ;;
-    ha-quelle) echo "ha_source ha_automation" ;;
+    ha-quelle) echo "ha_source ha_automation ha_history" ;;
     ha-wechsel) echo "ha_switch" ;;
     *) return 1 ;;
   esac
@@ -121,6 +124,7 @@ gruppen_fuer() {
 setze_grundstand() {
   FIXTURE=""
   SEED_DATA=""
+  SEED_ENERGY=""
   DEVICE_SOURCES=()
   SIMULATE=0
   HTTPS=0
@@ -140,6 +144,7 @@ setze_grundstand() {
   BROKER_CONTROL_PORT=""
   EXCHANGE_BROKER_CONTROL_PORT=""
   FAKE_HA_PORT=""
+  HISTORY_DAYS=""
   DEVICE_SOURCE=""
   AUTOMATION=0
   HA_FIXTURE=""
@@ -178,8 +183,10 @@ konfiguriere_ha_quelle() {
   setze_demo_quellen
   FORM=addon
   DEVICE_SOURCE=ha
+  SEED_ENERGY="$FIXTURES/seed/ha/energy.json"
   AUTOMATION=1
   FAKE_HA_PORT="$HA_SMOKE_PORT"
+  HISTORY_DAYS=3
   export ENERGY_NODE_HA_URL="ws://127.0.0.1:$FAKE_HA_PORT/core/websocket"
   export SUPERVISOR_TOKEN=fake-token
 }
@@ -321,6 +328,7 @@ gruppe() {
     exchange) checks_exchange ;;
     ha_source) checks_ha_source ;;
     ha_automation) checks_ha_automation ;;
+    ha_history) checks_ha_history ;;
     ha_switch) checks_ha_switch ;;
     *)
       echo "FEHLER: unbekannte Gruppe $1" >&2
@@ -346,7 +354,7 @@ starte_und_pruefe() {
   env_start_broker
   env_start_fake_github
   if [[ -n "$FAKE_HA_PORT" ]]; then
-    env_start_fakeha "$RUN_DIR/bin/fakeha" "${HA_FIXTURE:-$FIXTURES/ha/haus.json}" "$FAKE_HA_PORT"
+    env_start_fakeha "$RUN_DIR/bin/fakeha" "${HA_FIXTURE:-$FIXTURES/ha/haus.json}" "$FAKE_HA_PORT" ${HISTORY_DAYS:+--history-days "$HISTORY_DAYS"}
   fi
   env_start_dashboard "$BIN"
   env_wait_dashboard || return 1
