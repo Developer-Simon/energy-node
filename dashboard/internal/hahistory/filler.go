@@ -28,6 +28,9 @@ type Filler struct {
 	now   func() time.Time
 	pause time.Duration
 
+	// run serialises Backfill and Recent, so two runs never overlap.
+	run sync.Mutex
+	// mu guards the fields below, it is never held during I/O.
 	mu           sync.Mutex
 	connected    bool
 	current      bool
@@ -63,6 +66,11 @@ func (f *Filler) Status() energystats.SyncStatus {
 // It stops after two empty chunks in a row. Current is set only when it runs
 // to the end.
 func (f *Filler) Backfill(ctx context.Context, c Client, v View) error {
+	f.run.Lock()
+	defer f.run.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	f.mu.Lock()
 	f.current = false
 	f.mu.Unlock()
@@ -72,7 +80,7 @@ func (f *Filler) Backfill(ctx context.Context, c Client, v View) error {
 	if err != nil {
 		return fmt.Errorf("hahistory: backfill: %w", err)
 	}
-	now := f.now()
+	now := f.now().Truncate(time.Hour)
 	floor := now.Add(-backfillDepth)
 	empty := 0
 	first := true
@@ -114,12 +122,17 @@ func (f *Filler) Backfill(ctx context.Context, c Client, v View) error {
 
 // Recent refills the last 48 hours of finished hours.
 func (f *Filler) Recent(ctx context.Context, c Client, v View) error {
+	f.run.Lock()
+	defer f.run.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	counters, err := c.Counters(ctx)
 	if err != nil {
 		return fmt.Errorf("hahistory: recent: %w", err)
 	}
-	now := f.now()
-	records, err := f.readHours(ctx, c, v, counters, now.Add(-recentWindow), now)
+	to := f.now().Truncate(time.Hour)
+	records, err := f.readHours(ctx, c, v, counters, to.Add(-recentWindow), to)
 	if err != nil {
 		return err
 	}

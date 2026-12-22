@@ -196,3 +196,72 @@ func TestBackfillCancelled(t *testing.T) {
 		t.Fatalf("Status after cancel = %+v, want not Current and no BackfillFrom", st)
 	}
 }
+
+func TestRunsDoNotOverlap(t *testing.T) {
+	store := &fakeStore{}
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	first := &fakeClient{hours: hoursBetween(fillNow.Add(-100*24*time.Hour), fillNow.Add(-time.Hour))}
+	first.onStats = func() {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-release
+	}
+	f := newTestFiller(store, fillNow)
+
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- f.Backfill(context.Background(), first, fillView(t)) }()
+	<-started
+
+	secondStats := make(chan struct{}, 1)
+	second := &fakeClient{onStats: func() { secondStats <- struct{}{} }}
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- f.Recent(context.Background(), second, fillView(t)) }()
+
+	select {
+	case <-secondStats:
+		t.Fatal("second run read while the first run was still reading")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if st := f.Status(); st.Current || st.BackfillFrom == nil {
+		t.Fatalf("Status during first run = %+v, want running and not Current", st)
+	}
+
+	close(release)
+	if err := <-firstDone; err != nil {
+		t.Fatalf("first Backfill: %v", err)
+	}
+	if err := <-secondDone; err != nil {
+		t.Fatalf("second Recent: %v", err)
+	}
+	if len(second.statFroms) != 1 {
+		t.Fatalf("second run reads = %d, want 1", len(second.statFroms))
+	}
+}
+
+func TestBackfillHoursContiguousAcrossChunks(t *testing.T) {
+	store := &fakeStore{}
+	data := hoursBetween(fillNow.Add(-200*24*time.Hour), fillNow.Add(-time.Hour))
+	client := &fakeClient{hours: data}
+
+	if err := newTestFiller(store, fillNow).Backfill(context.Background(), client, fillView(t)); err != nil {
+		t.Fatalf("Backfill: %v", err)
+	}
+	// Every hour carries one record per role, so count pv, which is set in each hour.
+	seen := map[time.Time]int{}
+	for _, r := range store.records {
+		if r.Role == "pv" {
+			seen[r.Hour]++
+		}
+	}
+	if len(seen) != len(data) {
+		t.Fatalf("hours written = %d, want %d", len(seen), len(data))
+	}
+	for _, h := range data {
+		if seen[h] != 1 {
+			t.Fatalf("hour %s written %d times, want 1", h, seen[h])
+		}
+	}
+}

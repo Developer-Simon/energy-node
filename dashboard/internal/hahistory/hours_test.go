@@ -170,3 +170,81 @@ func TestHoursWithoutGridRoleKept(t *testing.T) {
 
 	wantKWh(t, got, "pv", 2.0)
 }
+
+func TestHoursBatteryCountersSplitChargeAndDischarge(t *testing.T) {
+	view := hourView(energy.Model{}, map[string]energy.Assignment{"ha/battery": {Role: energy.RoleBattery}})
+	means := hourMeans(map[string]float64{"sensor.battery": 0})
+	counters := hourCounters(map[string]float64{"sensor.bat_out": 200, "sensor.bat_in": 300})
+	c := hahistory.Counters{BatteryFrom: []string{"sensor.bat_out"}, BatteryTo: []string{"sensor.bat_in"}}
+
+	got := roleMap(hahistory.HourRecords(view, means, counters, c))
+
+	wantKWh(t, got, "battery_charge", 0.3)
+	wantKWh(t, got, "battery_discharge", 0.2)
+	if _, ok := got["battery"]; ok {
+		t.Fatal("battery role kept next to its counters")
+	}
+}
+
+func TestHoursStorageCategoryRemovedWithBatteryCounters(t *testing.T) {
+	model := energy.Model{Categories: map[string]energy.Category{"bank": {Label: "Bank", Base: energy.CategoryStorage}}}
+	view := hourView(model, map[string]energy.Assignment{
+		"ha/battery": {Role: energy.RoleBattery},
+		"ha/bank":    {Role: energy.CustomRole("bank")},
+	})
+	means := hourMeans(map[string]float64{"sensor.battery": 0, "sensor.bank": 400})
+	counters := hourCounters(map[string]float64{"sensor.bat_out": 200, "sensor.bat_in": 300})
+	c := hahistory.Counters{BatteryFrom: []string{"sensor.bat_out"}, BatteryTo: []string{"sensor.bat_in"}}
+
+	got := roleMap(hahistory.HourRecords(view, means, counters, c))
+
+	if _, ok := got["custom:bank"]; ok {
+		t.Fatal("storage category kept next to battery counters")
+	}
+	wantKWh(t, got, "battery_charge", 0.3)
+}
+
+func TestHoursPartialCounterRowFallsBackToMean(t *testing.T) {
+	view := hourView(energy.Model{}, map[string]energy.Assignment{"ha/pv": {Role: energy.RolePV}})
+	hourB := hourStart.Add(time.Hour)
+	means := map[string][]hahistory.StatRow{"sensor.pv": {
+		{Start: hourStart, Mean: ptrFloat(2000)},
+		{Start: hourB, Mean: ptrFloat(1500)},
+	}}
+	counters := map[string][]hahistory.StatRow{
+		"sensor.e1": {{Start: hourStart, Change: ptrFloat(1000)}, {Start: hourB, Change: ptrFloat(500)}},
+		"sensor.e2": {{Start: hourStart, Change: ptrFloat(1000)}},
+	}
+	c := hahistory.Counters{Solar: []string{"sensor.e1", "sensor.e2"}}
+
+	var pv []float64
+	for _, r := range hahistory.HourRecords(view, means, counters, c) {
+		if r.Role == "pv" {
+			pv = append(pv, r.KWh)
+		}
+	}
+	if len(pv) != 2 {
+		t.Fatalf("pv hours = %v, want 2", pv)
+	}
+	if math.Abs(pv[0]-2.0) > 1e-9 {
+		t.Fatalf("hour A pv = %v, want 2.0 from the counters", pv[0])
+	}
+	if math.Abs(pv[1]-1.5) > 1e-9 {
+		t.Fatalf("hour B pv = %v, want 1.5 from the mean", pv[1])
+	}
+}
+
+func TestHoursGridCounterOnOneSideKeepsMean(t *testing.T) {
+	view := hourView(energy.Model{}, map[string]energy.Assignment{"ha/grid": {Role: energy.RoleGrid}})
+	means := hourMeans(map[string]float64{"sensor.grid": -500})
+	counters := hourCounters(map[string]float64{"sensor.grid_in": 400})
+	c := hahistory.Counters{GridFrom: []string{"sensor.grid_in"}}
+
+	got := roleMap(hahistory.HourRecords(view, means, counters, c))
+
+	// The grid group is incomplete without its second counter, so the mean stays.
+	wantKWh(t, got, "grid_export", 0.5)
+	if got["grid_import"] != 0 {
+		t.Fatalf("grid_import = %v, want no counter value", got["grid_import"])
+	}
+}
