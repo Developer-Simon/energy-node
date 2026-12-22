@@ -24,7 +24,8 @@
 #   fixtures/fremder-node.json) und zweitem Broker fuer den Austausch.
 # Lauf ha-quelle: Form addon, Geraete aus einem Fake-Home-Assistant (fakeha, Haus aus
 #   fixtures/ha/haus.json) statt aus MQTT-Discovery. Prueft checks/ha_source.sh und
-#   checks/ha_automation.sh (Automationsdienst schaltet ueber das Fake-HA).
+#   checks/ha_automation.sh (Automationsdienst schaltet ueber das Fake-HA) und
+#   checks/ha_history.sh (Statistik des Vortags, Angebot im Austausch, Lernstatus).
 # Lauf ha-wechsel: Form addon, Quelle mqtt mit Austausch-Broker. Das Fake-HA spiegelt vier
 #   MQTT-Geraete (fixtures/ha/mqtt-spiegel.json, eines deaktiviert). Prueft checks/ha_switch.sh
 #   (Angebot, Pruefung, Vorschau, Abwahl, Bleiben). Der Wechsel selbst laeuft nicht.
@@ -66,6 +67,8 @@ source "$SMOKE_DIR/checks/exchange.sh"
 source "$SMOKE_DIR/checks/ha_source.sh"
 # shellcheck source=dashboard/test/smoke/checks/ha_automation.sh
 source "$SMOKE_DIR/checks/ha_automation.sh"
+# shellcheck source=dashboard/test/smoke/checks/ha_history.sh
+source "$SMOKE_DIR/checks/ha_history.sh"
 # shellcheck source=dashboard/test/smoke/checks/ha_switch.sh
 source "$SMOKE_DIR/checks/ha_switch.sh"
 
@@ -111,7 +114,7 @@ gruppen_fuer() {
     seed) echo "onboarding_seed" ;;
     falsches-passwort) echo "mqtt_falsch" ;;
     austausch) echo "exchange" ;;
-    ha-quelle) echo "ha_source ha_automation" ;;
+    ha-quelle) echo "ha_source ha_automation ha_history" ;;
     ha-wechsel) echo "ha_switch" ;;
     *) return 1 ;;
   esac
@@ -325,6 +328,7 @@ gruppe() {
     exchange) checks_exchange ;;
     ha_source) checks_ha_source ;;
     ha_automation) checks_ha_automation ;;
+    ha_history) checks_ha_history ;;
     ha_switch) checks_ha_switch ;;
     *)
       echo "FEHLER: unbekannte Gruppe $1" >&2
