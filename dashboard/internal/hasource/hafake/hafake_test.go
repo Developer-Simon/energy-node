@@ -1,6 +1,7 @@
 package hafake_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -482,5 +483,125 @@ func TestRequestsCountsPerCommandType(t *testing.T) {
 	}
 	if n := fake.Requests("energy/get_prefs"); n != 0 {
 		t.Errorf("prefs requests = %d, want 0", n)
+	}
+}
+
+func TestCallWithoutTargetIsRecorded(t *testing.T) {
+	fake, srv := startServer(t, fixture())
+	conn := login(t, srv)
+
+	got := roundTrip(t, conn, 1, map[string]any{
+		"type": "call_service", "domain": "system_log", "service": "clear", "service_data": map[string]any{},
+	})
+	if got["success"] != true {
+		t.Fatalf("call without target = %v", got)
+	}
+	calls := fake.Calls()
+	if len(calls) != 1 || calls[0].Domain != "system_log" || calls[0].Service != "clear" || calls[0].EntityID != "" {
+		t.Fatalf("Calls() = %+v, want one call without entity", calls)
+	}
+}
+
+func TestFireEventIsRecorded(t *testing.T) {
+	fake, srv := startServer(t, fixture())
+	conn := login(t, srv)
+
+	roundTrip(t, conn, 1, map[string]any{"type": "fire_event", "event_type": "custom_a", "event_data": map[string]any{"n": 1}})
+	roundTrip(t, conn, 2, map[string]any{"type": "fire_event", "event_type": "custom_b"})
+
+	events := fake.Events()
+	if len(events) != 2 || events[0].Type != "custom_a" || events[1].Type != "custom_b" {
+		t.Fatalf("Events() = %+v, want custom_a then custom_b", events)
+	}
+	if events[0].Data["n"] != float64(1) {
+		t.Fatalf("event data = %v, want n=1", events[0].Data)
+	}
+}
+
+func TestDenyEventsAnswersUnauthorized(t *testing.T) {
+	fake, srv := startServer(t, fixture())
+	fake.DenyEvents(true)
+
+	c, err := hasource.Dial(context.Background(), wsURL(srv), hafake.Token)
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	t.Cleanup(func() { c.Close() })
+
+	err = c.Call(context.Background(), map[string]any{"type": "fire_event", "event_type": "custom_a"}, nil)
+	var re *hasource.ResultError
+	if !errors.As(err, &re) || re.Code != "unauthorized" {
+		t.Fatalf("fire_event with denied events: err = %v, want ResultError unauthorized", err)
+	}
+	if n := len(fake.Events()); n != 0 {
+		t.Fatalf("Events() has %d entries after a denied event, want 0", n)
+	}
+}
+
+func TestPersistentNotificationSubscription(t *testing.T) {
+	fake, srv := startServer(t, fixture())
+	conn := login(t, srv)
+
+	roundTrip(t, conn, 1, map[string]any{"type": "persistent_notification/subscribe"})
+	current := eventBody(t, readMsg(t, conn))
+	if current["type"] != "current" || len(current["notifications"].(map[string]any)) != 0 {
+		t.Fatalf("first event = %v, want current without notifications", current)
+	}
+
+	create := func(id int, message string) {
+		t.Helper()
+		roundTrip(t, conn, id, map[string]any{
+			"type": "call_service", "domain": "persistent_notification", "service": "create",
+			"service_data": map[string]any{"notification_id": "n1", "title": "Titel", "message": message},
+		})
+	}
+	notificationOf := func(body map[string]any, typ string) map[string]any {
+		t.Helper()
+		if body["type"] != typ {
+			t.Fatalf("event type = %v, want %s", body["type"], typ)
+		}
+		notes, _ := body["notifications"].(map[string]any)
+		n, _ := notes["n1"].(map[string]any)
+		if n == nil {
+			t.Fatalf("event %v has no notification n1", body)
+		}
+		return n
+	}
+
+	create(2, "Text")
+	added := notificationOf(eventBody(t, readMsg(t, conn)), "added")
+	if added["notification_id"] != "n1" || added["title"] != "Titel" || added["message"] != "Text" {
+		t.Fatalf("added = %v", added)
+	}
+
+	create(3, "Neu")
+	updated := notificationOf(eventBody(t, readMsg(t, conn)), "updated")
+	if updated["message"] != "Neu" {
+		t.Fatalf("updated = %v", updated)
+	}
+
+	fake.Dismiss("n1")
+	notificationOf(eventBody(t, readMsg(t, conn)), "removed")
+
+	roundTrip(t, conn, 4, map[string]any{"type": "unsubscribe_events", "subscription": 1})
+	create(5, "Still there")
+	roundTrip(t, conn, 6, map[string]any{"type": "get_states"})
+}
+
+func TestRestartClearsNotifications(t *testing.T) {
+	fake, srv := startServer(t, fixture())
+	conn := login(t, srv)
+	roundTrip(t, conn, 1, map[string]any{
+		"type": "call_service", "domain": "persistent_notification", "service": "create",
+		"service_data": map[string]any{"notification_id": "n1", "title": "T", "message": "M"},
+	})
+
+	fake.Restart(time.Second)
+	time.Sleep(1100 * time.Millisecond)
+	conn2 := login(t, srv)
+	roundTrip(t, conn2, 1, map[string]any{"type": "persistent_notification/subscribe"})
+	current := eventBody(t, readMsg(t, conn2))
+	if notes, _ := current["notifications"].(map[string]any); current["type"] != "current" || len(notes) != 0 {
+		t.Fatalf("after restart current = %v, want no notifications", current)
 	}
 }

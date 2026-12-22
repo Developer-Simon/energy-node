@@ -49,6 +49,19 @@ func LoadFixture(path string) (Fixture, error) {
 	return f, nil
 }
 
+// Event is one event that a client fired with fire_event.
+type Event struct {
+	Type string
+	Data map[string]any
+}
+
+// notification is one persistent notification as Home Assistant shows it.
+type notification struct {
+	NotificationID string `json:"notification_id"`
+	Title          string `json:"title"`
+	Message        string `json:"message"`
+}
+
 // Server is the fake Home Assistant. All shared state is guarded by mu, and
 // every message to a client goes through that client's writer goroutine.
 type Server struct {
@@ -67,6 +80,9 @@ type Server struct {
 	statistics   map[statKey][]StatRow
 	prefs        json.RawMessage
 	requests     map[string]int
+	notes        map[string]notification
+	events       []Event
+	denyEvents   bool
 }
 
 // Sample is one recorded state of an entity, valid from At on.
@@ -91,6 +107,7 @@ type client struct {
 	stopOnce sync.Once
 	entities map[int]map[string]bool // subscription id -> entity ids, guarded by Server.mu
 	events   map[int]string          // subscription id -> event type, guarded by Server.mu
+	notes    map[int]bool            // subscription ids of persistent_notification/subscribe, guarded by Server.mu
 }
 
 type command struct {
@@ -99,6 +116,7 @@ type command struct {
 	AccessToken  string         `json:"access_token"`
 	EntityIDs    []string       `json:"entity_ids"`
 	EventType    string         `json:"event_type"`
+	EventData    map[string]any `json:"event_data"`
 	Subscription int            `json:"subscription"`
 	Domain       string         `json:"domain"`
 	Service      string         `json:"service"`
@@ -130,6 +148,7 @@ func New(f Fixture) *Server {
 		histories:  map[string][]Sample{},
 		statistics: map[statKey][]StatRow{},
 		requests:   map[string]int{},
+		notes:      map[string]notification{},
 	}
 	for _, st := range f.States {
 		st = normalize(st)
@@ -165,6 +184,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		done:     make(chan struct{}),
 		entities: map[int]map[string]bool{},
 		events:   map[int]string{},
+		notes:    map[int]bool{},
 	}
 	if !s.authenticate(c) {
 		ws.Close()
@@ -280,9 +300,21 @@ func (s *Server) handle(c *client, cmd command) {
 	case "unsubscribe_events":
 		delete(c.events, cmd.Subscription)
 		delete(c.entities, cmd.Subscription)
+		delete(c.notes, cmd.Subscription)
 		s.result(c, cmd.ID, nil)
+	case "persistent_notification/subscribe":
+		c.notes[cmd.ID] = true
+		s.result(c, cmd.ID, nil)
+		s.sendTo(c, eventMessage(cmd.ID, map[string]any{"type": "current", "notifications": s.notesCopy()}))
 	case "call_service":
 		s.callService(c, cmd)
+	case "fire_event":
+		if s.denyEvents {
+			s.failure(c, cmd.ID, "unauthorized", "Unauthorized")
+			return
+		}
+		s.events = append(s.events, Event{Type: cmd.EventType, Data: cmd.EventData})
+		s.result(c, cmd.ID, nil)
 	default:
 		s.sendTo(c, map[string]any{
 			"id":      cmd.ID,
@@ -347,10 +379,52 @@ func (s *Server) callService(c *client, cmd command) {
 			return
 		}
 	}
+	if len(targets) == 0 {
+		s.calls = append(s.calls, Call{Domain: cmd.Domain, Service: cmd.Service, Data: cmd.ServiceData})
+	}
 	for _, id := range targets {
 		s.calls = append(s.calls, Call{Domain: cmd.Domain, Service: cmd.Service, EntityID: id, Data: cmd.ServiceData})
 	}
 	s.result(c, cmd.ID, nil)
+	if cmd.Domain == "persistent_notification" && cmd.Service == "create" {
+		s.createNotification(cmd.ServiceData)
+	}
+}
+
+// createNotification stores the notification under its notification_id, as
+// persistent_notification.create does, and tells the subscribers whether it was
+// added or updated. Must be called with Server.mu held.
+func (s *Server) createNotification(data map[string]any) {
+	id, _ := data["notification_id"].(string)
+	title, _ := data["title"].(string)
+	message, _ := data["message"].(string)
+	n := notification{NotificationID: id, Title: title, Message: message}
+	_, existed := s.notes[id]
+	s.notes[id] = n
+	typ := "added"
+	if existed {
+		typ = "updated"
+	}
+	s.notifyNotes(typ, map[string]notification{id: n})
+}
+
+// notifyNotes sends a notification event of the given type to every
+// persistent_notification subscription. Must be called with Server.mu held.
+func (s *Server) notifyNotes(typ string, notes map[string]notification) {
+	for c := range s.clients {
+		for subID := range c.notes {
+			s.sendTo(c, eventMessage(subID, map[string]any{"type": typ, "notifications": notes}))
+		}
+	}
+}
+
+// notesCopy returns the current notifications. Must be called with Server.mu held.
+func (s *Server) notesCopy() map[string]notification {
+	out := make(map[string]notification, len(s.notes))
+	for id, n := range s.notes {
+		out[id] = n
+	}
+	return out
 }
 
 func targetIDs(raw any) []string {
@@ -516,6 +590,7 @@ func (s *Server) Restart(d time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.restartUntil = time.Now().Add(d)
+	s.notes = map[string]notification{}
 	closeMsg := websocket.FormatCloseMessage(websocket.CloseNormalClosure, "")
 	for c := range s.clients {
 		_ = c.ws.WriteControl(websocket.CloseMessage, closeMsg, time.Now().Add(time.Second))
@@ -527,6 +602,33 @@ func (s *Server) Restart(d time.Duration) {
 		ws := c.ws
 		time.AfterFunc(500*time.Millisecond, func() { ws.Close() })
 	}
+}
+
+// Events returns the events fired with fire_event, in order.
+func (s *Server) Events() []Event {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Event(nil), s.events...)
+}
+
+// DenyEvents makes fire_event answer "unauthorized" while on is true.
+func (s *Server) DenyEvents(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.denyEvents = on
+}
+
+// Dismiss removes a persistent notification, as a user does in Home Assistant,
+// and tells the subscribers. An unknown id does nothing.
+func (s *Server) Dismiss(notificationID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.notes[notificationID]
+	if !ok {
+		return
+	}
+	delete(s.notes, notificationID)
+	s.notifyNotes("removed", map[string]notification{notificationID: n})
 }
 
 // Calls returns the recorded service calls in order.

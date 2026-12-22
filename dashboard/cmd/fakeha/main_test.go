@@ -118,3 +118,48 @@ func TestControlRestart(t *testing.T) {
 	}
 	conn.Close()
 }
+
+func TestControlEvents(t *testing.T) {
+	srv := hafake.New(hafake.Fixture{})
+	ts := httptest.NewServer(newHandler(srv))
+	t.Cleanup(ts.Close)
+
+	decode := func() []map[string]any {
+		t.Helper()
+		resp, err := http.Get(ts.URL + "/control/events")
+		if err != nil {
+			t.Fatalf("get events: %v", err)
+		}
+		defer resp.Body.Close()
+		var out []map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatalf("decode events: %v", err)
+		}
+		return out
+	}
+	if got := decode(); got == nil || len(got) != 0 {
+		t.Fatalf("empty events = %v, want []", got)
+	}
+
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/core/websocket"
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+	var msg map[string]any
+	_ = conn.ReadJSON(&msg)
+	if err := conn.WriteJSON(map[string]any{"type": "auth", "access_token": hafake.Token}); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.ReadJSON(&msg)
+	if err := conn.WriteJSON(map[string]any{"id": 1, "type": "fire_event", "event_type": "custom_a", "event_data": map[string]any{"n": 1}}); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.ReadJSON(&msg)
+
+	got := decode()
+	if len(got) != 1 || got[0]["type"] != "custom_a" || got[0]["data"].(map[string]any)["n"] != float64(1) {
+		t.Fatalf("events = %v, want one custom_a with n=1", got)
+	}
+}
