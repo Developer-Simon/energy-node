@@ -5574,3 +5574,42 @@ func TestHASwitchDialogLoadsWithoutHASource(t *testing.T) {
 		}
 	}
 }
+
+// With the HA device source the own energy recording offers no pause option,
+// because Home Assistant does not deliver values the recording could pause for,
+// and the note says that Home Assistant fills the gaps. Without it the note and
+// the pause option stay as before.
+func TestEnergyStatsRecordingWithHASource(t *testing.T) {
+	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
+	plain := map[string]bool{}
+	catalog := readCatalogs(t)["de"]
+	const pauseOption = `name="energy-stats-recording" value="pause_with_companion"`
+	const noteHA = "settings.history.energy_stats.note_ha"
+	_, withHA := renderFeatureRequest(t, haSource, "/?fragment=panel&panel=settings")
+	if strings.Contains(withHA, pauseOption) {
+		t.Error("addon mit ha_source: Option pause_with_companion darf nicht stehen")
+	}
+	if text := catalog[noteHA]; text == "" || !strings.Contains(withHA, text) {
+		t.Errorf("addon mit ha_source: Hinweis %s fehlt", noteHA)
+	}
+	_, pi := renderFeatureRequest(t, plain, "/?fragment=panel&panel=settings")
+	if !strings.Contains(pi, pauseOption) {
+		t.Error("pi: Option pause_with_companion fehlt")
+	}
+	if text := catalog["settings.history.energy_stats.note"]; text == "" || strings.Contains(pi, catalog[noteHA]) || !strings.Contains(pi, text) {
+		t.Error("pi: Hinweis zur Energiestatistik falsch")
+	}
+}
+
+// The Home Assistant page names both uses with their own texts when the
+// connection is the HA device source. The keys are rendered through x-text,
+// so the test checks for the keys in the page.
+func TestHomeAssistantUsesTextsWithHASource(t *testing.T) {
+	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
+	_, page := renderFeatureRequest(t, haSource, "/?fragment=settings-page&page=homeassistant")
+	for _, key := range []string{"homeassistant.uses.history_ha", "homeassistant.uses.learning_ha"} {
+		if !strings.Contains(page, key) {
+			t.Errorf("addon mit ha_source: Schlüssel %s fehlt", key)
+		}
+	}
+}
