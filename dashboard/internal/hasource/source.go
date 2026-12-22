@@ -71,6 +71,7 @@ type Source struct {
 	stateObs  func([]registry.StateChange)
 	discObs   func(registry.Discovery)
 	selObs    func([]string)
+	sessObs   func(*Conn)
 	taken     []string          // entity_ids of the last reconcile, sorted
 	entityIDs map[string]string // registry ID -> entity_id of the registered entities
 	hasTaken  bool              // false until the first reconcile
@@ -134,6 +135,14 @@ func (s *Source) SetSelectionObserver(observer func([]string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.selObs = observer
+}
+
+// SetSessionObserver registers the callback for every new connection, after
+// its first reconcile. It runs on the source goroutine and must not block.
+func (s *Source) SetSessionObserver(observer func(*Conn)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sessObs = observer
 }
 
 // TakenEntityIDs returns the entity_ids of the last reconcile, sorted, waiting
@@ -312,6 +321,7 @@ func (s *Source) serve(ctx context.Context, conn *Conn) error {
 		return err
 	}
 	s.setConnected()
+	s.notifySession(conn)
 
 	var timer *time.Timer
 	var timerC <-chan time.Time
@@ -621,6 +631,17 @@ func (s *Source) notifyState(changes []registry.StateChange) {
 	s.mu.Unlock()
 	if observer != nil {
 		observer(changes)
+	}
+}
+
+// notifySession tells the session observer about a connection that is ready.
+// It never holds mu while calling the observer.
+func (s *Source) notifySession(conn *Conn) {
+	s.mu.Lock()
+	observer := s.sessObs
+	s.mu.Unlock()
+	if observer != nil {
+		observer(conn)
 	}
 }
 

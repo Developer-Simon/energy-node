@@ -527,3 +527,32 @@ func TestSourceEntityIDForAfterDeselect(t *testing.T) {
 		return !ok
 	})
 }
+
+func TestSessionObserverRunsPerConnection(t *testing.T) {
+	var mu sync.Mutex
+	var conns []*hasource.Conn
+	h := startHarnessWith(t, sourceFixture(), func(s *hasource.Source) {
+		s.SetSessionObserver(func(c *hasource.Conn) {
+			mu.Lock()
+			defer mu.Unlock()
+			conns = append(conns, c)
+		})
+	})
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(conns)
+	}
+	h.waitFor("first session", func() bool { return count() == 1 })
+	h.waitConnected()
+
+	h.fake.Restart(500 * time.Millisecond)
+	h.waitFor("second session", func() bool { return count() == 2 })
+	h.waitConnected()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if conns[0] == conns[1] {
+		t.Fatal("observer got the same connection twice")
+	}
+}

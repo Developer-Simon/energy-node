@@ -6,12 +6,12 @@ import (
 )
 
 const (
-	// notificationBufferSize ist die Anzahl der Benachrichtigungen, die der
+	// NotificationBufferSize ist die Anzahl der Benachrichtigungen, die der
 	// Hub für die Companion-Integration vorhält.
-	notificationBufferSize = 20
-	// notificationMaxAge ist das Alter in Sekunden, ab dem eine
+	NotificationBufferSize = 20
+	// NotificationMaxAge ist das Alter in Sekunden, ab dem eine
 	// Benachrichtigung nicht mehr gesendet wird.
-	notificationMaxAge = 3600.0
+	NotificationMaxAge = 3600.0
 )
 
 // Notification ist eine Benachrichtigung aus einer Automation, die über den
@@ -88,12 +88,12 @@ func (h *Hub) trimLocked() {
 	now := float64(h.clock().UnixNano()) / 1e9
 	kept := h.notifications[:0]
 	for _, e := range h.notifications {
-		if now-e.n.At <= notificationMaxAge {
+		if now-e.n.At <= NotificationMaxAge {
 			kept = append(kept, e)
 		}
 	}
 	h.notifications = kept
-	if extra := len(h.notifications) - notificationBufferSize; extra > 0 {
+	if extra := len(h.notifications) - NotificationBufferSize; extra > 0 {
 		h.notifications = append([]bufferedNotification(nil), h.notifications[extra:]...)
 	}
 }
