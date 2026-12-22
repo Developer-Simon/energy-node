@@ -14,6 +14,7 @@ import (
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
 )
@@ -30,7 +31,7 @@ func TestExchangeSeriesFolgtDenRollenDesRecorders(t *testing.T) {
 
 	got := exchangeSeriesFrom(snapshot, extras)
 
-	want := []exchangeSeries{
+	want := []historyexchange.Series{
 		{ID: "role:pv", Unit: "W"},
 		{ID: "role:grid", Unit: "W"},
 		{ID: "role:battery_soc", Unit: "%"},
@@ -50,8 +51,8 @@ func TestExchangeSeriesOhneRollenIstLeerUndNichtNil(t *testing.T) {
 
 func TestAnkuendigungNenntDieAufgezeichnetenSerien(t *testing.T) {
 	mux := http.NewServeMux()
-	newHistoryExchange(func() []exchangeSeries {
-		return []exchangeSeries{{ID: "role:pv", Unit: "W"}}
+	newHistoryExchange(func() []historyexchange.Series {
+		return []historyexchange.Series{{ID: "role:pv", Unit: "W"}}
 	}).routes(mux)
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -62,7 +63,7 @@ func TestAnkuendigungNenntDieAufgezeichnetenSerien(t *testing.T) {
 	}
 	defer response.Body.Close()
 	var announced struct {
-		Series []exchangeSeries `json:"series"`
+		Series []historyexchange.Series `json:"series"`
 	}
 	if err := json.NewDecoder(response.Body).Decode(&announced); err != nil {
 		t.Fatal(err)
@@ -95,7 +96,7 @@ func TestExchangeSeriesKuendigtEigeneKategorienMitBasisAn(t *testing.T) {
 
 	got := exchangeSeriesFrom(snapshot, nil)
 
-	want := []exchangeSeries{{ID: "role:custom:consumer:werkstatt", Unit: "W"}}
+	want := []historyexchange.Series{{ID: "role:custom:consumer:werkstatt", Unit: "W"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("series = %+v, want %+v", got, want)
 	}

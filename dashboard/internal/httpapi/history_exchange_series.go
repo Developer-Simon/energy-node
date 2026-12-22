@@ -13,6 +13,7 @@ import (
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/config"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/settings"
 )
@@ -22,7 +23,7 @@ import (
 // Kategorie kuendigt `role:custom:<basis>:<id>` an. Weicht die Liste vom
 // Recorder ab, bietet Home Assistant Serien an, die kein Browser fuehrt,
 // oder verschweigt welche, die er fuehrt.
-func exchangeSeriesFrom(snapshot energy.Snapshot, extras []registry.EntityValue) []exchangeSeries {
+func exchangeSeriesFrom(snapshot energy.Snapshot, extras []registry.EntityValue) []historyexchange.Series {
 	has := func(roles ...energy.Role) bool {
 		for _, role := range roles {
 			if snapshot.HasValue(string(role)) {
@@ -31,9 +32,9 @@ func exchangeSeriesFrom(snapshot energy.Snapshot, extras []registry.EntityValue)
 		}
 		return false
 	}
-	list := []exchangeSeries{}
+	list := []historyexchange.Series{}
 	add := func(role, unit string) {
-		list = append(list, exchangeSeries{ID: "role:" + role, Unit: unit})
+		list = append(list, historyexchange.Series{ID: "role:" + role, Unit: unit})
 	}
 	if has(energy.RolePV) {
 		add("pv", "W")
@@ -71,7 +72,7 @@ func exchangeSeriesFrom(snapshot energy.Snapshot, extras []registry.EntityValue)
 		add(name, "W")
 	}
 	for _, entity := range extras {
-		list = append(list, exchangeSeries{ID: entity.UniqueID, Unit: entity.Unit})
+		list = append(list, historyexchange.Series{ID: entity.UniqueID, Unit: entity.Unit})
 	}
 	return list
 }
@@ -147,8 +148,8 @@ func recordedEntityIDs(store *settings.Store, configs *config.Manager) []string 
 // Rollenzuordnung und history_extra_entities aendern sich zur Laufzeit.
 // Ein unlesbarer Einstellungsstand laesst nur die Zusatzentitaeten weg, die
 // Ankuendigung selbst scheitert daran nicht.
-func recordedExchangeSeries(reg *registry.Registry, store *settings.Store, configs *config.Manager, resolver *energy.Resolver) func() []exchangeSeries {
-	return func() []exchangeSeries {
+func recordedExchangeSeries(reg *registry.Registry, store *settings.Store, configs *config.Manager, resolver *energy.Resolver) func() []historyexchange.Series {
+	return func() []historyexchange.Series {
 		snapshot := energy.Aggregate(reg.Snapshot(), resolver, time.Now().UTC())
 		var extras []registry.EntityValue
 		if ids := recordedEntityIDs(store, configs); len(ids) > 0 {

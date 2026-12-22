@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 )
 
 // readEvent liest ein SSE-Ereignis (event:-Zeile plus data:-Zeile) vom
@@ -385,5 +387,142 @@ func TestAngebotMitZuLangerBezeichnungWirdAbgelehnt(t *testing.T) {
 	body := map[string]any{"peer": sender, "label": strings.Repeat("ä", maxOfferLabelRunes+1), "coverage": map[string]any{}}
 	if code := post(t, server, "/api/v1/history/exchange/offer", body); code != http.StatusBadRequest {
 		t.Fatalf("offer = %d, want 400", code)
+	}
+}
+
+// inProcessExchange startet den Austausch mit Stream- und Nachfrage-Routen
+// und liefert ihn zusammen mit dem HTTP-Server, damit ein Browser beitreten
+// kann.
+func inProcessExchange(t *testing.T) (*historyExchange, *httptest.Server) {
+	t.Helper()
+	x := newHistoryExchange(nil)
+	mux := http.NewServeMux()
+	x.routes(mux)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return x, server
+}
+
+// awaitEvent liest den Strom, bis ein Ereignis des Namens mit passendem
+// Inhalt kommt. Andere Ereignisse werden uebersprungen.
+func awaitEvent(t *testing.T, reader *bufio.Reader, name string, match func(map[string]any) bool) map[string]any {
+	t.Helper()
+	for {
+		event, payload := readEvent(t, reader)
+		if event == name && (match == nil || match(payload)) {
+			return payload
+		}
+	}
+}
+
+func TestInProcessPeerOfferReachesBrowser(t *testing.T) {
+	x, server := inProcessExchange(t)
+	_, browserReader, closeBrowser := joinStream(t, server)
+	defer closeBrowser()
+
+	id, _, leave := x.Join()
+	defer leave()
+	browsers := map[string]map[string]historyexchange.Census{
+		"1m": {"role:pv": {From: 0, Step: 3600000, N: []int{60}}},
+	}
+	x.Offer(id, "Home Assistant", browsers, nil)
+
+	payload := awaitEvent(t, browserReader, "offer", func(p map[string]any) bool { return p["peer"] == id })
+	if payload["label"] != "Home Assistant" || payload["kind"] != "companion" {
+		t.Fatalf("Angebot des Peers falsch: %+v", payload)
+	}
+}
+
+func TestInProcessLearnOfferStaysPrivate(t *testing.T) {
+	x, server := inProcessExchange(t)
+	learn := &fakeLearnPeer{}
+	x.attachLearn(learn)
+	_, browserReader, closeBrowser := joinStream(t, server)
+	defer closeBrowser()
+
+	id, _, leave := x.Join()
+	defer leave()
+	learnCoverage := map[string]map[string]historyexchange.Census{
+		"1m": {"role:pv": {From: 0, Step: 3600000, N: []int{60}}},
+	}
+	x.Offer(id, "Home Assistant", nil, learnCoverage)
+
+	learn.mu.Lock()
+	gotLearn := len(learn.offers)
+	learn.mu.Unlock()
+	if gotLearn != 1 {
+		t.Fatalf("Lernfunktionen haben %d Angebote, want 1", gotLearn)
+	}
+
+	// Ein Browser-Angebot danach dient als Taktgeber: kommt zuerst es und
+	// nicht das Lern-Angebot, ist das Lern-Angebot nie hinausgegangen.
+	marker := map[string]map[string]historyexchange.Census{
+		"1m": {"role:marker": {From: 0, Step: 3600000, N: []int{1}}},
+	}
+	x.Offer(id, "Home Assistant", marker, nil)
+	payload := awaitEvent(t, browserReader, "offer", func(p map[string]any) bool { return p["peer"] == id })
+	coverage, _ := payload["coverage"].(map[string]any)
+	minute, _ := coverage["1m"].(map[string]any)
+	if _, ok := minute["role:marker"]; !ok {
+		t.Fatalf("erstes Angebot im Strom ist nicht das Browser-Angebot: %+v", coverage)
+	}
+}
+
+func TestInProcessPeerAnswersRequest(t *testing.T) {
+	x, server := inProcessExchange(t)
+	asker, askerReader, closeAsker := joinStream(t, server)
+	defer closeAsker()
+
+	id, in, leave := x.Join()
+	defer leave()
+
+	body := map[string]any{
+		"peer": asker, "to": id, "req_id": "r1",
+		"tier": "1m", "series": "role:pv", "ranges": [][2]int64{{1000, 2000}},
+	}
+	if code := post(t, server, "/api/v1/history/exchange/request", body); code != http.StatusNoContent {
+		t.Fatalf("request = %d, want 204", code)
+	}
+	select {
+	case msg, open := <-in:
+		if !open || msg.Event != "request" {
+			t.Fatalf("Nachfrage kam als %q (offen %v), want request", msg.Event, open)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(msg.Data, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload["req_id"] != "r1" || payload["peer"] != asker {
+			t.Fatalf("Nachfrage falsch zugestellt: %+v", payload)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Nachfrage erreichte den Peer nicht")
+	}
+
+	rows := []historyexchange.Row{{Series: "role:pv", TS: 1000, Min: 1, Max: 3, Avg: 2, N: 60, U: "W"}}
+	if !x.Deliver(id, asker, "r1", "1m", 0, rows, true) {
+		t.Fatal("Deliver an den Browser meldete Peer weg")
+	}
+	payload := awaitEvent(t, askerReader, "deliver", func(p map[string]any) bool { return p["req_id"] == "r1" })
+	if payload["peer"] != id || payload["final"] != true {
+		t.Fatalf("Lieferung falsch durchgereicht: %+v", payload)
+	}
+}
+
+func TestInProcessDeliverToLearn(t *testing.T) {
+	x, _ := inProcessExchange(t)
+	learn := &fakeLearnPeer{}
+	x.attachLearn(learn)
+
+	id, _, leave := x.Join()
+	defer leave()
+	rows := []historyexchange.Row{{Series: "role:pv", TS: 1000, Min: 1, Max: 1, Avg: 1, N: 1, U: "W"}}
+	if !x.Deliver(id, historyexchange.LearnPeerID, "r2", "1m", 0, rows, true) {
+		t.Fatal("Lieferung an die Lernfunktionen wurde abgelehnt")
+	}
+	learn.mu.Lock()
+	defer learn.mu.Unlock()
+	if len(learn.tiers) != 1 || learn.tiers[0] != "1m" || len(learn.delivers) != 1 || !learn.final {
+		t.Fatalf("Lernfunktionen haben falsch empfangen: tiers=%v rows=%d final=%v", learn.tiers, len(learn.delivers), learn.final)
 	}
 }
