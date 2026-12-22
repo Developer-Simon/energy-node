@@ -63,7 +63,26 @@ type Server struct {
 	subscribed   []string
 	clients      map[*client]struct{}
 	restartUntil time.Time
+	histories    map[string][]Sample
+	statistics   map[statKey][]StatRow
+	prefs        json.RawMessage
+	requests     map[string]int
 }
+
+// Sample is one recorded state of an entity, valid from At on.
+type Sample struct {
+	At    time.Time
+	State string
+}
+
+// StatRow is one statistics row of an entity for one period. Nil fields are
+// left out of the answer.
+type StatRow struct {
+	Start                  time.Time
+	Mean, Min, Max, Change *float64
+}
+
+type statKey struct{ id, period string }
 
 type client struct {
 	ws       *websocket.Conn
@@ -85,6 +104,11 @@ type command struct {
 	Service      string         `json:"service"`
 	Target       commandTarget  `json:"target"`
 	ServiceData  map[string]any `json:"service_data"`
+	StartTime    string         `json:"start_time"`
+	EndTime      string         `json:"end_time"`
+	StatisticIDs []string       `json:"statistic_ids"`
+	Period       string         `json:"period"`
+	Types        []string       `json:"types"`
 }
 
 type commandTarget struct {
@@ -96,13 +120,16 @@ var upgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return
 // New creates a fake Home Assistant with the given fixture.
 func New(f Fixture) *Server {
 	s := &Server{
-		areas:    append(make([]hasource.Area, 0, len(f.Areas)), f.Areas...),
-		devices:  append(make([]hasource.Device, 0, len(f.Devices)), f.Devices...),
-		entities: append(make([]hasource.Entity, 0, len(f.Entities)), f.Entities...),
-		states:   make(map[string]hasource.State, len(f.States)),
-		later:    f.Later,
-		tick:     1,
-		clients:  make(map[*client]struct{}),
+		areas:      append(make([]hasource.Area, 0, len(f.Areas)), f.Areas...),
+		devices:    append(make([]hasource.Device, 0, len(f.Devices)), f.Devices...),
+		entities:   append(make([]hasource.Entity, 0, len(f.Entities)), f.Entities...),
+		states:     make(map[string]hasource.State, len(f.States)),
+		later:      f.Later,
+		tick:       1,
+		clients:    make(map[*client]struct{}),
+		histories:  map[string][]Sample{},
+		statistics: map[statKey][]StatRow{},
+		requests:   map[string]int{},
 	}
 	for _, st := range f.States {
 		st = normalize(st)
@@ -225,7 +252,18 @@ func (s *Server) drop(c *client) {
 func (s *Server) handle(c *client, cmd command) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.requests[cmd.Type]++
 	switch cmd.Type {
+	case "history/history_during_period":
+		s.historyDuringPeriod(c, cmd)
+	case "recorder/statistics_during_period":
+		s.statisticsDuringPeriod(c, cmd)
+	case "energy/get_prefs":
+		if len(s.prefs) == 0 {
+			s.failure(c, cmd.ID, "not_found", "Energy preferences not set.")
+			return
+		}
+		s.result(c, cmd.ID, s.prefs)
 	case "config/area_registry/list":
 		s.result(c, cmd.ID, s.areas)
 	case "config/device_registry/list":
@@ -504,4 +542,158 @@ func (s *Server) Subscribed() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.subscribed...)
+}
+
+// SetHistory replaces the recorded states of an entity. The samples are kept
+// sorted by time.
+func (s *Server) SetHistory(entityID string, samples []Sample) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := append([]Sample(nil), samples...)
+	sort.SliceStable(cp, func(i, j int) bool { return cp[i].At.Before(cp[j].At) })
+	s.histories[entityID] = cp
+}
+
+// SetStatistics replaces the statistics rows of an entity for one period
+// ("5minute" or "hour"). The rows are kept sorted by start time.
+func (s *Server) SetStatistics(id, period string, rows []StatRow) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := append([]StatRow(nil), rows...)
+	sort.SliceStable(cp, func(i, j int) bool { return cp[i].Start.Before(cp[j].Start) })
+	s.statistics[statKey{id, period}] = cp
+}
+
+// SetEnergyPrefs sets the answer of energy/get_prefs. Without it the command
+// fails with not_found.
+func (s *Server) SetEnergyPrefs(raw json.RawMessage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prefs = append(json.RawMessage(nil), raw...)
+}
+
+// Requests returns how often the command of type typ has been received.
+func (s *Server) Requests(typ string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requests[typ]
+}
+
+// failure answers a command with success false. Must be called with Server.mu held.
+func (s *Server) failure(c *client, id int, code, message string) {
+	s.sendTo(c, map[string]any{
+		"id":      id,
+		"type":    "result",
+		"success": false,
+		"error":   map[string]any{"code": code, "message": message},
+	})
+}
+
+// window parses start_time and end_time. It answers invalid_format and
+// returns false when one of them is not an RFC 3339 time.
+func (s *Server) window(c *client, cmd command) (from, to time.Time, ok bool) {
+	from, errFrom := time.Parse(time.RFC3339Nano, cmd.StartTime)
+	to, errTo := time.Parse(time.RFC3339Nano, cmd.EndTime)
+	if errFrom != nil || errTo != nil {
+		s.failure(c, cmd.ID, "invalid_format", "start_time and end_time must be RFC 3339 times.")
+		return time.Time{}, time.Time{}, false
+	}
+	return from, to, true
+}
+
+func historyRow(state string, at time.Time) map[string]any {
+	sec := float64(at.UnixNano()) / 1e9
+	return map[string]any{"s": state, "lu": sec, "lc": sec}
+}
+
+// historyDuringPeriod answers history/history_during_period for [start, end).
+// When an earlier sample exists, the state valid at start comes first and
+// carries the start time, unless a sample already sits exactly at start.
+// Must be called with Server.mu held.
+func (s *Server) historyDuringPeriod(c *client, cmd command) {
+	from, to, ok := s.window(c, cmd)
+	if !ok {
+		return
+	}
+	out := map[string][]map[string]any{}
+	for _, id := range cmd.EntityIDs {
+		var before *Sample
+		var inWindow []Sample
+		for i, sm := range s.histories[id] {
+			if sm.At.Before(from) {
+				before = &s.histories[id][i]
+				continue
+			}
+			if !sm.At.Before(to) {
+				break
+			}
+			inWindow = append(inWindow, sm)
+		}
+		var rows []map[string]any
+		if before != nil && (len(inWindow) == 0 || !inWindow[0].At.Equal(from)) {
+			rows = append(rows, historyRow(before.State, from))
+		}
+		for _, sm := range inWindow {
+			rows = append(rows, historyRow(sm.State, sm.At))
+		}
+		if len(rows) > 0 {
+			out[id] = rows
+		}
+	}
+	s.result(c, cmd.ID, out)
+}
+
+// periodWidth returns the length of one statistics period.
+func periodWidth(period string) (time.Duration, bool) {
+	switch period {
+	case "5minute":
+		return 5 * time.Minute, true
+	case "hour":
+		return time.Hour, true
+	}
+	return 0, false
+}
+
+// statisticsDuringPeriod answers recorder/statistics_during_period for the
+// rows that start within [start, end). An empty types list returns all types.
+// Must be called with Server.mu held.
+func (s *Server) statisticsDuringPeriod(c *client, cmd command) {
+	from, to, ok := s.window(c, cmd)
+	if !ok {
+		return
+	}
+	width, ok := periodWidth(cmd.Period)
+	if !ok {
+		s.failure(c, cmd.ID, "invalid_format", "Unsupported period.")
+		return
+	}
+	wanted := map[string]bool{}
+	for _, typ := range cmd.Types {
+		wanted[typ] = true
+	}
+	keep := func(typ string) bool { return len(wanted) == 0 || wanted[typ] }
+
+	out := map[string][]map[string]any{}
+	for _, id := range cmd.StatisticIDs {
+		var rows []map[string]any
+		for _, r := range s.statistics[statKey{id, cmd.Period}] {
+			if r.Start.Before(from) || !r.Start.Before(to) {
+				continue
+			}
+			row := map[string]any{
+				"start": r.Start.UnixMilli(),
+				"end":   r.Start.Add(width).UnixMilli(),
+			}
+			for typ, v := range map[string]*float64{"mean": r.Mean, "min": r.Min, "max": r.Max, "change": r.Change} {
+				if v != nil && keep(typ) {
+					row[typ] = *v
+				}
+			}
+			rows = append(rows, row)
+		}
+		if len(rows) > 0 {
+			out[id] = rows
+		}
+	}
+	s.result(c, cmd.ID, out)
 }
