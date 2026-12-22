@@ -21,6 +21,16 @@ With MQTT as the device source, data flows towards Energy Node only.
 
 New installations read the devices directly from Home Assistant. Existing installations stay on MQTT until you switch them over, see [Switching from MQTT to Home Assistant](#switching-from-mqtt-to-home-assistant). Mosquitto is only needed for the exchange connection with other Energy Node systems.
 
+## History and statistics
+
+Energy Node fills its history and energy statistics from Home Assistant. It reads the recorded states of your power sensors and the energy counters of the Home Assistant energy dashboard. You do not need the Energy Node companion for this.
+
+Where Energy Node has measured a value itself, its own measurement counts first. Home Assistant only fills the hours that Energy Node has no measurement for. The statistics show how many hours came from each source.
+
+The counters come from the energy dashboard in Home Assistant. Set up the energy dashboard there, and Energy Node uses the same solar, grid and battery counters.
+
+The first fill runs in the background after the start. It can take a while and adds some load to Home Assistant until it is done.
+
 ## Switching from MQTT to Home Assistant
 
 Installations that still read the devices over MQTT get an offer to switch to Home Assistant. The offer is on the Home Assistant page in Settings. Installations that already read from Home Assistant do not see it. If the Mosquitto add-on is missing, the page says so, because no devices arrive without a broker.
