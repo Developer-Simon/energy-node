@@ -5599,6 +5599,11 @@ func TestEnergyStatsRecordingWithHASource(t *testing.T) {
 	if text := catalog["settings.history.energy_stats.note"]; text == "" || strings.Contains(pi, catalog[noteHA]) || !strings.Contains(pi, text) {
 		t.Error("pi: Hinweis zur Energiestatistik falsch")
 	}
+	// Minute recording: with Home Assistant, pause is what auto does anyway.
+	const minutePause = `name="learning-minutes-mode" value="pause_with_companion"`
+	if strings.Contains(withHA, minutePause) || !strings.Contains(pi, minutePause) {
+		t.Error("Option Pausieren der Minutenwerte: nur ohne ha_source erwartet")
+	}
 }
 
 // The Home Assistant page names both uses with their own texts when the

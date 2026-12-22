@@ -268,9 +268,9 @@
       </div>
       <span class="setting-row-label" id="lbl-learning-minutes-mode">{{t "settings.learning.minutes.toggle"}}</span>
       <div class="learn-radio-group" role="radiogroup" aria-labelledby="lbl-learning-minutes-mode">
-        <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': learningMinutesMode === 'auto' }">
+        <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': learningMinutesMode === 'auto'{{if index .Has "ha_source"}} || learningMinutesMode === 'pause_with_companion'{{end}} }">
           <label class="learn-radio-label">
-            <input class="visually-hidden" type="radio" name="learning-minutes-mode" value="auto" x-bind:checked="learningMinutesMode === 'auto'" x-on:change="learningMinutesMode = 'auto'" x-bind:disabled="!canEditSetup">
+            <input class="visually-hidden" type="radio" name="learning-minutes-mode" value="auto" x-bind:checked="learningMinutesMode === 'auto'{{if index .Has "ha_source"}} || learningMinutesMode === 'pause_with_companion'{{end}}" x-on:change="learningMinutesMode = 'auto'" x-bind:disabled="!canEditSetup">
             <span class="learn-radio-dot" aria-hidden="true"></span>
             <span class="learn-pick-text"><span>{{t "settings.learning.minutes.mode.auto"}}</span><small x-text="minutesAutoHint"></small></span>
           </label>
@@ -282,14 +282,14 @@
             <span class="learn-pick-text"><span>{{t "settings.learning.minutes.mode.always"}}</span></span>
           </label>
         </div>
-        <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': learningMinutesMode === 'pause_with_companion', 'is-unavailable': !minutesMeta.companion }">
+        {{if not (index .Has "ha_source")}}<div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': learningMinutesMode === 'pause_with_companion', 'is-unavailable': !minutesMeta.companion }">
           <label class="learn-radio-label">
             <input class="visually-hidden" type="radio" name="learning-minutes-mode" value="pause_with_companion" x-bind:checked="learningMinutesMode === 'pause_with_companion'" x-on:change="learningMinutesMode = 'pause_with_companion'" x-bind:disabled="!canEditSetup || !minutesMeta.companion">
             <span class="learn-radio-dot" aria-hidden="true"></span>
             <span class="learn-pick-text"><span>{{t "settings.learning.minutes.mode.pause"}}</span><small x-show="!minutesMeta.companion">{{t "settings.learning.minutes.mode.pause_unavailable"}}</small></span>
           </label>
           <button type="button" class="learn-link" x-show="!minutesMeta.companion" x-on:click="activeSettingsPage = 'homeassistant'">{{t "settings.learning.minutes.mode.pause_connect"}}</button>
-        </div>
+        </div>{{end}}
         <div class="learn-pick-row learn-radio-row" x-bind:class="{ 'is-checked': learningMinutesMode === 'off' }">
           <label class="learn-radio-label">
             <input class="visually-hidden" type="radio" name="learning-minutes-mode" value="off" x-bind:checked="learningMinutesMode === 'off'" x-on:change="learningMinutesMode = 'off'; switchedOff('minutes_drive', false)" x-bind:disabled="!canEditSetup">
