@@ -1,0 +1,26 @@
+{
+  "assignments": {
+    "ha/reg0001": {
+      "role": "pv"
+    },
+    "ha/reg0019": {
+      "role": "grid"
+    },
+    "ha/reg0014": {
+      "role": "battery"
+    },
+    "ha/reg0013": {
+      "role": "battery_soc",
+      "capacity_kwh": 10
+    },
+    "ha/reg0007": {
+      "role": "wallbox"
+    },
+    "ha/reg0028": {
+      "role": "heat_pump"
+    }
+  },
+  "categories": {},
+  "groups": {},
+  "chains": {}
+}

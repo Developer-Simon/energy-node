@@ -121,6 +121,7 @@ gruppen_fuer() {
 setze_grundstand() {
   FIXTURE=""
   SEED_DATA=""
+  SEED_ENERGY=""
   DEVICE_SOURCES=()
   SIMULATE=0
   HTTPS=0
@@ -179,6 +180,7 @@ konfiguriere_ha_quelle() {
   setze_demo_quellen
   FORM=addon
   DEVICE_SOURCE=ha
+  SEED_ENERGY="$FIXTURES/seed/ha/energy.json"
   AUTOMATION=1
   FAKE_HA_PORT="$HA_SMOKE_PORT"
   HISTORY_DAYS=3

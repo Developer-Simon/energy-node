@@ -200,6 +200,10 @@ else
     "$FIXTURES/devices/demo"
   )
 fi
+# Startet die Quelle ha, tragen die Energie-Zuordnungen die Kennungen ha/<Registry-ID>.
+if [[ "$SOURCE" == ha ]]; then
+  SEED_ENERGY="$FIXTURES/seed/ha/energy.json"
+fi
 if (( ${#EXTRA_DEVICES[@]} > 0 )); then
   DEVICE_SOURCES+=("${EXTRA_DEVICES[@]}")
 fi
