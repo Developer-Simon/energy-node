@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.7-pre.28 (2026-12-07)
+## v0.12.7-pre.29 (2026-12-07)
 
 ### Features
 
@@ -22,11 +22,28 @@
 - **dashboard:** save energy, MQTT, performance and backup from the save bar (#364) (2db7cb5)
 - **dashboard:** give Home Assistant its own settings page (#365) (5feb0b5)
 - **dashboard:** read devices from Home Assistant in the add-on (#366) (2ef6922)
+- **automation:** switch Home Assistant devices from rules (#367) (79d9bf2)
+- **dashboard:** read the Home Assistant registries once and know the unique_id (ef3ca39)
+- **dashboard:** map MQTT entities and devices to Home Assistant (5e63929)
+- **dashboard:** rewrite device references from MQTT to Home Assistant (c9bd1e3)
+- **dashboard:** rewrite chain tolerances and learned device references (aaae402)
+- **dashboard:** rewrite automation rules for Home Assistant (3cae0a6)
+- **dashboard:** rewrite a staged backup for the switch to Home Assistant (3eabb95)
+- **dashboard:** keep the state of the switch to Home Assistant (ead4894)
+- **dashboard:** settle a switch of the device source after the restart (9ab26f9)
+- **dashboard:** add the texts of the switch to Home Assistant (73a5ef9)
+- **dashboard:** offer the switch from MQTT to Home Assistant in the add-on (c792999)
+- **dashboard:** check and preview the switch to Home Assistant (48b85f0)
+- **dashboard:** switch to Home Assistant and back through the restore path (b1b66f3)
+- **dashboard:** show a hint while the switch to Home Assistant is offered (189f4f8)
+- **dashboard:** offer the switch to Home Assistant on its settings page (3ef11c3)
+- **dashboard:** model the switch steps and preview areas (5fe0939)
+- **dashboard:** guide the switch to Home Assistant in the device dialog (66b66aa)
+- **dashboard:** switch the add-on from MQTT to Home Assistant (#368)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **automation:** map Home Assistant states and commands from the shared cases (0cdfd60)
 - **dashboard:** share the Home Assistant selection with the automations (9110b31)
 - **dashboard:** offer the new name when Home Assistant renames an entity (5a174c0)
-- **automation:** switch Home Assistant devices from rules (#367)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** add the device_source setting and the ha_source feature (dcb36d2)
 - **dashboard:** map Home Assistant entities to registry entries with shared test cases (a150bf1)
 - **dashboard:** store the Home Assistant device selection (2238b23)
@@ -142,6 +159,12 @@
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
 - **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
+- **dashboard:** deselect ignored devices in the HA mapping (eed2675)
+- **dashboard:** handle json keys, regulator fallback and binary sensors in the rule rewrite (c530e4c)
+- **dashboard:** block a switch without a successful check and watch the switch back (abaa6f7)
+- **dashboard:** load the switch dialog on MQTT and rewrite compressed day profiles (f60e040)
+- **dashboard:** show that the preview rows of the switch can be opened (f836768)
+- **webui:** explain the history row of the switch preview (b9b0249)
 - **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
@@ -245,6 +268,8 @@
 
 ### Tests
 
+- **dashboard:** know the marker file of the source switch (613b33b)
+- **smoke:** check the switch from MQTT to Home Assistant (98fd995)
 - **smoke:** run the automations against the fake Home Assistant (ec8a0aa)
 - **dashboard:** add a fake Home Assistant websocket server (c69130e)
 - **dashboard:** make the fake Home Assistant restart deterministic (9e2944e)
@@ -281,6 +306,7 @@
 
 ### Chores
 
+- **webui:** bump the cache marks of the switch assets (9c18795)
 - **dashboard:** bump the cache mark of dashboard.js (5a4e24b)
 - **dashboard:** bump the cache marks of the changed assets (65a785c)
 - **dashboard:** bump cache-bust marks for the save bar pages (8e888ad)
