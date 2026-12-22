@@ -76,3 +76,71 @@ func TestSourceAtWithoutDataIsNone(t *testing.T) {
 		t.Fatalf("%q %v", source, err)
 	}
 }
+
+func TestFillHAKeepsCoveredHour(t *testing.T) {
+	h := hourAt("2026-10-05T10:00:00Z")
+	m := NewMonth(h)
+	m.AddOwn(h, map[string]float64{"pv": 0.4}, 3300)
+	i, _ := m.Index(h)
+	if m.FillHA(h, "pv", 0.9) {
+		t.Fatal("eigene Stunde mit 3300 s wurde ersetzt")
+	}
+	if m.FillHA(h, "load", 0.2) {
+		t.Fatal("neue Rolle in gedeckter Stunde wurde ergaenzt")
+	}
+	if _, ok := m.Roles["load"]; ok {
+		t.Fatal("Rolle load in gedeckter Stunde angelegt")
+	}
+	if m.Roles["pv"].KWh[i] != 0.4 || m.Roles["pv"].Source[i] != SourceOwn {
+		t.Fatalf("pv = %v, Quelle %q", m.Roles["pv"].KWh[i], m.Roles["pv"].Source[i])
+	}
+}
+
+func TestFillHAReplacesShortHour(t *testing.T) {
+	h := hourAt("2026-10-05T10:00:00Z")
+	m := NewMonth(h)
+	m.AddOwn(h, map[string]float64{"pv": 0.4}, 1200)
+	if !m.FillHA(h, "pv", 0.9) {
+		t.Fatal("kurze eigene Stunde blieb stehen")
+	}
+	i, _ := m.Index(h)
+	if m.Roles["pv"].KWh[i] != 0.9 || m.Roles["pv"].Source[i] != SourceHA {
+		t.Fatalf("pv = %v, Quelle %q", m.Roles["pv"].KWh[i], m.Roles["pv"].Source[i])
+	}
+}
+
+func TestFillHAFillsEmptyHour(t *testing.T) {
+	h := hourAt("2026-10-05T10:00:00Z")
+	m := NewMonth(h)
+	if !m.FillHA(h, "pv", 0.7) {
+		t.Fatal("leere Stunde wurde nicht gefuellt")
+	}
+	i, _ := m.Index(h)
+	if m.Roles["pv"].KWh[i] != 0.7 || m.Roles["pv"].Source[i] != SourceHA {
+		t.Fatalf("pv = %v, Quelle %q", m.Roles["pv"].KWh[i], m.Roles["pv"].Source[i])
+	}
+}
+
+func TestFillHASameValueWritesNothing(t *testing.T) {
+	store := NewStore(t.TempDir())
+	h := hourAt("2026-10-05T10:00:00Z")
+	if err := store.FillHA([]HARecord{{Hour: h, Role: "pv", KWh: 0.5}}); err != nil {
+		t.Fatal(err)
+	}
+	before := store.Revision()
+	if err := store.FillHA([]HARecord{{Hour: h, Role: "pv", KWh: 0.5}}); err != nil {
+		t.Fatal(err)
+	}
+	if store.Revision() != before {
+		t.Fatalf("Revision %d, vorher %d", store.Revision(), before)
+	}
+}
+
+func TestServiceReportsBackfill(t *testing.T) {
+	store := NewStore(t.TempDir())
+	svc := &Service{Store: store, Location: time.UTC, Backfill: func() SyncStatus { return SyncStatus{Connected: true, MissingDays: 4} }}
+	resp, err := svc.Stats("day", "")
+	if err != nil || resp.Companion == nil || resp.Companion.MissingDays != 4 || !resp.Companion.Connected {
+		t.Fatalf("Companion = %+v, err %v", resp.Companion, err)
+	}
+}

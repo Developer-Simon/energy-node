@@ -120,11 +120,29 @@ func (m *Month) AddSubstituted(hour time.Time, seconds int32) bool {
 	return m.Substituted[i] != before
 }
 
+// MinOwnCoverage ist die Deckung in Sekunden, ab der eine eigene Stunde gilt.
+// Darunter ersetzt der Wert aus Home Assistant die Stunde.
+const MinOwnCoverage int32 = 3000
+
 // SetHA setzt den Wert aus Home Assistant und ersetzt dabei eine eigene
 // Messung. Wird in Teil 2 (Companion) beschrieben.
 func (m *Month) SetHA(hour time.Time, role string, kwh float64) bool {
+	return m.putHA(hour, role, kwh, false)
+}
+
+// FillHA setzt den Wert aus Home Assistant nur, wenn die eigene Messung die
+// Stunde nicht deckt (Covered unter MinOwnCoverage). Eine gedeckte Stunde
+// bleibt unberuehrt, auch fuer Rollen, die dort noch fehlen.
+func (m *Month) FillHA(hour time.Time, role string, kwh float64) bool {
+	return m.putHA(hour, role, kwh, true)
+}
+
+func (m *Month) putHA(hour time.Time, role string, kwh float64, onlyGaps bool) bool {
 	i, ok := m.Index(hour)
 	if !ok {
+		return false
+	}
+	if onlyGaps && m.Covered[i] >= MinOwnCoverage {
 		return false
 	}
 	s := m.series(role)
