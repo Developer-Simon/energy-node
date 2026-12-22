@@ -483,3 +483,117 @@ func TestDropsOldAndOverflow(t *testing.T) {
 		}
 	}
 }
+
+// fakeClock ist eine Uhr, die der Test vorstellt.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *fakeClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+// gate lässt Aufrufe scheitern, solange open false ist.
+type gate struct {
+	*hasource.Conn
+	mu       sync.Mutex
+	open     bool
+	attempts int
+}
+
+func (g *gate) Call(ctx context.Context, msg map[string]any, out any) error {
+	g.mu.Lock()
+	g.attempts++
+	open := g.open
+	g.mu.Unlock()
+	if !open {
+		return errors.New("timeout")
+	}
+	return g.Conn.Call(ctx, msg, out)
+}
+
+func (g *gate) setOpen() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.open = true
+}
+
+func (g *gate) count() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.attempts
+}
+
+func TestExpiredNotificationDroppedBetweenRetries(t *testing.T) {
+	clock := &fakeClock{t: at.Add(time.Minute)}
+	fake := hafake.New(hafake.Fixture{})
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	url := "ws" + strings.TrimPrefix(srv.URL, "http")
+
+	n := hanotify.New(hanotify.Options{
+		Now:         clock.Now,
+		Location:    loc,
+		CallTimeout: 2 * time.Second,
+		RetryDelay:  10 * time.Millisecond,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		n.Run(ctx)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+
+	dctx, dcancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer dcancel()
+	real, err := hasource.Dial(dctx, url, hafake.Token)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { _ = real.Close() })
+	g := &gate{Conn: real}
+	n.Attach(g)
+
+	n.Notify(note("old"))
+	waitFor(t, "failed attempts on the old message", func() bool { return g.count() >= 2 })
+
+	clock.Advance(61 * time.Minute)
+	g.setOpen()
+	fresh := note("new")
+	fresh.At = float64(clock.Now().Add(-time.Minute).Unix())
+	n.Notify(fresh)
+
+	waitFor(t, "new event", func() bool {
+		for _, e := range events(fake) {
+			if str(e.Data["id"]) == "new" {
+				return true
+			}
+		}
+		return false
+	})
+	time.Sleep(100 * time.Millisecond)
+	for _, e := range events(fake) {
+		if str(e.Data["id"]) == "old" {
+			t.Errorf("expired notification was sent between retries")
+		}
+	}
+	if n := len(events(fake)); n != 1 {
+		t.Errorf("events = %d, want 1", n)
+	}
+	if n := len(bells(fake)); n != 1 {
+		t.Errorf("bells = %d, want 1", n)
+	}
+}

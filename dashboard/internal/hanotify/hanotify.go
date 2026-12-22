@@ -264,11 +264,26 @@ func (n *Notifier) onNotes(conn Conn, raw json.RawMessage, current chan<- struct
 // Verbindung endet oder ersetzt wird, bevor der Schritt bestätigt ist.
 func (n *Notifier) deliver(ctx context.Context, conn Conn, e *entry, sw <-chan struct{}, logged map[string]bool) bool {
 	for !e.bell || !e.event {
+		// Vor jedem Senden: abgelaufene oder überzählige Meldungen fallen weg.
+		n.mu.Lock()
+		n.trimLocked()
+		inQueue := false
+		for _, x := range n.queue {
+			if x == e {
+				inQueue = true
+				break
+			}
+		}
+		if inQueue && !e.bell {
+			e.count = n.counts[notificationID(e.n)] + 1
+		}
+		n.mu.Unlock()
+		if !inQueue {
+			return true
+		}
+
 		var err error
 		if !e.bell {
-			n.mu.Lock()
-			e.count = n.counts[notificationID(e.n)] + 1
-			n.mu.Unlock()
 			err = n.call(ctx, conn, n.bellMsg(e))
 		} else {
 			err = n.call(ctx, conn, n.eventMsg(e))
