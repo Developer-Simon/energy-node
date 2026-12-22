@@ -29,6 +29,7 @@ type fakeExchange struct {
 	leaves   int
 	onJoin   func()
 	offers   int
+	last     historyexchange.Coverage
 	delivers []fakeDeliver
 }
 
@@ -68,6 +69,7 @@ func (f *fakeExchange) Offer(from, label string, browsers, learn historyexchange
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.offers++
+	f.last = browsers
 }
 
 func (f *fakeExchange) Deliver(from, to, reqID, tier string, seq int, rows []historyexchange.Row, final bool) bool {
@@ -370,4 +372,32 @@ func (s *Service) covSize() int {
 	s.cov.mu.Lock()
 	defer s.cov.mu.Unlock()
 	return len(s.cov.browsers)
+}
+
+// A browser that joins after the announced series changed must not get the
+// cached offer of before.
+func TestPeerJoinedRefreshesStaleOffer(t *testing.T) {
+	fake := hafake.New(hafake.Fixture{})
+	base := seriesNow.Add(-2 * time.Hour)
+	var samples []hafake.Sample
+	for i := 0; i < 100; i++ {
+		samples = append(samples, hafake.Sample{At: base.Add(time.Duration(i) * time.Minute), State: "500"})
+	}
+	fake.SetHistory("sensor.pv", samples)
+	ex := &fakeExchange{}
+	devs := &serviceDevices{devices: []registry.DeviceView{seriesDevice("ha/pv", "pv", "W")}}
+	startService(t, fake, ex, devs, time.Hour)
+	waitUntil(t, "first offer", func() bool { _, _, n := ex.counts(); return n == 1 })
+
+	ex.mu.Lock()
+	ex.series = []historyexchange.Series{{ID: "role:pv", Unit: "W"}}
+	ch := ex.current
+	ex.mu.Unlock()
+	ch <- historyexchange.Message{Event: "peer-joined"}
+	waitUntil(t, "offer with role:pv", func() bool {
+		ex.mu.Lock()
+		defer ex.mu.Unlock()
+		_, ok := ex.last["1m"]["role:pv"]
+		return ok
+	})
 }

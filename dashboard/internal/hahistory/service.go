@@ -3,6 +3,7 @@ package hahistory
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -186,6 +187,7 @@ type session struct {
 	browsers historyexchange.Coverage
 	learn    historyexchange.Coverage
 	cached   bool
+	series   []historyexchange.Series // announced at the last offer
 
 	// restart asks the filler to run the backfill again with a new view.
 	restart chan struct{}
@@ -310,8 +312,12 @@ func (x *session) work(ctx context.Context, q *queue) {
 func (x *session) handle(ctx context.Context, msg historyexchange.Message) {
 	switch msg.Event {
 	case "peer-joined":
-		if x.cached {
+		// A new browser gets the cached offer, unless the devices or the
+		// announced series changed since, then it would wait for the ticker.
+		if x.cached && x.s.buildView().Fingerprint() == x.fp && slices.Equal(x.ex.Series(), x.series) {
 			x.ex.Offer(x.id, offerLabel, x.browsers, x.learn)
+		} else {
+			x.offer(ctx)
 		}
 	case "request":
 		x.answer(ctx, msg.Data)
@@ -334,14 +340,15 @@ func (x *session) offer(ctx context.Context) {
 		default:
 		}
 	}
-	browsers, learn, err := x.s.cov.Refresh(ctx, x.reader, x.ex.Series())
+	series := x.ex.Series()
+	browsers, learn, err := x.s.cov.Refresh(ctx, x.reader, series)
 	if err != nil {
 		if ctx.Err() == nil {
 			x.s.opts.Logf("hahistory: Deckung: %v", err)
 		}
 		return
 	}
-	x.browsers, x.learn, x.cached = browsers, learn, true
+	x.browsers, x.learn, x.cached, x.series = browsers, learn, true, series
 	x.ex.Offer(x.id, offerLabel, browsers, learn)
 }
 
