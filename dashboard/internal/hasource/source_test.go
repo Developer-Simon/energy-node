@@ -497,3 +497,20 @@ func TestSelectionPayloadSorted(t *testing.T) {
 		t.Fatalf("SelectionPayload sorted its argument in place")
 	}
 }
+
+func TestSourceEntityIDFor(t *testing.T) {
+	h := startHarness(t, sourceFixture())
+	h.waitConnected()
+	h.apply(map[string]haselect.Decision{"zaehler": {State: haselect.StateTaken}})
+	h.waitFor("zaehler power registered", func() bool { return h.registered("ha/zaehler_power") })
+
+	if id, ok := h.src.EntityIDFor("ha/zaehler_power"); !ok || id != "sensor.zaehler_leistung" {
+		t.Fatalf("EntityIDFor(ha/zaehler_power) = %q %v, want sensor.zaehler_leistung true", id, ok)
+	}
+	if _, ok := h.src.EntityIDFor("ha/wp_sperre"); ok {
+		t.Fatalf("untaken entity has an entity_id")
+	}
+	if _, ok := h.src.EntityIDFor("mqtt/zaehler_power"); ok {
+		t.Fatalf("foreign address has an entity_id")
+	}
+}

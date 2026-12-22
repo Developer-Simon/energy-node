@@ -63,16 +63,17 @@ type Source struct {
 	opts   Options
 	resync chan struct{} // buffered 1, Resync signals without blocking
 
-	mu       sync.Mutex
-	started  bool
-	status   Status
-	conn     *Conn
-	snap     Snapshot
-	stateObs func([]registry.StateChange)
-	discObs  func(registry.Discovery)
-	selObs   func([]string)
-	taken    []string // entity_ids of the last reconcile, sorted
-	hasTaken bool     // false until the first reconcile
+	mu        sync.Mutex
+	started   bool
+	status    Status
+	conn      *Conn
+	snap      Snapshot
+	stateObs  func([]registry.StateChange)
+	discObs   func(registry.Discovery)
+	selObs    func([]string)
+	taken     []string          // entity_ids of the last reconcile, sorted
+	entityIDs map[string]string // registry ID -> entity_id of the registered entities
+	hasTaken  bool              // false until the first reconcile
 }
 
 // New creates a Source. Nothing is connected until Start.
@@ -90,9 +91,10 @@ func New(o Options) *Source {
 		o.ResyncDelay = defaultResyncDelay
 	}
 	return &Source{
-		opts:   o,
-		resync: make(chan struct{}, 1),
-		snap:   Snapshot{States: map[string]State{}},
+		opts:      o,
+		resync:    make(chan struct{}, 1),
+		snap:      Snapshot{States: map[string]State{}},
+		entityIDs: map[string]string{},
 	}
 }
 
@@ -478,15 +480,32 @@ func (s *Source) removeUnwanted(keep map[string]bool) {
 			}
 		}
 	}
+	s.mu.Lock()
+	for uniqueID := range s.entityIDs {
+		if !keep[uniqueID] {
+			delete(s.entityIDs, uniqueID)
+		}
+	}
+	s.mu.Unlock()
+}
+
+// EntityIDFor returns the entity_id behind a registry ID ("ha/<id>") as of the
+// last registration. Entities that are not registered have no entity_id.
+func (s *Source) EntityIDFor(uniqueID string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entityID, ok := s.entityIDs[uniqueID]
+	return entityID, ok
 }
 
 // register puts one entity into the registry and reports it to the discovery
 // observer, as the MQTT client does for each discovery message.
 func (s *Source) register(d registry.Discovery) {
-	s.opts.Registry.UpsertEntity(d)
 	s.mu.Lock()
+	s.entityIDs[d.Entity.UniqueID] = d.Entity.ObjectID
 	observer := s.discObs
 	s.mu.Unlock()
+	s.opts.Registry.UpsertEntity(d)
 	if observer != nil {
 		observer(d)
 	}
