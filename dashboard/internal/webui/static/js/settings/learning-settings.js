@@ -279,6 +279,12 @@
       return this.minutesMeta.companion && !this.minutesDriveConfigured ? 'pause_with_companion' : 'always';
     },
 
+    // Zurueck auf den Modus, den auto ohnehin ergibt, ist keine Aenderung.
+    pickMinutesMode(mode) {
+      const saved = this.savedPayload && this.savedPayload.learning_minutes_mode;
+      this.learningMinutesMode = saved === 'auto' && mode === this.minutesModeOf('auto') ? 'auto' : mode;
+    },
+
     get minutesMeta() {
       return (this.status && this.status.minutes) || {};
     },

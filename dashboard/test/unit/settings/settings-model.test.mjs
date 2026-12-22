@@ -182,3 +182,10 @@ test('every catalog key named in the model exists in de and en', () => {
     assert.ok(key in en, `${key} missing in en`);
   }
 });
+
+test('the minute mode auto is never named as the old value', () => {
+  const M = loadModel();
+  const [change] = M.changes(base(), {...base(), learning_minutes_mode: 'off'});
+  assert.equal(change.key, 'learning_minutes_mode');
+  assert.equal(change.from, undefined);
+});

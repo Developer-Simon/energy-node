@@ -1,4 +1,6 @@
 version,date,asset,v,note
+v0.12.7-pre.30,2026-12-22,js/settings/learning-settings.js,7,
+v0.12.7-pre.30,2026-12-22,js/settings/settings-model.js,2,
 v0.12.7-pre.30,2026-12-22,js/settings/settings.page.js,51,
 v0.12.7-pre.29,2026-12-22,css/ha-select.css,2,
 v0.12.7-pre.29,2026-12-22,css/settings-controls.css,25,

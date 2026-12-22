@@ -184,7 +184,7 @@ func TestOverviewDoesNotLoadManagerAssetsInitially(t *testing.T) {
 	}
 	for path, script := range map[string]string{
 		"history-panel":  "/static/js-deps/apexcharts.min.js,/static/js-deps/flatpickr.min.js?v=1,/static/js-deps/flatpickr-l10n-de.js?v=1,/static/js/history/history-export.js?v=3,/static/js/energy/energy-model.js?v=5,/static/js/history/history-chart.js?v=5,/static/js/history/history.js?v=21",
-		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=6,/static/js/shared/settings-field.js?v=1,/static/js/shared/save-bar.js?v=1,/static/js/settings/settings-model.js?v=1,/static/js/settings/settings.page.js?v=51",
+		"settings-panel": "/static/js-deps/choices.min.js,/static/js/shared/revisions.js?v=4,/static/js/shared/schema-form.js?v=3,/static/js/settings/settings-masonry.js?v=2,/static/js/shared/device-picker.js?v=2,/static/js/settings/learning-settings.js?v=7,/static/js/shared/settings-field.js?v=1,/static/js/shared/save-bar.js?v=1,/static/js/settings/settings-model.js?v=2,/static/js/settings/settings.page.js?v=51",
 	} {
 		if !strings.Contains(body, `id="`+path+`"`) {
 			t.Fatalf("page is missing %s", path)

@@ -146,7 +146,9 @@
       if (field.kind === 'count' && (saved[field.key] || []).length === (current[field.key] || []).length) {
         change.to = t('save_bar.changed');
       } else {
-        change.from = shownText(field, saved[field.key]);
+        // The minute fields have no radio for "auto", so it is not named.
+        const hidden = field.key.startsWith('learning_minutes_') && saved[field.key] === 'auto';
+        if (!hidden) change.from = shownText(field, saved[field.key]);
         change.to = shownText(field, current[field.key]);
       }
       out.push(change);

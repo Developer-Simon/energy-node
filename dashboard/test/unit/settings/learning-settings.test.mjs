@@ -460,3 +460,16 @@ test('minutesModeOf zeigt bei auto den aufgeloesten Modus, ausdrueckliche Werte 
   await unpaired.page.load();
   assert.equal(unpaired.page.minutesModeOf('auto'), 'always');
 });
+
+test('pickMinutesMode geht auf auto zurueck, wenn die Wahl dem aufgeloesten Modus entspricht', async () => {
+  const {page} = createPage({ routes: minutesRoutes(minutesStatus({ companion: true, drive_configured: false })) });
+  await page.load();
+  page.savedPayload = {learning_minutes_mode: 'auto'};
+  page.pickMinutesMode('always');
+  assert.equal(page.learningMinutesMode, 'always');
+  page.pickMinutesMode('pause_with_companion');
+  assert.equal(page.learningMinutesMode, 'auto');
+  page.savedPayload = {learning_minutes_mode: 'always'};
+  page.pickMinutesMode('pause_with_companion');
+  assert.equal(page.learningMinutesMode, 'pause_with_companion');
+});

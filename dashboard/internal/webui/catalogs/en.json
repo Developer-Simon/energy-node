@@ -5070,6 +5070,7 @@
   "settings.learning.minutes.reconcile_note": "After a restart, and for the time before its own recording, the node fetches gaps from Home Assistant when needed. These values are not stored.",
   "settings.learning.minutes.toggle": "Record minute values",
   "settings.learning.minutes.toggle_note": "The node remembers power and balance for every minute. This lets it learn more precisely and catch up on missed minutes after a restart.",
+  "settings.learning.minutes.toggle_note_ha": "Home Assistant keeps the minute values itself and so replaces the node’s own recording. The node reads them there when it learns. With “Always” it also records them itself.",
   "settings.learning.minutes.usage": "Uses {size}, writes {mb} MB a day",
   "settings.learning.minutes.where": "Where minute values are kept",
   "settings.learning.new.body_fresh": "The node learns from your devices from the start.",

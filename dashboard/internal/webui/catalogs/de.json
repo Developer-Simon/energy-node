@@ -5070,6 +5070,7 @@
   "settings.learning.minutes.reconcile_note": "Lücken nach einem Neustart und die Zeit vor der eigenen Aufzeichnung holt die Node bei Bedarf aus Home Assistant. Diese Werte werden nicht gespeichert.",
   "settings.learning.minutes.toggle": "Minutenwerte aufzeichnen",
   "settings.learning.minutes.toggle_note": "Die Node merkt sich Leistungen und Bilanz je Minute. So lernt sie genauer und holt nach einem Neustart verpasste Minuten nach.",
+  "settings.learning.minutes.toggle_note_ha": "Home Assistant führt die Minutenwerte selbst und ersetzt damit die eigene Aufzeichnung. Die Node liest sie dort, wenn sie lernt. Mit „Immer“ zeichnet sie zusätzlich selbst auf.",
   "settings.learning.minutes.usage": "Belegt {size}, schreibt {mb} MB am Tag",
   "settings.learning.minutes.where": "Ort der Minutenwerte",
   "settings.learning.new.body_fresh": "Die Node lernt von Anfang an aus deinen Geräten.",
