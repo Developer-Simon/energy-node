@@ -39,6 +39,7 @@ func NewView(devices []registry.DeviceView, resolver *energy.Resolver, entityID 
 	model := resolver.Model()
 	view := View{resolver: resolver, entityIDs: map[string]string{}}
 	type fingerprintEntity struct {
+		DeviceID string                    `json:"device_id"`
 		UniqueID string                    `json:"unique_id"`
 		EntityID string                    `json:"entity_id"`
 		Role     energy.ResolvedAssignment `json:"role"`
@@ -67,7 +68,7 @@ func NewView(devices []registry.DeviceView, resolver *energy.Resolver, entityID 
 					view.hasGrid = true
 				}
 			}
-			fingerprintEntities = append(fingerprintEntities, fingerprintEntity{UniqueID: entity.UniqueID, EntityID: id, Role: assignment})
+			fingerprintEntities = append(fingerprintEntities, fingerprintEntity{DeviceID: device.ID, UniqueID: entity.UniqueID, EntityID: id, Role: assignment})
 			kept = append(kept, entity)
 		}
 		if len(kept) == 0 {

@@ -514,3 +514,16 @@ func TestSourceEntityIDFor(t *testing.T) {
 		t.Fatalf("foreign address has an entity_id")
 	}
 }
+
+func TestSourceEntityIDForAfterDeselect(t *testing.T) {
+	h := startHarness(t, sourceFixture())
+	h.waitConnected()
+	h.apply(map[string]haselect.Decision{"zaehler": {State: haselect.StateTaken}})
+	h.waitFor("zaehler power registered", func() bool { return h.registered("ha/zaehler_power") })
+
+	h.apply(map[string]haselect.Decision{"zaehler": {State: haselect.StateIgnored}})
+	h.waitFor("entity_id forgotten", func() bool {
+		_, ok := h.src.EntityIDFor("ha/zaehler_power")
+		return !ok
+	})
+}

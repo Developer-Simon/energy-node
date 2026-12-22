@@ -140,3 +140,71 @@ func TestRoleSeriesMatchesRecorder(t *testing.T) {
 		})
 	}
 }
+
+// fingerprintView builds a one-entity view with the given device ID and
+// assignment, so each fingerprint test changes exactly one thing.
+func fingerprintView(t *testing.T, deviceID string, assignment energy.Assignment, interpretation *energy.Interpretation) hahistory.View {
+	t.Helper()
+	resolver := energy.NewResolver(map[string]energy.Assignment{"ha/grid": assignment})
+	if interpretation != nil {
+		resolver.SetInterpretation(*interpretation)
+	}
+	devices := []registry.DeviceView{{
+		ID:       deviceID,
+		Entities: []registry.EntityView{{UniqueID: "ha/grid", ObjectID: "grid", UnitOfMeasurement: "W", Value: "100", HasValue: true, Available: true}},
+	}}
+	return hahistory.NewView(devices, resolver, roleEntityIDs(map[string]string{"ha/grid": "sensor.grid"}))
+}
+
+func TestFingerprintStableForEqualViews(t *testing.T) {
+	base := energy.Assignment{Role: energy.RoleGrid, Scale: 1}
+	a := fingerprintView(t, "dev", base, nil)
+	b := fingerprintView(t, "dev", base, nil)
+	if a.Fingerprint() == "" || a.Fingerprint() != b.Fingerprint() {
+		t.Fatalf("equal views: %q vs %q", a.Fingerprint(), b.Fingerprint())
+	}
+}
+
+func TestFingerprintChangesWithInputs(t *testing.T) {
+	base := energy.Assignment{Role: energy.RoleGrid, Scale: 1}
+	want := fingerprintView(t, "dev", base, nil).Fingerprint()
+
+	changed := map[string]string{
+		"scale":  fingerprintView(t, "dev", energy.Assignment{Role: energy.RoleGrid, Scale: 2}, nil).Fingerprint(),
+		"invert": fingerprintView(t, "dev", energy.Assignment{Role: energy.RoleGrid, Scale: 1, Invert: true}, nil).Fingerprint(),
+		"role":   fingerprintView(t, "dev", energy.Assignment{Role: energy.RolePV, Scale: 1}, nil).Fingerprint(),
+		"device": fingerprintView(t, "other", base, nil).Fingerprint(),
+	}
+	interpretation := energy.DefaultInterpretation()
+	interpretation.LoadMode = energy.LoadModeMeasured
+	changed["interpretation"] = fingerprintView(t, "dev", base, &interpretation).Fingerprint()
+
+	for name, got := range changed {
+		if got == want {
+			t.Fatalf("fingerprint did not change with %s", name)
+		}
+	}
+}
+
+func TestAtLeavesInputUnchangedAndIsRepeatable(t *testing.T) {
+	resolver := energy.NewResolver(map[string]energy.Assignment{"ha/grid": {Role: energy.RoleGrid, Scale: 1}})
+	devices := []registry.DeviceView{{
+		ID: "dev",
+		Entities: []registry.EntityView{{
+			UniqueID: "ha/grid", ObjectID: "grid", UnitOfMeasurement: "W",
+			Value: "999", HasValue: true, Stale: true, Available: false, HasAvailability: true,
+		}},
+	}}
+	view := hahistory.NewView(devices, resolver, roleEntityIDs(map[string]string{"ha/grid": "sensor.grid"}))
+	values := map[string]float64{"sensor.grid": 250}
+
+	first := view.At(roleAt, values)
+	second := view.At(roleAt, values)
+	if got := first.Value("grid"); got != 250 || second.Value("grid") != 250 {
+		t.Fatalf("At = %v and %v, want 250 both times", got, second.Value("grid"))
+	}
+	entity := devices[0].Entities[0]
+	if entity.Value != "999" || !entity.Stale || entity.Available || !entity.HasValue {
+		t.Fatalf("input device was changed: %+v", entity)
+	}
+}
