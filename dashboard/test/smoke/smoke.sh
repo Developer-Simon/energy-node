@@ -140,6 +140,7 @@ setze_grundstand() {
   BROKER_CONTROL_PORT=""
   EXCHANGE_BROKER_CONTROL_PORT=""
   FAKE_HA_PORT=""
+  HISTORY_DAYS=""
   DEVICE_SOURCE=""
   AUTOMATION=0
   HA_FIXTURE=""
@@ -180,6 +181,7 @@ konfiguriere_ha_quelle() {
   DEVICE_SOURCE=ha
   AUTOMATION=1
   FAKE_HA_PORT="$HA_SMOKE_PORT"
+  HISTORY_DAYS=3
   export ENERGY_NODE_HA_URL="ws://127.0.0.1:$FAKE_HA_PORT/core/websocket"
   export SUPERVISOR_TOKEN=fake-token
 }
@@ -346,7 +348,7 @@ starte_und_pruefe() {
   env_start_broker
   env_start_fake_github
   if [[ -n "$FAKE_HA_PORT" ]]; then
-    env_start_fakeha "$RUN_DIR/bin/fakeha" "${HA_FIXTURE:-$FIXTURES/ha/haus.json}" "$FAKE_HA_PORT"
+    env_start_fakeha "$RUN_DIR/bin/fakeha" "${HA_FIXTURE:-$FIXTURES/ha/haus.json}" "$FAKE_HA_PORT" ${HISTORY_DAYS:+--history-days "$HISTORY_DAYS"}
   fi
   env_start_dashboard "$BIN"
   env_wait_dashboard || return 1

@@ -348,7 +348,12 @@ env_start_broker
 env_start_fake_github
 if [[ "$WITH_HA" == 1 ]]; then
   # Vor dem Dashboard, damit der erste Verbindungsversuch schon ins Leere geht. Tick: Leistungen schwanken.
-  env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/$HA_FIXTURE_FILE" "$HA_PORT" --tick 2s
+  # Mit der Quelle ha 14 Tage Verlauf und Statistik, dazu die Zaehler aus den Energie-Praeferenzen.
+  HA_HISTORY_ARGS=()
+  if [[ "$SOURCE" == ha ]]; then
+    HA_HISTORY_ARGS=(--history-days 14)
+  fi
+  env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/$HA_FIXTURE_FILE" "$HA_PORT" --tick 2s ${HA_HISTORY_ARGS[@]+"${HA_HISTORY_ARGS[@]}"}
 fi
 env_start_dashboard "$WORK/bin/dashboard"
 env_wait_dashboard || exit 1
