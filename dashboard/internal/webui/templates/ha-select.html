@@ -3,34 +3,40 @@
   <div class="hs-form" x-bind:class="{ 'hs-has-dock': bar() }">
     <header class="hs-head">
       <div>
-        <h2 class="app-modal-title" id="hs-title">{{t "ha_select.title"}}</h2>
-        <p class="hs-count" x-show="loaded" x-text="headCount()"></p>
+        <h2 class="app-modal-title" id="hs-title" x-text="titleText()">{{t "ha_select.title"}}</h2>
+        <p class="hs-count" x-show="loaded && !isSwitch()" x-text="headCount()"></p>
       </div>
-      <button type="button" class="hs-x" aria-label="{{t "ha_select.close"}}" x-on:click="close(false)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <button type="button" class="hs-x" aria-label="{{t "ha_select.close"}}" x-bind:disabled="isSwitch() && sw.phase === 'run'" x-on:click="close(false)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </header>
 
-    <p class="hs-intro" x-show="loaded && first()">{{t "ha_select.intro_first"}}</p>
-    <p class="hs-banner hs-banner--warn" x-show="restarting()" x-text="restartText()"></p>
-    <p class="hs-banner" x-show="loaded && !mayEdit && !restarting()">{{t "ha_select.view_only"}}</p>
+    <ol class="hsw-steps" x-show="isSwitch() && sw.phase !== 'run' && sw.phase !== 'done'">
+      <li x-bind:class="stepClass(1)"><span class="hsw-num" aria-hidden="true">1</span>{{t "ha_switch.step.check"}}</li>
+      <li x-bind:class="stepClass(2)"><span class="hsw-num" aria-hidden="true">2</span>{{t "ha_switch.step.devices"}}</li>
+      <li x-bind:class="stepClass(3)"><span class="hsw-num" aria-hidden="true">3</span>{{t "ha_switch.step.preview"}}</li>
+    </ol>
+
+    <p class="hs-intro" x-show="loaded && first() && !isSwitch()">{{t "ha_select.intro_first"}}</p>
+    <p class="hs-banner hs-banner--warn" x-show="restarting() && !isSwitch()" x-text="restartText()"></p>
+    <p class="hs-banner" x-show="loaded && !mayEdit && !restarting() && !isSwitch()">{{t "ha_select.view_only"}}</p>
     <p class="hs-banner hs-banner--warn" x-show="error" x-text="error"></p>
     <p class="hs-banner" x-show="loading && !loaded">{{t "ha_select.loading"}}</p>
 
-    <label class="device-picker-search hs-search" x-show="loaded">
+    <label class="device-picker-search hs-search" x-show="listShown()">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
       <input type="search" x-model="query" placeholder="{{t "ha_select.search_placeholder"}}" aria-label="{{t "ha_select.search_label"}}" autocomplete="off">
     </label>
-    <div class="device-picker-filters hs-filters" role="radiogroup" aria-label="{{t "ha_select.filter_label"}}" x-show="loaded">
+    <div class="device-picker-filters hs-filters" role="radiogroup" aria-label="{{t "ha_select.filter_label"}}" x-show="listShown()">
       <template x-for="c in chips()" x-bind:key="c.key">
         <button type="button" class="device-picker-chip" role="radio" x-bind:class="{ 'is-active': filter === c.key }" x-bind:aria-checked="filter === c.key ? 'true' : 'false'" x-on:click="filter = c.key" x-text="c.label"></button>
       </template>
     </div>
-    <div class="hs-bulk" x-show="loaded && narrowed() && canEdit() && hits().length">
+    <div class="hs-bulk" x-show="listShown() && narrowed() && canEdit() && hits().length">
       <span x-text="hitsText()"></span>
       <button type="button" class="hs-textbtn" x-on:click="bulk(true)">{{t "ha_select.take_all"}}</button>
       <button type="button" class="hs-textbtn" x-on:click="bulk(false)">{{t "ha_select.ignore_all"}}</button>
     </div>
 
-    <div class="hs-list" x-show="loaded" x-bind:class="{ 'hs-locked': !canEdit() }">
+    <div class="hs-list" x-show="listShown()" x-bind:class="{ 'hs-locked': !canEdit() }">
       <template x-for="sec in sections()" x-bind:key="sec.key">
         <section class="hs-sec">
           <div class="hs-sec-head"><h3 x-text="sec.label"></h3></div>
@@ -49,6 +55,7 @@
                       <span class="hs-badge hs-badge--new" x-show="isNew(d)">{{t "ha_select.badge.new"}}</span>
                       <span class="hs-badge" x-show="d.suggested">{{t "ha_select.badge.suggested"}}</span>
                       <span class="hs-badge hs-badge--muted" x-show="d.service">{{t "ha_select.badge.service"}}</span>
+                      <span class="hs-badge hs-badge--muted" x-show="prevTag(d)" x-text="prevTag(d)"></span>
                     </span>
                     <span class="hs-sub" x-text="sub(d)"></span>
                     <span class="hs-use" x-show="usageText(d)" x-text="usageText(d)"></span>
@@ -115,6 +122,94 @@
         </div>
       </div>
     </div>
+    <!-- Wechsel zu Home Assistant: Prüfen, Vorschau, Ablauf und Ergebnis im selben Dialog -->
+    <div class="hsw-body" x-show="isSwitch() && sw.phase === 'check'" x-transition:enter="hsw-blend">
+      <p class="hsw-intro">{{t "ha_switch.check.intro"}}</p>
+      <ul class="hsw-checks">
+        <li class="hsw-check is-ok" x-show="sw.check"><span class="hsw-dot" aria-hidden="true"></span><div><b>{{t "ha_switch.check.reachable"}}</b></div></li>
+        <li class="hsw-check is-ok" x-show="sw.check && sw.check.mqtt_integration"><span class="hsw-dot" aria-hidden="true"></span><div><b>{{t "ha_switch.check.mqtt_active"}}</b><span>{{t "ha_switch.check.mqtt_active_sub"}}</span></div></li>
+        <li class="hsw-check is-warn" x-show="sw.check && !sw.check.mqtt_integration"><span class="hsw-dot" aria-hidden="true"></span><div><b>{{t "ha_switch.check.mqtt_missing"}}</b><span>{{t "ha_switch.check.mqtt_missing_sub"}}</span></div></li>
+        <li class="hsw-check" x-bind:class="sw.check && sw.check.found < sw.check.total ? 'is-warn' : 'is-ok'">
+          <details>
+            <summary><span class="hsw-dot" aria-hidden="true"></span><b x-text="foundText()"></b><svg class="hs-chev hsw-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+            <div class="hsw-more">
+              <p>{{t "ha_switch.check.missing_intro"}}</p>
+              <ul class="hsw-missing">
+                <template x-for="m in (sw.check && sw.check.missing) || []" x-bind:key="m.DeviceID">
+                  <li><b x-text="m.Name"></b> <span x-text="reasonText(m.Reason)"></span></li>
+                </template>
+              </ul>
+            </div>
+          </details>
+        </li>
+      </ul>
+    </div>
+
+    <div class="hsw-body" x-show="isSwitch() && sw.phase === 'preview'" x-transition:enter="hsw-blend">
+      <p class="hsw-intro">{{t "ha_switch.preview.intro"}}</p>
+      <template x-for="a in sw.areas" x-bind:key="a.key">
+        <details class="hsw-area" x-bind:class="[a.warn ? 'is-warn' : 'is-ok', canExpand(a) ? '' : 'is-flat']">
+          <summary x-on:click="canExpand(a) || $event.preventDefault()" x-bind:tabindex="canExpand(a) ? 0 : -1"><span class="hsw-dot" aria-hidden="true"></span><b x-text="areaName(a)"></b><span class="hsw-count" x-text="countText(a)"></span><svg class="hs-chev hsw-chev" x-show="canExpand(a)" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ul class="hsw-lines">
+            <template x-for="(line, i) in a.lines" x-bind:key="a.key + i">
+              <li x-bind:class="line.ok ? '' : 'is-warn'"><span x-text="line.old"></span> <span class="hsw-tail" x-text="lineText(a, line)"></span></li>
+            </template>
+          </ul>
+          <p class="hsw-note" x-show="a.key === 'history'">{{t "ha_switch.preview.history_note"}}</p>
+          <p class="hsw-note" x-show="a.key === 'rules'">{{t "ha_switch.preview.rules_note"}}</p>
+        </details>
+      </template>
+      <p class="hsw-note">{{t "ha_switch.preview.lost_note"}}</p>
+      <p class="hsw-note">{{t "ha_switch.preview.backup_note"}}</p>
+    </div>
+
+    <div class="hsw-body" x-show="isSwitch() && sw.phase === 'run'" x-transition:enter="hsw-blend">
+      <ol class="hsw-run">
+        <template x-for="s in runSteps()" x-bind:key="s.key">
+          <li class="hsw-run-step" x-bind:class="'is-' + s.state">
+            <span class="hsw-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="hsw-tick" pathLength="1" d="m5 12.5 4.5 4.5L19 7.5"/></svg><span class="hsw-ring"></span></span>
+            <span x-text="s.label"></span>
+          </li>
+        </template>
+      </ol>
+    </div>
+
+    <div class="hsw-body" x-show="isSwitch() && sw.phase === 'done'" x-transition:enter="hsw-blend">
+      <div x-show="!sw.failed && !sw.timedOut">
+        <p class="hsw-result"><span class="hsw-mark is-done" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="hsw-tick" pathLength="1" d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><b>{{t "ha_switch.done.title"}}</b></p>
+        <p class="hsw-intro" x-text="doneDevices()"></p>
+        <p class="hsw-intro" x-show="sw.result.rules > 0" x-text="doneRules()"></p>
+        <button type="button" class="hsw-link" x-show="sw.result.rules > 0" x-on:click="openRules()">{{t "ha_switch.done.show_rules"}}</button>
+      </div>
+      <div class="hsw-banner hsw-banner--warn" x-show="sw.timedOut">
+        <p>{{t "ha_switch.run.timeout"}}</p>
+      </div>
+      <div class="hsw-banner hsw-banner--warn" x-show="sw.failed">
+        <p>{{t "ha_switch.card.failed"}}</p>
+      </div>
+    </div>
+
+    <footer class="hsw-foot" x-show="isSwitch() && sw.phase === 'check'">
+      <button type="button" x-on:click="close(false)">{{t "ha_switch.card.cancel"}}</button>
+      <button type="button" class="primary" x-bind:disabled="sw.busy || !sw.check" x-on:click="goSwitch('devices')">{{t "ha_switch.check.next"}}</button>
+    </footer>
+    <footer class="hsw-foot" x-show="isSwitch() && sw.phase === 'devices'">
+      <button type="button" x-on:click="goSwitch('check')">{{t "ha_switch.back_step"}}</button>
+      <button type="button" class="primary" x-bind:disabled="sw.busy || !sw.check" x-on:click="toPreview()">{{t "ha_switch.devices.next"}}</button>
+    </footer>
+    <footer class="hsw-foot" x-show="isSwitch() && sw.phase === 'preview'">
+      <span class="hsw-dur">{{t "ha_switch.preview.duration"}}</span>
+      <div class="hsw-foot-actions">
+        <button type="button" x-on:click="goSwitch('devices')">{{t "ha_switch.back_step"}}</button>
+        <button type="button" class="primary" x-bind:disabled="sw.busy || !sw.report" x-on:click="startSwitch()">{{t "ha_switch.preview.switch"}}</button>
+      </div>
+    </footer>
+    <footer class="hsw-foot" x-show="isSwitch() && sw.phase === 'done'">
+      <span></span>
+      <div class="hsw-foot-actions">
+        <button type="button" class="primary" x-on:click="finishSwitch()">{{t "ha_switch.done.close"}}</button>
+      </div>
+    </footer>
     <div class="hs-flash" x-show="flash" role="status" x-transition:enter="hs-flash-in" x-transition:enter-start="hs-flash-from" x-transition:leave="hs-flash-out" x-transition:leave-end="hs-flash-from">
       <span x-text="flash"></span>
       <button type="button" class="hs-textbtn" x-show="undoBody" x-on:click="undo()">{{t "ha_select.undo"}}</button>

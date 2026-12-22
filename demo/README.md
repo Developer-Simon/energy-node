@@ -22,6 +22,7 @@ demo/demo.sh --new-cert         # create a new TLS certificate, the state stays
 demo/demo.sh --devices DIR      # extra device configurations, the later source wins
 demo/demo.sh --form addon       # node form: pi (default), addon or compose
 demo/demo.sh --form addon --source ha   # devices from a fake Home Assistant instead of MQTT discovery
+demo/demo.sh --form addon --source mqtt --ha-fixture mqtt-spiegel.json   # MQTT devices, the fake Home Assistant mirrors four of them (switch offer)
 ```
 
 Stop everything with Ctrl-C. The dashboard and all fakes end with it.
@@ -33,6 +34,9 @@ What always runs:
 - the MQTT broker (`minibroker.py`)
 - the fake Home Assistant companion and its history peer, which fills the statistics page
 - the fake console
+- with `--form addon` a second, empty MQTT broker (port 18290) as the exchange broker, so MQTT
+  devices carry the id `mqtt/...` that the switch to Home Assistant rewrites
+- a fake `s6-svc` for the dashboard, so the restart of the switch works without a container
 - the fake GitHub releases API
 - the ingress proxy for the add-on form, at http://127.0.0.1:18310. The dashboard
   in the form addon only accepts requests from the Home Assistant ingress, and the
@@ -40,6 +44,9 @@ What always runs:
   through the dashboard port.
 - the fake Home Assistant, started in every demo so the form and the device source
   can switch at runtime
+  `--ha-fixture <datei>` picks its house from `fixtures/ha/` (default `haus.json`).
+  `mqtt-spiegel.json` mirrors four MQTT demo devices as `platform: mqtt` entries, one of them
+  disabled in Home Assistant, for the switch from MQTT to Home Assistant.
 
 The Home Assistant ports of the demo are two manifests from `demo/fixtures/ha-ports/`:
 `nina` is an expert port (smoke ok), `forecast_solar` a curated one. The service logs
@@ -59,7 +66,8 @@ code, stop the demo and start it again.
 Default ports are in the 182xx range, so the demo can run next to the smoke
 test (181xx). Set `DASHBOARD_DEMO_PORT`, `DASHBOARD_DEMO_COMPANION_PORT`,
 `DASHBOARD_DEMO_CONSOLE_PORT`, `DASHBOARD_DEMO_MQTT_PORT`,
-`DASHBOARD_DEMO_UPDATES_API_PORT`, `DASHBOARD_DEMO_BROKER_CONTROL_PORT`
+`DASHBOARD_DEMO_UPDATES_API_PORT`, `DASHBOARD_DEMO_EXCHANGE_MQTT_PORT` (default 18290,
+add-on form only), `DASHBOARD_DEMO_BROKER_CONTROL_PORT`
 (default 18285, the control port of the broker) and `DASHBOARD_DEMO_HA_PORT`
 (default 18450, the fake Home Assistant) and `DASHBOARD_DEMO_INGRESS_PORT`
 (default 18310, the ingress proxy) to use other ports. The demo refuses to start

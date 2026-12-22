@@ -1,16 +1,16 @@
 # Changelog
 
-## v0.8.1-pre.3 (2026-12-20)
+## v0.8.1-pre.3 (2026-12-21)
 
 ### Features
 
 - **automations:** forward notifications to Home Assistant (#334) (f3b7731)
+- **automation:** switch Home Assistant devices from rules (#367) (79d9bf2)
 - **automation:** map Home Assistant states and commands from the shared cases (0cdfd60)
 - **automation:** talk to the Home Assistant websocket (0860035)
 - **automation:** read and switch taken Home Assistant entities (24b19ea)
 - **automation:** route ha/ addresses and protect the selection topic (badf5c8)
 - **automation:** switch Home Assistant devices from rules and scenarios (5f2406a)
-- **automation:** switch Home Assistant devices from rules (#367)
 - **automation:** add a topic router for source and exchange (879cead)
 - **automation:** split device source and exchange connections (ef5ea5e)
 

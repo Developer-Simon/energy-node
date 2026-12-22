@@ -142,38 +142,62 @@ func (d *BackupDeps) runApply(ctx context.Context, phase func(int), session *bac
 		return "", d.abortApply(ctx, err)
 	}
 	pending := backup.Pending{Areas: body.Areas, ArchiveSecrets: session.manifest.Secrets, PreArchive: safetyID}
-	if err := backup.WritePending(d.DataDir, session.staging, pending); err != nil {
-		return "", d.abortApply(ctx, err)
+	if err := d.applyStaged(ctx, phase, 1, session.staging, pending, merged); err != nil {
+		var restart *restartFailure
+		if errors.As(err, &restart) {
+			// Ein Neustart, der scheitert, hat die Sicherung schon angelegt: das Ergebnis trägt ihre ID.
+			return safetyID, err
+		}
+		return "", err
+	}
+	return safetyID, nil
+}
+
+// restartFailure markiert einen Fehler beim Neustart, nach dem die Sicherung schon steht.
+// Der Fehlertext bleibt unverändert.
+type restartFailure struct{ err error }
+
+func (e *restartFailure) Error() string { return e.err.Error() }
+func (e *restartFailure) Unwrap() error { return e.err }
+
+// applyStaged legt ein vorbereitetes Staging als ausstehende Wiederherstellung ab,
+// stoppt die Dienste, übernimmt config (nil = unverändert) und startet das Dashboard neu.
+// Die Sicherung vor dem Einspielen legt der Aufrufer an. Bei Fehler vor dem Neustart:
+// abortApply, config zurück.
+func (d *BackupDeps) applyStaged(ctx context.Context, phase func(int), first int, staging string, pending backup.Pending, config []byte) error {
+	if err := backup.WritePending(d.DataDir, staging, pending); err != nil {
+		return d.abortApply(ctx, err)
 	}
 
 	// Stoppen kommt vor der Konfiguration in /etc: scheitert es, bleibt /etc unverändert.
-	phase(2)
+	phase(first + 1)
 	if err := d.Exec.Execute(ctx, systemactions.StopServices); err != nil {
-		return "", d.abortApply(ctx, fmt.Errorf("Die Dienste konnten nicht gestoppt werden: %w", err))
+		return d.abortApply(ctx, fmt.Errorf("Die Dienste konnten nicht gestoppt werden: %w", err))
 	}
 	var original []byte
-	if merged != nil {
+	if config != nil {
+		var err error
 		original, err = os.ReadFile(d.Sources.AppConfigPath)
 		if err != nil {
-			return "", d.abortApply(ctx, fmt.Errorf("Die Konfiguration konnte nicht gelesen werden: %w", err))
+			return d.abortApply(ctx, fmt.Errorf("Die Konfiguration konnte nicht gelesen werden: %w", err))
 		}
-		if err := systemactions.StageAndApplyAppConfig(ctx, d.Exec, d.DataDir, merged); err != nil {
+		if err := systemactions.StageAndApplyAppConfig(ctx, d.Exec, d.DataDir, config); err != nil {
 			cause := fmt.Errorf("Die Konfiguration konnte nicht übernommen werden: %w", err)
-			return "", d.abortApply(ctx, d.restoreAppConfig(ctx, original, cause))
+			return d.abortApply(ctx, d.restoreAppConfig(ctx, original, cause))
 		}
 	}
 
-	phase(3)
+	phase(first + 2)
 	if err := d.Exec.Execute(ctx, systemactions.RestartDashboard); err != nil {
 		cause := fmt.Errorf("Der Neustart ist fehlgeschlagen: %w", err)
-		if merged != nil {
+		if config != nil {
 			cause = d.restoreAppConfig(ctx, original, cause)
 		}
-		return safetyID, d.abortApply(ctx, cause)
+		return &restartFailure{err: d.abortApply(ctx, cause)}
 	}
 	// Ab hier startet der Neustart das Einspielen.
 	d.dropImport()
-	return safetyID, nil
+	return nil
 }
 
 // preImportArchive legt die Sicherung des aktuellen Stands vor dem Einspielen an.

@@ -55,6 +55,7 @@
         <svg class="settings-nav-icon" aria-hidden="true"><use href="#ico-home-assistant"></use></svg>
         <span class="settings-nav-title">Home Assistant</span>
         <span class="settings-nav-desc">{{t "settings.nav.homeassistant_desc"}}</span>
+        {{if index .Has "ha_switch"}}<span class="tab-dot" aria-hidden="true" data-ha-dot="switch" x-show="tabHasDot('settings-homeassistant')" x-cloak></span>{{end}}
       </button>
       {{end}}
       {{if index .Has "tailscale"}}
@@ -660,7 +661,7 @@
   <div id="settings-sub-homeassistant" class="settings-subpage" aria-busy="true"
     x-show="activeSettingsPage === 'homeassistant'"
     data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=homeassistant"
-    data-subpage-script="{{.BasePath}}/static/js/settings/ha-model.js?v=1,{{.BasePath}}/static/js/settings/homeassistant.page.js?v=1" data-subpage-css="{{.BasePath}}/static/css/homeassistant.css?v=1">
+    data-subpage-script="{{.BasePath}}/static/js/settings/ha-model.js?v=2,{{.BasePath}}/static/js/settings/homeassistant.page.js?v=2" data-subpage-css="{{.BasePath}}/static/css/homeassistant.css?v=1,{{.BasePath}}/static/css/ha-select.css?v=2">
     <div class="settings-cards sk-layer" aria-hidden="true">
       <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:4"></div></div>
       <div class="setting-card"><div class="sk sk-form" style="--sk-rows:3"></div></div>
@@ -684,7 +685,7 @@
   <div id="settings-sub-backup" class="settings-subpage" aria-busy="true"
     x-show="activeSettingsPage === 'backup'"
     data-subpage-src="{{.BasePath}}/?fragment=settings-page&page=backup"
-    data-subpage-script="{{.BasePath}}/static/js/settings/backup.page.js?v=5" data-subpage-css="{{.BasePath}}/static/css/backup.css?v=2">
+    data-subpage-script="{{.BasePath}}/static/js/settings/backup.page.js?v=6" data-subpage-css="{{.BasePath}}/static/css/backup.css?v=2">
     <div class="settings-cards sk-layer" aria-hidden="true">
       <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:2"></div></div>
       <div class="setting-card setting-card--wide"><div class="sk sk-form" style="--sk-rows:6"></div></div>

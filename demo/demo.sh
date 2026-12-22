@@ -12,6 +12,7 @@
 #   demo/demo.sh --devices DIR       # zusaetzliche Konfigurationen, spaetere Quelle gewinnt
 #   demo/demo.sh --form addon        # Form des Knotens: pi (Standard), addon oder compose
 #   demo/demo.sh --form addon --source ha   # Geraete aus einem Fake-Home-Assistant statt MQTT-Discovery
+#   demo/demo.sh --ha-fixture mqtt-spiegel.json   # anderes Haus fuer das Fake-Home-Assistant (fixtures/ha/)
 #   demo/demo.sh --stop              # laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
 #
 # Abbruch mit Strg-C beendet Dashboard und alle Fakes.
@@ -25,7 +26,7 @@ source "$SCRIPT_DIR/lib/env.sh"
 usage() {
   cat >&2 <<'EOT'
 Aufruf: demo/demo.sh [--reset] [--new-cert] [--docs | --example] [--no-simulate] [--devices DIR]...
-        demo/demo.sh [--form <pi|addon|compose>] [--source <mqtt|ha>]
+        demo/demo.sh [--form <pi|addon|compose>] [--source <mqtt|ha>] [--ha-fixture <datei>]
         demo/demo.sh --stop [--docs | --example]
         demo/demo.sh -h | --help
 
@@ -38,6 +39,7 @@ Optionen:
   --devices DIR    zusaetzliche Konfigurationen, mehrfach moeglich, spaetere Quelle gewinnt
   --form FORM      Form des Knotens: pi (Standard), addon oder compose
   --source QUELLE  Geraetequelle: mqtt (Standard) oder ha (Fake-Home-Assistant), nur mit --form addon
+  --ha-fixture DATEI  Haus des Fake-Home-Assistant, Datei in fixtures/ha (Standard haus.json)
   --stop           laufende Demo beenden (mit --docs: die Docs-Instanz, mit --example: die Beispiel-Instanz)
   -h, --help       diese Hilfe
 
@@ -60,6 +62,7 @@ STOP=0
 SIMULATE=1
 EXTRA_DEVICES=()
 SOURCE=mqtt
+HA_FIXTURE_FILE=haus.json
 FORM_CHOICE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -115,6 +118,18 @@ while [[ $# -gt 0 ]]; do
       esac
       shift 2
       ;;
+    --ha-fixture)
+      if [[ $# -lt 2 ]]; then
+        echo "FEHLER: --ha-fixture braucht eine Datei aus fixtures/ha" >&2
+        exit 2
+      fi
+      if [[ ! -f "$FIXTURES/ha/$2" ]]; then
+        echo "FEHLER: Haus $2 fehlt in fixtures/ha" >&2
+        exit 2
+      fi
+      HA_FIXTURE_FILE="$2"
+      shift 2
+      ;;
     -h|--help) usage; exit 0 ;;
     *) echo "FEHLER: unbekannte Option $1" >&2; usage; exit 2 ;;
   esac
@@ -137,6 +152,12 @@ UPDATES_API_PORT="${DASHBOARD_DEMO_UPDATES_API_PORT:-18284}"
 BROKER_CONTROL_PORT="${DASHBOARD_DEMO_BROKER_CONTROL_PORT:-18285}"
 HA_PORT="${DASHBOARD_DEMO_HA_PORT:-18450}"
 INGRESS_PORT="${DASHBOARD_DEMO_INGRESS_PORT:-18310}"
+
+# Form addon: der zweite Broker ergibt den Abschnitt exchange. Nur damit tragen die
+# MQTT-Geraete die Kennung mqtt/, die der Wechsel auf Home Assistant braucht.
+if [[ "$MODE" == demo && "$FORM_CHOICE" == addon ]]; then
+  EXCHANGE_MQTT_PORT="${EXCHANGE_MQTT_PORT:-${DASHBOARD_DEMO_EXCHANGE_MQTT_PORT:-18290}}"
+fi
 
 HTTPS=1
 JOURNAL=1
@@ -218,7 +239,7 @@ if [[ -f "$WORK/demo.pid" ]] && running_pid="$(<"$WORK/demo.pid")" && [[ "$runni
 fi
 
 # Nichts starten und nichts loeschen, solange einer der Ports belegt ist.
-for port in "$HTTP_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$BROKER_CONTROL_PORT" "$INGRESS_PORT"; do
+for port in "$HTTP_PORT" "$COMPANION_PORT" "$CONSOLE_PORT" "$MQTT_PORT" "$UPDATES_API_PORT" "$BROKER_CONTROL_PORT" "$INGRESS_PORT" ${EXCHANGE_MQTT_PORT:-}; do
   env_require_port "$port" || exit 1
 done
 # Das Fake-Home-Assistant laeuft in jeder Demo, damit man zur Laufzeit auf ha wechseln kann.
@@ -262,6 +283,9 @@ fi
 
 mkdir -p "$WORK/bin" "$WORK/data" || exit 1
 echo "$$" > "$PIDFILE"
+# Neustart der Container-Formen (Wechsel der Geraetequelle). $WORK/bin steht beim Dashboard im PATH.
+cp "$FAKES/fake_s6_svc.sh" "$WORK/bin/s6-svc" && chmod +x "$WORK/bin/s6-svc" || exit 1
+export FAKE_S6_WORK="$WORK"
 if [[ ! -f "$WORK/.initialized" ]]; then
   echo "Erster Start, Zustand wird eingerichtet"
   # Ein abgebrochener Erststart hinterlaesst halbe Daten. Die werden verworfen.
@@ -324,7 +348,7 @@ env_start_broker
 env_start_fake_github
 if [[ "$WITH_HA" == 1 ]]; then
   # Vor dem Dashboard, damit der erste Verbindungsversuch schon ins Leere geht. Tick: Leistungen schwanken.
-  env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/haus.json" "$HA_PORT" --tick 2s
+  env_start_fakeha "$WORK/bin/fakeha" "$FIXTURES/ha/$HA_FIXTURE_FILE" "$HA_PORT" --tick 2s
 fi
 env_start_dashboard "$WORK/bin/dashboard"
 env_wait_dashboard || exit 1

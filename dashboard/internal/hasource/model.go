@@ -45,6 +45,7 @@ type Entity struct {
 	OriginalName string `json:"original_name"`
 	DisabledBy   string `json:"disabled_by"`
 	HiddenBy     string `json:"hidden_by"`
+	UniqueID     string `json:"unique_id"`
 }
 
 // State is a Home Assistant entity state.

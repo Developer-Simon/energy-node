@@ -25,6 +25,9 @@
 # Lauf ha-quelle: Form addon, Geraete aus einem Fake-Home-Assistant (fakeha, Haus aus
 #   fixtures/ha/haus.json) statt aus MQTT-Discovery. Prueft checks/ha_source.sh und
 #   checks/ha_automation.sh (Automationsdienst schaltet ueber das Fake-HA).
+# Lauf ha-wechsel: Form addon, Quelle mqtt mit Austausch-Broker. Das Fake-HA spiegelt vier
+#   MQTT-Geraete (fixtures/ha/mqtt-spiegel.json, eines deaktiviert). Prueft checks/ha_switch.sh
+#   (Angebot, Pruefung, Vorschau, Abwahl, Bleiben). Der Wechsel selbst laeuft nicht.
 
 set -uo pipefail
 
@@ -63,6 +66,8 @@ source "$SMOKE_DIR/checks/exchange.sh"
 source "$SMOKE_DIR/checks/ha_source.sh"
 # shellcheck source=dashboard/test/smoke/checks/ha_automation.sh
 source "$SMOKE_DIR/checks/ha_automation.sh"
+# shellcheck source=dashboard/test/smoke/checks/ha_switch.sh
+source "$SMOKE_DIR/checks/ha_switch.sh"
 
 # Smoke-Ports. Die Demo nutzt 182xx, der Smoke-Test 181xx.
 HTTP_PORT="${DASHBOARD_SMOKE_PORT:-18100}"
@@ -83,7 +88,7 @@ FAILED=0
 
 # Laeufe in Ausfuehrungsreihenfolge.
 HAUPT_LAEUFE=(kern updates zugang system)
-ALLE_LAEUFE=("${HAUPT_LAEUFE[@]}" ohne-dienste bilanz seed falsches-passwort austausch ha-quelle)
+ALLE_LAEUFE=("${HAUPT_LAEUFE[@]}" ohne-dienste bilanz seed falsches-passwort austausch ha-quelle ha-wechsel)
 
 trap env_cleanup EXIT
 trap 'exit 130' INT TERM
@@ -107,6 +112,7 @@ gruppen_fuer() {
     falsches-passwort) echo "mqtt_falsch" ;;
     austausch) echo "exchange" ;;
     ha-quelle) echo "ha_source ha_automation" ;;
+    ha-wechsel) echo "ha_switch" ;;
     *) return 1 ;;
   esac
 }
@@ -136,6 +142,7 @@ setze_grundstand() {
   FAKE_HA_PORT=""
   DEVICE_SOURCE=""
   AUTOMATION=0
+  HA_FIXTURE=""
   unset ENERGY_NODE_HA_URL SUPERVISOR_TOKEN
 }
 
@@ -199,6 +206,67 @@ json.dump(daten, open(ziel, "w", encoding="utf-8"), ensure_ascii=False)
   }
 }
 
+# Lauf ha-wechsel: Form addon, Quelle mqtt. Der Broker hat vier Geraete (aus der Demo) und einen
+# leeren Austausch-Broker, damit config.json den Abschnitt exchange bekommt und die Geraete den
+# Vorsatz mqtt/ tragen. Das Fake-HA spiegelt die vier Geraete (mqtt-spiegel.json). Energierolle und
+# Energierolle als Seed, Regeln als Geraetekonfiguration in $RUN_DIR (eine Regel auf dem gespiegelten
+# Schalter, eine auf einem rohen Topic). Die Regeln liegen in devices/, deshalb kommt ihr Ordner
+# nach den Demo-Quellen, die spaetere Quelle gewinnt.
+konfiguriere_ha_wechsel() {
+  setze_demo_quellen
+  DEVICE_SOURCES+=("$RUN_DIR/ha-wechsel-geraete")
+  FORM=addon
+  EXCHANGE_MQTT_PORT="${DASHBOARD_SMOKE_EXCHANGE_MQTT_PORT:-18885}"
+  FAKE_HA_PORT="$HA_SMOKE_PORT"
+  HA_FIXTURE="$FIXTURES/ha/mqtt-spiegel.json"
+  export ENERGY_NODE_HA_URL="ws://127.0.0.1:$FAKE_HA_PORT/core/websocket"
+  export SUPERVISOR_TOKEN=fake-token
+  FIXTURE="$RUN_DIR/ha-wechsel-quelle.json"
+  SEED_DATA="$RUN_DIR/ha-wechsel-seed"
+  rm -f "$SEED_DATA/automation_rules.json"
+  mkdir -p "$SEED_DATA" "$RUN_DIR/ha-wechsel-geraete" || exit 1
+  python3 - "$FIXTURES/demo.json" "$FIXTURES/seed/demo/energy.json" "$FIXTURE" "$SEED_DATA" "$RUN_DIR/ha-wechsel-geraete" <<'PY'
+import json, sys
+demo, energie, ziel, seed, geraete_dir = sys.argv[1:6]
+geraete = {"plug_balkon", "relais_keller", "wallbox", "ht_bad"}
+# Broker: nur die Discovery-Nachrichten der vier Geraete, damit die Quelle genau vier MQTT-Geraete hat.
+nachrichten = [
+    n for n in json.load(open(demo, encoding="utf-8"))
+    if n["topic"].startswith("homeassistant/")
+    and n["payload"].get("device", {}).get("identifiers", [None])[0] in geraete
+]
+json.dump(nachrichten, open(ziel, "w", encoding="utf-8"), ensure_ascii=False)
+# Energierolle auf dem gespiegelten Schalter, sonst leere Zuordnung.
+energy = json.load(open(energie, encoding="utf-8"))
+energy["assignments"] = {"mqtt/plug_balkon_steckdose": {"role": "switch"}}
+energy["groups"] = {}
+energy["chains"] = {}
+json.dump(energy, open(f"{seed}/energy.json", "w", encoding="utf-8"), ensure_ascii=False)
+# Regeln: eine auf dem gespiegelten Schalter (Vorsatz mqtt/), eine auf einem Topic ohne Discovery.
+def regel(rule_id, topic):
+    return {
+        "id": rule_id, "name": rule_id, "enabled": True, "cooldown_seconds": 60,
+        "conditions": [{"type": "topic_value", "topic": "mqtt/plug/balkon/status",
+                        "comparison": "above", "value": 0, "hold_seconds": 5}],
+        "actions": [{"type": "publish", "topic": topic, "payload_source": "constant", "payload": "ON"}],
+    }
+rules = {
+    "version": 1,
+    "settings": {"tick_interval_s": 10, "settling_seconds": 60, "publish_allowed_prefixes": ["plug/"]},
+    "rules": [
+        regel("smoke_wechsel_gespiegelt", "mqtt/plug/balkon/output/set"),
+        regel("smoke_wechsel_roh", "mqtt/steuerung/manuell/set"),
+    ],
+    "scenarios": [],
+}
+json.dump(rules, open(f"{geraete_dir}/automation_rules.json", "w", encoding="utf-8"), ensure_ascii=False)
+PY
+  if [[ $? -ne 0 ]]; then
+    echo "FEHLER: Fixtures fuer den Wechsel-Lauf konnten nicht gebaut werden" >&2
+    exit 1
+  fi
+}
+
 konfiguriere_haupt() {
   setze_demo_quellen
   HTTPS=1
@@ -253,6 +321,7 @@ gruppe() {
     exchange) checks_exchange ;;
     ha_source) checks_ha_source ;;
     ha_automation) checks_ha_automation ;;
+    ha_switch) checks_ha_switch ;;
     *)
       echo "FEHLER: unbekannte Gruppe $1" >&2
       return 1
@@ -277,7 +346,7 @@ starte_und_pruefe() {
   env_start_broker
   env_start_fake_github
   if [[ -n "$FAKE_HA_PORT" ]]; then
-    env_start_fakeha "$RUN_DIR/bin/fakeha" "$FIXTURES/ha/haus.json" "$FAKE_HA_PORT"
+    env_start_fakeha "$RUN_DIR/bin/fakeha" "${HA_FIXTURE:-$FIXTURES/ha/haus.json}" "$FAKE_HA_PORT"
   fi
   env_start_dashboard "$BIN"
   env_wait_dashboard || return 1
@@ -394,6 +463,7 @@ for name in "${ALLE_LAEUFE[@]}"; do
     falsches-passwort) konfiguriere_falsches_passwort ;;
     austausch) konfiguriere_austausch ;;
     ha-quelle) konfiguriere_ha_quelle ;;
+    ha-wechsel) konfiguriere_ha_wechsel ;;
     *) konfiguriere_haupt ;;
   esac
   read -r -a GRUPPEN <<<"$(gruppen_fuer "$name")"

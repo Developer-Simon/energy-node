@@ -19,7 +19,26 @@ With MQTT as the device source, data flows towards Energy Node only.
 
 ## Device source
 
-New installations read the devices directly from Home Assistant. Existing installations stay on MQTT for now, switching them over comes later. Mosquitto is only needed for the exchange connection with other Energy Node systems.
+New installations read the devices directly from Home Assistant. Existing installations stay on MQTT until you switch them over, see [Switching from MQTT to Home Assistant](#switching-from-mqtt-to-home-assistant). Mosquitto is only needed for the exchange connection with other Energy Node systems.
+
+## Switching from MQTT to Home Assistant
+
+Installations that still read the devices over MQTT get an offer to switch to Home Assistant. The offer is on the Home Assistant page in Settings. Installations that already read from Home Assistant do not see it. If the Mosquitto add-on is missing, the page says so, because no devices arrive without a broker.
+
+The switch has four steps:
+
+1. Check: Energy Node checks that Home Assistant can be reached and that its MQTT integration is active. It also looks for your current devices in Home Assistant. Nothing changes yet. The check stays valid for 15 minutes, after that run it again.
+2. Devices: Choose the devices to take over. Devices you read over MQTT so far are marked as such. Devices from other integrations can be added.
+3. Preview: Shows what is carried over, area by area: energy roles, device map and layout, measurement chains, rules, favourites, and history with learned values. Nothing is deleted. The preview also shows what starts over.
+4. Switch: Energy Node creates a backup, rewrites all references from MQTT to the Home Assistant entities, sets Home Assistant as the device source and restarts. Automations pause for a few seconds. Afterwards the page checks that Home Assistant is connected and that devices arrive.
+
+Roles, the device map and layout, chains, rules, favourites, energy statistics and learned values carry over. Two things start over: the minute values of the learning features, which are not part of the backup, and the browser history, which the browser keeps for 6 hours. The preview names both.
+
+Rules with a reference that cannot be resolved are turned off, not deleted. A reference cannot be resolved when Home Assistant does not know the device or has it disabled, when you did not take the device over, or when its switch value cannot be translated. You can adjust these rules and turn them on again.
+
+Before the switch, Energy Node creates a backup named "Before switching to HA" in the backup list. It contains everything except access data. Energy Node keeps only the latest one, so a later switch replaces it. Switching needs the rights to restore backups and to delete device discovery.
+
+After the switch, "Back to MQTT" restores that backup, and the installation reads the devices over MQTT again. Anything you changed since the switch is lost, so choose it only if you are sure. If the switch fails, Energy Node keeps using MQTT and restores the old configuration on its own.
 
 ## Sign in
 

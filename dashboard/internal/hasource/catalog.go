@@ -39,6 +39,8 @@ type CatalogDevice struct {
 	State       string          `json:"state"` // taken, ignored, new
 	Entities    []CatalogEntity `json:"entities"`
 	Unsupported []string        `json:"unsupported,omitempty"` // names
+	// Previous marks a device that came over MQTT before the switch to Home Assistant.
+	Previous bool `json:"previous,omitempty"`
 }
 
 // Catalog is the device list the user chooses from.

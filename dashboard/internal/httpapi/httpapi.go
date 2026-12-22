@@ -306,6 +306,8 @@ type RouterDependencies struct {
 	Backup *BackupDeps
 	// Storage liefert die Routen unter /api/v1/storage/. Nil heisst: die Routen fehlen.
 	Storage *StorageDeps
+	// HASwitch liefert die Routen unter /api/v1/homeassistant/switch. Nil heisst: die Routen fehlen.
+	HASwitch *HASwitchDeps
 	// Learning liefert GET /api/v1/learning/status und POST /api/v1/learning/reset.
 	// Nil heisst: 501, wie bei den Energie-Statistiken.
 	Learning *LearningDeps
@@ -546,6 +548,13 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		g.HandleFunc("/api/v1/backup/import/unlock", backupDeps.handleImportUnlock(dependencies.Auth))
 		g.HandleFunc("/api/v1/backup/import/apply", backupDeps.handleImportApply(dependencies.Auth))
 		g.HandleFunc("/api/v1/backup/import/result", backupDeps.handleImportResult(dependencies.Auth))
+	}
+	if haSwitch := dependencies.HASwitch; haSwitch != nil && haSwitch.Backup != nil {
+		g.HandleFunc("/api/v1/homeassistant/switch", haSwitch.handleRoot(dependencies.Auth))
+		g.HandleFunc("/api/v1/homeassistant/switch/stay", haSwitch.handleStay(dependencies.Auth))
+		g.HandleFunc("/api/v1/homeassistant/switch/check", haSwitch.handleCheck(dependencies.Auth))
+		g.HandleFunc("/api/v1/homeassistant/switch/preview", haSwitch.handlePreview(dependencies.Auth))
+		g.HandleFunc("/api/v1/homeassistant/switch/back", haSwitch.handleBack(dependencies.Auth))
 	}
 	if dependencies.AppConfigPath != "" {
 		g.HandleFunc("/api/v1/system/config", handleSystemConfig(dependencies.AppConfigPath, dependencies.DataDir, dependencies.Auth, dependencies.ConfigReloader, dependencies.SystemActions, dependencies.ApplyLiveConfig, dependencies.RestartLedger, dependencies.PollFloors))

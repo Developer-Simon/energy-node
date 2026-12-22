@@ -457,11 +457,11 @@ func TestRuntimeDataComesFromRuntimeDir(t *testing.T) {
 	if _, ok := m.Files["data/energystats/2026-11.json"]; ok {
 		t.Fatal("Statistik aus dem alten Ort wurde trotz runtime_dir archiviert")
 	}
-	if got := src.liveDir(RootData, "energystats/2026-12.json"); got != runtimeDir {
-		t.Fatalf("liveDir(Statistik) = %q, erwartet %q", got, runtimeDir)
+	if got := src.LiveDir(RootData, "energystats/2026-12.json"); got != runtimeDir {
+		t.Fatalf("LiveDir(Statistik) = %q, erwartet %q", got, runtimeDir)
 	}
-	if got := src.liveDir(RootData, "settings.json"); got != src.DataDir {
-		t.Fatalf("liveDir(Einstellungen) = %q, erwartet %q", got, src.DataDir)
+	if got := src.LiveDir(RootData, "settings.json"); got != src.DataDir {
+		t.Fatalf("LiveDir(Einstellungen) = %q, erwartet %q", got, src.DataDir)
 	}
 }
 

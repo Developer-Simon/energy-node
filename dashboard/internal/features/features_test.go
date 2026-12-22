@@ -13,7 +13,7 @@ var allFeatures = []Feature{
 	HAPorts, DeviceServices, LocalUsers, Companion, ListenSettings, UpdateCheck,
 	NodeMetrics, DiscoveryDelete, BrokerEdit, Bridge,
 	BridgeApply, Tailscale, TinyTuya, Automation, MQTTPage, HALogin, HAReturn,
-	HASource,
+	HASource, HASwitch,
 }
 
 // piOnly: features that only exist on the Pi form (Spec 4.5).
@@ -52,7 +52,7 @@ func TestFeatureTablePerForm(t *testing.T) {
 		{
 			name: "addon",
 			form: FormAddon,
-			want: want([]Feature{Automation, MQTTPage, HALogin}),
+			want: want([]Feature{Automation, MQTTPage, HALogin, HASwitch}),
 		},
 		{
 			name: "compose",
@@ -239,6 +239,28 @@ func TestHASourceOnlyInAddonWithHASource(t *testing.T) {
 			s := Build(Inputs{Form: tt.form, DeviceSource: tt.source})
 			if got := s.Has(HASource); got != tt.want {
 				t.Errorf("Has(HASource) = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHASwitchOnlyInAddon(t *testing.T) {
+	tests := []struct {
+		name   string
+		form   Form
+		source string
+		want   bool
+	}{
+		{name: "addon with mqtt source", form: FormAddon, source: "mqtt", want: true},
+		{name: "addon with ha source", form: FormAddon, source: "ha", want: true},
+		{name: "pi", form: FormPi, source: "mqtt", want: false},
+		{name: "compose", form: FormCompose, source: "mqtt", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := Build(Inputs{Form: tt.form, DeviceSource: tt.source})
+			if got := s.Has(HASwitch); got != tt.want {
+				t.Errorf("Has(HASwitch) = %v, want %v", got, tt.want)
 			}
 		})
 	}

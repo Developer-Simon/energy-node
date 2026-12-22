@@ -386,35 +386,23 @@ func (s *Source) subscribeRegistry(ctx context.Context, sess *session) error {
 
 // readAll reads the registries and every current state.
 func (s *Source) readAll(ctx context.Context, conn *Conn) error {
-	if err := s.readRegistries(ctx, conn); err != nil {
+	snap, err := readSnapshot(ctx, conn)
+	if err != nil {
 		return err
-	}
-	var list []State
-	if err := s.call(ctx, conn, "get_states", &list); err != nil {
-		return err
-	}
-	states := make(map[string]State, len(list))
-	for _, st := range list {
-		states[st.EntityID] = st
 	}
 	s.mu.Lock()
-	s.snap.States = states
+	s.snap.Areas = snap.Areas
+	s.snap.Devices = snap.Devices
+	s.snap.Entities = snap.Entities
+	s.snap.States = snap.States
 	s.mu.Unlock()
 	return nil
 }
 
 // readRegistries reads areas, devices and entities and keeps the states.
 func (s *Source) readRegistries(ctx context.Context, conn *Conn) error {
-	var areas []Area
-	var devices []Device
-	var entities []Entity
-	if err := s.call(ctx, conn, "config/area_registry/list", &areas); err != nil {
-		return err
-	}
-	if err := s.call(ctx, conn, "config/device_registry/list", &devices); err != nil {
-		return err
-	}
-	if err := s.call(ctx, conn, "config/entity_registry/list", &entities); err != nil {
+	areas, devices, entities, err := readRegistryLists(ctx, conn)
+	if err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -426,9 +414,7 @@ func (s *Source) readRegistries(ctx context.Context, conn *Conn) error {
 }
 
 func (s *Source) call(ctx context.Context, conn *Conn, typ string, out any) error {
-	cctx, cancel := context.WithTimeout(ctx, requestTimeout)
-	defer cancel()
-	return conn.Call(cctx, map[string]any{"type": typ}, out)
+	return callWithTimeout(ctx, conn, typ, out)
 }
 
 // reconcile brings the registry in line with the selection and the registries

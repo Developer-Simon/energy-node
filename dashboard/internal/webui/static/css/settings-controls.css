@@ -70,6 +70,7 @@
   border-right: 1px solid var(--border-soft);
 }
 .settings-nav-item {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: .7rem;
@@ -209,6 +210,7 @@
   translate: -50% 0;
 }
 .settings-sheet .settings-nav-item { padding: .65rem .7rem; }
+.settings-nav-item > .tab-dot { top: .5rem; right: .6rem; }
 @media (prefers-reduced-motion: reduce) {
   .settings-sheet-layer, .settings-sheet, .settings-sheet-backdrop { transition: none; }
 }

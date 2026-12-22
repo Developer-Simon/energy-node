@@ -20,6 +20,9 @@
   const PAIRING_RELOAD_TICKS = 3;
   // How long the copy button shows "Copied".
   const COPIED_MS = 1800;
+  // The switch back restarts the dashboard: poll every second, give up after two minutes.
+  const SWITCH_POLL_MS = 1000;
+  const SWITCH_RESTART_MAX_MS = 120 * 1000;
 
   // Whole seconds left until an ISO time, 0 when it is past or unreadable.
   const secondsUntil = (iso) => {
@@ -66,6 +69,12 @@
     pairingBaseline: null,
     // Id of the timer that clears pairingCopied, else null.
     pairingCopiedTimer: null,
+    // Inline confirmation of "Zurück zu MQTT" in the switch card.
+    switchConfirmBack: false,
+    // True from the switch back until the restarted dashboard is reloaded.
+    switchRestarting: false,
+    // The error of a failed switch back, shown on the card.
+    switchError: '',
 
     has(name) { return window.hasFeature(name); },
     isAddon() { return this.form === 'addon'; },
@@ -380,6 +389,73 @@
       }
       if (done) await this.load();
       return done;
+    },
+
+    // --- Switch card -------------------------------------------------------
+
+    // The status of GET /api/v1/homeassistant/switch, null without the feature.
+    switchStatus() { return this.$store.haSwitch ? this.$store.haSwitch.sw : null; },
+
+    // 'offer', 'quiet', 'switched' or 'none', see HAModel.switchOffer.
+    switchKind() {
+      return window.HAModel ? window.HAModel.switchOffer(this.switchStatus()) : 'none';
+    },
+
+    // The day of the switch in the local format.
+    switchDate() {
+      const status = this.switchStatus();
+      if (!status || !status.switched_at) return '';
+      return window.I18n && window.I18n.formatDate ? window.I18n.formatDate(new Date(status.switched_at)) : '';
+    },
+
+    // Stays on MQTT: the offer is dismissed on the server, the card reads it again.
+    async switchStay() {
+      return this.action(async () => {
+        await this.send('POST', '/api/v1/homeassistant/switch/stay');
+        await this.$store.haSwitch.reload();
+      });
+    },
+
+    // Restores the backup of the switch. The dashboard restarts, so the page
+    // waits for it and reloads afterwards.
+    async switchBack() {
+      if (this.busy) return false;
+      this.busy = true;
+      this.switchError = '';
+      let started = null;
+      try {
+        started = await this.send('POST', '/api/v1/homeassistant/switch/back');
+      } catch (error) {
+        this.$store.toasts.push(error.message, 'critical');
+        return false;
+      } finally {
+        this.busy = false;
+      }
+      this.switchConfirmBack = false;
+      this.switchRestarting = true;
+      this.waitForSwitchBack(started && started.job ? started.job : '');
+      return true;
+    },
+
+    // Waits for the restart of the switch back. The job lives only in the old
+    // process, so the new process is the one that no longer knows the job id.
+    // The config file flips before the restart, so source alone does not end
+    // the wait. A failed job shows its error on the card and ends the wait.
+    async waitForSwitchBack(jobId) {
+      const deadline = Date.now() + SWITCH_RESTART_MAX_MS;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, SWITCH_POLL_MS));
+        const job = await requestJSON('/api/v1/backup/job').catch(() => null); // i18n-ignore
+        if (job && job.id === jobId && job.error) {
+          this.switchRestarting = false;
+          this.switchError = job.error;
+          return;
+        }
+        if (!job || job.id === jobId) continue;
+        const status = await requestJSON('/api/v1/homeassistant/switch').catch(() => null);
+        if (status && status.source !== 'ha') break;
+      }
+      window.location.reload();
     },
 
     // --- Home Assistant pairing -------------------------------------------

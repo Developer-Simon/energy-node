@@ -46,6 +46,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/haselect"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/hasource"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/haswitch"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/historyexchange"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/httpapi"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/learnrec"
@@ -104,6 +105,24 @@ func runBackupApply(src backup.Sources, startServices func() error) {
 	log.Printf("energy-node-dashboard: backup apply: ok=%t code=%q", res.OK, res.Code)
 	if err := startServices(); err != nil {
 		log.Printf("energy-node-dashboard: backup apply: Dienste starten: %v", err)
+	}
+}
+
+// settleSwitch wertet einen vorgemerkten Wechsel der Datenquelle nach dem Neustart aus.
+// Fehler werden nur protokolliert, der Start läuft weiter.
+func settleSwitch(ctx context.Context, dataDir string, exec systemactions.ActionExecutor) {
+	err := haswitch.Settle(ctx, haswitch.SettleDeps{
+		DataDir: dataDir,
+		ApplyConfig: func(ctx context.Context, config []byte) error {
+			return systemactions.StageAndApplyAppConfig(ctx, exec, dataDir, config)
+		},
+		Restart: func(ctx context.Context) error {
+			return exec.Execute(ctx, systemactions.RestartDashboard)
+		},
+		Now: time.Now,
+	})
+	if err != nil {
+		log.Printf("energy-node-dashboard: haswitch settle: %v", err)
 	}
 }
 
@@ -273,6 +292,7 @@ func main() {
 	}
 	backupSources := buildSources(cfg, *configPath)
 	runBackupApply(backupSources, systemExecutor.StartServices)
+	settleSwitch(ctx, dataDir, systemExecutor)
 	prepareMQTT(dataDir, cfg)
 	shellyPresetsPath := cfg.ShellyPresets()
 	shellyPresetsStore := shellypresets.NewStore(shellyPresetsPath)
@@ -1583,6 +1603,24 @@ func main() {
 		Scheduler: sched,
 		Exec:      systemExecutor,
 	}
+	// Wechsel von MQTT zu Home Assistant: nur im Add-on, mit denselben Zugangsdaten wie die Quelle.
+	var haSwitch *httpapi.HASwitchDeps
+	if set.Has(features.HASwitch) {
+		switchURL := strings.TrimSpace(os.Getenv("ENERGY_NODE_HA_URL"))
+		if switchURL == "" {
+			switchURL = supervisorWSURL
+		}
+		haSwitch = &httpapi.HASwitchDeps{
+			URL:           switchURL,
+			Token:         os.Getenv("SUPERVISOR_TOKEN"),
+			Registry:      reg,
+			Backup:        backupDeps,
+			AppConfigPath: *configPath,
+			FeatureSet:    set,
+			Now:           time.Now,
+			ReadSnapshot:  hasource.ReadSnapshot,
+		}
+	}
 	go func() {
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
@@ -1730,6 +1768,7 @@ func main() {
 		DeviceFilter:         deviceFilterStore,
 		DeviceActions:        deviceActions,
 		HASource:             haDevices,
+		HASwitch:             haSwitch,
 		ShellyPresets:        shellyPresetsStore,
 		Version:              buildVersion,
 		BridgeCredentials:    bridgeCredentialStore,

@@ -64,6 +64,7 @@ const (
 	HALogin         Feature = "ha_login"
 	HAReturn        Feature = "ha_return"
 	HASource        Feature = "ha_source"
+	HASwitch        Feature = "ha_switch"
 )
 
 // Inputs describes the node for Build.
@@ -124,6 +125,7 @@ var rules = map[Feature]rule{
 	HALogin:         {pi: no, addon: yes, compose: no},
 	HAReturn:        {pi: yes, addon: no, compose: yes},
 	HASource:        {pi: no, addon: haSource, compose: no},
+	HASwitch:        {pi: no, addon: yes, compose: no},
 }
 
 // Set is the resolved feature list of one node. The zero value behaves like

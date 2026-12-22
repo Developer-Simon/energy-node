@@ -19,7 +19,7 @@ dashboard/test/smoke/smoke.sh --list           # the runs and their check groups
 ```
 
 The runs always execute in the same order (`kern`, `updates`, `zugang`, `system`,
-`ohne-dienste`, `bilanz`, `seed`, `falsches-passwort`, `austausch`, `ha-quelle`),
+`ohne-dienste`, `bilanz`, `seed`, `falsches-passwort`, `austausch`, `ha-quelle`, `ha-wechsel`),
 whatever order `--run` names them in. Each run starts a fresh dashboard in its
 own directory `.run/<name>-XXXXXX` below this folder. A passed run deletes that
 directory, a failed run keeps it for analysis. The script exits with 0 only when
@@ -43,6 +43,7 @@ use makes the run fail, and the script leaves the process that holds it alone.
 | `falsches-passwort` | The demo sources, but the MQTT password of the dashboard is wrong. The fake broker accepts only the right one (`--login`) and rejects the connection | `mqtt_falsch` |
 | `austausch` | Form `addon` with an exchange section. The source broker carries the demo fixture plus the foreign node `fixtures/fremder-node.json` (merged into `.run/austausch-quelle.json`), the second broker on its own port is empty | `exchange` |
 | `ha-quelle` | Form `addon` with `device_source: ha`. A fake Home Assistant (`fakeha`) serves the house `fixtures/ha/haus.json` on its own port, the MQTT broker stays for the exchange, and the automation service runs against the fake | `ha_source`, `ha_automation` |
+| `ha-wechsel` | Form `addon`, source `mqtt` with an exchange broker. Four demo MQTT devices, the fake Home Assistant mirrors them (`fixtures/ha/mqtt-spiegel.json`, one disabled there). Seeded energy role and two rules, one on a mirrored switch, one on a raw topic. The switch itself is not run | `ha_switch` |
 
 Why each run exists:
 
@@ -64,6 +65,11 @@ Why each run exists:
   source broker only, and the dashboard's retained `outstation/energy_node/state`
   lives on the exchange broker. Both brokers have a control port, because
   `minibroker.py` logs client publishes only there (`GET /log`, `GET /state`).
+- **`ha-wechsel`** checks the offer to switch from MQTT to Home Assistant: the
+  check finds three of four MQTT devices (one disabled in Home Assistant), the
+  preview marks a rule on a mirrored switch and the energy role as OK, a rule on a
+  raw topic as `no_discovery`, and deselecting the device of the role makes the
+  role `deselected`. Staying on MQTT dismisses the offer.
 - **`ha-quelle`** checks the Home Assistant device source: nothing is decided
   before the first selection, the selection saves all suggested devices, the
   device list and the switches carry the `ha/` prefix, a switch command reaches

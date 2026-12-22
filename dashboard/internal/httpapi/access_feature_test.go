@@ -75,6 +75,12 @@ func TestPiKeepsEveryRoute(t *testing.T) {
 		if pattern == "/api/v1/homeassistant/devices" || pattern == "/api/v1/homeassistant/devices/summary" {
 			continue
 		}
+		// The switch to Home Assistant exists only in the add-on.
+		if pattern == "/api/v1/homeassistant/switch" || pattern == "/api/v1/homeassistant/switch/stay" ||
+			pattern == "/api/v1/homeassistant/switch/check" || pattern == "/api/v1/homeassistant/switch/preview" ||
+			pattern == "/api/v1/homeassistant/switch/back" {
+			continue
+		}
 		if !available[pattern] {
 			t.Errorf("pattern %s is missing on the Pi form", pattern)
 		}

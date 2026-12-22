@@ -1,0 +1,32 @@
+{
+  "de": {
+    "*": "Das Add-on wechselt in einem geführten Dialog von MQTT zu Home Assistant"
+  },
+  "en": {
+    "*": "Switch the add-on from MQTT to Home Assistant"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "view_devices",
+          "panel": "settings-panel",
+          "target": "ha-connection",
+          "text": {
+            "de": "Das Add-on wechselt jetzt in einem geführten Dialog von MQTT zu Home Assistant. Er zeigt, was mitkommt, legt vorher ein Backup an und lässt dich zurück zu MQTT.",
+            "en": "The add-on can now move from MQTT to Home Assistant in one guided dialog. It shows what carries over, creates a backup first and lets you go back to MQTT."
+          },
+          "title": {
+            "de": "Wechsel zu Home Assistant",
+            "en": "Switch to Home Assistant"
+          },
+          "unavailable": {
+            "de": "Diesen Schritt zeigt nur das Add-on, solange es Geräte per MQTT liest oder nach dem Wechsel.",
+            "en": "Only the add-on shows this step, while it still reads devices over MQTT or after the switch."
+          }
+        }
+      ]
+    }
+  }
+}

@@ -32,6 +32,7 @@ var notNodeData = map[string]bool{
 	"announced.json":          true,
 	"current.json":            true,
 	"pending.json":            true,
+	"marker.json":             true, // liegt in ha-switch-pending/, im Katalog ueber das Verzeichnis eingeordnet
 	"status.json":             true,
 	"manifest.json":           true,
 	"installed-manifest.json": true,
@@ -193,5 +194,22 @@ func TestEveryJSONFileInCodeIsClassified(t *testing.T) {
 		t.Errorf("JSON-Dateien ohne Einordnung. Bitte in catalog.go einordnen, nicht in notNodeData schieben, "+
 			"ausser die Datei liegt nachweislich nicht im Daten- oder Geraetverzeichnis:\n%s",
 			strings.Join(unclassified, "\n"))
+	}
+}
+
+func TestHASwitchFilesAreClassified(t *testing.T) {
+	e, ok := Lookup(RootData, "ha_switch.json")
+	if !ok {
+		t.Fatal("Lookup(RootData, ha_switch.json): kein Katalogeintrag")
+	}
+	if e.Class != ClassEnvironment {
+		t.Errorf("ha_switch.json Klasse = %q, want %q", e.Class, ClassEnvironment)
+	}
+	e, ok = Lookup(RootData, "ha-switch-pending/marker.json")
+	if !ok {
+		t.Fatal("Lookup(RootData, ha-switch-pending/marker.json): kein Katalogeintrag")
+	}
+	if e.Class != ClassDisposable {
+		t.Errorf("ha-switch-pending/marker.json Klasse = %q, want %q", e.Class, ClassDisposable)
 	}
 }
