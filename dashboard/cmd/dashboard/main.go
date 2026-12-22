@@ -44,6 +44,7 @@ import (
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energystats"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/example"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/features"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/hahistory"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/haselect"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/hasource"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/haswitch"
@@ -897,6 +898,10 @@ func main() {
 	origin.rebuild()
 	go origin.run(ctx)
 	energyCategories := func() map[string]energy.Category { return energyResolver.Model().Categories }
+	// Mit Home Assistant als Quelle liefert HA die Minuten und Stunden, auch ohne
+	// gekoppelten Companion. Der Modus pause_with_companion gilt dann als immer.
+	haMode := cfg.Source() == "ha"
+	haDelivers := func() bool { return haMode || authManager.CompanionStatus().Paired }
 	energySync := energystats.NewSync(energyStatsStore, time.Now)
 	energySync.SetCategories(energyCategories)
 	// Modus aus settings.json, Lebenszeichen aus Sync. LoadSettings ist
@@ -904,7 +909,7 @@ func main() {
 	energyRecorder.SetPolicy(func() energystats.Policy {
 		mode := energystats.RecordingAlways
 		if value, err := settingsStore.LoadSettings(); err == nil {
-			mode = value.EnergyStatsRecording
+			mode = statsMode(value.EnergyStatsRecording, haMode)
 		}
 		return energystats.Policy{Mode: mode, CompanionCurrent: energySync.Status().Current}
 	})
@@ -959,7 +964,7 @@ func main() {
 		settings:        settingsStore.LoadSettings,
 		status:          storageStatus,
 		limits:          learnLimits,
-		companionPaired: func() bool { return authManager.CompanionStatus().Paired },
+		companionPaired: haDelivers,
 		ha:              learnHA,
 		dataDir:         dataDir,
 		mount:           storageMountPoint,
@@ -974,7 +979,7 @@ func main() {
 		own: minutes.store,
 		ha:  learnHA,
 		active: func() bool {
-			return minutes.plan().Reconcile && authManager.CompanionStatus().Paired
+			return minutes.plan().Reconcile && haDelivers()
 		},
 		loc: time.Local,
 	})
@@ -1074,7 +1079,6 @@ func main() {
 	sourceCfg := mqttCfg
 	// Quelle Home Assistant: die Geraete kommen aus hasource, der MQTT-Client
 	// ist nur noch der Austausch. Die Quelle mqtt bleibt unveraendert.
-	haMode := cfg.Source() == "ha"
 	if exchangeOK && !haMode {
 		sourceCfg.AddressPrefix = mqttclient.SourcePrefix
 	}
@@ -1154,10 +1158,29 @@ func main() {
 		}
 		defer c.Close()
 	}
+	// Home Assistant als Quelle: eigene Verbindung für den Verlauf, der Stunden
+	// und Minuten aus Home Assistant nachfüllt und dem Austausch anbietet.
+	var haHistoryPeer interface {
+		Attach(historyexchange.Exchange)
+	}
 	if haSource != nil {
 		haSource.SetStateObserver(stateObserver)
 		haSource.SetDiscoveryObserver(discoveryObserver)
 		haSource.Start(ctx)
+		haHistory := hahistory.New(hahistory.Options{
+			URL:      haURL,
+			Token:    os.Getenv("SUPERVISOR_TOKEN"),
+			Devices:  reg.Snapshot,
+			Resolver: energyResolver,
+			EntityID: haSource.EntityIDFor,
+			Ready:    func() bool { return haSource.Status().Connected },
+			Store:    energyStatsStore,
+			Logf:     log.Printf,
+		})
+		go haHistory.Run(ctx)
+		energyStats.Sync = nil
+		energyStats.Backfill = haHistory.Status
+		haHistoryPeer = haHistory
 	}
 	// Nach jeder Engine-Runde: Vorschlaege durch die Gates, dann die gelernten
 	// Werte veroeffentlichen. Erst hier, weil die Veroeffentlichung den MQTT-Client braucht.
@@ -1719,7 +1742,7 @@ func main() {
 		Rules:            func() ([]byte, error) { return configManager.Read("automation_rules") },
 		Minutes:          minutes.store.Usage,
 		DriveConfigured:  minutes.DriveConfigured,
-		CompanionPaired:  func() bool { return authManager.CompanionStatus().Paired },
+		CompanionPaired:  haDelivers,
 		MinutesPaused:    func() bool { return minutes.plan().Paused },
 		HAMinuteDays:     learnHA.Days,
 		Reset: func() error {
@@ -1740,6 +1763,7 @@ func main() {
 	), credentialStore, mqttclient.Router{Source: routeSource, Exchange: exchange, Prefix: routePrefix}, storageProvider, runtimeStore, httpapi.RouterDependencies{
 		FeatureSet: set,
 		Ingress:    ingress,
+		HAHistory:  haHistoryPeer,
 		PerformanceStatus: diagnostics.PerformanceStatusFunc(func(now time.Time) (diagnostics.OverBudget, bool) {
 			info, ok := perfMonitor.OverBudget(now)
 			return diagnostics.OverBudget{
@@ -2398,4 +2422,14 @@ func newSystemBackends(form features.Form, getenv func(string) string, helper, c
 		TailscaleBin: tailscaleBin,
 	})
 	return exec, systemactions.S6Status{Dir: dir}
+}
+
+// statsMode liefert den Aufzeichnungsmodus der Energiestatistik. Mit Home
+// Assistant als Quelle wirkt pause_with_companion wie immer, denn die eigene
+// Messung gewinnt gegen das Nachfüllen.
+func statsMode(mode string, haMode bool) string {
+	if haMode && mode == energystats.RecordingPauseWithCompanion {
+		return energystats.RecordingAlways
+	}
+	return mode
 }
