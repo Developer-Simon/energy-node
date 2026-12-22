@@ -2,6 +2,7 @@ package hahistory
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -189,5 +190,72 @@ func TestUnknownSeriesOrTierIsEmpty(t *testing.T) {
 		if err != nil || rows != nil {
 			t.Fatalf("Rows(%s, %s) = %v, %v, want nil, nil", tc.series, tc.tier, rows, err)
 		}
+	}
+}
+
+func TestDropRolesForgetsCachedValues(t *testing.T) {
+	c := &seriesClient{changes: map[string][]Change{"sensor.pv": {
+		{At: at(10, 0), Value: 300, OK: true},
+	}}}
+	devices := []registry.DeviceView{seriesDevice("ha/pv", "pv", "W")}
+	r := seriesReader(c, devices, map[string]energy.Assignment{"ha/pv": {Role: energy.RolePV}})
+	ctx := context.Background()
+
+	first, err := r.Rows(ctx, "role:pv", "1m", at(10, 0), at(10, 3), false)
+	if err != nil || len(first) != 3 {
+		t.Fatalf("first Rows = %d rows, %v, want 3", len(first), err)
+	}
+
+	// The entity is reassigned to grid. The cached role:pv values must not
+	// survive the change.
+	r.view = NewView(devices, energy.NewResolver(map[string]energy.Assignment{"ha/pv": {Role: energy.RoleGrid}}), r.entityID)
+	r.dropRoles()
+	second, err := r.Rows(ctx, "role:pv", "1m", at(10, 0), at(10, 3), false)
+	if err != nil || len(second) != 0 {
+		t.Fatalf("Rows after reassignment = %d rows, %v, want 0", len(second), err)
+	}
+}
+
+// countingClient counts the Changes calls, that is the reads of Home Assistant
+// for entity states.
+type countingClient struct {
+	*seriesClient
+	mu      sync.Mutex
+	changes int
+}
+
+func (c *countingClient) Changes(ctx context.Context, ids []string, from, to time.Time) (map[string][]Change, error) {
+	c.mu.Lock()
+	c.changes++
+	c.mu.Unlock()
+	return c.seriesClient.Changes(ctx, ids, from, to)
+}
+
+func (c *countingClient) reads() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.changes
+}
+
+func TestRoleCacheHitsWithinTheSameMinute(t *testing.T) {
+	c := &countingClient{seriesClient: &seriesClient{changes: map[string][]Change{"sensor.pv": {
+		{At: at(10, 0), Value: 300, OK: true},
+	}}}}
+	devices := []registry.DeviceView{seriesDevice("ha/pv", "pv", "W")}
+	r := seriesReader(c, devices, map[string]energy.Assignment{"ha/pv": {Role: energy.RolePV}})
+	clock := seriesNow
+	r.now = func() time.Time { return clock }
+	ctx := context.Background()
+
+	if _, err := r.Rows(ctx, "role:pv", "1m", at(10, 0), at(12, 0), false); err != nil {
+		t.Fatalf("first Rows: %v", err)
+	}
+	reads := c.reads()
+	clock = seriesNow.Add(4 * time.Second)
+	if _, err := r.Rows(ctx, "role:pv", "1m", at(10, 0), at(12, 0), false); err != nil {
+		t.Fatalf("second Rows: %v", err)
+	}
+	if got := c.reads(); got != reads {
+		t.Fatalf("second request read Home Assistant %d more times, want 0", got-reads)
 	}
 }

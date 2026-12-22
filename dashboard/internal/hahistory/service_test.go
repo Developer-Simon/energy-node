@@ -3,10 +3,12 @@ package hahistory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,6 +27,7 @@ type fakeExchange struct {
 	current  chan historyexchange.Message
 	joins    int
 	leaves   int
+	onJoin   func()
 	offers   int
 	delivers []fakeDeliver
 }
@@ -36,6 +39,9 @@ type fakeDeliver struct {
 }
 
 func (f *fakeExchange) Join() (string, <-chan historyexchange.Message, func()) {
+	if f.onJoin != nil {
+		f.onJoin()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.joins++
@@ -291,4 +297,77 @@ func TestAssignmentChangeRestartsBackfill(t *testing.T) {
 	// A new entity with a role changes the fingerprint of the view.
 	devs.set(append(devs.get(), seriesDevice("ha/extra", "extra", "W")))
 	waitUntil(t, "backfill restarted", func() bool { return fake.Requests("energy/get_prefs") > before })
+}
+
+// failingCounters fails every backfill at its first Home Assistant call.
+type failingCounters struct {
+	*seriesClient
+	mu    sync.Mutex
+	calls int
+}
+
+func (f *failingCounters) Counters(context.Context) (Counters, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	return Counters{}, errors.New("home assistant unavailable")
+}
+
+func (f *failingCounters) attempts() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+func TestFailedBackfillBacksOff(t *testing.T) {
+	svc := New(Options{
+		Store:      &serviceStore{},
+		Now:        func() time.Time { return seriesNow },
+		RetryDelay: 10 * time.Millisecond,
+	})
+	client := &failingCounters{seriesClient: &seriesClient{}}
+	x := &session{s: svc, client: client, restart: make(chan struct{}, 1)}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+	x.fill(ctx)
+
+	// Constant retries of 10 ms would make about 25 attempts in 250 ms. With
+	// doubling delays the attempts come at 0, 10, 30, 70 and 150 ms.
+	if n := client.attempts(); n < 2 || n > 8 {
+		t.Fatalf("backfill attempts = %d in 250 ms, want 2 to 8 with growing delays", n)
+	}
+}
+
+func TestNewConnectionDropsCoverage(t *testing.T) {
+	fake := hafake.New(hafake.Fixture{})
+	ex := &fakeExchange{series: []historyexchange.Series{{ID: "ha/load", Unit: "W"}}}
+	var svcRef atomic.Pointer[Service]
+	var joinN atomic.Int64
+	var rejoinCoverage atomic.Int64
+	rejoinCoverage.Store(-1)
+	ex.onJoin = func() {
+		n := joinN.Add(1)
+		svc := svcRef.Load()
+		if n > 1 && svc != nil {
+			rejoinCoverage.CompareAndSwap(-1, int64(svc.covSize()))
+		}
+	}
+	svc := startService(t, fake, ex, loadDevices(), time.Hour)
+	svcRef.Store(svc)
+	waitUntil(t, "first offer", func() bool { _, _, offers := ex.counts(); return offers > 0 })
+	waitUntil(t, "cached coverage", func() bool { return svc.covSize() > 0 })
+
+	fake.Restart(300 * time.Millisecond)
+	waitUntil(t, "rejoin measured", func() bool { return rejoinCoverage.Load() >= 0 })
+	if n := rejoinCoverage.Load(); n != 0 {
+		t.Fatalf("coverage tallies at the new connection = %d, want 0", n)
+	}
+}
+
+// covSize returns the number of cached coverage tallies.
+func (s *Service) covSize() int {
+	s.cov.mu.Lock()
+	defer s.cov.mu.Unlock()
+	return len(s.cov.browsers)
 }

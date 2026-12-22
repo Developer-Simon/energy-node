@@ -119,8 +119,17 @@ func (r *reader) window(spec tierSpec, from, to time.Time) (time.Time, time.Time
 	if floor := now.Add(-spec.window); from.Before(floor) {
 		from = floor
 	}
-	from, to = from.UTC(), to.UTC()
+	// Only whole buckets are returned, so the end is cut to the step. The
+	// cache of role values then matches requests made within the same step.
+	from, to = from.UTC(), to.UTC().Truncate(spec.step)
 	return from, to, from.Before(to)
+}
+
+// dropRoles forgets the cached role values. The next read computes them again.
+func (r *reader) dropRoles() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.days = map[string]roleDay{}
 }
 
 // entityRows returns one entity. Its values stay in the unit of the entity,

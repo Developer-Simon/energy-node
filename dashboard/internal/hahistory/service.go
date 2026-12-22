@@ -151,6 +151,9 @@ func (s *Service) serve(ctx context.Context, conn *hasource.Conn, ex historyexch
 	}()
 
 	client := NewClient(conn)
+	// Assignments may have changed while disconnected, so the coverage of the
+	// last connection is stale.
+	s.cov.Reset()
 	s.filler.SetConnected(true)
 	for ctx.Err() == nil {
 		id, in, leave := ex.Join()
@@ -323,6 +326,7 @@ func (x *session) offer(ctx context.Context) {
 	x.reader.view = v
 	if fp := v.Fingerprint(); fp != x.fp {
 		x.fp = fp
+		x.reader.dropRoles()
 		x.s.cov.Reset()
 		x.cached = false
 		select {
@@ -405,6 +409,7 @@ func (x *session) deliver(to, reqID, tier string, rows []historyexchange.Row) {
 // fill runs the backfill, then the recent refill after every full hour.
 func (x *session) fill(ctx context.Context) {
 	backfill := true
+	backoff := x.s.opts.RetryDelay
 	for {
 		if backfill {
 			restarted, err := x.runRestartable(ctx, func(c context.Context) error {
@@ -418,12 +423,14 @@ func (x *session) fill(ctx context.Context) {
 			}
 			if err != nil {
 				x.s.opts.Logf("hahistory: Rückfüllen: %v", err)
-				if sleep(ctx, x.s.opts.RetryDelay) != nil {
+				if sleep(ctx, backoff) != nil {
 					return
 				}
+				backoff = minDuration(backoff*2, maxRetryDelay)
 				continue
 			}
 			backfill = false
+			backoff = x.s.opts.RetryDelay
 		}
 		timer := time.NewTimer(recentDelay(x.s.opts.Now()))
 		select {
