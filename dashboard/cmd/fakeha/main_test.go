@@ -35,8 +35,8 @@ func TestBuildHistoryTwoDaysGivesHourRowsAndIsDeterministic(t *testing.T) {
 	if got := len(first.stats["sensor.wechselrichter_energie_gesamt"]["hour"]); got != 48 {
 		t.Fatalf("counter hour rows = %d, want 48", got)
 	}
-	if got := len(first.states["sensor.wechselrichter_leistung"]); got != 2*24*60 {
-		t.Fatalf("minute states = %d, want %d", got, 2*24*60)
+	if got := len(first.states["sensor.wechselrichter_leistung"]); got != 2*24*60+30 {
+		t.Fatalf("minute states = %d, want %d", got, 2*24*60+30)
 	}
 	if !reflect.DeepEqual(first, second) {
 		t.Fatal("two builds with the same arguments differ")

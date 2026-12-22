@@ -135,8 +135,8 @@ func powerAt(id string, base float64, t time.Time) float64 {
 	return math.Round(v*10) / 10
 }
 
-// buildHistory records the window that ends at the last full hour before now
-// and reaches back the given number of days. Power sensors get one state per
+// buildHistory records the window that ends at the current minute and reaches
+// back the given number of days from the last full hour. Power sensors get one state per
 // minute, statistics per 5 minutes and per hour. Counters get the hourly change
 // in Wh, computed from the same minute values as the power sensor, so both
 // agree. Pure in its arguments: the same fixture, days and now give the same
@@ -163,7 +163,9 @@ func buildHistory(f hafake.Fixture, days int, now time.Time) fakeHistory {
 
 	end := now.UTC().Truncate(time.Hour)
 	start := end.Add(-time.Duration(days) * 24 * time.Hour)
-	minutes := int(end.Sub(start) / time.Minute)
+	// Up to now, so the demo has no gap before its own recording. Hour rows
+	// only cover complete hours.
+	minutes := int(now.UTC().Sub(start) / time.Minute)
 
 	h := fakeHistory{
 		states: map[string][]hafake.Sample{},
