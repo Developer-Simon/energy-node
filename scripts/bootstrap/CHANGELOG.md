@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.2-pre.7 (2026-12-13)
+## v0.4.2-pre.8 (2026-12-27)
 
 ### Features
 
@@ -8,6 +8,8 @@
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
 - **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
 - **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
+- **bootstrap:** write the default polling rates of ports (1d9bb3b)
+- **dashboard:** change the polling rate of Home Assistant ports (#371)
 - **bootstrap:** plan HACS ports with their own unit kind (99fabeb)
 - **bootstrap:** install HACS ports into a sandboxed unit and smoke-test them sandboxed (1b87f1b)
 - **diag:** follow the sandboxed unit of HACS ports (75d6323)

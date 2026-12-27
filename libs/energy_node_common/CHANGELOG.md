@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.6.1-pre.9 (2026-12-21)
+## v0.6.1-pre.10 (2026-12-27)
 
 ### Features
 
@@ -9,6 +9,10 @@
 - **ha:** Try any Home Assistant integration as an unsigned expert-mode port, marked in the dashboard (#322) (c083d3b)
 - **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
 - **automation:** switch Home Assistant devices from rules (#367) (79d9bf2)
+- **config:** accept polling rates for Home Assistant ports (1073f24)
+- **ha:** add the polling policy of Home Assistant ports (aaffc62)
+- **ha:** let ports follow the polling rates of config.json (5a0e9ad)
+- **dashboard:** change the polling rate of Home Assistant ports (#371)
 - **automation:** read the device_source setting and add websocket-client (a3fdd96)
 - **config:** add an optional exchange broker section (9bd7319)
 - **ha:** check module aliases and allow custom issue titles and labels (a1754ae)
@@ -35,6 +39,10 @@
 ### Refactors
 
 - **dashboard:** split device source and exchange connections (#350) (670f915)
+
+### Tests
+
+- **ha:** cover invalid polling targets and the warning (be6df69)
 
 ## v0.6.0 (2026-11-15)
 

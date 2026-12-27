@@ -1,0 +1,33 @@
+{
+  "de": {
+    "*": "Abfragetakt der Home-Assistant-Ports im Dashboard ändern"
+  },
+  "en": {
+    "*": "Change the polling rate of Home Assistant ports"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "system_actions",
+          "page": "performance",
+          "panel": "settings-panel",
+          "target": "performance-rates",
+          "text": {
+            "de": "Home-Assistant-Ports mit einstellbarem Abfragetakt haben hier eine eigene Zeile. Nach dem Übernehmen startet der Port neu.",
+            "en": "Home Assistant ports with an adjustable polling rate have their own row here. The port restarts after you apply."
+          },
+          "title": {
+            "de": "Abfragetakt der Ports",
+            "en": "Polling rate of ports"
+          },
+          "unavailable": {
+            "de": "Diesen Schritt sieht man nur auf einem Node mit Home-Assistant-Ports.",
+            "en": "This step only shows on a node with Home Assistant ports."
+          }
+        }
+      ]
+    }
+  }
+}
