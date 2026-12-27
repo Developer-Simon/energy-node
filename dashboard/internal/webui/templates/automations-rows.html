@@ -707,7 +707,7 @@
                             <span class="auto-field-label">{{t "automations.action.notify.text_label"}}</span>
                             <input class="auto-input" type="text" x-model="action.message" x-bind:placeholder="$t('automations.action.notify.message_placeholder')" x-bind:aria-label="$t('automations.action.notify.message_aria')">
                           </div>
-                          {{if or (index .Has "companion") (index .Has "ha_source")}}<div class="auto-field auto-field-wide">
+                          {{if .NotifyHA}}<div class="auto-field auto-field-wide">
                             <label class="settings-toggle-label">
                               <span>{{t "automations.action.notify.forward_ha_label"}}</span>
                               <span class="settings-toggle">
