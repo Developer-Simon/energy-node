@@ -209,6 +209,9 @@ func diffServicesImpact(c *configImpactCollector, before, after any) {
 				continue
 			}
 			switch {
+			case strings.HasPrefix(name, "ha_") && (field == "poll_interval_s" || field == "diagnostic_poll_multiplier"):
+				c.restart[name] = true
+				c.live = true
 			case field == "poll_interval_s" || field == "diagnostic_poll_multiplier":
 				c.reload[name] = true
 				c.live = true

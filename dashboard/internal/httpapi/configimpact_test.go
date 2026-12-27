@@ -193,6 +193,30 @@ func TestConfigChanges(t *testing.T) {
 			live:    true,
 		},
 		{
+			name: "services.ha_nina.poll_interval_s und logging.level",
+			previousMutate: func(d map[string]any) {
+				setConfigImpactPath(d, map[string]any{"service_id": "ha_nina", "poll_interval_s": 25, "diagnostic_poll_multiplier": 7}, "services", "ha_nina")
+			},
+			mutate: func(d map[string]any) {
+				setConfigImpactPath(d, "DEBUG", "logging", "level")
+				setConfigImpactPath(d, map[string]any{"service_id": "ha_nina", "poll_interval_s": 30, "diagnostic_poll_multiplier": 7}, "services", "ha_nina")
+			},
+			restart: []string{"ha_nina"},
+			reload:  configImpactSixServices,
+			live:    true,
+		},
+		{
+			name: "services.ha_nina.poll_interval_s und diagnostic_poll_multiplier",
+			previousMutate: func(d map[string]any) {
+				setConfigImpactPath(d, map[string]any{"service_id": "ha_nina", "poll_interval_s": 25, "diagnostic_poll_multiplier": 7}, "services", "ha_nina")
+			},
+			mutate: func(d map[string]any) {
+				setConfigImpactPath(d, map[string]any{"service_id": "ha_nina", "poll_interval_s": 30, "diagnostic_poll_multiplier": 5}, "services", "ha_nina")
+			},
+			restart: []string{"ha_nina"},
+			live:    true,
+		},
+		{
 			name: "services.shelly.poll_interval_s",
 			mutate: func(d map[string]any) {
 				setConfigImpactPath(d, 15, "services", "shelly", "poll_interval_s")

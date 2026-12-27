@@ -249,6 +249,15 @@ test('services takes the poll floor from floors and node starts at 10 s', () => 
   assert.equal(node.restart, false);
 });
 
+test('a HA port takes the port steps from its floor and gets the factors 120 and 288', () => {
+  const config = fixture();
+  const port = M.services(config, { ha_nina: 900 }).find((s) => s.id === 'ha_nina');
+  assert.deepEqual(port.takt, { key: 'ha_nina.poll', kind: 'step', steps: [900, 1800, 3600, 7200, 10800] });
+  assert.deepEqual(port.fields[0], { key: 'ha_nina.diag', kind: 'step', steps: [...FACTORS, 120, 288] });
+  const shelly = M.services(config, {}).find((s) => s.id === 'shelly');
+  assert.deepEqual(shelly.fields[0], { key: 'shelly.diag', kind: 'step', steps: FACTORS }, 'own services keep their factors');
+});
+
 test('nextStep finds the next step in the direction, also from a value between two steps', () => {
   assert.equal(M.nextStep([1, 2, 3, 5], 4, 1), 5);
   assert.equal(M.nextStep([1, 2, 3, 5], 4, -1), 3);
