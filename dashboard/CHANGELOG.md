@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.8 (2026-12-22)
+## v0.12.9 (2026-12-27)
 
 ### Features
 
@@ -19,8 +19,12 @@
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#374) (e07a6b3)
+- **dashboard:** keep the learning level suggestion after midnight (#375) (61f3fce)
+- **demo:** give the demo season weeks start and end of the house and the balcony plug (b3d3879)
+- **monitoring:** keep the year band of a start near midnight on one time axis (5892c97)
+- **monitoring:** explain an opened window row that has no year course yet (c995e8a)
+- **monitoring:** keep the learned year course in one piece at midnight and explain when it is missing (#376)
 - **dashboard:** read the daily learning shares by local date (1986fd2)
-- **dashboard:** keep the learning level suggestion after midnight (#375)
 - **dashboard:** write the ignore list once per connect instead of once per entity (0f55a0b)
 - **dashboard:** make the epoch dirty tests prove the dirty flag (50a9535)
 - **learning:** keep a slow detector from starving the others (aee7e4a)
@@ -45,6 +49,7 @@
 
 ### Chores
 
+- **dashboard:** bump the asset marks of the monitoring page (180cc20)
 - **dashboard:** bump cache marks (689c7c5)
 
 ## v0.12.0 (2026-12-02)
