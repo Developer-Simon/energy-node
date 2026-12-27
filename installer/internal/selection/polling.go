@@ -48,7 +48,7 @@ func parsePollTarget(text string) (pollTarget, error) {
 	case len(parts) == 2 && parts[0] == "coordinator" && pollName.MatchString(parts[1]):
 		return pollTarget{kind: "coordinator", name: parts[1]}, nil
 	case len(parts) == 3 && (parts[0] == "options" || parts[0] == "data") &&
-		pollName.MatchString(parts[1]) && pollUnits[parts[2]]:
+		parts[1] != "" && pollUnits[parts[2]]:
 		return pollTarget{kind: parts[0], name: parts[1], unit: parts[2]}, nil
 	}
 	return pollTarget{}, bad
@@ -99,10 +99,10 @@ func parsePollPart(part string, raw json.RawMessage, valueKey string, minValue f
 		if err != nil {
 			return nil, err
 		}
-		if seen[text] {
-			return nil, fmt.Errorf("%s lists %s twice", part, text)
+		if seen[target.key()] {
+			return nil, fmt.Errorf("%s lists %s twice", part, target.key())
 		}
-		seen[text] = true
+		seen[target.key()] = true
 		if target.key() == coordinatorAny {
 			hasAny = true
 		}

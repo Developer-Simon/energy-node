@@ -25,6 +25,7 @@ func TestValidatePollingAcceptsValidBlocks(t *testing.T) {
 		"both parts":     pollingBlock(`"coordinator:Live"`, `"options:firmware_interval:min"`),
 		"data target":    pollingBlock(`"data:poll:h"`, ""),
 		"options target": pollingBlock(`"options:scan_interval:s"`, ""),
+		"hyphen option":  pollingBlock(`"options:poll-interval:s"`, ""),
 	}
 	for name, raw := range valid {
 		if err := selection.ValidatePolling(raw); err != nil {
@@ -74,6 +75,7 @@ func TestValidatePollingRejectsInvalidBlocks(t *testing.T) {
 		"missing default":      {`{"interval":{"targets":["coordinator:*"]}}`, "exactly the fields default_s and targets"},
 		"extra interval field": {`{"interval":{"default_s":300,"targets":["coordinator:*"],"x":1}}`, "exactly the fields default_s and targets"},
 		"target twice":         {`{"interval":{"default_s":300,"targets":["coordinator:Live","coordinator:Live"]}}`, "lists coordinator:Live twice"},
+		"option name twice":    {`{"interval":{"default_s":300,"targets":["options:x:s","options:x:min"]}}`, "lists options:x twice"},
 		"wildcard and name":    {`{"interval":{"default_s":300,"targets":["coordinator:*","coordinator:Live"]}}`, "already covers every coordinator"},
 		"multiplier below one": {`{"interval":{"default_s":300,"targets":["coordinator:Live"]},"diagnostic":{"default_multiplier":0.5,"targets":["coordinator:Slow"]}}`, "default_multiplier must be"},
 		"same coordinator":     {`{"interval":{"default_s":300,"targets":["coordinator:Live"]},"diagnostic":{"default_multiplier":12,"targets":["coordinator:Live"]}}`, "both polling parts: coordinator:Live"},
