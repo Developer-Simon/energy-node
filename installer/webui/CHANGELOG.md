@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.2-pre.7 (2026-12-13)
+## v0.4.2-pre.8 (2026-12-13)
 
 ### Features
 
@@ -9,13 +9,13 @@
 - **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
 - **installer:** Fill in expert-mode devices in one field per setting, prefilled from the integration (#325) (4b58224)
 - **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
+- **installer:** choose which polling of an expert port follows the node rates (#372) (3f219c2)
 - **installer:** add the texts of the polling card (8139d12)
 - **installer:** pass the polling hint of expert ports to the web UI (625ef48)
 - **installer:** store the polling mapping of expert ports (3d5487b)
 - **installer:** form logic for the polling mapping (f63db7b)
 - **installer:** choose which polling follows the rates of the node (57b6375)
 - **installer:** add the seconds label of the polling card (4a06624)
-- **installer:** choose which polling of an expert port follows the node rates (#372)
 - **installer:** expose HACS search and builds to the web UI (b566561)
 - **installer:** add texts for HACS custom integrations (22b3436)
 - **installer:** add HACS custom integrations to the expert mode (cf5aa0d)
@@ -65,6 +65,7 @@
 
 ### Tests
 
+- **installer:** wait for conditions in the configure screen tests (#373)
 - **installer:** expect the expert-mode fields in the selection PUT (35e3087)
 - **installer:** add the expert-mode card to the configure reference (07f9d4c)
 

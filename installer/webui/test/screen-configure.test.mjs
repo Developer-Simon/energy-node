@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { normalizeSelector, outsideBlocks, parseCss, templateBlocks } from './helpers/css.mjs';
 import { mountScreen, realCatalog, fakeShell } from './helpers/mount.mjs';
 import { loadScripts } from './helpers/load.mjs';
+import { until } from './helpers/until.mjs';
 import { MANIFEST, SELECTION, MODULE_MANIFEST, MODULE_SELECTION } from './helpers/fixtures.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -280,8 +281,6 @@ function configureMarkup() {
   return html.slice(html.indexOf('<div class="screen"'), html.lastIndexOf('</template>'));
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
-
 async function mountTemplate(shared = {}) {
   const alpine = fs.readFileSync(path.join(here, '..', 'static', 'js-deps', 'alpine.min.js'), 'utf8');
   const dom = loadScripts(['i18n.js', 'format.js', 'api.js', 'services.js', 'polling-form.js', 'screen-configure.js'], {
@@ -305,7 +304,7 @@ async function mountTemplate(shared = {}) {
     window.Alpine.data('screenConfigure', window.Screens.screenConfigure);
   });
   vm.runInContext(alpine, dom.getInternalVMContext(), { filename: 'alpine.min.js' });
-  await settle();
+  await until(() => window.document.querySelector('.mod'), 'Alpine hat die Vorlage aufgebaut');
   return { window, document: window.document, shell };
 }
 
@@ -332,7 +331,7 @@ test('ein Klick schaltet das Modul, und aria-checked folgt', async () => {
   const shelly = document.querySelector('.mod[aria-describedby="mod-hint-83"]');
   assert.equal(shelly.getAttribute('aria-checked'), 'true');
   shelly.click();
-  await settle();
+  await until(() => shelly.getAttribute('aria-checked') === 'false', 'aria-checked folgt dem Klick');
   assert.equal(shelly.getAttribute('aria-checked'), 'false');
   assert.equal(shelly.classList.contains('on'), false);
 });
@@ -434,7 +433,7 @@ test('Expertenbereich: ohne nutzbaren Modus sind Domain-Feld und Probebau aus, V
   const components = [{ domain: 'nordpool', curated: false }];
   for (const status of ['no_python', 'arch_unsupported', 'offline']) {
     data().expertView = { status, python: '', pretest: false, components, builds: {} };
-    await settle();
+    await until(() => input.disabled && document.querySelector('.expert-banner') && !document.querySelector('.expert-list li'), `${status}: gesperrt mit Banner`);
     assert.equal(input.disabled, true, `${status}: Domain-Feld aus`);
     assert.equal(build.disabled, true, `${status}: Probebau aus`);
     assert.equal(document.querySelectorAll('.expert-list li').length, 0, `${status}: keine Vorschlaege`);
@@ -442,7 +441,7 @@ test('Expertenbereich: ohne nutzbaren Modus sind Domain-Feld und Probebau aus, V
     assert.ok(document.querySelector('.expert-build').parentElement.nextElementSibling, `${status}: Grund unter dem Knopf`);
   }
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components, builds: {} };
-  await settle();
+  await until(() => !input.disabled && document.querySelector('.expert-list li') && !document.querySelector('.expert-banner'), 'ok: offen mit Vorschlag');
   assert.equal(input.disabled, false, 'ok: Domain-Feld an');
   assert.equal(document.querySelectorAll('.expert-list li').length, 1, 'ok: der Vorschlag steht da');
   assert.equal(document.querySelector('.expert-banner'), null, 'ok: kein Banner');
@@ -458,13 +457,13 @@ test('Expertenbereich: der Knopf Fehlerbericht erscheint bei jedem Bericht mit i
     missing_names: [], pretest: 'skipped', issue_url: issueUrl, port_dir: null,
   });
   data().expertReports = { tesla_fleet: report('https://github.com/Developer-Simon/energy-node-ha-ports/issues/new?title=x') };
-  await settle();
+  await until(() => document.querySelector('.expert-issue button'), 'der Knopf Fehlerbericht steht da');
   const issue = document.querySelector('.expert-issue button');
   assert.ok(issue, 'der Knopf steht bei einem abgelehnten Bericht mit Link');
   assert.equal(issue.textContent, 'Fehlerbericht erstellen');
   assert.equal(document.querySelector('.expert-issue .hint').textContent, window.I18n.t('configure.expert.issue.hint'));
   data().expertReports = { tesla_fleet: report(null) };
-  await settle();
+  await until(() => !document.querySelector('.expert-issue'), 'der Knopf Fehlerbericht ist weg');
   assert.equal(document.querySelector('.expert-issue'), null, 'ohne Link kein Knopf');
 });
 
@@ -486,7 +485,7 @@ test('Expertenbereich: ein Bericht mit Hinweis zeigt die Felder und die Vorlage 
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().expertDomain = 'sample_sensor';
   data().expertReports = { sample_sensor: HINT_REPORT };
-  await settle();
+  await until(() => document.querySelector('.expert-hint'), 'die Liste der Felder steht da');
   const hint = document.querySelector('.expert-hint');
   assert.ok(hint, 'die Liste steht bei einem Bericht mit Hinweis');
   assert.ok(hint.textContent.includes(window.I18n.t('configure.expert.hint.heading')), 'Überschrift da');
@@ -501,12 +500,12 @@ test('Expertenbereich: ein Bericht mit Hinweis zeigt die Felder und die Vorlage 
   const input = rows[0].querySelector('input');
   input.value = '10.0.0.5';
   input.dispatchEvent(new window.Event('change', { bubbles: true }));
-  await settle();
+  await until(() => document.querySelector('.expert-json').value.includes('10.0.0.5'), 'das Feld schreibt ins JSON');
   assert.ok(document.querySelector('.expert-json').value.includes('"host": "10.0.0.5"'), 'das Feld schreibt ins JSON');
   let copied = '';
   Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (value) => { copied = value; } } });
   document.querySelector('.expert-prompt button').click();
-  await settle();
+  await until(() => copied, 'der Prompt ist kopiert');
   assert.ok(copied.includes('sample_sensor') && copied.includes('data.host'), 'Domain und Schluessel im Prompt');
   assert.ok(!copied.includes('10.0.0.5'), 'eingetragene Werte bleiben draussen');
   const text = document.querySelector('.expert-json').value;
@@ -519,7 +518,7 @@ test('Expertenbereich: ohne Hinweis gibt es keine Liste und die Vorlage bleibt d
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().expertDomain = 'sample_sensor';
   data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { devices_hint: null }) };
-  await settle();
+  await until(() => document.querySelector('.expert-json'), 'das JSON-Feld steht da');
   assert.equal(document.querySelector('.expert-hint'), null, 'keine Liste');
   assert.equal(document.querySelector('.expert-json').value, window.Services.expertTemplate);
 });
@@ -530,11 +529,11 @@ test('Expertenbereich: der Zaehler meldet alles ausgefuellt, sobald alle Werte g
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().expertDomain = 'sample_sensor';
   data().expertReports = { sample_sensor: HINT_REPORT };
-  await settle();
+  await until(() => document.querySelector('.expert-count'), 'der Zaehler steht da');
   const count = document.querySelector('.expert-count');
   assert.equal(count.textContent, window.I18n.t('configure.expert.hint.empty', { n: 2 }));
   data().setExpertText(JSON.stringify([{ id: '1', name: 'sample_sensor', data: { host: '10.0.0.5' }, options: { token: 'abc' } }]));
-  await settle();
+  await until(() => count.textContent === window.I18n.t('configure.expert.hint.complete'), 'der Zaehler meldet alles ausgefuellt');
   assert.equal(count.textContent, window.I18n.t('configure.expert.hint.complete'));
 });
 
@@ -546,7 +545,7 @@ test('Expertenbereich: ein veralteter Bau zeigt den Hinweis mit Neu-bauen-Knopf 
   const poolChip = () => [...document.querySelectorAll('.expert-row .expert-tag')]
     .find((tag) => tag.textContent === window.I18n.t('configure.expert.stale'));
   data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { stale: true }) };
-  await settle();
+  await until(() => document.querySelector('.expert-stale') && poolChip().style.display !== 'none', 'Hinweis und Poolchip sichtbar');
   const stale = document.querySelector('.expert-stale');
   assert.ok(stale, 'der Hinweis steht bei einem veralteten Bau');
   assert.equal(stale.querySelector('.expert-tag').textContent, window.I18n.t('configure.expert.stale'));
@@ -554,7 +553,7 @@ test('Expertenbereich: ein veralteter Bau zeigt den Hinweis mit Neu-bauen-Knopf 
   assert.ok(poolChip(), 'der Chip steht in der Poolzeile');
   assert.notEqual(poolChip().style.display, 'none', 'Poolchip sichtbar bei veraltet');
   data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { stale: false }) };
-  await settle();
+  await until(() => !document.querySelector('.expert-stale') && poolChip().style.display === 'none', 'Hinweis und Poolchip weg');
   assert.equal(document.querySelector('.expert-stale'), null, 'aktueller Bau ohne Hinweis');
   assert.equal(poolChip().style.display, 'none', 'Poolchip weg bei aktuell');
 });
@@ -576,10 +575,10 @@ test('Expertenbereich: ein zweiter Ladeauftrag startet keine zweite Anfrage, sol
   data().expertView = null;
   data().loadExpert();
   data().toggleExpert();
-  await settle();
+  await until(() => gets > 0, 'die Anfrage ist gestellt');
   assert.equal(gets, 1, 'nur eine Anfrage, solange die erste aussteht');
   release();
-  await settle();
+  await until(() => data().expertView, 'die Antwort kommt an');
   assert.equal(data().expertView.status, 'ok', 'die Antwort kommt an');
 });
 
@@ -622,7 +621,7 @@ test('HACS-Bereich: ein ok-Bericht braucht die Bestaetigung, Warnungen und Fremd
   window.Api.post = async () => structuredClone(HACS_REPORT);
   data().hacsQuery = 'o/nina';
   await data().hacsBuild('o/nina', null);
-  await settle();
+  await until(() => document.querySelector('.expert-pane[data-source="hacs"] .expert-confirm input'), 'der HACS-Bericht steht da');
   const section = document.querySelector('.expert-pane[data-source="hacs"]');
   assert.ok(section, 'der HACS-Bereich steht im Expertenbereich');
   assert.equal(section.querySelector('.expert-list b'), null, 'die Beschreibung ist nur Text');
@@ -633,10 +632,10 @@ test('HACS-Bereich: ein ok-Bericht braucht die Bestaetigung, Warnungen und Fremd
   assert.equal(section.querySelector('.expert-warn img'), null, 'kein HTML aus dem Bericht');
   assert.equal(section.querySelector('.expert-use input').disabled, true, 'ohne Bestaetigung kein Port');
   section.querySelector('.expert-confirm input').click();
-  await settle();
+  await until(() => !section.querySelector('.expert-use input').disabled, 'die Bestaetigung gibt den Port frei');
   assert.equal(section.querySelector('.expert-use input').disabled, false);
   section.querySelector('.expert-use input').click();
-  await settle();
+  await until(() => document.querySelector('.expert-selected .expert-tag'), 'der Port ist gewaehlt');
   assert.deepEqual(JSON.parse(JSON.stringify(data().expertPorts)), ['nina']);
   assert.deepEqual(JSON.parse(JSON.stringify(data().expertSourcesPayload())), {
     nina: { kind: 'hacs', repo: 'o/nina', commit: HACS_COMMIT, confirmed_commit: HACS_COMMIT },
@@ -656,7 +655,7 @@ test('HACS-Bereich: ein neuer Commit nimmt den Port zurueck und loescht die Best
   rebuilt.source.commit = 'b'.repeat(40);
   window.Api.post = async () => rebuilt;
   await data().hacsBuild('o/nina', null);
-  await settle();
+  await until(() => data().expertPorts.length === 0 && document.querySelector('.expert-pane[data-source="hacs"] .expert-use input').disabled, 'der Port ist zurueckgenommen');
   assert.deepEqual(JSON.parse(JSON.stringify(data().expertPorts)), [], 'nicht mehr gewaehlt');
   assert.equal(data().expertSources.nina.confirmed_commit, '', 'Bestaetigung geloescht');
   assert.equal(document.querySelector('.expert-pane[data-source="hacs"] .expert-use input').disabled, true);
@@ -671,8 +670,8 @@ test('HACS-Bereich: ein veralteter Bau wird gemeldet, ein neuer Bau nimmt den Hi
   });
   data().expertPorts = ['nina'];
   data().expertSources = { nina: { kind: 'hacs', repo: 'o/nina', commit: 'a'.repeat(40), confirmed_commit: 'a'.repeat(40) } };
-  await settle();
   const hint = () => [...document.querySelectorAll('.expert-hacs-stale')].filter((el) => el.style.display !== 'none');
+  await until(() => hint().length === 1, 'der Hinweis auf den veralteten Bau steht da');
   assert.equal(data().expertStale('nina'), true);
   assert.equal(hint().length, 1, 'Hinweis mit Knopf');
   assert.ok(hint()[0].textContent.includes('nina'), 'der Hinweis nennt den Port');
@@ -680,7 +679,7 @@ test('HACS-Bereich: ein veralteter Bau wird gemeldet, ein neuer Bau nimmt den Hi
 
   window.Api.post = async () => structuredClone(HACS_REPORT);
   await data().hacsBuild('o/nina', 'nina');
-  await settle();
+  await until(() => hint().length === 0, 'der Hinweis auf den veralteten Bau ist weg');
   assert.equal(data().expertStale('nina'), false, 'der Bau dieser Sitzung zaehlt');
   assert.equal(hint().length, 0);
 });
@@ -702,9 +701,9 @@ test('ein Suchtreffer startet den Probebau auch bei leerem Suchfeld, der Suchtex
   data().hacsQuery = '';
   let posted = null;
   window.Api.post = async (url, body) => { posted = body; return structuredClone(HACS_REPORT); };
-  await settle();
+  await until(() => document.querySelector('.expert-pane[data-source="hacs"] .expert-pick').disabled === false, 'der Suchtreffer ist waehlbar');
   document.querySelector('.expert-pane[data-source="hacs"] .expert-pick').click();
-  await settle();
+  await until(() => data().hacsReport, 'der Probebau ist fertig');
   assert.equal(posted.repo, 'o/nina', 'der Treffer baut sein Repository');
   assert.equal(data().hacsReport.domain, 'nina');
   assert.equal(data().hacsQuery, '', 'das leere Suchfeld bleibt leer');
@@ -716,13 +715,13 @@ test('HACS-Suche: der Knopf baut nur, wenn das Suchfeld ein Repository ist', asy
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().hacsView = structuredClone(HACS_VIEW);
   data().expertSource = 'hacs';
-  await settle();
+  await until(() => document.querySelector('.expert-pane[data-source="hacs"] .expert-pick'), 'die Suchtreffer stehen da');
   const button = () => document.querySelector('.expert-search .expert-build');
   data().hacsQuery = 'nina';
-  await settle();
+  await until(() => button().disabled, 'der Knopf ist gesperrt');
   assert.equal(button().disabled, true, 'ein Suchbegriff ist kein Repository');
   data().hacsQuery = 'https://github.com/o/nina';
-  await settle();
+  await until(() => !button().disabled, 'der Knopf ist frei');
   assert.equal(button().disabled, false, 'die GitHub-Adresse ist ein Repository');
 });
 
@@ -735,18 +734,18 @@ test('Quellenschalter: beide Eingaben bleiben stehen, die Auswahl bleibt unberue
   const input = () => document.querySelector('.expert-search input');
   const options = () => document.querySelectorAll('.expert-panel .segmented-option');
   const type = (text) => { input().value = text; input().dispatchEvent(new window.Event('input')); };
-  await settle();
+  await until(() => !input().disabled && options().length === 2, 'das Suchfeld ist offen');
   type('sample');
   options()[1].click();
-  await settle();
+  await until(() => data().expertSource === 'hacs' && input().value === '', 'HACS mit leerem Suchfeld');
   assert.equal(data().expertSource, 'hacs');
   assert.equal(input().value, '', 'HACS hat ein eigenes, leeres Suchfeld');
   type('o/nina');
   options()[0].click();
-  await settle();
+  await until(() => input().value === 'sample', 'der Core-Text steht wieder da');
   assert.equal(input().value, 'sample', 'zurueck zu Home Assistant steht der Core-Text');
   options()[1].click();
-  await settle();
+  await until(() => input().value === 'o/nina' && options()[1].getAttribute('aria-checked') === 'true', 'der HACS-Text steht wieder da');
   assert.equal(input().value, 'o/nina', 'HACS hat noch seinen Text');
   assert.deepEqual(JSON.parse(JSON.stringify(data().expertPorts)), ['sample_sensor'], 'die Auswahl ist unveraendert');
   assert.equal(options()[1].getAttribute('aria-checked'), 'true');
@@ -758,7 +757,7 @@ test('HACS-Suche: ein offline Verzeichnis sperrt das Feld und zeigt den Hinweis'
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().hacsView = { status: 'offline', stale: false, fetched_at: '', results: [], builds: {}, updates: {} };
   data().expertSource = 'hacs';
-  await settle();
+  await until(() => document.querySelector('.expert-search input').disabled, 'das Suchfeld ist gesperrt');
   assert.equal(document.querySelector('.expert-search input').disabled, true);
   assert.ok([...document.querySelectorAll('.expert-pane[data-source="hacs"] .hint')]
     .some((hint) => hint.textContent === window.I18n.t('configure.hacs.offline')));
@@ -773,7 +772,7 @@ test('Fehlschlag: das Detail steht unter dem Grund, needs_states ueber der Namen
     status: 'failed', reason: 'DEPENDENCIES', detail: 'pip: Fehler 42', pretest: 'rejected', warnings: [],
     missing_names: ['helpers.event.async_track_state_change_event'], domains: [], devices_hint: null, issue_url: null, port_dir: null,
   } };
-  await settle();
+  await until(() => document.querySelector('.expert-pane[data-source="core"] .expert-warn'), 'der Bericht steht da');
   const core = document.querySelector('.expert-pane[data-source="core"]');
   const detail = [...core.querySelectorAll('.hint')].find((hint) => hint.textContent === 'pip: Fehler 42');
   assert.ok(detail, 'das Detail steht als Hinweis');
@@ -790,7 +789,7 @@ test('Core-Warnungen laufen durch dieselbe Uebersetzung wie die HACS-Warnungen',
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().expertDomain = 'sample_sensor';
   data().expertReports = { sample_sensor: Object.assign({}, HINT_REPORT, { warnings: ['NO_RELEASE: Keine Version'] }) };
-  await settle();
+  await until(() => document.querySelector('.expert-pane[data-source="core"] .expert-warn li'), 'die Warnung steht da');
   const warning = document.querySelector('.expert-pane[data-source="core"] .expert-warn li');
   assert.equal(warning.textContent, window.I18n.t('configure.hacs.warning.NO_RELEASE'));
 });
@@ -937,7 +936,7 @@ test('Abfragen Vorlage: die Karte steht im Probebau-Bericht, die Diagnose-Zeile 
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().expertDomain = 'sample';
   data().expertReports = { sample: POLL_REPORT };
-  await settle();
+  await until(() => document.querySelector('.expert-poll'), 'die Karte Abfragen steht da');
   const card = document.querySelector('.expert-poll');
   assert.ok(card, 'die Karte steht bei einem Bericht mit Hinweis');
   assert.ok(card.textContent.includes(window.I18n.t('configure.expert.polling.heading')));
@@ -952,7 +951,7 @@ test('Abfragen Vorlage: ohne Bericht mit Hinweis steht keine Karte', async () =>
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().expertDomain = 'sample';
   data().expertReports = { sample: Object.assign({}, POLL_REPORT, { polling_hint: null }) };
-  await settle();
+  await until(() => document.querySelector('.expert-json'), 'der Bericht steht da');
   assert.equal(document.querySelector('.expert-poll'), null);
 });
 
@@ -962,11 +961,11 @@ test('Abfragen Vorlage: der Hinweis unmapped erscheint, wenn ein Koordinator in 
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().expertDomain = 'sample';
   data().expertReports = { sample: POLL_REPORT };
-  await settle();
+  await until(() => document.querySelector('.expert-poll'), 'die Karte Abfragen steht da');
   const text = window.I18n.t('configure.expert.polling.unmapped');
   assert.equal(document.querySelector('.expert-poll').textContent.includes(text), false, 'Firmware steht in der Diagnose, also nicht unmapped');
   data().setPollingTarget('sample', 'diagnostic', '');
-  await settle();
+  await until(() => document.querySelector('.expert-poll').textContent.includes(text), 'der Hinweis unmapped steht da');
   assert.equal(document.querySelector('.expert-poll').textContent.includes(text), true, 'Firmware fehlt jetzt');
 });
 
@@ -980,7 +979,7 @@ test('Abfragen Vorlage: der Schluessel einer Zeile ist im Geraeteformular gesper
   data().expertReports = { sample: report };
   data().setPollingTarget('sample', 'interval', 'options:scan_interval');
   data().setPollingUnit('sample', 'interval', 'min');
-  await settle();
+  await until(() => document.querySelector('.expert-field input').disabled, 'das Feld ist gesperrt');
   const field = document.querySelector('.expert-field input');
   assert.equal(field.disabled, true, 'gesperrt');
   assert.ok(document.querySelector('.expert-field').textContent.includes(window.I18n.t('configure.expert.polling.follows')));
@@ -1069,7 +1068,7 @@ test('Abfragen Vorlage: die Sekunden der Normalzeile tragen ihre Einheit neben d
   data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
   data().expertDomain = 'sample';
   data().expertReports = { sample: POLL_REPORT };
-  await settle();
+  await until(() => document.querySelector('.expert-poll-val'), 'das Sekundenfeld steht da');
   const value = document.querySelector('.expert-poll-val');
   assert.ok(value, 'das Sekundenfeld steht bei einem Vorschlag');
   assert.ok(value.textContent.includes(window.I18n.t('configure.expert.polling.seconds')));
