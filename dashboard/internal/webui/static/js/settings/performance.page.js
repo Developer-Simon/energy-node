@@ -446,7 +446,10 @@
       }
       if (!row || raw === undefined || raw === '') return null;
       const v = parseNumber(raw);
-      if (!Number.isFinite(v) || v <= 0) return { tone: 'bad', text: t('performance.js.custom.invalid') };
+      if (!Number.isFinite(v) || v <= 0) {
+        const key = row.restart ? 'performance.js.custom.invalid_minutes' : 'performance.js.custom.invalid';
+        return { tone: 'bad', text: t(key) };
+      }
       const secs = this.customSeconds(row, v);
       if (row.max > 0 && secs > row.max) {
         return { tone: 'bad', text: t('performance.js.custom.above_max', { max: this.rateText(row, row.max) }) };
@@ -476,9 +479,15 @@
     even() {
       if (this.measuring()) return;
       const rows = this.data.rows || [];
-      const editable = rows.filter((row) => this.canEdit(row)).map((row) => row.id);
-      this.sel = PerformanceCore.distribute(rows, this.cur, this.available(), editable, this.ctx());
-      this.custom = {};
+      // Port rows keep their pick, only the service rows are spread.
+      const spread = rows.filter((row) => !row.restart);
+      const editable = spread.filter((row) => this.canEdit(row)).map((row) => row.id);
+      const sel = PerformanceCore.distribute(spread, this.cur, this.available(), editable, this.ctx());
+      rows.filter((row) => row.restart).forEach((row) => { sel[row.id] = this.selected(row.id); });
+      this.sel = sel;
+      const custom = {};
+      rows.filter((row) => row.restart && this.custom[row.id] !== undefined).forEach((row) => { custom[row.id] = this.custom[row.id]; });
+      this.custom = custom;
     },
     reset() {
       this.sel = { ...this.cur };
@@ -601,6 +610,9 @@
         if (rates.live_update !== undefined) {
           window.dispatchEvent(new CustomEvent('performance-live-update-changed', { detail: rates.live_update }));
         }
+        // A changed port runs with its new rate only after a restart, once per apply.
+        const restarts = Object.keys(rates).filter((id) => this.rowById(id)?.restart);
+        this.warnRestartFailed(await this.restartPorts(restarts, csrfToken));
         await this.load();
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
@@ -690,9 +702,11 @@
       if (this.undoing) return;
       this.undoing = true;
       try {
-        await this.rollback(false);
+        const before = this.data.change?.before || {};
+        const body = await this.rollback(false);
         this.conflict = {};
         this.$store.toasts.push(t('performance.js.check.undo_done'), 'info');
+        await this.restartReverted(before, body);
         await this.load();
       } catch (error) {
         if (error.code === 'rollback_conflict') {
@@ -709,9 +723,11 @@
       if (this.undoing) return;
       this.undoing = true;
       try {
-        await this.rollback(true);
+        const before = this.data.change?.before || {};
+        const body = await this.rollback(true);
         this.conflict = {};
         this.$store.toasts.push(t('performance.js.check.undo_done'), 'info');
+        await this.restartReverted(before, body);
         await this.load();
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
@@ -722,6 +738,37 @@
     // Keeps the changed rows as they are. The change then shows its server state.
     keepAll() {
       this.conflict = {};
+    },
+    // Restarts the ports a rollback took back. The rows in left_unchanged kept
+    // their value, so they run on and need no restart.
+    async restartReverted(before, rollbackBody) {
+      const left = new Set((rollbackBody && rollbackBody.left_unchanged) || []);
+      const ids = Object.keys(before).filter((id) => !left.has(id) && this.rowById(id)?.restart);
+      if (!ids.length) return;
+      const session = await requestJSON('/api/v1/auth/session').catch(() => null);
+      this.warnRestartFailed(await this.restartPorts(ids, (session && session.csrf_token) || ''));
+    },
+    // Restarts the given services one after the other and returns the ids that failed.
+    async restartPorts(ids, csrfToken) {
+      const failed = [];
+      for (const id of ids) {
+        try {
+          await requestJSON('/api/v1/system/services/restart', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, // i18n-ignore
+            body: JSON.stringify({ service: id }),
+          });
+        } catch (error) {
+          failed.push(id);
+        }
+      }
+      return failed;
+    },
+    // A saved port that did not restart keeps its old rate until the restart under System.
+    warnRestartFailed(failed) {
+      if (!failed.length) return;
+      const names = failed.map((id) => this.rowLabel(id)).join(', ');
+      this.$store.toasts.push(t('performance.js.restart_failed', { names }), 'warning');
     },
 
     // ---- Breakdown ------------------------------------------------------
