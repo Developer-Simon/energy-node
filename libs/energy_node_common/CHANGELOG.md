@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.6.1-pre.10 (2026-12-27)
+## v0.6.1-pre.11 (2026-12-27)
 
 ### Features
 
@@ -10,6 +10,8 @@
 - **ha:** Run HACS integrations on the node as experimental, isolated ports (#324) (90c9f0d)
 - **automation:** switch Home Assistant devices from rules (#367) (79d9bf2)
 - **dashboard:** change the polling rate of Home Assistant ports (#371) (55bcf25)
+- **ha:** report polling targets a port does not use (7302109)
+- **installer:** choose which polling of an expert port follows the node rates (#372)
 - **config:** accept polling rates for Home Assistant ports (1073f24)
 - **ha:** add the polling policy of Home Assistant ports (aaffc62)
 - **ha:** let ports follow the polling rates of config.json (5a0e9ad)

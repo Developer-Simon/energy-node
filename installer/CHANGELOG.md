@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.3-pre.7 (2026-12-13)
+## v0.4.3-pre.8 (2026-12-13)
 
 ### Features
 
@@ -9,6 +9,11 @@
 - **installer:** Build any Home Assistant integration as an unsigned expert-mode port in the installer (#323) (32d15c2)
 - **installer:** Fill in expert-mode devices in one field per setting, prefilled from the integration (#325) (4b58224)
 - **installer:** Try HACS integrations in the installer's expert mode (experimental) (#328) (cf4d2fb)
+- **installer:** pass the polling hint of expert ports to the web UI (625ef48)
+- **installer:** validate the polling mapping of expert ports (476a556)
+- **installer:** store the polling mapping of expert ports (3d5487b)
+- **installer:** write the polling mapping into the staged port manifest (d53bde8)
+- **installer:** choose which polling of an expert port follows the node rates (#372)
 - **installer:** load and search the HACS integration directory (14dd1ae)
 - **installer:** build, confirm and stage HACS ports (2cedf4a)
 - **installer:** expose HACS search and builds to the web UI (b566561)
@@ -31,6 +36,8 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **ha:** Outdated builds of Home Assistant integrations are no longer installed (#332) (f6e4f86)
+- **installer:** use the coordinator target spelling in the polling fixtures (55c178f)
+- **installer:** align the polling rules with the ports builder (796d3ad)
 - **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **installer:** refuse a port build of an older builder or layer (5f4210c)
 - **installer:** install paho-mqtt in the expert-mode builder venv (e5d9a84)

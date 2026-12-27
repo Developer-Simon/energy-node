@@ -1,0 +1,8 @@
+{
+  "de": {
+    "*": "Expertenports: festlegen, welche Abfrage der Rate des Nodes folgt"
+  },
+  "en": {
+    "*": "Choose which polling of an expert port follows the node rates"
+  }
+}
