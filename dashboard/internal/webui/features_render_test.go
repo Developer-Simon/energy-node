@@ -126,3 +126,43 @@ func TestAddonOffersIgnoreButNotDiscoveryDelete(t *testing.T) {
 		t.Error("Pi: Löschen fehlt")
 	}
 }
+
+// The forward switches exist wherever notifications can reach Home Assistant:
+// on the Pi (through the Companion), and in the add-on with the HA device
+// source (directly). The add-on with MQTT has neither. The rule and the
+// scenario editors both carry the per-action switch, so it appears once per
+// action-editor site: once for rules and three times for scenarios.
+func TestHAForwardControls(t *testing.T) {
+	catalog := readCatalogs(t)["de"]
+	const label = "automations.action.notify.forward_ha_label"
+	const settingsID = `id="automations-ha-forward"`
+	const helpPlain = "fieldHelp('ha_forward_enabled')"
+	const helpDirect = "fieldHelp('ha_forward_enabled_direct')"
+	labelText := catalog[label]
+	if labelText == "" {
+		t.Fatalf("de.json hat keinen Text für %s", label)
+	}
+	haSource := features.Build(features.Inputs{Form: features.FormAddon, DeviceSource: "ha"}).Map()
+	mqttAddon := features.Build(features.Inputs{Form: features.FormAddon}).Map()
+
+	_, pi := renderFeatureRequest(t, nil, "/?fragment=panel&panel=automations")
+	if !strings.Contains(pi, settingsID) || strings.Count(pi, labelText) != 4 {
+		t.Errorf("pi: Weiterleitung fehlt (Schalter %v, Beschriftungen %d, erwartet 4)", strings.Contains(pi, settingsID), strings.Count(pi, labelText))
+	}
+	if !strings.Contains(pi, helpPlain) || strings.Contains(pi, helpDirect) {
+		t.Error("pi: Hilfetext ha_forward_enabled erwartet, ha_forward_enabled_direct nicht")
+	}
+
+	_, direct := renderFeatureRequest(t, haSource, "/?fragment=panel&panel=automations")
+	if !strings.Contains(direct, settingsID) || strings.Count(direct, labelText) != 4 {
+		t.Errorf("addon ha: Weiterleitung fehlt (Schalter %v, Beschriftungen %d, erwartet 4)", strings.Contains(direct, settingsID), strings.Count(direct, labelText))
+	}
+	if !strings.Contains(direct, helpDirect) || strings.Contains(direct, helpPlain) {
+		t.Error("addon ha: Hilfetext ha_forward_enabled_direct erwartet, ha_forward_enabled nicht")
+	}
+
+	_, mqtt := renderFeatureRequest(t, mqttAddon, "/?fragment=panel&panel=automations")
+	if strings.Contains(mqtt, settingsID) || strings.Contains(mqtt, labelText) {
+		t.Error("addon mqtt: Weiterleitung darf nicht stehen")
+	}
+}
