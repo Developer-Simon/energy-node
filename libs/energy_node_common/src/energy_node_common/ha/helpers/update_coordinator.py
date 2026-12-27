@@ -35,6 +35,21 @@ class DataUpdateCoordinator(Generic[T]):
         self.last_exception: Exception | None = None
         self._listeners: list[Callable[[], None]] = []
         self._task: asyncio.Task | None = None
+        policy = getattr(hass, "polling", None)
+        if policy is not None:
+            policy.seen(self)
+
+    def _poll_seconds(self) -> float | None:
+        """Seconds between two polls, None when the coordinator has no timer.
+
+        The policy of config.json wins over ``update_interval``, which only
+        decides whether the coordinator polls at all.
+        """
+        if self.update_interval is None:
+            return None
+        policy = getattr(self.hass, "polling", None)
+        seconds = policy.seconds_for(self) if policy is not None else None
+        return self.update_interval.total_seconds() if seconds is None else seconds
 
     async def _async_update_data(self) -> T:
         if self.update_method is None:
@@ -87,12 +102,12 @@ class DataUpdateCoordinator(Generic[T]):
         self._start_timer()
 
     def _start_timer(self) -> None:
-        if self.update_interval is None or self._task is not None:
+        if self._poll_seconds() is None or self._task is not None:
             return
 
         async def _loop() -> None:
             while True:
-                await asyncio.sleep(self.update_interval.total_seconds())
+                await asyncio.sleep(self._poll_seconds())
                 try:
                     await self.async_refresh()
                 except (ConfigEntryError, ConfigEntryAuthFailed) as err:

@@ -26,6 +26,7 @@ from .. import appconfig
 from .. import mqtt as common_mqtt
 from ..mqtt import publish_json, publish_online_status
 from ..settings import SlaveStatus, settings_status_topic
+from .polling import build_policy, load_manifest
 from .runtime import run_integration
 
 log = logging.getLogger("energy_node_common.ha")
@@ -156,6 +157,11 @@ async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client)
         print(f"Port {args.domain} ist nicht installiert "
               f"(Paket {package_for(args.domain)} fehlt)", file=sys.stderr)
         return 2
+    service_config = config.services.get(service)
+    polling = build_policy(
+        load_manifest(args.config, service),
+        service_config.poll_interval_s if service_config else None,
+        service_config.diagnostic_poll_multiplier if service_config else None)
 
     outstation = f"outstation/{service}"
     client = client_factory(
@@ -190,7 +196,7 @@ async def run(args: argparse.Namespace, client_factory=common_mqtt.build_client)
             tasks.append(asyncio.ensure_future(run_integration(
                 package_for(args.domain), args.domain, rec, client,
                 base_topic=f"{service}/{rec['id']}", language=args.language,
-                ready=event)))
+                ready=event, polling=polling)))
         if devices:
             heartbeat = asyncio.ensure_future(_heartbeat(client, service, ready))
         stop_wait = asyncio.ensure_future(stop.wait())

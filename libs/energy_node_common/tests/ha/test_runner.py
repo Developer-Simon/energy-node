@@ -315,3 +315,52 @@ def test_no_heartbeat_when_setup_fails(tmp_path):
     client = FakeClient()
     assert asyncio.run(runner.run(args, client_factory=lambda **kw: client)) == 1
     assert _heartbeats(client) == []
+
+
+def _write_ha_polling(tmp_path: Path, manifest_polling: dict | None, poll_interval_s: float | None):
+    config = write_config(tmp_path)
+    document = json.loads(config.read_text(encoding="utf-8"))
+    entry = {"service_id": "ha_fake"}
+    if poll_interval_s is not None:
+        entry["poll_interval_s"] = poll_interval_s
+    document["services"]["ha_fake"] = entry
+    config.write_text(json.dumps(document), encoding="utf-8")
+    manifest = {"service_id": "ha_fake", "unit": "ha_fake.service", "schema": "config.schema.json",
+                "required": ["service_id"]}
+    if manifest_polling is not None:
+        manifest["poll_floor_s"] = 60
+        manifest["polling"] = manifest_polling
+    (tmp_path / "manifests" / "ha_fake.json").write_text(json.dumps(manifest), encoding="utf-8")
+    write_devices(tmp_path, _values())
+    return config
+
+
+def _capture_run(monkeypatch):
+    captured = []
+
+    async def fake_run_integration(package, domain, record, client, base_topic, language="en",
+                                   ready=None, polling=None):
+        captured.append(polling)
+        ready.set()
+
+    monkeypatch.setattr(runner, "run_integration", fake_run_integration)
+    return captured
+
+
+def test_config_rate_and_manifest_build_the_policy(tmp_path, monkeypatch):
+    config = _write_ha_polling(tmp_path, {"interval": {"default_s": 300, "targets": ["coordinator:*"]}}, 120)
+    captured = _capture_run(monkeypatch)
+    args = runner.parse_args(["fake", "--config", str(config)])
+    code = asyncio.run(runner.run(args, client_factory=lambda **kw: FakeClient()))
+    assert code == 0
+    assert len(captured) == 1
+    assert captured[0] is not None
+    assert captured[0].seconds_for(object()) == 120
+
+
+def test_no_polling_block_gives_no_policy(tmp_path, monkeypatch):
+    config = _write_ha_polling(tmp_path, None, 120)
+    captured = _capture_run(monkeypatch)
+    args = runner.parse_args(["fake", "--config", str(config)])
+    assert asyncio.run(runner.run(args, client_factory=lambda **kw: FakeClient())) == 0
+    assert captured == [None]
