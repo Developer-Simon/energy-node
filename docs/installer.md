@@ -430,7 +430,16 @@ pre-test is skipped, and the node checks the integration before it turns it on.
    ]
    ```
 
-4. Select **Use integration**, confirm that you know the code is not checked,
+4. Check the **Polling** card. It says which requests of the integration
+   follow the polling rate of the node and which one follows the diagnostic
+   factor. A suggestion is filled in. For an option of the device settings you
+   also choose its unit. Without a mapping the integration sets its own
+   interval, and values without a mapping can count as stale too early. The
+   values apply to the first setup, later you change the rate in the dashboard
+   under **Performance**. The card is only shown if the builder reports the
+   polling of the integration.
+
+5. Select **Use integration**, confirm that you know the code is not checked,
    and continue to the run as usual. The integration is installed with the
    other steps, see [Run](#5-run).
 

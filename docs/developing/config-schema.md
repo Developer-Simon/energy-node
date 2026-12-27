@@ -128,6 +128,12 @@ it is. `poll_interval_s` must be a positive number, and
 `diagnostic_poll_multiplier` must be at least 1. A port never polls faster
 than `poll_floor_s` in its manifest.
 
+For an expert-mode port the manifest block `polling` comes from the installer.
+The operator chooses the targets there, the installer stores them in
+`selection.json` as `ha_ports_expert_polling` and writes them into the
+`port.json` of the port it uploads. A target that the port never uses is
+logged by step 87, the port then runs at its own interval.
+
 ## Showing a topic on the device map
 
 Every field with `format: mqtt-topic` has to say what it means for the
