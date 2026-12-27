@@ -350,3 +350,32 @@ test('monitoringForecast has no free slot for today when all 14 days are finishe
   assert.equal(component.columns.length, 14);
   assert.equal(component.selDay.day, '2026-11-14');
 });
+
+test('monitoringDay marks a window row without a year course as empty', () => {
+  const { component } = dayComponent(PLUG_VALUES);
+  const plug = component.rows.find((row) => row.id === 'plug');
+  assert.equal(plug.yr, null);
+  assert.equal(plug.yrEmpty, true);
+});
+
+test('monitoringDay never marks point, free or an incomplete house row as empty', () => {
+  const { component } = dayComponent([
+    { key: 'device/a/usual_on', value: '07:00', n: 12, device_name: 'A' },
+    { key: 'device/b/usual_runtime_s', value: 1800, n: 12, device_name: 'B' },
+    { key: 'site/night_rest', value: '23:00', n: 12 },
+  ]);
+  for (const id of ['a', 'b', 'house']) {
+    assert.equal(component.rows.find((row) => row.id === id).yrEmpty, false, id);
+  }
+});
+
+test('monitoringDay does not mark a window row with a year course', () => {
+  const year = (v) => [1, 2, 3, 4].map((w) => ({ week: `2026-W0${w}`, value: v }));
+  const { component } = dayComponent([
+    { ...PLUG_VALUES[0], year: year('16:45') },
+    { ...PLUG_VALUES[1], year: year('22:30') },
+  ]);
+  const plug = component.rows.find((row) => row.id === 'plug');
+  assert.ok(plug.yr);
+  assert.equal(plug.yrEmpty, false);
+});

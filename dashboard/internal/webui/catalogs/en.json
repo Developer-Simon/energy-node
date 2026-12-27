@@ -3833,6 +3833,7 @@
   "monitoring.day.title": "A usual day",
   "monitoring.day.unsure": "still learning",
   "monitoring.day.window": "{from} to {to}",
+  "monitoring.day.year_empty": "The course over the year appears once start and end have been learned for four weeks.",
   "monitoring.empty.text": "No open notices. New ones appear here and the tab gets a dot.",
   "monitoring.empty.title": "All quiet",
   "monitoring.energy_line.count.one": "{count} notice about energy",

@@ -15,7 +15,7 @@
 // monitoring.season.sum.lead, monitoring.season.sum.lead_mean, monitoring.season.sum.prev,
 // monitoring.season.sum.skipped, monitoring.season.metric.pv, monitoring.season.metric.load,
 // monitoring.season.metric.export, monitoring.season.metric.base, monitoring.season.metric.temp
-// i18n-keys (Tagesbild): monitoring.day.fact.days, monitoring.day.fact.changed, monitoring.day.fact.learned, monitoring.day.fact.prev, monitoring.day.fact.prev_value, monitoring.day.fact.runs, monitoring.day.fact.sure, monitoring.day.fact.sure_no, monitoring.day.fact.sure_yes, monitoring.day.allday, monitoring.day.allday_short, monitoring.day.free, monitoring.day.free_short, monitoring.day.house, monitoring.day.night, monitoring.day.point, monitoring.day.read.night, monitoring.day.read.night_on, monitoring.day.read.none, monitoring.day.read.on, monitoring.day.state.active, monitoring.day.state.quiet, monitoring.day.unsure, monitoring.day.window, monitoring.run.power_for, monitoring.site.reserve, monitoring.site.reserve_est, monitoring.site.surplus_note, monitoring.site.to_forecast, monitoring.learned.short.pv_reserve_w, monitoring.learned.short.surplus_left_wh, status.uptime.hours_minutes, status.uptime.minutes
+// i18n-keys (Tagesbild): monitoring.day.fact.days, monitoring.day.fact.changed, monitoring.day.fact.learned, monitoring.day.fact.prev, monitoring.day.fact.prev_value, monitoring.day.fact.runs, monitoring.day.fact.sure, monitoring.day.fact.sure_no, monitoring.day.fact.sure_yes, monitoring.day.allday, monitoring.day.allday_short, monitoring.day.free, monitoring.day.free_short, monitoring.day.house, monitoring.day.night, monitoring.day.point, monitoring.day.read.night, monitoring.day.read.night_on, monitoring.day.read.none, monitoring.day.read.on, monitoring.day.state.active, monitoring.day.state.quiet, monitoring.day.unsure, monitoring.day.window, monitoring.day.year_empty, monitoring.run.power_for, monitoring.site.reserve, monitoring.site.reserve_est, monitoring.site.surplus_note, monitoring.site.to_forecast, monitoring.learned.short.pv_reserve_w, monitoring.learned.short.surplus_left_wh, status.uptime.hours_minutes, status.uptime.minutes
 (() => {
   const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
   const FORECAST_PATH = '/api/v1/monitoring/forecast';
@@ -459,7 +459,7 @@
   // Zeile aus dem Modell mit Anzeigetexten, dazu der Jahreslauf als SVG (yr) wo es ein Fenster gibt
   function decorateRow(r, band) {
     const out = { id: r.id, kind: r.kind, name: r.name || t(r.nameKey), icon: r.icon, segs: r.segs, sure: r.sure,
-      minutes: r.minutes, label: '', short: '', side: '', facts: factsOf(r), yr: null };
+      minutes: r.minutes, label: '', short: '', side: '', facts: factsOf(r), yr: null, yrEmpty: false };
     const duration = r.minutes != null ? durText(r.minutes * 60) : '';
     if (r.kind === 'night') {
       out.label = t('monitoring.day.night', { from: r.from, to: r.to });
@@ -477,6 +477,7 @@
       out.label = t('monitoring.day.unsure');
     }
     if (r.year) out.yr = band(r.year[0], r.year[1], r.kind === 'night');
+    out.yrEmpty = (r.kind === 'on' || r.kind === 'night') && !out.yr;
     return out;
   }
 
