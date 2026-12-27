@@ -9,7 +9,7 @@ import (
 
 func TestPerformanceRatesPortRaisedToFloor(t *testing.T) {
 	polls := map[string]appconfig.ServicePoll{"ha_nordpool": {PollIntervalS: 10}}
-	units := map[string]string{"ha_nordpool": "ha-nordpool.service"}
+	units := map[string]string{"ha_nordpool": "energy-node-ha@nordpool.service"}
 	polling := map[string]bool{"ha_nordpool": true}
 	floors := map[string]float64{"ha_nordpool": 900}
 
@@ -23,7 +23,7 @@ func TestPerformanceRatesPortRaisedToFloor(t *testing.T) {
 }
 
 func TestPerformanceRatesPortWithoutBlockOrRate(t *testing.T) {
-	units := map[string]string{"ha_nordpool": "ha-nordpool.service", "ha_nina": "ha-nina.service"}
+	units := map[string]string{"ha_nordpool": "energy-node-ha@nordpool.service", "ha_nina": "energy-node-ha@nina.service"}
 	polls := map[string]appconfig.ServicePoll{"ha_nina": {PollIntervalS: 60}}
 	polling := map[string]bool{"ha_nordpool": true}
 	floors := map[string]float64{"ha_nordpool": 900, "ha_nina": 900}
@@ -56,7 +56,7 @@ func TestPerformanceRatesReadsRulesAndLive(t *testing.T) {
 }
 
 func TestPerformanceOwnerPorts(t *testing.T) {
-	units := map[string]string{"ha_nordpool": "ha-nordpool.service", "shelly": "shelly-rpc.service"}
+	units := map[string]string{"ha_nordpool": "energy-node-ha@nordpool.service", "shelly": "shelly-rpc.service"}
 	reg := registry.New()
 	cases := []struct {
 		topic      string

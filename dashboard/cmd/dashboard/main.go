@@ -1278,12 +1278,8 @@ func main() {
 	perfFloors := map[string]float64{}
 	perfPolling := map[string]bool{}
 	for _, m := range perfManifests {
-		switch {
-		case m.Unit != "":
+		if m.Unit != "" {
 			perfUnits[m.ServiceID] = m.Unit
-		case strings.HasPrefix(m.ServiceID, "ha_"):
-			// Ports have no unit in the manifest, their unit is ha-<domain>.
-			perfUnits[m.ServiceID] = "ha-" + strings.TrimPrefix(m.ServiceID, "ha_") + ".service"
 		}
 		perfFloors[m.ServiceID] = m.PollFloorS
 		perfPolling[m.ServiceID] = m.Polling
