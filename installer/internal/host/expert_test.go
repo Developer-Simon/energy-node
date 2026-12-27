@@ -84,7 +84,7 @@ func expertHost(t *testing.T, arch string) *Host {
 
 func TestSaveSelectionKeepsTheExpertPartWhenNotGiven(t *testing.T) {
 	h := &Host{pending: &selection.Selection{HAPortsExpert: []string{"sample"}, ExpertDevices: map[string]json.RawMessage{"sample": json.RawMessage(`[{"a":1}]`)}}}
-	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	if len(h.pending.HAPortsExpert) != 1 || h.pending.HAPortsExpert[0] != "sample" || h.pending.ExpertDevices["sample"] == nil {
@@ -99,7 +99,7 @@ func TestSaveSelectionTakesTheNodesExpertPartWithoutPending(t *testing.T) {
 		return &selection.Selection{HAPortsExpert: []string{"sample"}}
 	}
 	h := &Host{}
-	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	if len(h.pending.HAPortsExpert) != 1 || h.pending.HAPortsExpert[0] != "sample" {
@@ -110,7 +110,7 @@ func TestSaveSelectionTakesTheNodesExpertPartWithoutPending(t *testing.T) {
 func TestSaveSelectionSetsTheExpertPartSorted(t *testing.T) {
 	h := &Host{}
 	devices := map[string]json.RawMessage{"b": json.RawMessage(`[{"id":1}]`), "a": json.RawMessage(`[{"id":2}]`)}
-	if err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"b", "a", "a"}, devices, nil); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"b", "a", "a"}, devices, nil, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	if got := h.pending.HAPortsExpert; len(got) != 2 || got[0] != "a" || got[1] != "b" {
@@ -123,7 +123,7 @@ func TestSaveSelectionSetsTheExpertPartSorted(t *testing.T) {
 
 func TestSaveSelectionEmptyExpertListClearsIt(t *testing.T) {
 	h := &Host{pending: &selection.Selection{HAPortsExpert: []string{"sample"}}}
-	if err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{}, nil, nil); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{}, nil, nil, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	if len(h.pending.HAPortsExpert) != 0 {
@@ -133,7 +133,7 @@ func TestSaveSelectionEmptyExpertListClearsIt(t *testing.T) {
 
 func TestSaveSelectionRefusesAPortInBothLists(t *testing.T) {
 	h := &Host{}
-	err := h.SaveSelection(context.Background(), map[string]bool{}, []string{"sample"}, []string{"sample"}, nil, nil)
+	err := h.SaveSelection(context.Background(), map[string]bool{}, []string{"sample"}, []string{"sample"}, nil, nil, nil)
 	var apiErr *hostapi.Error
 	if !errors.As(err, &apiErr) || apiErr.Code != "HA_PORT_CONFLICT" {
 		t.Fatalf("err = %v, want HA_PORT_CONFLICT", err)
@@ -145,7 +145,7 @@ func TestSaveSelectionRefusesAPortInBothLists(t *testing.T) {
 
 func TestSaveSelectionRefusesEmptyDevices(t *testing.T) {
 	h := &Host{}
-	err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"sample"}, map[string]json.RawMessage{"sample": json.RawMessage(`[]`)}, nil)
+	err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"sample"}, map[string]json.RawMessage{"sample": json.RawMessage(`[]`)}, nil, nil)
 	var apiErr *hostapi.Error
 	if !errors.As(err, &apiErr) || apiErr.Code != "HA_EXPERT_DEVICES_INVALID" {
 		t.Fatalf("err = %v, want HA_EXPERT_DEVICES_INVALID", err)
@@ -332,5 +332,66 @@ func TestSessionBuildWinsOverCache(t *testing.T) {
 	got := view.Builds["sample"]
 	if got.Status != "failed" || got.Detail != "build broke" || got.Stale {
 		t.Errorf("sample = %+v, want the failed build of this session, not stale", got)
+	}
+}
+
+// pollingBlockForSave is a valid polling block for the sample expert port.
+var pollingBlockForSave = json.RawMessage(`{"interval":{"default_s":300,"targets":["coordinator:Live"]}}`)
+
+func TestSaveSelectionStoresThePollingBlock(t *testing.T) {
+	h := &Host{}
+	polling := map[string]json.RawMessage{"sample": pollingBlockForSave, "orphan": pollingBlockForSave}
+	if err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"sample"}, map[string]json.RawMessage{"sample": json.RawMessage(`[{"id":1}]`)}, nil, polling); err != nil {
+		t.Fatalf("SaveSelection: %v", err)
+	}
+	if got := h.pending.HAPortsExpertPolling["sample"]; string(got) != string(pollingBlockForSave) {
+		t.Errorf("polling of sample = %s, want the block", got)
+	}
+	if _, ok := h.pending.HAPortsExpertPolling["orphan"]; ok {
+		t.Errorf("polling of a domain outside the expert list was kept")
+	}
+}
+
+func TestSaveSelectionNilPollingKeepsTheStoredBlock(t *testing.T) {
+	h := &Host{pending: &selection.Selection{HAPortsExpert: []string{"sample"}, HAPortsExpertPolling: map[string]json.RawMessage{"sample": pollingBlockForSave}}}
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil, nil); err != nil {
+		t.Fatalf("SaveSelection: %v", err)
+	}
+	if h.pending.HAPortsExpertPolling["sample"] == nil {
+		t.Errorf("polling = %v, want the stored block kept", h.pending.HAPortsExpertPolling)
+	}
+}
+
+func TestSaveSelectionEmptyPollingClearsIt(t *testing.T) {
+	h := &Host{pending: &selection.Selection{HAPortsExpert: []string{"sample"}, HAPortsExpertPolling: map[string]json.RawMessage{"sample": pollingBlockForSave}}}
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil, map[string]json.RawMessage{}); err != nil {
+		t.Fatalf("SaveSelection: %v", err)
+	}
+	if len(h.pending.HAPortsExpertPolling) != 0 {
+		t.Errorf("polling = %v, want none", h.pending.HAPortsExpertPolling)
+	}
+}
+
+func TestSaveSelectionRefusesAnInvalidPollingBlock(t *testing.T) {
+	h := &Host{}
+	bad := map[string]json.RawMessage{"sample": json.RawMessage(`{"interval":{"default_s":30,"targets":["coordinator:Live"]}}`)}
+	err := h.SaveSelection(context.Background(), map[string]bool{}, nil, []string{"sample"}, nil, nil, bad)
+	var apiErr *hostapi.Error
+	if !errors.As(err, &apiErr) || apiErr.Code != "HA_EXPERT_POLLING_INVALID" || apiErr.Status != http.StatusBadRequest {
+		t.Fatalf("err = %v, want HA_EXPERT_POLLING_INVALID with 400", err)
+	}
+	if h.pending != nil {
+		t.Errorf("pending = %+v, want nothing saved", h.pending)
+	}
+}
+
+func TestSelectionViewCarriesThePollingBlock(t *testing.T) {
+	h := &Host{pending: &selection.Selection{Steps: map[string]bool{"83": true}, HAPortsExpert: []string{"sample"}, HAPortsExpertPolling: map[string]json.RawMessage{"sample": pollingBlockForSave}}}
+	view, err := h.Selection(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(view.HAPortsExpertPolling["sample"]) != string(pollingBlockForSave) {
+		t.Errorf("view polling = %v, want the block", view.HAPortsExpertPolling)
 	}
 }

@@ -208,3 +208,23 @@ func TestSelectionForRunKeepsNodeExpertPorts(t *testing.T) {
 		t.Fatalf("selectionForRun dropped the node's expert ports: %+v", got)
 	}
 }
+
+func TestPortsChangedComparesThePollingBlock(t *testing.T) {
+	before := selectionWithPorts(map[string]bool{"81": true})
+	before.HAPortsExpert = []string{"xyz"}
+	before.HAPortsExpertPolling = map[string]json.RawMessage{"xyz": json.RawMessage(`{"interval":{"default_s":300,"targets":["coordinator:Live"]}}`)}
+
+	changed := selectionWithPorts(map[string]bool{"81": true})
+	changed.HAPortsExpert = []string{"xyz"}
+	changed.HAPortsExpertPolling = map[string]json.RawMessage{"xyz": json.RawMessage(`{"interval":{"default_s":600,"targets":["coordinator:Live"]}}`)}
+	if !portsChanged(before, changed) {
+		t.Fatalf("a changed polling block is no port change")
+	}
+
+	reformatted := selectionWithPorts(map[string]bool{"81": true})
+	reformatted.HAPortsExpert = []string{"xyz"}
+	reformatted.HAPortsExpertPolling = map[string]json.RawMessage{"xyz": json.RawMessage("{ \"interval\": {\"default_s\": 300, \"targets\": [\"coordinator:Live\"]} }")}
+	if portsChanged(before, reformatted) {
+		t.Fatalf("reformatted polling block counts as a port change")
+	}
+}

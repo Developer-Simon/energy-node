@@ -140,6 +140,10 @@ type FakeBackend struct {
 	// sagt, ob der Aufruf sie setzte (nil heisst: unveraendert lassen).
 	SavedSources    map[string]hostapi.ExpertSource
 	SavedSourcesSet bool
+	// SavedPolling sind die Abfrage-Bloecke des letzten SaveSelection, SavedPollingSet
+	// sagt, ob der Aufruf sie setzte (nil heisst: unveraendert lassen).
+	SavedPolling    map[string]json.RawMessage
+	SavedPollingSet bool
 	Runs            int
 	LastPackage     hostapi.PackageSelection
 	UploadedName    string
@@ -270,7 +274,7 @@ func (f *FakeBackend) Selection(ctx context.Context) (*hostapi.SelectionView, er
 	return f.SelectionView, f.SelectionErr
 }
 
-func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]hostapi.ExpertSource) error {
+func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]hostapi.ExpertSource, polling map[string]json.RawMessage) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.SaveErr != nil {
@@ -283,6 +287,8 @@ func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, 
 	f.SavedExpertDevices = devices
 	f.SavedSourcesSet = sources != nil
 	f.SavedSources = sources
+	f.SavedPollingSet = polling != nil
+	f.SavedPolling = polling
 	if f.SelectionView != nil {
 		f.SelectionView.Steps = steps
 		f.SelectionView.HAPorts = haPorts
@@ -292,6 +298,9 @@ func (f *FakeBackend) SaveSelection(ctx context.Context, steps map[string]bool, 
 		}
 		if sources != nil {
 			f.SelectionView.HAPortsExpertSources = sources
+		}
+		if polling != nil {
+			f.SelectionView.HAPortsExpertPolling = polling
 		}
 	}
 	return nil

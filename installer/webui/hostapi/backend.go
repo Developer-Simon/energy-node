@@ -198,6 +198,8 @@ type SelectionView struct {
 	HAPortsExpert []string `json:"ha_ports_expert"`
 	// ExpertDevices ist die Geraetedatei je Expertenport.
 	ExpertDevices map[string]json.RawMessage `json:"ha_ports_expert_devices,omitempty"`
+	// HAPortsExpertPolling ist der Abfrage-Block je Expertenport (nicht signiert).
+	HAPortsExpertPolling map[string]json.RawMessage `json:"ha_ports_expert_polling,omitempty"`
 	// HAPortsExpertSources beschreibt die HACS-Quelle je Expertenport.
 	HAPortsExpertSources map[string]ExpertSource `json:"ha_ports_expert_sources,omitempty"`
 }
@@ -681,7 +683,8 @@ type Backend interface {
 	// SaveSelection speichert die Auswahl. expert nil heisst: die Expertenports
 	// bleiben, wie sie sind. Sonst ersetzen expert und devices sie.
 	// sources nil heisst: die HACS-Quellen bleiben, wie sie sind.
-	SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]ExpertSource) error
+	// polling nil heisst: die Abfrage-Bloecke bleiben, eine leere Map loescht sie.
+	SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]ExpertSource, polling map[string]json.RawMessage) error
 	Plan(ctx context.Context) (*PlanView, error)
 	Run(ctx context.Context, req RunRequest, sink Sink) error
 	Diagnose(ctx context.Context) (*DiagnoseView, error)

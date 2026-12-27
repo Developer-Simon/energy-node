@@ -458,11 +458,12 @@ func (h *Host) Selection(ctx context.Context) (*hostapi.SelectionView, error) {
 // are never nil.
 func selectionView(sel *selection.Selection, source string) *hostapi.SelectionView {
 	view := &hostapi.SelectionView{
-		Steps:         sel.Steps,
-		HAPorts:       sel.HAPorts,
-		Source:        source,
-		HAPortsExpert: selection.NormalizeHAPorts(sel.HAPortsExpert),
-		ExpertDevices: sel.ExpertDevices,
+		Steps:                sel.Steps,
+		HAPorts:              sel.HAPorts,
+		Source:               source,
+		HAPortsExpert:        selection.NormalizeHAPorts(sel.HAPortsExpert),
+		ExpertDevices:        sel.ExpertDevices,
+		HAPortsExpertPolling: sel.HAPortsExpertPolling,
 	}
 	if len(sel.HAPortsExpertSources) > 0 {
 		view.HAPortsExpertSources = make(map[string]hostapi.ExpertSource, len(sel.HAPortsExpertSources))
@@ -485,11 +486,12 @@ func (h *Host) pendingSelection() *selection.Selection {
 
 // SaveSelection keeps the selection for the next run. A nil expert list keeps
 // the expert-mode part of the current selection, the pending one or the
-// node's. Otherwise expert and devices replace it.
-func (h *Host) SaveSelection(ctx context.Context, stepsMap map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]hostapi.ExpertSource) error {
+// node's. Otherwise expert and devices replace it. A nil polling map keeps the
+// stored polling blocks, an empty one deletes them.
+func (h *Host) SaveSelection(ctx context.Context, stepsMap map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]hostapi.ExpertSource, polling map[string]json.RawMessage) error {
 	next := &selection.Selection{Steps: stepsMap, HAPorts: haPorts}
 	var current *selection.Selection
-	if expert == nil || sources == nil {
+	if expert == nil || sources == nil || polling == nil {
 		current = h.effectiveSelection()
 	}
 	if expert == nil {
@@ -512,6 +514,13 @@ func (h *Host) SaveSelection(ctx context.Context, stepsMap map[string]bool, haPo
 				Kind: src.Kind, Repo: src.Repo, Commit: src.Commit, ConfirmedCommit: src.ConfirmedCommit,
 			}
 		}
+	}
+	if polling == nil {
+		if current != nil {
+			next.HAPortsExpertPolling = current.HAPortsExpertPolling
+		}
+	} else {
+		next.HAPortsExpertPolling = polling
 	}
 	valid, err := selection.Validate(next)
 	if err != nil {

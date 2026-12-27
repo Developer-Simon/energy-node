@@ -254,3 +254,28 @@ func TestExpertReportWithoutPollingHintIsNull(t *testing.T) {
 		t.Errorf("polling_hint = %v (present %v), want null", v, present)
 	}
 }
+
+func TestSelectionPutCarriesThePollingBlock(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	body := `{"steps":{"83":true},"ha_ports":[],"ha_ports_expert":["sample"],"ha_ports_expert_polling":{"sample":{"interval":{"default_s":300,"targets":["coordinator:Live"]}}}}`
+	rec := do(t, server, http.MethodPut, "/api/selection", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if !fake.SavedPollingSet || string(fake.SavedPolling["sample"]) == "" {
+		t.Fatalf("SavedPolling = %v (set %v), want the sample block", fake.SavedPolling, fake.SavedPollingSet)
+	}
+}
+
+func TestSelectionPutWithoutPollingKeepsItUnmentioned(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	rec := do(t, server, http.MethodPut, "/api/selection", `{"steps":{"83":true},"ha_ports":[]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if fake.SavedPollingSet {
+		t.Errorf("polling was set although the body has no ha_ports_expert_polling")
+	}
+}
