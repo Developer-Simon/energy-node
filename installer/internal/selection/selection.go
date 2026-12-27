@@ -31,6 +31,10 @@ type Selection struct {
 	// HAPortsExpertSources describes where an expert-mode port comes from,
 	// by domain. A source without an entry in HAPortsExpert is dropped on save.
 	HAPortsExpertSources map[string]ExpertSource `json:"ha_ports_expert_sources,omitempty"`
+	// HAPortsExpertPolling holds the polling block of an expert-mode port, by
+	// domain, as ValidatePolling checks it. An entry without a domain in
+	// HAPortsExpert or a null entry is dropped on save.
+	HAPortsExpertPolling map[string]json.RawMessage `json:"ha_ports_expert_polling,omitempty"`
 }
 
 // ExpertSource is the origin of an expert-mode port built from a HACS
@@ -160,6 +164,20 @@ func normalize(s *Selection) (*Selection, error) {
 			out.HAPortsExpertSources = map[string]ExpertSource{}
 		}
 		out.HAPortsExpertSources[domain] = src
+	}
+
+	out.HAPortsExpertPolling = nil
+	for domain, raw := range s.HAPortsExpertPolling {
+		if !expert[domain] || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			continue
+		}
+		if ValidatePolling(raw) != nil {
+			return nil, &Error{Code: "HA_EXPERT_POLLING_INVALID", Detail: domain}
+		}
+		if out.HAPortsExpertPolling == nil {
+			out.HAPortsExpertPolling = map[string]json.RawMessage{}
+		}
+		out.HAPortsExpertPolling[domain] = raw
 	}
 	return &out, nil
 }
