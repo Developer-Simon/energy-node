@@ -283,3 +283,49 @@ func TestBuildRowsWithoutSplitKeepsOldModel(t *testing.T) {
 		t.Errorf("shelly CostPct = %v, want 4 + 2 = 6", got)
 	}
 }
+
+func TestBuildRowsPorts(t *testing.T) {
+	cur := RateConfig{
+		LiveUpdateS: 3,
+		TickS:       10,
+		RegulatorS:  10,
+		NodeS:       60,
+		Services:    map[string]float64{"ha_nordpool": 3600},
+		Ports:       []string{"ha_nordpool"},
+	}
+	rows := BuildRows(Snapshot{}, cur, map[string]float64{"ha_nordpool": 900}, map[RowID]bool{RowRegulator: false})
+	if len(rows) != 10 {
+		t.Fatalf("len(rows) = %d, want 10 with one port", len(rows))
+	}
+	port := rows[len(rows)-1]
+	if port.ID != RowID("ha_nordpool") {
+		t.Fatalf("last row ID = %q, want ha_nordpool", port.ID)
+	}
+	wantSteps := []float64{60, 300, 900, 1800, 3600, 7200, 10800}
+	if len(port.Steps) != len(wantSteps) {
+		t.Fatalf("Steps = %v, want %v", port.Steps, wantSteps)
+	}
+	for i := range wantSteps {
+		if port.Steps[i] != wantSteps[i] {
+			t.Errorf("Steps[%d] = %v, want %v", i, port.Steps[i], wantSteps[i])
+		}
+	}
+	if port.Floor != 900 {
+		t.Errorf("Floor = %v, want 900", port.Floor)
+	}
+	if port.Max != 21600 {
+		t.Errorf("Max = %v, want 21600", port.Max)
+	}
+	if !port.Restart {
+		t.Errorf("Restart = false, want true for a port")
+	}
+	if port.Current != 3600 {
+		t.Errorf("Current = %v, want 3600", port.Current)
+	}
+	if port.Right != "system_actions" || port.Source || port.Balance || port.Follows != "" {
+		t.Errorf("port flags = right %q source %v balance %v follows %q", port.Right, port.Source, port.Balance, port.Follows)
+	}
+	if rows[0].Max != 3600 || rows[0].Restart {
+		t.Errorf("live_update Max = %v Restart = %v, want 3600 and false", rows[0].Max, rows[0].Restart)
+	}
+}

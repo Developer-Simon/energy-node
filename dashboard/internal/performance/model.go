@@ -31,6 +31,8 @@ type Row struct {
 	Source  bool      // liefert Werte, die Dashboard und Regeln lesen
 	Balance bool      // liefert die Netzbilanz
 	Present bool      // false: Zeile gibt es nicht (Regler ohne Szenario)
+	Max     float64   // obere Grenze der Abfrageperiode: 3600, Ports 21600
+	Restart bool      // Änderung braucht einen Neustart des Ports (nur Ports)
 }
 
 // RowCost scales the cost of a row from its current period to the period v.
@@ -114,7 +116,17 @@ func DeductionFor(s Snapshot) Deduction {
 type RateConfig struct {
 	LiveUpdateS, TickS, RegulatorS, NodeS float64
 	Services                              map[string]float64
+	Ports                                 []string // IDs der Ports mit Block und Rate, sortiert
 }
+
+// Upper limits of the poll period in seconds.
+const (
+	maxServicePollS = 3600
+	maxPortPollS    = 21600
+)
+
+// portSteps are the selectable periods of a port row.
+var portSteps = []float64{60, 300, 900, 1800, 3600, 7200, 10800}
 
 // serviceAliases maps the directory names of two services to their service
 // IDs from manifest.json. Callers that still pass the directory name get the
@@ -240,6 +252,7 @@ func BuildRows(snap Snapshot, cur RateConfig, floors map[string]float64, present
 			Source:  spec.source,
 			Balance: spec.balance,
 			Present: true,
+			Max:     maxServicePollS,
 		}
 
 		floorKey := spec.service
@@ -277,7 +290,32 @@ func BuildRows(snap Snapshot, cur RateConfig, floors map[string]float64, present
 		}
 		rows = append(rows, r)
 	}
+	for _, id := range cur.Ports {
+		rows = append(rows, portRow(id, cur, floors, units, perMsg, msgs))
+	}
 	return rows
+}
+
+// portRow builds the row of one Home Assistant port. Costs follow the rules of
+// the services, the port takes its floor from floors and its period from
+// cur.Services.
+func portRow(id string, cur RateConfig, floors map[string]float64, units map[string]UnitStats, perMsg float64, msgs map[string]float64) Row {
+	u := units[id]
+	r := Row{
+		ID:      RowID(id),
+		Current: serviceValue(cur.Services, id),
+		Steps:   portSteps,
+		Floor:   serviceValue(floors, id),
+		Right:   "system_actions",
+		Present: true,
+		Max:     maxPortPollS,
+		Restart: true,
+		CostPct: u.CPUP95 + perMsg*msgs[id],
+	}
+	if u.RoundS != nil {
+		r.RoundS = *u.RoundS
+	}
+	return r
 }
 
 // dashboardFold is the share of one part in the dashboard P95. The garbage
