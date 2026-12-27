@@ -39,6 +39,10 @@
 
 - **bootstrap:** add the Home Assistant ports signing key (adb2e5d)
 
+## v0.4.1 (2026-12-04)
+
+_No changes yet._
+
 ## v0.4.0 (2026-11-20)
 
 ### Features

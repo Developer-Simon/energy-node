@@ -65,7 +65,7 @@
 
 ### Tests
 
-- **installer:** wait for conditions in the configure screen tests (#373)
+- **installer:** wait for conditions in the configure screen tests (#373) (4dd26c8)
 - **installer:** expect the expert-mode fields in the selection PUT (35e3087)
 - **installer:** add the expert-mode card to the configure reference (07f9d4c)
 
@@ -78,6 +78,10 @@
 ### Chores
 
 - **installer:** use English sample hint texts in the fake host (a4697c6)
+
+## v0.4.1 (2026-12-18)
+
+_No changes yet._
 
 ## v0.4.0 (2026-12-02)
 

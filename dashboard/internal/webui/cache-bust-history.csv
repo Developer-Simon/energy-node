@@ -1,4 +1,7 @@
 version,date,asset,v,note
+v0.12.10-pre.33,2026-12-27,css/monitoring.css,3,
+v0.12.10-pre.33,2026-12-27,js/monitoring/monitoring-insight-model.js,3,
+v0.12.10-pre.33,2026-12-27,js/monitoring/monitoring-insight.js,3,
 v0.12.7-pre.32,2026-12-27,js/automations/automations-view.js,15,
 v0.12.7-pre.31,2026-12-27,js/settings/performance.page.js,9,
 v0.12.7-pre.31,2026-12-27,js/settings/system-model.js,2,

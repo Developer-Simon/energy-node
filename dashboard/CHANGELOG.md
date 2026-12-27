@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.7-pre.33 (2026-12-07)
+## v0.12.10-pre.33 (2026-12-07)
 
 ### Features
 
@@ -28,7 +28,6 @@
 - **dashboard:** change the polling rate of Home Assistant ports (#371) (55bcf25)
 - **dashboard:** show automation notifications of the add-on in Home Assistant (#370) (eceac45)
 - **installer:** choose which polling of an expert port follows the node rates (#372) (3f219c2)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** report each new Home Assistant connection (8bf8248)
 - **dashboard:** deliver automation notifications to Home Assistant (5542233)
 - **dashboard:** send add-on notifications directly to Home Assistant (80084be)
@@ -187,10 +186,6 @@
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
 - **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
-- **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
-- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
-- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
-- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** match the SaveSelection signature of the updater host (29b8e81)
 - **dashboard:** drop expired notifications between retries (6e56857)
 - **dashboard:** take the unit of a port from its manifest only (5e79518)
@@ -279,7 +274,6 @@
 - **webui:** area folders for scripts and tests (#345) (b708941)
 - **dashboard:** run system actions and service state through backends (#349) (1b6c3fe)
 - **dashboard:** split device source and exchange connections (#350) (670f915)
-- move dashboard system files and group release and HA scripts (#342) (fceffaf)
 - **dashboard:** let an in-process peer join the history exchange (65b12ff)
 - **dashboard:** move the companion pairing off the users page (3e60266)
 - **dashboard:** move the Home Assistant cards off the MQTT page (6d6fd5f)
@@ -391,6 +385,26 @@
 
 - **container:** add the image with s6, the internal broker and the log reader (#351) (4fb1066)
 - **addon:** sign in Home Assistant users through ingress and add the add-on repository files (#352) (6e6a639)
+
+## v0.12.9 (2026-12-27)
+
+### Features
+
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
+
+### Fixes
+
+- **dashboard:** hold dashboard writes while a drive job copies the data (#374) (e07a6b3)
+- **dashboard:** keep the learning level suggestion after midnight (#375) (61f3fce)
+- **monitoring:** keep the learned year course in one piece at midnight and explain when it is missing (#376) (8a4e7e7)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
+- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
+- **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
+
+### Refactors
+
+- move dashboard system files and group release and HA scripts (#342) (fceffaf)
 
 ## v0.12.0 (2026-12-02)
 

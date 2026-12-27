@@ -300,15 +300,23 @@
   }
 
   // Jahreslauf eines Fensters: je Woche das uebliche Band zwischen Beginn und Ende, nur gemeinsame Wochen.
+  // Die Wochen liegen auf einer durchgehenden Zeitachse, damit ein Beginn um Mitternacht nicht um einen Tag springt.
   function yearBand(onEntry, offEntry, night) {
     const weekMap = (entry) => new Map(((entry && entry.year) || []).map((y) => [y.week, y.value]));
     const on = weekMap(onEntry); const off = weekMap(offEntry);
     const weeks = [...on.keys()].filter((k) => off.has(k)).sort();
     const pts = [];
+    let prev = null;
     for (const k of weeks) {
-      const x = clock(on.get(k)); const y = clock(off.get(k));
+      let x = clock(on.get(k)); const y = clock(off.get(k));
       if (x == null || y == null) continue;
-      pts.push({ k, x, y: y < x ? y + 1440 : y });
+      // Beginn auf die Seite von Mitternacht legen, die der Vorwoche am naechsten liegt.
+      if (prev != null) {
+        while (x - prev > 720) x -= 1440;
+        while (prev - x > 720) x += 1440;
+      }
+      prev = x;
+      pts.push({ k, x, y: x + ((y - x) % 1440 + 1440) % 1440 });
     }
     const n = pts.length;
     if (n < 4) return null;

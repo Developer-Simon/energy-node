@@ -95,6 +95,12 @@ const (
 	demoBedtimeMin = 1350.0
 	// demoBedtimeKey ist der gelernte Wert, dessen Jahreslinie die Demo zeigt.
 	demoBedtimeKey = "device/" + demoPlugBalkon + "/usual_off"
+	// demoWakeKey ist der Beginn zum selben Fenster, er folgt dem Sonnenuntergang.
+	demoWakeKey = "device/" + demoPlugBalkon + "/usual_on"
+	// demoNightRestMin und demoDayStartMin sind Beginn und Ende der Nachtruhe im
+	// Saisongedächtnis. Der Beginn schwankt je Woche um Mitternacht.
+	demoNightRestMin = 0.0
+	demoDayStartMin  = 690.0
 )
 
 // demoWeekTempC sind die Wochenmittel der Außentemperatur im Saisongedächtnis,
@@ -782,7 +788,8 @@ func demoWeekEnergy(rng *rand.Rand, week int) (pv, load, export, base, temp floa
 // DemoSeason liefert das Saisongedächtnis der Demo: die zwanzig Wochen vor now,
 // die älteste zuerst. Jede Woche trägt ihre Energiewerte und Außentemperatur, fünf
 // Auslösungen der Demo-Regeln, damit der Temperaturvorschlag warme Wochen findet,
-// und die gelernte Abschaltzeit der Balkonsteckdose, damit die Jahreslinie erscheint.
+// und die gelernten Zeiten für Beginn und Ende der Nachtruhe und der
+// Balkonsteckdose, damit zwei Zeilen einen Jahresverlauf zeigen.
 func DemoSeason(now time.Time) []Week {
 	rng := rand.New(rand.NewSource(demoSeasonSeed))
 	out := make([]Week, 0, demoSeasonWeeks)
@@ -791,6 +798,15 @@ func DemoSeason(now time.Time) []Week {
 		_, w := at.ISOWeek()
 		pv, load, export, base, _ := demoWeekEnergy(rng, w)
 		temp := demoWeekTempC[k-1]
+		learned := map[string]float64{
+			demoBedtimeKey: demoBedtimeMin + 6*math.Sin(float64(k)),
+			// Negative Minuten liegen vor Mitternacht.
+			"site/night_rest": demoNightRestMin + 8*math.Sin(float64(k)*1.3),
+			"site/day_start":  demoDayStartMin + 6*math.Cos(float64(k)),
+		}
+		if _, set, ok := sun.Times(at, demoLat, demoLon); ok {
+			learned[demoWakeKey] = minuteOfDay(set.Unix(), now.Location()) + demoRelayOffset + demoCouplingLag
+		}
 		out = append(out, Week{
 			Key:       isoWeekKey(at),
 			Source:    seasonSourceDays,
@@ -801,7 +817,7 @@ func DemoSeason(now time.Time) []Week {
 			BaseW:     base,
 			TempC:     &temp,
 			Triggers:  map[string]float64{demoRuleID: 5, demoPVRuleID: 5},
-			Learned:   map[string]float64{demoBedtimeKey: demoBedtimeMin + 6*math.Sin(float64(k))},
+			Learned:   learned,
 		})
 	}
 	// Dieselben Wochen in den zwei Jahren davor: der Akku war damals selten leer,

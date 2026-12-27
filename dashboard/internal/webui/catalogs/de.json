@@ -4153,6 +4153,7 @@
   "monitoring.day.title": "Ein üblicher Tag",
   "monitoring.day.unsure": "lernt noch",
   "monitoring.day.window": "{from} bis {to}",
+  "monitoring.day.year_empty": "Der Verlauf übers Jahr erscheint, sobald Beginn und Ende vier Wochen lang gelernt sind.",
   "monitoring.empty.text": "Keine offenen Meldungen. Neue erscheinen hier, der Reiter bekommt dann einen Punkt.",
   "monitoring.empty.title": "Alles ruhig",
   "monitoring.energy_line.count.one": "{count} Meldung zur Energie",

@@ -36,7 +36,6 @@
 
 - make Home Assistant ports installable and keep the dashboard usable (#326) (f572063)
 - **ha:** Outdated builds of Home Assistant integrations are no longer installed (#332) (f6e4f86)
-- **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 - **installer:** use the coordinator target spelling in the polling fixtures (55c178f)
 - **installer:** align the polling rules with the ports builder (796d3ad)
 - **installer:** refuse a port build of an older builder or layer (5f4210c)
@@ -50,6 +49,12 @@
 
 - **installer:** escape the build folder in the HACS report fixture for Windows (2362cb3)
 - **installer:** write port folders into the report JSON with forward slashes (740eafc)
+
+## v0.4.2 (2026-12-18)
+
+### Fixes
+
+- **installer:** claim a root-owned wheels directory before staging (#317) (5309c47)
 
 ## v0.4.0 (2026-11-30)
 

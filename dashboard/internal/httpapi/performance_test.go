@@ -70,6 +70,13 @@ func performanceRouterWithDeps(t *testing.T, snap performance.Snapshot, mutate f
 // given, so a test can change a setting the page reads.
 func performanceRouterWithStore(t *testing.T, store *settings.Store, snap performance.Snapshot, mutate func(*PerformanceDeps)) (http.Handler, *auth.Manager) {
 	t.Helper()
+	return performanceRouterWithClock(t, store, snap, nil, mutate)
+}
+
+// performanceRouterWithClock is performanceRouterWithStore with the router clock
+// given, nil for the real one.
+func performanceRouterWithClock(t *testing.T, store *settings.Store, snap performance.Snapshot, now func() time.Time, mutate func(*PerformanceDeps)) (http.Handler, *auth.Manager) {
+	t.Helper()
 	manager, err := auth.NewManager(filepath.Join(t.TempDir(), "users.json"), "admin", "secret")
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +91,7 @@ func performanceRouterWithStore(t *testing.T, store *settings.Store, snap perfor
 	if mutate != nil {
 		mutate(perf)
 	}
-	deps := RouterDependencies{Auth: manager, Performance: perf}
+	deps := RouterDependencies{Auth: manager, Performance: perf, Now: now}
 	router := NewAuthenticatedRouter(registry.New(), config.NewManager(t.TempDir()), store, nil, nil, nil, nil, nil, deps)
 	return router, manager
 }
@@ -448,6 +455,24 @@ func performanceLearningStats() autolearn.Stats {
 	}
 }
 
+// learningZone is the zone the daily shares are keyed in by these tests, and
+// learningNow a time in it whose UTC date is still the day before, as the
+// router clock hands it to the handler.
+var (
+	learningZone = time.FixedZone("CET", 3600)
+	learningNow  = time.Date(2026, 11, 21, 0, 30, 0, 0, learningZone)
+)
+
+// performanceRouterAtLearningNow is performanceRouterWithStore with the router
+// clock fixed at learningNow in UTC and the learning days keyed in learningZone.
+func performanceRouterAtLearningNow(t *testing.T, store *settings.Store, mutate func(*PerformanceDeps)) (http.Handler, *auth.Manager) {
+	t.Helper()
+	return performanceRouterWithClock(t, store, performanceTestSnapshot(), func() time.Time { return learningNow.UTC() }, func(deps *PerformanceDeps) {
+		mutate(deps)
+		deps.Learning.Location = learningZone
+	})
+}
+
 // learningDayShares fills the seven days before now with share.
 func learningDayShares(now time.Time, days int, share float64) map[string]float64 {
 	out := map[string]float64{}
@@ -514,7 +539,7 @@ func TestPerformanceLearningBlockNullWithoutDeps(t *testing.T) {
 }
 
 func TestPerformanceLearningSuggestsUpAfterSevenDays(t *testing.T) {
-	now := time.Now()
+	now := learningNow
 	stats := performanceLearningStats()
 	for _, tc := range []struct {
 		name    string
@@ -534,7 +559,7 @@ func TestPerformanceLearningSuggestsUpAfterSevenDays(t *testing.T) {
 			if err := store.SaveSettings(value); err != nil {
 				t.Fatal(err)
 			}
-			router, manager := performanceRouterWithStore(t, store, performanceTestSnapshot(), func(deps *PerformanceDeps) {
+			router, manager := performanceRouterAtLearningNow(t, store, func(deps *PerformanceDeps) {
 				deps.Learning = &PerformanceLearning{
 					Load:  func() autolearn.Stats { return stats },
 					State: func() learnrec.State { return learnrec.State{DailyShare: learningDayShares(now, tc.days, 0.02)} },
@@ -628,7 +653,7 @@ func TestPerformanceLearningOverload(t *testing.T) {
 }
 
 func TestPerformanceLearningNoLevelSuggestWhileOverloaded(t *testing.T) {
-	now := time.Now()
+	now := learningNow
 	stats := performanceLearningStats()
 	store := settings.NewStore(t.TempDir())
 	value, err := store.LoadSettings()
@@ -639,7 +664,7 @@ func TestPerformanceLearningNoLevelSuggestWhileOverloaded(t *testing.T) {
 	if err := store.SaveSettings(value); err != nil {
 		t.Fatal(err)
 	}
-	router, manager := performanceRouterWithStore(t, store, performanceTestSnapshot(), func(deps *PerformanceDeps) {
+	router, manager := performanceRouterAtLearningNow(t, store, func(deps *PerformanceDeps) {
 		deps.Learning = &PerformanceLearning{
 			Load:  func() autolearn.Stats { return stats },
 			State: func() learnrec.State { return learnrec.State{DailyShare: learningDayShares(now, 7, 0.02)} },
@@ -830,14 +855,14 @@ func TestPerformanceLearningPartAbsentWithoutDeps(t *testing.T) {
 }
 
 func TestPerformanceLearningShareAveragesRecordedDays(t *testing.T) {
-	now := time.Now()
+	now := learningNow
 	stats := performanceLearningStats()
 	shares := map[string]float64{}
 	for i := 0; i < 7; i++ {
 		shares[now.AddDate(0, 0, -i).Format("2006-01-02")] = 0.04
 	}
 	shares[now.AddDate(0, 0, -8).Format("2006-01-02")] = 0.5 // outside the window
-	router, manager := performanceRouterWithDeps(t, performanceTestSnapshot(), func(deps *PerformanceDeps) {
+	router, manager := performanceRouterAtLearningNow(t, settings.NewStore(t.TempDir()), func(deps *PerformanceDeps) {
 		deps.Learning = &PerformanceLearning{
 			Load:  func() autolearn.Stats { return stats },
 			State: func() learnrec.State { return learnrec.State{DailyShare: shares} },

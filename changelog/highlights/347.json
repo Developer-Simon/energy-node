@@ -1,8 +1,0 @@
-{
-  "de": {
-    "*": "Ignorierliste beim Verbinden nur einmal schreiben"
-  },
-  "en": {
-    "*": "Write the ignore list once per connect"
-  }
-}
