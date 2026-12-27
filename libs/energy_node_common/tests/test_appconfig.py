@@ -370,3 +370,27 @@ def test_device_source_rejects_unknown(tmp_path):
     with pytest.raises(appconfig.ConfigError) as excinfo:
         appconfig.load(write_config(tmp_path, document))
     assert "device_source" in str(excinfo.value)
+
+
+def test_ha_port_reads_rates(tmp_path):
+    document = valid_document()
+    document["services"]["ha_nordpool"] = {
+        "service_id": "ha_nordpool",
+        "poll_interval_s": 300,
+        "diagnostic_poll_multiplier": 12,
+    }
+    path = write_config(tmp_path, document)
+    write_port_manifest(tmp_path, "ha_nordpool")
+    port = appconfig.load(path).service("ha_nordpool")
+    assert port.poll_interval_s == 300.0
+    assert port.diagnostic_poll_multiplier == 12.0
+
+
+def test_ha_port_without_rates_has_none(tmp_path):
+    document = valid_document()
+    document["services"]["ha_nordpool"] = {"service_id": "ha_nordpool"}
+    path = write_config(tmp_path, document)
+    write_port_manifest(tmp_path, "ha_nordpool")
+    port = appconfig.load(path).service("ha_nordpool")
+    assert port.poll_interval_s is None
+    assert port.diagnostic_poll_multiplier is None

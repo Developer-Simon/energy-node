@@ -323,6 +323,18 @@
         "^ha_[a-z0-9_]+$": {
           "additionalProperties": false,
           "properties": {
+            "diagnostic_poll_multiplier": {
+              "description": "Diagnostic values are queried less often than the other values. The factor multiplies the poll interval.",
+              "minimum": 1,
+              "title": "Diagnostics multiplier",
+              "type": "number"
+            },
+            "poll_interval_s": {
+              "description": "Seconds between two regular query rounds of the service.",
+              "exclusiveMinimum": 0,
+              "title": "Poll interval",
+              "type": "number"
+            },
             "service_id": {
               "description": "Identifies the port in its MQTT topics.",
               "pattern": "^ha_[a-z0-9_]+$",

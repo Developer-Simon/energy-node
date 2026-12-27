@@ -401,8 +401,8 @@ func TestSchemaRejectsUnknownService(t *testing.T) {
 func TestSchemaRejectsHAPortExtraField(t *testing.T) {
 	document := validDocument()
 	document["services"].(map[string]any)["ha_nordpool"] = map[string]any{
-		"service_id":      "ha_nordpool",
-		"poll_interval_s": 60,
+		"service_id": "ha_nordpool",
+		"bogus":      60,
 	}
 	if _, err := appconfig.Load(writeConfig(t, document)); err == nil {
 		t.Fatal("erwartete einen Schema-Fehler fuer ein Zusatzfeld in einem HA-Port-Abschnitt")
@@ -546,5 +546,53 @@ func TestDeviceSourceRejectsUnknownValue(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "device_source") {
 		t.Fatalf("error %q does not name device_source", err)
+	}
+}
+
+func TestHAPortRateFields(t *testing.T) {
+	cases := []struct {
+		name    string
+		section map[string]any
+		valid   bool
+	}{
+		{"nur service_id", map[string]any{"service_id": "ha_nordpool"}, true},
+		{"mit beiden Raten", map[string]any{"service_id": "ha_nordpool", "poll_interval_s": 300, "diagnostic_poll_multiplier": 12}, true},
+		{"poll_interval_s 0", map[string]any{"service_id": "ha_nordpool", "poll_interval_s": 0}, false},
+		{"multiplier 0.5", map[string]any{"service_id": "ha_nordpool", "diagnostic_poll_multiplier": 0.5}, false},
+		{"unbekanntes Feld", map[string]any{"service_id": "ha_nordpool", "bogus": 1}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			document := validDocument()
+			document["services"].(map[string]any)["ha_nordpool"] = tc.section
+			_, err := appconfig.Load(writeConfig(t, document))
+			if tc.valid && err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if !tc.valid && err == nil {
+				t.Fatal("erwartete einen Schema-Fehler")
+			}
+		})
+	}
+}
+
+func TestParseReadsHAPortRates(t *testing.T) {
+	document := validDocument()
+	document["services"].(map[string]any)["ha_nordpool"] = map[string]any{
+		"service_id":                 "ha_nordpool",
+		"poll_interval_s":            300,
+		"diagnostic_poll_multiplier": 12,
+	}
+	raw, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := appconfig.Parse(raw)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	want := appconfig.ServicePoll{PollIntervalS: 300, DiagnosticPollMultiplier: 12}
+	if got := cfg.Services["ha_nordpool"]; got != want {
+		t.Fatalf("Services[ha_nordpool] = %+v, want %+v", got, want)
 	}
 }
