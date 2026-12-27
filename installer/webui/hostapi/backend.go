@@ -501,6 +501,9 @@ type ExpertReport struct {
 	// DevicesHint sagt, was der Nutzer beim Geraet eintragen muss. Nil bei
 	// Berichten ohne Hinweis (aeltere Builder).
 	DevicesHint *DevicesHint `json:"devices_hint"`
+	// PollingHint sagt, welche Abfrageintervalle der Port hat und welche
+	// Vorschlaege gelten. Nil bei Berichten ohne Hinweis.
+	PollingHint *PollingHint `json:"polling_hint"`
 	// Stale sagt, dass ein Build aus dem Cache mit anderen Wheels gebaut wurde
 	// als die aktuellen. Ein veralteter Build ist kein Fehler.
 	Stale bool `json:"stale"`
@@ -573,6 +576,43 @@ type HintKey struct {
 	Secret      bool            `json:"secret"`
 	Label       *string         `json:"label"`
 	Description *string         `json:"description"`
+}
+
+// PollingHint beschreibt die Abfrageintervalle eines Expertenports: die
+// Koordinatoren mit ihrem Intervall (nil, wenn er keines hat), die
+// Schluessel in der Geraetedatei und der Vorschlag dazu.
+type PollingHint struct {
+	Coordinators []PollingCoordinator `json:"coordinators"`
+	Keys         []PollingKey         `json:"keys"`
+	Suggestion   PollingSuggestion    `json:"suggestion"`
+}
+
+// PollingCoordinator ist ein Koordinator des Ports mit seinem Intervall in Sekunden.
+type PollingCoordinator struct {
+	Name      string   `json:"name"`
+	IntervalS *float64 `json:"interval_s"`
+}
+
+// PollingKey ist ein Abfrageintervall-Schluessel der Geraetedatei, Default ist der Vorschlag.
+type PollingKey struct {
+	Key     string   `json:"key"`
+	Where   string   `json:"where"`
+	Default *float64 `json:"default"`
+}
+
+// PollingSuggestion sind die Vorschlaege fuer das Abfrageintervall und die
+// Diagnose. Beide sind nil, wenn es keinen gibt.
+type PollingSuggestion struct {
+	Interval   *PollingSuggested `json:"interval"`
+	Diagnostic *PollingSuggested `json:"diagnostic"`
+}
+
+// PollingSuggested ist ein Vorschlag fuer einen Koordinator. DefaultS gilt
+// fuer das Intervall, DefaultMultiplier fuer die Diagnose.
+type PollingSuggested struct {
+	Target            string   `json:"target"`
+	DefaultS          *float64 `json:"default_s,omitempty"`
+	DefaultMultiplier *float64 `json:"default_multiplier,omitempty"`
 }
 
 // HotspotView ist die Antwort von GET /api/hotspot: Name und Passwort des

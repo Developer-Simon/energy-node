@@ -18,7 +18,7 @@ func ReportView(rep *Report) hostapi.ExpertReport {
 		Status: rep.Status, Domain: rep.Domain, Reason: rep.Reason, Detail: rep.Detail,
 		Warnings: rep.Warnings, MissingNames: rep.MissingNames, Pretest: rep.Pretest,
 		IssueURL: rep.IssueURL, PortDir: rep.PortDir, DevicesHint: DevicesHintView(rep.DevicesHint),
-		Stale: rep.Stale, Domains: rep.Domains,
+		Stale: rep.Stale, Domains: rep.Domains, PollingHint: PollingHintView(rep.PollingHint),
 	}
 	if rep.Source != nil {
 		view.Source = &hostapi.ExpertReportSource{
