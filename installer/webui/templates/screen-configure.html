@@ -237,7 +237,7 @@
                     <template x-if="pollingFormFor(expertDomain).interval.target">
                     <span class="expert-poll-val">
                       <input type="number" min="60" step="1" :aria-label="t('configure.expert.polling.interval')" :value="pollingFormFor(expertDomain).interval.seconds" @change="setPollingValue(expertDomain, 'interval', 'seconds', $event.target.value)">
-                      <span class="expert-note" x-text="pollingInterval(expertDomain)"></span>
+                      <span class="expert-note" x-text="t('configure.expert.polling.seconds')"></span><span class="expert-note" x-text="pollingInterval(expertDomain)"></span>
                     </span>
                     </template>
                   </div>
@@ -365,7 +365,7 @@
                     <template x-if="pollingFormFor(hacsDomain).interval.target">
                     <span class="expert-poll-val">
                       <input type="number" min="60" step="1" :aria-label="t('configure.expert.polling.interval')" :value="pollingFormFor(hacsDomain).interval.seconds" @change="setPollingValue(hacsDomain, 'interval', 'seconds', $event.target.value)">
-                      <span class="expert-note" x-text="pollingInterval(hacsDomain)"></span>
+                      <span class="expert-note" x-text="t('configure.expert.polling.seconds')"></span><span class="expert-note" x-text="pollingInterval(hacsDomain)"></span>
                     </span>
                     </template>
                   </div>

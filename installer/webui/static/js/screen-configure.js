@@ -8,6 +8,14 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  // Das Ziel einer Zeile wie im gespeicherten Block: mit Einheit, wenn der Schluessel sie hat.
+  function pollingTargetOf(line) {
+    if (line.target.indexOf('coordinator:') === 0 || !line.unit) {
+      return line.target;
+    }
+    return line.target + ':' + line.unit;
+  }
+
   window.Screens = window.Screens || {};
   window.Screens.screenConfigure = function screenConfigure() {
     return {
@@ -870,23 +878,76 @@
       // Karte "Abfragen". Ohne Hinweis im Bericht gibt es kein Formular. Ein
       // gespeicherter Block ergibt das Formular, eine gewaehlte Domain ohne
       // Eintrag ist leer, sonst gilt der Vorschlag. Das Ergebnis bleibt gecacht.
+      // Der Bericht der Quelle: HACS aus dieser Sitzung oder dem Cache, sonst der Core-Probebau.
+      pollingReportFor(domain) {
+        if (window.Services.hacsIsSource(this.expertSources, domain)) {
+          if (this.hacsReport && this.hacsReport.domain === domain) {
+            return this.hacsReport;
+          }
+          return ((this.hacsView && this.hacsView.builds) || {})[domain] || null;
+        }
+        return this.expertReports[domain] || null;
+      },
+
       pollingHintFor(domain) {
-        var report = this.reportFor(domain) || ((this.hacsView && this.hacsView.builds) || {})[domain];
+        var report = this.pollingReportFor(domain);
         return (report && report.polling_hint) || null;
       },
 
+      pollingSourceOf(domain) {
+        return window.Services.hacsIsSource(this.expertSources, domain) ? 'hacs' : 'core';
+      },
+
+      // Das Formular bleibt gecacht, solange Quelle und Hinweis gleich sind. Ein
+      // Quellenwechsel baut es neu. Ein geaenderter Hinweis behaelt die Werte, wenn
+      // alle Ziele noch existieren, sonst gilt der Vorschlag des neuen Hinweises.
       pollingFormFor(domain) {
-        if (this.pollingForms[domain]) {
-          return this.pollingForms[domain];
-        }
         var hint = this.pollingHintFor(domain);
         if (!hint) {
           return null;
         }
+        var source = this.pollingSourceOf(domain);
+        var key = JSON.stringify(hint);
+        var cached = this.pollingForms[domain];
+        if (cached && cached.source === source) {
+          if (cached.hintKey !== key) {
+            cached.hintKey = key;
+            if (!this.pollingTargetsKnown(cached, hint)) {
+              this.pollingForms[domain] = this.pollingRebuilt(cached, hint, source, key);
+            }
+          }
+          return this.pollingForms[domain];
+        }
         var saved = this.pollingSaved[domain];
         var base = saved || (this.expertOn(domain) ? {} : null);
-        this.pollingForms[domain] = window.PollingForm.initial(hint, base);
-        return this.pollingForms[domain];
+        var form = window.PollingForm.initial(hint, base);
+        form.source = source;
+        form.hintKey = key;
+        this.pollingForms[domain] = form;
+        return form;
+      },
+
+      // Haben alle gewaehlten Ziele des Formulars einen Eintrag im Hinweis? Ohne Ziel ja.
+      pollingTargetsKnown(form, hint) {
+        var known = window.PollingForm.options(hint).map(function (option) { return option.value; });
+        return [form.interval.target, form.diagnostic.target].every(function (target) {
+          return !target || known.indexOf(target) !== -1;
+        });
+      },
+
+      // Der Vorschlag des neuen Hinweises, mit den gewaehlten Zielen als gespeichertem Block.
+      pollingRebuilt(form, hint, source, key) {
+        var block = {};
+        if (form.interval.target) {
+          block.interval = { targets: [pollingTargetOf(form.interval)] };
+        }
+        if (form.diagnostic.target) {
+          block.diagnostic = { targets: [pollingTargetOf(form.diagnostic)] };
+        }
+        var rebuilt = window.PollingForm.initial(hint, block);
+        rebuilt.source = source;
+        rebuilt.hintKey = key;
+        return rebuilt;
       },
 
       pollingProblem(domain) {

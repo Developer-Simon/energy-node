@@ -985,3 +985,92 @@ test('Abfragen Vorlage: der Schluessel einer Zeile ist im Geraeteformular gesper
   assert.equal(field.disabled, true, 'gesperrt');
   assert.ok(document.querySelector('.expert-field').textContent.includes(window.I18n.t('configure.expert.polling.follows')));
 });
+
+const HACS_HINT = {
+  coordinators: [{ name: 'HacsCoordinator', interval_s: 120 }],
+  keys: [],
+  suggestion: { interval: { target: 'coordinator:HacsCoordinator', default_s: 120 }, diagnostic: null },
+};
+const HACS_SOURCE = { kind: 'hacs', repo: 'o/sample', commit: 'd'.repeat(40), confirmed_commit: 'd'.repeat(40) };
+
+test('Abfragen: der Hinweis kommt aus der Quelle der Domain, HACS nie aus dem Core-Bericht', async () => {
+  const { screen } = await mountPolling({ selected: [], reports: { sample: POLL_REPORT } });
+  screen.expertSources = { sample: HACS_SOURCE };
+  screen.hacsReport = { status: 'ok', domain: 'sample', polling_hint: HACS_HINT, devices_hint: null };
+  assert.deepEqual(plain(screen.pollingHintFor('sample')), plain(HACS_HINT), 'der Bericht dieser Sitzung');
+  assert.equal(screen.pollingFormFor('sample').interval.target, 'coordinator:HacsCoordinator');
+  screen.hacsReport = null;
+  screen.hacsView = { builds: { sample: { status: 'ok', polling_hint: HACS_HINT } } };
+  assert.deepEqual(plain(screen.pollingHintFor('sample')), plain(HACS_HINT), 'der Bau aus dem Cache');
+  screen.expertSources = {};
+  assert.deepEqual(plain(screen.pollingHintFor('sample')), plain(POLL_HINT), 'Core ohne HACS-Quelle');
+});
+
+test('Abfragen: die Form der HACS-Quelle kommt nicht aus dem Core-Bericht', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  assert.equal(screen.pollingFormFor('sample').interval.target, 'coordinator:LiveCoordinator');
+  screen.expertSources = { sample: HACS_SOURCE };
+  screen.hacsReport = { status: 'ok', domain: 'sample', polling_hint: HACS_HINT, devices_hint: null };
+  assert.equal(screen.pollingFormFor('sample').interval.target, 'coordinator:HacsCoordinator');
+  assert.equal(screen.pollingFormFor('sample').interval.seconds, 120);
+});
+
+test('Abfragen: nach einem Neubau bleiben die Werte, wenn alle Ziele im Hinweis stehen', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  screen.pollingFormFor('sample');
+  screen.setPollingValue('sample', 'interval', 'seconds', 900);
+  const bigger = Object.assign({}, POLL_HINT, { coordinators: POLL_HINT.coordinators.concat([{ name: 'ThirdCoordinator', interval_s: null }]) });
+  screen.expertReports = { sample: Object.assign({}, POLL_REPORT, { polling_hint: bigger }) };
+  const form = screen.pollingFormFor('sample');
+  assert.equal(form.interval.target, 'coordinator:LiveCoordinator');
+  assert.equal(form.interval.seconds, 900);
+  assert.equal(form.replaced, false);
+});
+
+test('Abfragen: nach einem Neubau ohne das gewaehlte Ziel gilt der Vorschlag und replaced ist wahr', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  screen.pollingFormFor('sample');
+  screen.setPollingValue('sample', 'interval', 'seconds', 900);
+  screen.expertReports = { sample: Object.assign({}, POLL_REPORT, { polling_hint: HACS_HINT }) };
+  const form = screen.pollingFormFor('sample');
+  assert.equal(form.interval.target, 'coordinator:HacsCoordinator');
+  assert.equal(form.interval.seconds, 120);
+  assert.equal(form.replaced, true);
+});
+
+test('Abfragen: ein gewaehltes Nein bleibt nach einem Neubau ein Nein', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  screen.setPollingTarget('sample', 'interval', '');
+  screen.setPollingTarget('sample', 'diagnostic', '');
+  screen.expertReports = { sample: Object.assign({}, POLL_REPORT, { polling_hint: HACS_HINT }) };
+  const form = screen.pollingFormFor('sample');
+  assert.equal(form.interval.target, '');
+  assert.equal(form.diagnostic.target, '');
+  assert.equal(form.replaced, false);
+});
+
+test('Abfragen: die Karte kommt nach Dashboard und zurueck aus dem gemerkten Stand', async () => {
+  const { screen, shell } = await mountPolling({ selected: [] });
+  fillSecrets(screen);
+  screen.pollingFormFor('sample');
+  screen.setPollingValue('sample', 'interval', 'seconds', 900);
+  screen.start();
+  const kept = plain(shell.installInput);
+  const selection = Object.assign({}, SELECTION, { ha_ports_expert: ['sample'], ha_ports_expert_polling: {} });
+  const again = await mount({ shell: { shared: { manifest: MANIFEST, selection }, installInput: kept } });
+  again.screen.expertReports = { sample: POLL_REPORT };
+  assert.equal(again.screen.pollingFormFor('sample').interval.seconds, 900);
+  assert.equal(again.screen.pollingFormFor('sample').interval.target, 'coordinator:LiveCoordinator');
+});
+
+test('Abfragen Vorlage: die Sekunden der Normalzeile tragen ihre Einheit neben dem Feld', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample';
+  data().expertReports = { sample: POLL_REPORT };
+  await settle();
+  const value = document.querySelector('.expert-poll-val');
+  assert.ok(value, 'das Sekundenfeld steht bei einem Vorschlag');
+  assert.ok(value.textContent.includes(window.I18n.t('configure.expert.polling.seconds')));
+});
