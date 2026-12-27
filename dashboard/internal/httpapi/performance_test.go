@@ -871,3 +871,70 @@ func TestCarveLearningClampsToTheUnit(t *testing.T) {
 		t.Fatalf("detector %+v, want 5", last.Detectors[0])
 	}
 }
+
+// TestPerformanceListsPortsWithTitles checks that a port row and unit carry the
+// max, restart and title fields, and that a service row has no title.
+func TestPerformanceListsPortsWithTitles(t *testing.T) {
+	snap := performanceTestSnapshot()
+	snap.Units = append(snap.Units, performance.UnitStats{ID: "ha_nordpool", CPUP95: 1.5})
+	titles := map[string]map[string]string{"ha_nordpool": {"de": "Nord Pool", "en": "Nord Pool"}}
+	router, manager := performanceRouterWithDeps(t, snap, func(deps *PerformanceDeps) {
+		deps.Titles = titles
+		deps.Rates = func() performance.RateConfig {
+			return performance.RateConfig{
+				LiveUpdateS: 3, TickS: 10, RegulatorS: 10, NodeS: 15,
+				Services: map[string]float64{"shelly": 20, "ha_nordpool": 900},
+				Ports:    []string{"ha_nordpool"},
+			}
+		}
+		deps.Floors = map[string]float64{"shelly": 2, "ha_nordpool": 900}
+	})
+	diagnostics, _ := loginWithRoles(t, router, manager, "diagnose", []string{auth.RoleViewDiagnostics})
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, sessionRequest(t, "/api/v1/performance", diagnostics, true))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var body struct {
+		Rows []struct {
+			ID      string            `json:"id"`
+			Max     float64           `json:"max"`
+			Restart bool              `json:"restart"`
+			Title   map[string]string `json:"title"`
+		} `json:"rows"`
+		Units []struct {
+			ID    string            `json:"id"`
+			Title map[string]string `json:"title"`
+		} `json:"units"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	var port, shelly bool
+	for _, row := range body.Rows {
+		switch row.ID {
+		case "ha_nordpool":
+			port = true
+			if row.Max != 21600 || !row.Restart || row.Title["de"] != "Nord Pool" {
+				t.Fatalf("port row = %+v", row)
+			}
+		case "shelly":
+			shelly = true
+			if row.Max != 3600 || row.Restart || row.Title != nil {
+				t.Fatalf("shelly row = %+v", row)
+			}
+		}
+	}
+	if !port || !shelly {
+		t.Fatalf("rows lack ha_nordpool or shelly: %s", recorder.Body.String())
+	}
+	var unitTitled bool
+	for _, unit := range body.Units {
+		if unit.ID == "ha_nordpool" && unit.Title["en"] == "Nord Pool" {
+			unitTitled = true
+		}
+	}
+	if !unitTitled {
+		t.Fatalf("unit ha_nordpool without title: %s", recorder.Body.String())
+	}
+}

@@ -1276,11 +1276,17 @@ func main() {
 	perfManifests = installedManifests(perfManifests, cfg.ServiceInstalled)
 	perfUnits := map[string]string{}
 	perfFloors := map[string]float64{}
+	perfPolling := map[string]bool{}
 	for _, m := range perfManifests {
-		if m.Unit != "" {
+		switch {
+		case m.Unit != "":
 			perfUnits[m.ServiceID] = m.Unit
+		case strings.HasPrefix(m.ServiceID, "ha_"):
+			// Ports have no unit in the manifest, their unit is ha-<domain>.
+			perfUnits[m.ServiceID] = "ha-" + strings.TrimPrefix(m.ServiceID, "ha_") + ".service"
 		}
 		perfFloors[m.ServiceID] = m.PollFloorS
+		perfPolling[m.ServiceID] = m.Polling
 	}
 	var perfSource performance.Source
 	if os.Getenv("ENERGY_NODE_PERFORMANCE_FAKE") == "1" {
@@ -1363,50 +1369,20 @@ func main() {
 		}
 		return entries
 	}
-	performanceRates := func() performance.RateConfig {
-		// Ohne lesbaren Wert gelten die Standardwerte: Live-Aktualisierung 3 s
-		// (Einstellungen), Automation tick_interval_s 10 (Schema), Regler 10,
-		// Dienste 10 s ohne eigenen poll_interval_s.
-		// NodeS folgt dem Agenten, damit eine Übernahme sofort sichtbar wird.
-		rates := performance.RateConfig{
-			LiveUpdateS: 3,
-			TickS:       10,
-			RegulatorS:  10,
-			NodeS:       nodeAgent.PollInterval().Seconds(),
-			Services:    map[string]float64{},
-		}
+	// Die Werte kommen bei jedem Aufruf frisch aus Einstellungen, Automation
+	// und Agent, damit eine Übernahme sofort auf der Seite steht.
+	perfRates := func() performance.RateConfig {
+		// Ohne lesbare Live-Aktualisierung gilt der Standard von 3 s.
+		live := 3.0
 		if value, err := settingsStore.LoadSettings(); err == nil && value.LiveUpdateIntervalSeconds > 0 {
-			rates.LiveUpdateS = float64(value.LiveUpdateIntervalSeconds)
+			live = float64(value.LiveUpdateIntervalSeconds)
 		}
-		// Takt und Regler stehen in automation_rules.settings. Der Regler
-		// fällt auf den Takt zurück, wenn er fehlt.
-		if raw, err := configManager.Read("automation_rules"); err == nil {
-			var doc struct {
-				Settings struct {
-					Tick *float64 `json:"tick_interval_s"`
-					Reg  *float64 `json:"regulator_interval_s"`
-				} `json:"settings"`
-			}
-			if json.Unmarshal(raw, &doc) == nil {
-				if doc.Settings.Tick != nil && *doc.Settings.Tick > 0 {
-					rates.TickS = *doc.Settings.Tick
-				}
-				rates.RegulatorS = rates.TickS
-				if doc.Settings.Reg != nil && *doc.Settings.Reg > 0 {
-					rates.RegulatorS = *doc.Settings.Reg
-				}
-			}
-		}
+		// Takt und Regler stehen in automation_rules.settings. Ohne lesbare
+		// Datei bleibt es beim Standard.
+		rules, _ := configManager.Read("automation_rules")
 		// Die Dienst-Perioden kommen vom Agenten, damit sie nach dem Speichern
 		// der Systemkonfiguration aktuell sind und nicht vom Start stammen.
-		polls := nodeAgent.ServicePolls()
-		for id := range perfUnits {
-			rates.Services[id] = 10
-			if svc, ok := polls[id]; ok && svc.PollIntervalS > 0 {
-				rates.Services[id] = svc.PollIntervalS
-			}
-		}
-		return rates
+		return performanceRates(nodeAgent.PollInterval().Seconds(), live, rules, nodeAgent.ServicePolls(), perfUnits, perfPolling, perfFloors)
 	}
 
 	// metricEnabled liest bei jedem Aufruf den je-Metrik-Schalter aus
@@ -1872,10 +1848,11 @@ func main() {
 		EventStreams:         eventStreams,
 		Performance: &httpapi.PerformanceDeps{
 			Provider:      perfProvider,
-			Rates:         performanceRates,
+			Rates:         perfRates,
 			Automation:    performanceAutomation,
 			Learning:      &httpapi.PerformanceLearning{Load: automationEngine.Stats, State: learnStateNow, Overload: automationEngine.Overload},
 			Floors:        perfFloors,
+			Titles:        servicelogs.PortTitles(servicelogs.DefaultPortManifestDir),
 			Changes:       perfMonitor,
 			Auth:          authManager,
 			Settings:      settingsStore,
@@ -2300,13 +2277,78 @@ func holdsFromEnv(getenv func(string) string) chainwatch.Holds {
 	return chainwatch.Holds{Drift: d, Frozen: d, Contradiction: d, Unit: d, Clear: d}
 }
 
+// performanceRates builds the rate config of the performance page from the
+// values read at request time: nodeS the node poll period, liveS the live
+// update period, rules the raw automation_rules document (nil when unreadable).
+// A service takes its period from polls, 10 s without one. A Home Assistant
+// port counts only with a polling block and a period, and its period is raised
+// to its floor. Ports are listed in Ports, sorted.
+func performanceRates(nodeS, liveS float64, rules []byte, polls map[string]appconfig.ServicePoll, units map[string]string, polling map[string]bool, floors map[string]float64) performance.RateConfig {
+	rates := performance.RateConfig{
+		LiveUpdateS: liveS,
+		TickS:       10,
+		RegulatorS:  10,
+		NodeS:       nodeS,
+		Services:    map[string]float64{},
+	}
+	var doc struct {
+		Settings struct {
+			Tick *float64 `json:"tick_interval_s"`
+			Reg  *float64 `json:"regulator_interval_s"`
+		} `json:"settings"`
+	}
+	if json.Unmarshal(rules, &doc) == nil {
+		if doc.Settings.Tick != nil && *doc.Settings.Tick > 0 {
+			rates.TickS = *doc.Settings.Tick
+		}
+		// Der Regler fällt auf den Takt zurück, wenn er fehlt.
+		rates.RegulatorS = rates.TickS
+		if doc.Settings.Reg != nil && *doc.Settings.Reg > 0 {
+			rates.RegulatorS = *doc.Settings.Reg
+		}
+	}
+	ids := make([]string, 0, len(units))
+	for id := range units {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		svc, hasRate := polls[id]
+		if strings.HasPrefix(id, "ha_") {
+			if !polling[id] || !hasRate || svc.PollIntervalS <= 0 {
+				continue
+			}
+			rate := svc.PollIntervalS
+			if floor := floors[id]; floor > rate {
+				rate = floor
+			}
+			rates.Services[id] = rate
+			rates.Ports = append(rates.Ports, id)
+			continue
+		}
+		rates.Services[id] = 10
+		if hasRate && svc.PollIntervalS > 0 {
+			rates.Services[id] = svc.PollIntervalS
+		}
+	}
+	return rates
+}
+
 // performanceOwner names the service or the foreign device behind an MQTT
 // topic for the message counter. Service topics are outstation/<service>/...;
 // a device whose via_device names a service counts for that service. Other
-// outstation devices, except the node itself, are foreign devices. Topics
-// outside outstation/ are not attributed.
+// outstation devices, except the node itself, are foreign devices. Home
+// Assistant ports publish as ha_<domain>/<record id>/... and count for the port
+// when it is in units; other ha_ topics stay unattributed. Topics outside
+// outstation/ and ha_ are not attributed.
 func performanceOwner(topic string, reg *registry.Registry, units map[string]string, nodeID string) (string, string) {
 	parts := strings.SplitN(topic, "/", 3)
+	if len(parts) >= 2 && strings.HasPrefix(parts[0], "ha_") {
+		if _, ok := units[parts[0]]; ok {
+			return parts[0], ""
+		}
+		return "", ""
+	}
 	if len(parts) < 2 || parts[0] != "outstation" {
 		return "", ""
 	}
