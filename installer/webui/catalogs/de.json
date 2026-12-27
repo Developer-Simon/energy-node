@@ -117,6 +117,7 @@
   "configure.expert.polling.interval": "Normale Abfrage",
   "configure.expert.polling.diagnostic": "Diagnose",
   "configure.expert.polling.unit": "Einheit der Option",
+  "configure.expert.polling.seconds": "Sekunden",
   "configure.expert.polling.none": "Keine",
   "configure.expert.polling.all": "Alle Abfragen",
   "configure.expert.polling.own": "Ohne Zuordnung bestimmt die Integration ihren Takt selbst.",

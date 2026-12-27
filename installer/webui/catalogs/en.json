@@ -117,6 +117,7 @@
   "configure.expert.polling.interval": "Regular polling",
   "configure.expert.polling.diagnostic": "Diagnostics",
   "configure.expert.polling.unit": "Unit of the option",
+  "configure.expert.polling.seconds": "seconds",
   "configure.expert.polling.none": "None",
   "configure.expert.polling.all": "All polling",
   "configure.expert.polling.own": "Without a mapping the integration sets its own interval.",
