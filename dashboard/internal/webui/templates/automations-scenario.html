@@ -159,7 +159,7 @@
           <h4 class="auto-block-cap">{{t "automations.scenario.phase.name.start"}}</h4>
           <div x-data="scenarioRows(scenario, 'when', 'when')"><div class="auto-edit-list">{{template "automations-condition-editors"}}</div>
 {{template "automations-condition-tiles"}}</div>
-          <div x-data="scenarioRows(scenario, 'on_start', null)"><div class="auto-edit-list">{{template "automations-action-editors"}}</div>
+          <div x-data="scenarioRows(scenario, 'on_start', null)"><div class="auto-edit-list">{{template "automations-action-editors" .}}</div>
 {{template "automations-action-tiles"}}</div>
         </section>
 
@@ -391,7 +391,7 @@
 
           <template x-if="scenario.while.mode === 'hold'">
             <div class="auto-regulator-edit">
-              <div x-data="scenarioRows(scenario, 'while', null)"><div class="auto-edit-list">{{template "automations-action-editors"}}</div>
+              <div x-data="scenarioRows(scenario, 'while', null)"><div class="auto-edit-list">{{template "automations-action-editors" .}}</div>
 {{template "automations-action-tiles"}}</div>
               <div class="auto-flow-row">
                 <label class="auto-flow-label" x-bind:for="`scn-${scenario.id}-hold-repeat`">{{t "automations.rule_editor.repeat_label"}}</label>
@@ -468,7 +468,7 @@
             {{template "auto-stepper"}}
           </div>
           </div>
-          <div x-data="scenarioRows(scenario, 'on_end', null)"><div class="auto-edit-list">{{template "automations-action-editors"}}</div>
+          <div x-data="scenarioRows(scenario, 'on_end', null)"><div class="auto-edit-list">{{template "automations-action-editors" .}}</div>
 {{template "automations-action-tiles"}}</div>
         </section>
 

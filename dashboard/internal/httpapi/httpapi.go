@@ -643,7 +643,11 @@ func NewRouterWithDependencies(reg *registry.Registry, configs *config.Manager, 
 		setupPending = func() bool { return !dependencies.Onboarding.Load().SetupDone }
 	}
 	exampleActive := func() bool { return example.Active(dependencies.DataDir, store) }
-	g.HandleFunc("/", webui.OverviewWithOnboarding(reg, configs, store, dependencies.DeviceFilter, engine, dependencies.Features, setupPending, exampleActive))
+	var companionPaired func() bool
+	if dependencies.Auth != nil {
+		companionPaired = func() bool { return dependencies.Auth.CompanionStatus().Paired }
+	}
+	g.HandleFunc("/", webui.OverviewWithOnboarding(reg, configs, store, dependencies.DeviceFilter, engine, dependencies.Features, setupPending, exampleActive, companionPaired))
 	return g.ServeMux()
 }
 

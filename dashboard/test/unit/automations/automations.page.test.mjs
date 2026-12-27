@@ -1258,6 +1258,7 @@ test('fieldHelp liefert fuer jeden Fachbegriff einen Text und sonst einen leeren
   for (const key of ['hysteresis', 'hold_seconds', 'cooldown_seconds', 'tick_interval_s',
                      'settling_seconds', 'balance_max_age_s', 'publish_allowed_prefixes',
                      'history_limit', 'history_persist', 'history_enabled', 'ha_forward_enabled',
+                     'ha_forward_enabled_direct',
                      'retain', 'scale', 'offset', 'json_key', 'topic', 'payload']) {
     assert.ok(component.fieldHelp(key).length > 10, `kein Hilfetext fuer ${key}`);
   }

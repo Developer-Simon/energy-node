@@ -36,6 +36,7 @@ async def test_first_notification_creates_persistent_and_fires_event(hass):
     relay.handle(PAYLOAD)
     await hass.async_block_till_done()
     assert _notes(hass)["energy_node_rule_r1"]["title"] == "Akku"
+    assert "Akku-Regel · Energy Node · " in _notes(hass)["energy_node_rule_r1"]["message"]
     assert events[0].data["count"] == 1
     assert events[0].data["rule_id"] == "r1"
 

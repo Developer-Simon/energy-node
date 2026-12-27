@@ -17,6 +17,34 @@ print(sum(1 for c in calls if c["service"] == "turn_on" and c["entity_id"] == sy
 ' "$entity" 2>/dev/null || echo 0
 }
 
+# notify_count: Anzahl der persistent_notification.create-Aufrufe des Fakes fuer die Regelmeldung.
+notify_count() {
+  curl -sf -m 5 "http://127.0.0.1:$FAKE_HA_PORT/control/calls" | python3 -c '
+import json, sys
+calls = json.load(sys.stdin)
+print(sum(1 for c in calls if c["domain"] == "persistent_notification" and c["service"] == "create"
+          and (c.get("data") or {}).get("notification_id") == "energy_node_rule_smoke_ha_meldung"))
+' 2>/dev/null || echo 0
+}
+
+# poll_fake NAME URL AUSDRUCK SEKUNDEN: wartet, bis der Ausdruck auf der JSON-Antwort des Fakes gilt.
+poll_fake() {
+  local name="$1" url="$2" expression="$3" seconds="$4" i
+  for i in $(seq 1 "$seconds"); do
+    if curl -sf -m 5 "$url" | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+sys.exit(0 if ($expression) else 1)
+" 2>/dev/null; then
+      echo "  OK   $name"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "  FEHL $name (nach ${seconds} s)"
+  FAILED=1
+}
+
 # poll_calls NAME ENTITY MINDESTENS SEKUNDEN: wartet, bis der Fake mindestens so viele turn_on-Aufrufe hat.
 poll_calls() {
   local name="$1" entity="$2" minimum="$3" seconds="$4" i count
@@ -67,10 +95,21 @@ def rule(rule_id, target):
         }],
     }
 
+def meldung_rule():
+    # Gleiche Bedingung, aber eine Benachrichtigung statt einer Schaltung.
+    meldung = rule("smoke_ha_meldung", taken)
+    meldung["actions"] = [{
+        "type": "notification",
+        "severity": "warning",
+        "title": "Smoke Meldung",
+        "message": "Smoke Text",
+    }]
+    return meldung
+
 print(json.dumps({
     "version": 1,
     "settings": settings,
-    "rules": [rule("smoke_ha_an", taken), rule("smoke_ha_ignoriert", ignored)],
+    "rules": [rule("smoke_ha_an", taken), rule("smoke_ha_ignoriert", ignored), meldung_rule()],
 }, ensure_ascii=False))
 PY
 }
@@ -127,6 +166,10 @@ print(sensor, taken, ignored)
     return 0
   fi
 
+  # Die Gruppe ha_source hat schon geschaltet: nur Aufrufe ab hier zaehlen fuer die Regel.
+  local calls_base
+  calls_base="$(calls_count "$taken")"
+
   # 3. Regeldokument ueber die Konfigurationsroute schreiben. Der Dienst laedt es neu.
   rule_document "$sensor" "$taken" "$ignored" > "$WORK/ha-rules.json" || { FAILED=1; return 0; }
   local code
@@ -142,7 +185,7 @@ print(sensor, taken, ignored)
   echo "  OK   Regeldokument gespeichert"
 
   # 4. Der uebernommene Schalter bekommt turn_on, der ignorierte keinen Aufruf.
-  poll_calls "Uebernommener Schalter bekommt turn_on" "$taken" 1 30
+  poll_calls "Uebernommener Schalter bekommt turn_on" "$taken" $((calls_base + 1)) 30
   local ignored_calls
   ignored_calls="$(calls_count "$ignored")"
   if [[ "$ignored_calls" == 0 ]]; then
@@ -157,14 +200,39 @@ print(sensor, taken, ignored)
     "any(a.get('reason') == 'ha_not_taken' for a in data['rules'].get('smoke_ha_ignoriert', {}).get('actions', []))" \
     "$state" 20
 
-  # 6. Neustart der Verbindung: nach dem Wiederverbinden feuert die Regel erneut.
-  local before
+  # 6. Benachrichtigung der Regel smoke_ha_meldung: persistent_notification und Ereignis an HA.
+  poll_fake "Meldung kommt als persistent_notification an" "$ha/control/calls" \
+    "any(c['domain'] == 'persistent_notification' and c['service'] == 'create' and (c.get('data') or {}).get('notification_id') == 'energy_node_rule_smoke_ha_meldung' for c in data)" 30
+  poll_fake "Meldung kommt als energy_node_notification-Ereignis an" "$ha/control/events" \
+    "any(e['type'] == 'energy_node_notification' and (e.get('data') or {}).get('rule_id') == 'smoke_ha_meldung' for e in data)" 30
+
+  # 7. Neustart der Verbindung: nach dem Wiederverbinden feuert die Regel erneut.
+  # Die Regeln sind flankengesteuert. Die Pause muss laenger als ein Takt des Dienstes (10 s) sein,
+  # sonst sieht er die fehlenden Werte nicht.
+  local before notes_before
   before="$(calls_count "$taken")"
-  code="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST "$ha/control/restart?seconds=5")"
+  notes_before="$(notify_count)"
+  code="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST "$ha/control/restart?seconds=15")"
   if [[ "$code" != "204" ]]; then
     echo "  FEHL Neustart des Fake-HA (HTTP $code)"
     FAILED=1
     return 0
   fi
   poll_calls "Nach dem Neustart erneut turn_on" "$taken" $((before + 1)) 40
+
+  # 8. Nach dem Neustart kommt mindestens eine weitere Meldung an.
+  local i notes_now=0
+  for i in $(seq 1 40); do
+    notes_now="$(notify_count)"
+    if (( notes_now > notes_before )); then
+      break
+    fi
+    sleep 1
+  done
+  if (( notes_now > notes_before )); then
+    echo "  OK   Nach dem Neustart kommt eine weitere Meldung an"
+  else
+    echo "  FEHL Nach dem Neustart kommt keine weitere Meldung an (vorher $notes_before, jetzt $notes_now)"
+    FAILED=1
+  fi
 }

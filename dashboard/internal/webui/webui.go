@@ -919,7 +919,7 @@ func OverviewWithDeviceFilter(reg *registry.Registry, configs *config.Manager, s
 // features.Feature names). nil means features.Default(): the Pi form with
 // everything installed, so callers that don't care can keep passing nil.
 func OverviewWithDeviceFilterAndEngine(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, has map[string]bool) http.HandlerFunc {
-	return OverviewWithOnboarding(reg, configs, store, ignored, engine, has, nil, nil)
+	return OverviewWithOnboarding(reg, configs, store, ignored, engine, has, nil, nil, nil)
 }
 
 // OverviewWithOnboarding is OverviewWithDeviceFilterAndEngine plus setupPending,
@@ -927,8 +927,9 @@ func OverviewWithDeviceFilterAndEngine(reg *registry.Registry, configs *config.M
 // it is, a guest sees the guest note above the overview. nil means no note.
 // exampleActive reports whether the example is running (example.Active). It
 // shows the example note to accounts with mqtt_config, also during the setup.
-// nil means no example note.
-func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, has map[string]bool, setupPending func() bool, exampleActive func() bool) http.HandlerFunc {
+// nil means no example note. companionPaired reports whether a Companion is
+// paired, evaluated per request. nil means not paired.
+func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, store *settings.Store, ignored *devicefilter.Store, engine *diagnostics.Engine, has map[string]bool, setupPending func() bool, exampleActive func() bool, companionPaired func() bool) http.HandlerFunc {
 	if has == nil {
 		has = features.Default().Map()
 	}
@@ -1102,6 +1103,9 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 		// waehrend der Ersteinrichtung. Er braucht das Recht mqtt_config, weil
 		// er die Simulation abschaltet.
 		exampleNote := exampleActive != nil && can[auth.RoleMQTTConfig] && exampleActive()
+		// Die Weiterleitung an Home Assistant zeigt sich mit der Quelle HA
+		// oder mit gekoppeltem Companion, überall gleich.
+		notifyHA := has["ha_source"] || (has["companion"] && companionPaired != nil && companionPaired())
 		view := map[string]any{
 			"BasePath":           basepath.From(r),
 			"Manager":            manager,
@@ -1121,6 +1125,7 @@ func OverviewWithOnboarding(reg *registry.Registry, configs *config.Manager, sto
 			"IgnoredDevices":     []devicefilter.Summary{},
 			"WidePanels":         strings.Join(widePanels, ","),
 			"Has":                has,
+			"NotifyHA":           notifyHA,
 			"FeatureList":        featureList,
 			"Lang":               lang,
 			"Languages":          translator.Options(lang),

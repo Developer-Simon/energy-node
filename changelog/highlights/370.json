@@ -1,0 +1,36 @@
+{
+  "de": {
+    "*": "Meldungen der Automationen erscheinen im Add-on direkt in Home Assistant",
+    "ha-energy-node-companion": "Meldungen nennen Energy Node neben Regel und Uhrzeit"
+  },
+  "en": {
+    "*": "Show automation notifications of the add-on in Home Assistant"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "view_automations",
+          "open": [
+            "automations-settings"
+          ],
+          "panel": "automations-panel",
+          "target": "automations-ha-direct",
+          "text": {
+            "de": "Das Add-on schickt Meldungen deiner Regeln jetzt direkt an Home Assistant, als Benachrichtigung und als Ereignis. Hier schaltest du das ein und wählst, ab welcher Stufe.",
+            "en": "The add-on now sends the notifications of your rules straight to Home Assistant, as a notification and as an event. Turn it on here and choose the minimum level."
+          },
+          "title": {
+            "de": "Meldungen in Home Assistant",
+            "en": "Notifications in Home Assistant"
+          },
+          "unavailable": {
+            "de": "Diesen Schritt zeigt nur das Add-on mit Home Assistant als Quelle.",
+            "en": "Only the add-on with Home Assistant as its source shows this step."
+          }
+        }
+      ]
+    }
+  }
+}

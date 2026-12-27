@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Developer-Simon/energy-node-dashboard/internal/autolearn"
+	"github.com/Developer-Simon/energy-node-dashboard/internal/companion"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/energy"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/learnrec"
 	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
@@ -240,5 +241,32 @@ func TestWatchHandlerRoutesNotificationTopic(t *testing.T) {
 	}
 	if len(notified) != 1 || len(others) != 0 {
 		t.Fatalf("step topic reached notify or other: notify=%d other=%v", len(notified), others)
+	}
+}
+
+func TestNotificationSink(t *testing.T) {
+	const valid = `{"id":"n1","rule_id":"r1","rule_name":"Regel","kind":"rule","severity":"info","title":"Titel","message":"Text","at":1}`
+	var direct, relay []string
+	sink := notificationSink(
+		func(n companion.Notification) { direct = append(direct, n.ID) },
+		func(n companion.Notification) { relay = append(relay, n.ID) })
+	sink([]byte(valid))
+	if len(direct) != 1 || direct[0] != "n1" || len(relay) != 0 {
+		t.Fatalf("with direct: direct=%v relay=%v, want only direct", direct, relay)
+	}
+	sink([]byte(`{not json`))
+	if len(direct) != 1 || len(relay) != 0 {
+		t.Fatalf("invalid payload reached a receiver: direct=%v relay=%v", direct, relay)
+	}
+
+	relay = nil
+	sinkRelay := notificationSink(nil, func(n companion.Notification) { relay = append(relay, n.ID) })
+	sinkRelay([]byte(valid))
+	if len(relay) != 1 || relay[0] != "n1" {
+		t.Fatalf("without direct: relay=%v, want one notification", relay)
+	}
+	sinkRelay([]byte(`{"id":""}`))
+	if len(relay) != 1 {
+		t.Fatalf("invalid payload reached relay: %v", relay)
 	}
 }

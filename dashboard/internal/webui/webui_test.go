@@ -4547,7 +4547,7 @@ func TestSettingsChecklistRendersForGuestAndAdmin(t *testing.T) {
 func TestGuestNoteVisibleUntilComplete(t *testing.T) {
 	reg := registry.New()
 	render := func(user auth.User, pending func() bool) string {
-		handler := OverviewWithOnboarding(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), nil, pending, nil)
+		handler := OverviewWithOnboarding(reg, config.NewManager(t.TempDir()), settings.NewStore(t.TempDir()), nil, diagnostics.NewEngine(reg, nil), nil, pending, nil, nil)
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req = req.WithContext(auth.WithUser(req.Context(), user))
 		rec := httptest.NewRecorder()
@@ -4595,7 +4595,7 @@ func renderExampleNote(t *testing.T, user auth.User, pending func() bool, simula
 		t.Fatal(err)
 	}
 	exampleActive := func() bool { return example.Active(dataDir, store) }
-	handler := OverviewWithOnboarding(reg, config.NewManager(t.TempDir()), store, nil, diagnostics.NewEngine(reg, nil), nil, pending, exampleActive)
+	handler := OverviewWithOnboarding(reg, config.NewManager(t.TempDir()), store, nil, diagnostics.NewEngine(reg, nil), nil, pending, exampleActive, nil)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req = req.WithContext(auth.WithUser(req.Context(), user))
 	rec := httptest.NewRecorder()

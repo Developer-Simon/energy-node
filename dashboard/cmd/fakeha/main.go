@@ -6,6 +6,7 @@
 //	POST /control/add-later           add the fixture's "later" devices
 //	POST /control/state               set a state, body {"entity_id","state","attributes"}
 //	GET  /control/calls               list the recorded service calls
+//	GET  /control/events              list the events fired with fire_event
 //
 // With --tick, every sensor with device_class power moves by up to 5 percent
 // per tick, so the demo shows changing values.
@@ -353,6 +354,22 @@ func newHandler(srv *hafake.Server) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(calls)
+	})
+	mux.HandleFunc("/control/events", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "use GET", http.StatusMethodNotAllowed)
+			return
+		}
+		type event struct {
+			Type string         `json:"type"`
+			Data map[string]any `json:"data"`
+		}
+		events := []event{}
+		for _, e := range srv.Events() {
+			events = append(events, event{Type: e.Type, Data: e.Data})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(events)
 	})
 	return mux
 }

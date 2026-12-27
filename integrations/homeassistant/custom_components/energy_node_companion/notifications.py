@@ -83,7 +83,7 @@ class NotificationRelay:
         when = payload.get("at")
         moment = dt_util.utc_from_timestamp(when) if when is not None else dt_util.utcnow()
         clock = dt_util.as_local(moment).strftime("%H:%M")
-        message = f"{payload.get('message', '')}\n\n{payload.get('rule_name', '')} · {clock}"
+        message = f"{payload.get('message', '')}\n\n{payload.get('rule_name', '')} · Energy Node · {clock}"
         persistent_notification.async_create(
             self._hass, message=message, title=title, notification_id=notification_id
         )
