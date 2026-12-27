@@ -194,6 +194,35 @@ test('yearBand needs four weeks', () => {
   assert.ok(!band.svg.includes('NaN'));
 });
 
+test('yearBand keeps a night rest that swings across midnight in one narrow band', () => {
+  const week = (w, v) => ({ week: `2026-W${String(w).padStart(2, '0')}`, value: v });
+  const on = [week(1, '23:55'), week(2, '00:05'), week(3, '23:52'), week(4, '00:08')];
+  const off = [week(1, '11:30'), week(2, '11:25'), week(3, '11:35'), week(4, '11:30')];
+  const band = M.yearBand({ year: on }, { year: off }, true);
+  assert.ok(band);
+  assert.ok(band.hi - band.lo <= 14 * 60, `span ${band.hi - band.lo}`);
+  assert.ok(!band.svg.includes('NaN'));
+});
+
+test('yearBand draws a window across midnight as before', () => {
+  const week = (w, v) => ({ week: `2026-W${String(w).padStart(2, '0')}`, value: v });
+  const on = [1, 2, 3, 4].map((w) => week(w, '22:00'));
+  const off = [1, 2, 3, 4].map((w) => week(w, '06:00'));
+  const band = M.yearBand({ year: on }, { year: off }, true);
+  assert.equal(band.lo, 21 * 60);
+  assert.equal(band.hi, 31 * 60);
+});
+
+test('yearBand stays finite when the start jumps by half a day', () => {
+  const week = (w, v) => ({ week: `2026-W${String(w).padStart(2, '0')}`, value: v });
+  const on = [week(1, '08:00'), week(2, '20:00'), week(3, '08:00'), week(4, '20:00')];
+  const off = [week(1, '09:00'), week(2, '21:00'), week(3, '09:00'), week(4, '21:00')];
+  const band = M.yearBand({ year: on }, { year: off });
+  assert.ok(band);
+  assert.ok(band.hi - band.lo <= 26 * 60);
+  assert.ok(!band.svg.includes('NaN'));
+});
+
 test('dayRows house row without names keeps the name key and no name', () => {
   const rows = M.dayRows([lv('site/night_rest', '23:15'), lv('site/day_start', '06:30')]);
   assert.equal(rows[0].kind, 'night');
