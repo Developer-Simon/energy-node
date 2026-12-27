@@ -116,6 +116,18 @@ Otherwise it appears as a grey default and is dropped on the next save.
 Checkboxes remember whether they were ever set, so "not set" and "false" stay
 different. The reset button goes back to "not set".
 
+### Polling fields of Home Assistant ports
+
+The polling fields of a Home Assistant port are written by the installer, not
+by the form. Bootstrap step 87 (`scripts/bootstrap/87-ha-ports.sh`) takes the
+defaults from the port manifest, `polling.interval.default_s` and
+`polling.diagnostic.default_multiplier`, and writes them into
+`services.ha_<domain>` only when the field is missing. A field that the
+manifest does not declare is removed. A value that the operator set stays as
+it is. `poll_interval_s` must be a positive number, and
+`diagnostic_poll_multiplier` must be at least 1. A port never polls faster
+than `poll_floor_s` in its manifest.
+
 ## Showing a topic on the device map
 
 Every field with `format: mqtt-topic` has to say what it means for the

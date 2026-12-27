@@ -97,6 +97,17 @@ substring. Errors: `log_query_invalid` (400), `journal_not_permitted` (503),
 `journal_busy` (429, two queries already run). Responses carry
 `Cache-Control: no-store`.
 
+## Performance
+
+| Method | Path | Gate | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/performance` | `view_diagnostics` | Budget, rows, units and breakdown of the Performance page |
+
+Each entry of `rows` carries `max` (the longest period in seconds, 3600 for
+services and 21600 for Home Assistant ports), `restart` (true while a restart
+of that port is pending) and, for ports only, `title`, the manifest title by
+language. Each entry of `units` carries `title` in the same way.
+
 ## Updates
 
 | Method | Path | Gate | Purpose |
