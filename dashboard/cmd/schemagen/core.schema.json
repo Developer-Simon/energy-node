@@ -64,7 +64,9 @@
           "additionalProperties": false,
           "required": ["service_id"],
           "properties": {
-            "service_id": {"type": "string", "pattern": "^ha_[a-z0-9_]+$", "title": "Service ID", "description": "Identifies the port in its MQTT topics."}
+            "service_id": {"type": "string", "pattern": "^ha_[a-z0-9_]+$", "title": "Service ID", "description": "Identifies the port in its MQTT topics."},
+            "poll_interval_s": {"type": "number", "exclusiveMinimum": 0, "title": "Poll interval", "description": "Seconds between two regular query rounds of the service."},
+            "diagnostic_poll_multiplier": {"type": "number", "minimum": 1, "title": "Diagnostics multiplier", "description": "Diagnostic values are queried less often than the other values. The factor multiplies the poll interval."}
           }
         }
       }

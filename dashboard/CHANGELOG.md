@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.7-pre.30 (2026-12-07)
+## v0.12.7-pre.31 (2026-12-07)
 
 ### Features
 
@@ -24,6 +24,15 @@
 - **dashboard:** read devices from Home Assistant in the add-on (#366) (2ef6922)
 - **automation:** switch Home Assistant devices from rules (#367) (79d9bf2)
 - **dashboard:** switch the add-on from MQTT to Home Assistant (#368) (8830b94)
+- **dashboard:** fill history and statistics from Home Assistant in the add-on (#369) (c792cc7)
+- **config:** accept polling rates for Home Assistant ports (1073f24)
+- **dashboard:** restart a port when its polling rate changes (cc70bed)
+- **dashboard:** add port rows to the performance model (a2a3479)
+- **dashboard:** list Home Assistant ports on the performance page (17ff38d)
+- **dashboard:** show port rows on the performance page (ac6941f)
+- **dashboard:** change the polling rate of ports on the performance page (da8b048)
+- **dashboard:** change the polling rate of Home Assistant ports (#371)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** read history and statistics from Home Assistant (c787a06)
 - **dashboard:** bucket past Home Assistant values (c4a1e6b)
 - **dashboard:** derive energy roles from past Home Assistant values (b01cb7a)
@@ -36,8 +45,6 @@
 - **dashboard:** use Home Assistant history in the add-on (9d29926)
 - **dashboard:** explain Home Assistant history in the settings (937f0fe)
 - **dashboard:** make the automatic minute recording mode selectable (d1b65e9)
-- **dashboard:** fill history and statistics from Home Assistant in the add-on (#369)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** read the Home Assistant registries once and know the unique_id (ef3ca39)
 - **dashboard:** map MQTT entities and devices to Home Assistant (5e63929)
 - **dashboard:** rewrite device references from MQTT to Home Assistant (c9bd1e3)
@@ -172,6 +179,11 @@
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
 - **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
+- **dashboard:** take the unit of a port from its manifest only (5e79518)
+- **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
+- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
+- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
+- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** cover device grouping in the history view fingerprint (9a26e97)
 - **dashboard:** keep backfill runs from overlapping (fc334fa)
 - **dashboard:** announce an in-process exchange peer exactly once (a0480b8)
@@ -180,10 +192,6 @@
 - **dashboard:** refresh a stale Home Assistant offer when a browser joins (b248501)
 - **dashboard:** explain Home Assistant minute values and hide the auto mode in the save bar (0be59c8)
 - **dashboard:** drop the pause option for minute values with Home Assistant (ad513ff)
-- **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
-- **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
-- **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
-- **dashboard:** show forecast progress from the first day (#327) (a31db75)
 - **dashboard:** deselect ignored devices in the HA mapping (eed2675)
 - **dashboard:** handle json keys, regulator fallback and binary sensors in the rule rewrite (c530e4c)
 - **dashboard:** block a switch without a successful check and watch the switch back (abaa6f7)
@@ -261,8 +269,8 @@
 - **webui:** area folders for scripts and tests (#345) (b708941)
 - **dashboard:** run system actions and service state through backends (#349) (1b6c3fe)
 - **dashboard:** split device source and exchange connections (#350) (670f915)
-- **dashboard:** let an in-process peer join the history exchange (65b12ff)
 - move dashboard system files and group release and HA scripts (#342) (fceffaf)
+- **dashboard:** let an in-process peer join the history exchange (65b12ff)
 - **dashboard:** move the companion pairing off the users page (3e60266)
 - **dashboard:** move the Home Assistant cards off the MQTT page (6d6fd5f)
 - **dashboard:** finish moving the Home Assistant settings to their page (9775aa1)
@@ -290,6 +298,7 @@
 
 ### Tests
 
+- **smoke:** check the port rate row and restart in the demo setup (a8ca7f0)
 - **dashboard:** let the fake Home Assistant answer history and statistics (1c11b45)
 - **dashboard:** keep a real state change at the history slice boundary (80158fa)
 - **demo:** give the fake Home Assistant history and energy counters (cd4e4b1)
@@ -334,6 +343,7 @@
 
 ### Chores
 
+- **dashboard:** bump the asset marks of the changed scripts (352fef1)
 - **dashboard:** bump the settings page cache mark (3ee1363)
 - **webui:** bump the cache marks of the switch assets (9c18795)
 - **dashboard:** bump the cache mark of dashboard.js (5a4e24b)

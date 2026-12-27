@@ -18,9 +18,13 @@ pip._vendor.packaging. Unterbefehle:
       Fehler: eine Zeile FEHLER <CODE> <detail> auf stderr, Exit 1, und nichts
       wird nach <out-dir> geschrieben.
 
-  config <config.json> <out-file> <domain>...
+  config [--manifests <dir>] <config.json> <out-file> <domain>...
       Ergaenzt services.ha_<domain> = {"service_id": "ha_<domain>"}, falls der
-      Abschnitt fehlt. Alles andere bleibt unveraendert.
+      Abschnitt fehlt. Alles andere bleibt unveraendert. Mit --manifests liest
+      er <dir>/ha_<domain>.json und setzt die Vorgaben der Abrufraten:
+      poll_interval_s und diagnostic_poll_multiplier, nur wenn sie fehlen.
+      Fehlt der Block im Manifest, wird das Feld entfernt.
+      Ausgabe: je geaendertem Abschnitt eine Domain, sortiert.
 
   record <installed-json> <ha-ports-dir> <domain>... [--smoke <domain>=<ok|network|failed>]...
       Schreibt den installierten Stand fuer genau diese Domains. Domains mit
@@ -28,6 +32,7 @@ pip._vendor.packaging. Unterbefehle:
       devices_sha256 und deps_sha256. HACS-Ports bekommen zusaetzlich source.
       Jeder Port bekommt unit. Ohne --smoke gilt "failed".
 """
+import copy
 import hashlib
 import importlib.metadata
 import json
@@ -438,7 +443,41 @@ def _plan(ports_dir, bundle_manifest, selection_file, installed_file, out_dir, d
     return lines
 
 
-def _config(src, dst, domains):
+POLL_FIELDS = ("poll_interval_s", "diagnostic_poll_multiplier")
+
+
+def _polling_defaults(manifests_dir, domain):
+    """Vorgaben der Abrufraten aus <dir>/ha_<domain>.json. Ein fehlender Block
+    ergibt keine Vorgabe, das Feld wird dann entfernt."""
+    try:
+        manifest = _load_json(Path(manifests_dir) / f"ha_{domain}.json")
+    except (OSError, ValueError):
+        raise PlanError("HA_PORTS_CONFIG_INVALID", f"Manifest {domain} nicht lesbar")
+    polling = manifest.get("polling") if isinstance(manifest, dict) else None
+    if not isinstance(polling, dict):
+        return {}
+    defaults = {}
+    interval = polling.get("interval")
+    if isinstance(interval, dict) and "default_s" in interval:
+        defaults["poll_interval_s"] = interval["default_s"]
+    diagnostic = polling.get("diagnostic")
+    if isinstance(diagnostic, dict) and "default_multiplier" in diagnostic:
+        defaults["diagnostic_poll_multiplier"] = diagnostic["default_multiplier"]
+    return defaults
+
+
+def _apply_polling(section, defaults):
+    """Setzt eine Vorgabe nur, wenn das Feld fehlt. Ohne Vorgabe fliegt das Feld raus."""
+    for field in POLL_FIELDS:
+        if field in defaults:
+            section.setdefault(field, defaults[field])
+        else:
+            section.pop(field, None)
+
+
+def _config(src, dst, domains, manifests_dir=None):
+    """Schreibt die Konfiguration und liefert die sortierten Domains, deren
+    services.ha_<domain> sich geaendert hat."""
     for domain in domains:
         _check_domain(domain)
     data = _load_json(src)
@@ -449,12 +488,21 @@ def _config(src, dst, domains):
         services = data["services"] = {}
     if not isinstance(services, dict):
         raise PlanError("HA_PORTS_CONFIG_INVALID", "services ist kein Objekt")
-    for domain in domains:
+    changed = []
+    for domain in sorted(set(domains)):
         key = f"ha_{domain}"
+        before = copy.deepcopy(services.get(key))
         if key not in services:
             services[key] = {"service_id": key}
+        if manifests_dir is not None:
+            section = services[key]
+            if not isinstance(section, dict):
+                raise PlanError("HA_PORTS_CONFIG_INVALID", f"services.{key} ist kein Objekt")
+            _apply_polling(section, _polling_defaults(manifests_dir, domain))
+        if services[key] != before:
+            changed.append(domain)
     Path(dst).write_text(_dump_json(data), encoding="utf-8")
-    return 0
+    return changed
 
 
 def _split_smoke(args):
@@ -528,8 +576,14 @@ def main(argv):
             for line in _plan(Path(ports_dir), bundle, selection, installed, out, devices_dir):
                 print(line)
             return 0
-        if cmd == "config" and len(args) >= 2:
-            return _config(args[0], args[1], args[2:])
+        if cmd == "config":
+            manifests_dir = None
+            if len(args) >= 2 and args[0] == "--manifests":
+                manifests_dir, args = args[1], args[2:]
+            if len(args) >= 2:
+                for domain in _config(args[0], args[1], args[2:], manifests_dir):
+                    print(domain)
+                return 0
         if cmd == "record":
             smoke, rest = _split_smoke(args)
             if len(rest) >= 2:

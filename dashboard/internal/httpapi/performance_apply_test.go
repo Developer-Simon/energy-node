@@ -98,12 +98,115 @@ func newApplyFixture(t *testing.T) applyFixture {
 
 func applyTestRows() []performance.Row {
 	return []performance.Row{
-		{ID: performance.RowLiveUpdate, Current: 3, Floor: 1, Right: "edit_setup", Follows: "half"},
-		{ID: performance.RowTick, Current: 10, Floor: 5, Right: "automations", Follows: "half"},
-		{ID: performance.RowRegulator, Current: 10, Floor: 5, Right: "automations", Follows: "balance"},
-		{ID: performance.RowNode, Current: 5, Floor: 5, Right: "system_actions"},
-		{ID: performance.RowShelly, Current: 5, Floor: 2, Right: "system_actions"},
-		{ID: performance.RowApsystems, Current: 15, Floor: 12, Right: "system_actions"},
+		{ID: performance.RowLiveUpdate, Current: 3, Floor: 1, Max: 3600, Right: "edit_setup", Follows: "half"},
+		{ID: performance.RowTick, Current: 10, Floor: 5, Max: 3600, Right: "automations", Follows: "half"},
+		{ID: performance.RowRegulator, Current: 10, Floor: 5, Max: 3600, Right: "automations", Follows: "balance"},
+		{ID: performance.RowNode, Current: 5, Floor: 5, Max: 3600, Right: "system_actions"},
+		{ID: performance.RowShelly, Current: 5, Floor: 2, Max: 3600, Right: "system_actions"},
+		{ID: performance.RowApsystems, Current: 15, Floor: 12, Max: 3600, Right: "system_actions"},
+	}
+}
+
+// applyPortRow is the row of a Home Assistant port at 3600 s with the floor 900 s.
+func applyPortRow(current float64) performance.Row {
+	return performance.Row{ID: "ha_nordpool", Current: current, Floor: 900, Max: 21600, Right: "system_actions", Restart: true, Present: true}
+}
+
+// addPortSection puts the section of the port ha_nordpool into config.json, as
+// an installed port has it, with the period 3600 s.
+func addPortSection(t *testing.T, fx applyFixture) {
+	t.Helper()
+	doc := readJSONFile(t, fx.configPath)
+	services := doc["services"].(map[string]any)
+	services["ha_nordpool"] = map[string]any{"service_id": "ha_nordpool", "poll_interval_s": float64(3600)}
+	data, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fx.configPath, append(data, '\n'), 0o664); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func applyErrorCode(t *testing.T, err error) string {
+	t.Helper()
+	var saveErr *saveError
+	if !errors.As(err, &saveErr) {
+		t.Fatalf("error %v is no saveError", err)
+	}
+	return saveErr.Code
+}
+
+func TestApplyPortRateWritesAndRestartsPort(t *testing.T) {
+	fx := newApplyFixture(t)
+	ledger := NewRestartLedger()
+	fx.writer.Ledger = ledger
+	addPortSection(t, fx)
+	rows := append(applyTestRows(), applyPortRow(3600))
+
+	req := ApplyRequest{Rates: map[performance.RowID]float64{"ha_nordpool": 21600}}
+	if _, err := fx.writer.Apply(context.Background(), req, rows, allRights); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	system := readJSONFile(t, fx.configPath)
+	port := system["services"].(map[string]any)["ha_nordpool"].(map[string]any)
+	if port["poll_interval_s"] != float64(21600) {
+		t.Fatalf("ha_nordpool poll_interval_s %v, erwartet 21600", port["poll_interval_s"])
+	}
+	if !applyContains(ledger.Pending(), "ha_nordpool") {
+		t.Fatalf("Neustart von ha_nordpool nicht im Ledger: %v", ledger.Pending())
+	}
+}
+
+func TestApplyPortRateLimits(t *testing.T) {
+	cases := []struct {
+		name string
+		id   performance.RowID
+		rate float64
+		code string
+	}{
+		{"too slow for a port", "ha_nordpool", 21601, "too_slow"},
+		{"below the floor", "ha_nordpool", 899, "below_floor"},
+		{"service above 3600", performance.RowShelly, 3601, "too_slow"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newApplyFixture(t)
+			rows := append(applyTestRows(), applyPortRow(3600))
+			req := ApplyRequest{Rates: map[performance.RowID]float64{tc.id: tc.rate}}
+			_, err := fx.writer.Apply(context.Background(), req, rows, allRights)
+			if err == nil {
+				t.Fatalf("Apply(%v) ohne Fehler", tc.rate)
+			}
+			if code := applyErrorCode(t, err); code != tc.code {
+				t.Fatalf("code %q, erwartet %q", code, tc.code)
+			}
+		})
+	}
+}
+
+func TestApplyPortRollbackRestoresValueAndRestart(t *testing.T) {
+	fx := newApplyFixture(t)
+	ledger := NewRestartLedger()
+	fx.writer.Ledger = ledger
+	addPortSection(t, fx)
+
+	if _, err := fx.writer.Apply(context.Background(), ApplyRequest{Rates: map[performance.RowID]float64{"ha_nordpool": 21600}}, append(applyTestRows(), applyPortRow(3600)), allRights); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	ledger.Done("ha_nordpool")
+
+	// Die Rücknahme ist eine Übernahme mit dem alten Wert.
+	if _, err := fx.writer.Apply(context.Background(), ApplyRequest{Rates: map[performance.RowID]float64{"ha_nordpool": 3600}}, append(applyTestRows(), applyPortRow(21600)), allRights); err != nil {
+		t.Fatalf("Rücknahme: %v", err)
+	}
+	system := readJSONFile(t, fx.configPath)
+	port := system["services"].(map[string]any)["ha_nordpool"].(map[string]any)
+	if port["poll_interval_s"] != float64(3600) {
+		t.Fatalf("poll_interval_s %v nach Rücknahme, erwartet 3600", port["poll_interval_s"])
+	}
+	if !applyContains(ledger.Pending(), "ha_nordpool") {
+		t.Fatalf("Neustart nach Rücknahme nicht vorgemerkt: %v", ledger.Pending())
 	}
 }
 

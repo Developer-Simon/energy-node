@@ -145,6 +145,9 @@ failed_count=0
 hacs_count=0
 # Bei remove und oldunit steht die Art der Unit in der dritten Spalte (wheel).
 declare -A old_unit=()
+# Manifest oder Abschnitt in config.json hat sich geaendert: der Port startet neu.
+declare -A manifest_changed=()
+declare -A section_changed=()
 while IFS=$'\t' read -r action domain wheel changed expert devices_changed unit; do
   case "${action}" in
     install)
@@ -341,6 +344,9 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
         install_port "${wheel}" "${ports_dir}" || step_fail HA_PORT_INSTALL_FAILED
       fi
     fi
+    if ! cmp -s "${out}/manifests/ha_${domain}.json" "${EN_ROOT}/etc/energy-node/manifests/ha_${domain}.json"; then
+      manifest_changed["${domain}"]=1
+    fi
     "${SUDO[@]}" install -m 0644 "${out}/manifests/ha_${domain}.json" \
       "${EN_ROOT}/etc/energy-node/manifests/ha_${domain}.json" || step_fail HA_PORT_INSTALL_FAILED
     if [[ "${expert}" == 1 ]]; then
@@ -367,8 +373,13 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
   # dann per cp -p, tee und mv zurueck, damit Besitzer und Modus bleiben.
   [[ -f "${cfg}" ]] || step_fail CONFIG_JSON_MISSING
   new_cfg="${work}/config.json"
-  python3 "${planner}" config "${cfg}" "${new_cfg}" "${config_domains[@]}" \
-    2> "${work}/config.err" || planner_fail "${work}/config.err" HA_PORTS_CONFIG_INVALID
+  # Der Planer nennt die Domains, deren Abschnitt sich geaendert hat.
+  python3 "${planner}" config --manifests "${out}/manifests" "${cfg}" "${new_cfg}" "${config_domains[@]}" \
+    > "${work}/config-changed.txt" 2> "${work}/config.err" \
+    || planner_fail "${work}/config.err" HA_PORTS_CONFIG_INVALID
+  while IFS= read -r changed_domain; do
+    section_changed["${changed_domain}"]=1
+  done < "${work}/config-changed.txt"
   "${SUDO[@]}" cp -p "${cfg}" "${cfg}.tmp" || step_fail CONFIG_WRITE_FAILED
   if ! "${SUDO[@]}" tee "${cfg}.tmp" < "${new_cfg}" >/dev/null; then
     "${SUDO[@]}" rm -f "${cfg}.tmp"
@@ -431,7 +442,8 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
       smoke_args+=(--smoke "${domain}=${smoke_result}")
     fi
     "${SUDO[@]}" systemctl enable "${service}" || step_fail SERVICE_START_FAILED
-    if [[ "${changed}" == 1 || "${layer_changed}" == 1 || "${EN_RESTART:-}" == all ]] \
+    if [[ "${changed}" == 1 || "${layer_changed}" == 1 || "${EN_RESTART:-}" == all \
+        || -n "${manifest_changed[${domain}]:-}" || -n "${section_changed[${domain}]:-}" ]] \
         || ! "${SUDO[@]}" systemctl is-active --quiet "${service}"; then
       "${SUDO[@]}" systemctl restart "${service}" || step_fail SERVICE_START_FAILED
       step_log "Port ${domain} eingerichtet und neu gestartet."
@@ -463,8 +475,8 @@ for entry in "${removes[@]}"; do
   step_log "Port ${domain} entfernt. Geraetedatei und Konfiguration bleiben."
 done
 
-if [[ "$(port_manifests)" != "${manifests_before}" ]]; then
-  # try-restart und "|| true" wie in 65-dashboard-config.sh.
+if [[ "$(port_manifests)" != "${manifests_before}" || -s "${work}/config-changed.txt" ]]; then
+  # Auch geaenderte Abschnitte in config.json. try-restart und "|| true" wie in 65-dashboard-config.sh.
   "${SUDO[@]}" systemctl try-restart "${BINARY_NAME:-energy-node-dashboard}.service" 2>/dev/null || true
 fi
 

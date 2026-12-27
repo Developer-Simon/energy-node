@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import fake_port  # noqa: E402
 from fakes import FakeClient  # noqa: E402
 from energy_node_common.ha.config_entries import ConfigEntry, ConfigSubentry  # noqa: E402
+from energy_node_common.ha.polling import build_policy  # noqa: E402
 from energy_node_common.ha.runtime import (  # noqa: E402
     UnsupportedPlatformError,
     build_entry,
@@ -31,11 +33,12 @@ def _record(**data):
 
 
 @contextlib.asynccontextmanager
-async def running(record, client, language="en"):
+async def running(record, client, language="en", polling=None):
     """Runs the integration until setup is done, then cancels it."""
     ready = asyncio.Event()
     task = asyncio.create_task(
-        run_integration(PACKAGE, "fake", record, client, BASE, language=language, ready=ready))
+        run_integration(PACKAGE, "fake", record, client, BASE, language=language, ready=ready,
+                        polling=polling))
     waiter = asyncio.ensure_future(ready.wait())
     await asyncio.wait({task, waiter}, return_when=asyncio.FIRST_COMPLETED)
     waiter.cancel()
@@ -223,3 +226,74 @@ def test_build_entry_maps_record():
     assert sub.subentry_type == "meter"
     assert sub.title == "M2"
     assert sub.subentry_id == "n1_1"
+
+
+def _polling(interval=(), diagnostic=None, options=None):
+    polling = {"interval": {"default_s": 300, "targets": list(interval)}}
+    if diagnostic is not None:
+        polling["diagnostic"] = {"default_multiplier": 10, "targets": list(diagnostic)}
+    return build_policy({"poll_floor_s": 60, "polling": polling}, 120, None)
+
+
+def test_diagnostic_entities_get_the_cadence_flag():
+    client = FakeClient()
+    policy = _polling(interval=["coordinator:Other"], diagnostic=["coordinator:DataUpdateCoordinator"])
+
+    async def main():
+        async with running(_record(), client, polling=policy):
+            pass
+
+    asyncio.run(main())
+    config = _discovery(client)["homeassistant/sensor/fake_a/a_energy/config"]
+    assert config["energy_node_cadence"] == "diagnostic"
+
+
+def test_normal_entities_and_entities_without_policy_have_no_cadence_flag():
+    client = FakeClient()
+    policy = _polling(interval=["coordinator:DataUpdateCoordinator"])
+
+    async def main():
+        async with running(_record(), client, polling=policy):
+            pass
+
+    asyncio.run(main())
+    assert "energy_node_cadence" not in _discovery(client)["homeassistant/sensor/fake_a/a_energy/config"]
+
+    client = FakeClient()
+
+    async def without_policy():
+        async with running(_record(), client):
+            pass
+
+    asyncio.run(without_policy())
+    assert "energy_node_cadence" not in _discovery(client)["homeassistant/sensor/fake_a/a_energy/config"]
+
+
+def test_policy_writes_the_rate_into_the_entry_options():
+    client = FakeClient()
+    manifest = {"poll_floor_s": 60, "polling": {
+        "interval": {"default_s": 300, "targets": ["coordinator:DataUpdateCoordinator", "options:scan_interval:min"]}}}
+    policy = build_policy(manifest, 120, None)
+    record = _record()
+    record["options"] = {"scan_interval": 5}
+
+    async def main():
+        async with running(record, client, polling=policy):
+            return fake_port.LAST_COORDINATOR.config_entry.options["scan_interval"]
+
+    assert asyncio.run(main()) == 2
+    assert record["options"] == {"scan_interval": 5}
+
+
+def test_unmatched_targets_warn_once_per_start(caplog):
+    client = FakeClient()
+    policy = _polling(interval=["coordinator:Missing"])
+
+    async def main():
+        async with running(_record(), client, polling=policy):
+            pass
+
+    with caplog.at_level(logging.WARNING, logger="energy_node_common.ha"):
+        asyncio.run(main())
+    hits = [r for r in caplog.records if "coordinator:Missing" in r.getMessage()]
+    assert len(hits) == 1

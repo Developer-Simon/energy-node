@@ -1,6 +1,7 @@
 package nodeagent
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -11,11 +12,13 @@ import (
 // Messung braucht. Unit ist der systemd-Unitname aus dem Feld "unit" des
 // Manifests (etwa "shelly-rpc.service"). PollFloorS ist die kleinste
 // Abfrageperiode in Sekunden, auf die der Dienst herunterregeln kann; 0
-// heisst: das Manifest nennt keine.
+// heisst: das Manifest nennt keine. Polling ist true, wenn das Manifest einen
+// Block "polling" als Objekt hat.
 type ServiceManifest struct {
 	ServiceID  string
 	Unit       string
 	PollFloorS float64
+	Polling    bool
 }
 
 // LoadServiceManifests liest <dir>/*.json (die deployten Manifeste unter
@@ -40,9 +43,10 @@ func LoadServiceManifests(dir string) ([]ServiceManifest, error) {
 			return nil, err
 		}
 		var m struct {
-			ServiceID  string  `json:"service_id"`
-			Unit       string  `json:"unit"`
-			PollFloorS float64 `json:"poll_floor_s"`
+			ServiceID  string          `json:"service_id"`
+			Unit       string          `json:"unit"`
+			PollFloorS float64         `json:"poll_floor_s"`
+			Polling    json.RawMessage `json:"polling"`
 		}
 		if err := json.Unmarshal(data, &m); err != nil {
 			return nil, err
@@ -52,6 +56,7 @@ func LoadServiceManifests(dir string) ([]ServiceManifest, error) {
 				ServiceID:  m.ServiceID,
 				Unit:       m.Unit,
 				PollFloorS: m.PollFloorS,
+				Polling:    isJSONObject(m.Polling),
 			})
 		}
 	}
@@ -59,6 +64,12 @@ func LoadServiceManifests(dir string) ([]ServiceManifest, error) {
 		return manifests[i].ServiceID < manifests[j].ServiceID
 	})
 	return manifests, nil
+}
+
+// isJSONObject reports whether raw holds a JSON object, not null or a scalar.
+func isJSONObject(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && trimmed[0] == '{'
 }
 
 // LoadServiceIDs liefert die sortierten service_id-Werte aus

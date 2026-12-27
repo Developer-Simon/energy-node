@@ -21,7 +21,8 @@ with its old and new value. Tap the text of the bar to show or hide the list.
 The bar only appears while something is unsaved.
 
 **Distribute evenly** stays in the card of the polling rates. It only fills the
-draft, so the bar still has to be saved.
+draft, so the bar still has to be saved. It leaves the rows of the Home
+Assistant ports unchanged.
 
 While the measurement is running, a change of a rate or the limit first opens a
 dialog. It says that the measurement is not finished yet and how long it has
@@ -58,6 +59,19 @@ If the node stays over the available budget for 30 minutes, the diagnostics
 raise the finding **Performance over budget**. It clears after 10 minutes below
 the budget minus 5 points. The measurement itself costs less than 0.5 % of one
 core.
+
+## Home Assistant ports
+
+Each Home Assistant port that declares a polling rate has its own row in the
+card of the polling rates. The choices are 1, 5, 15, 30, 60, 120 and 180
+minutes, starting at the port floor. A custom value in minutes is possible up
+to 6 hours. Changing a port row needs the right `system_actions`.
+
+After you save, the page restarts the port. If the restart fails, the restart
+stays pending under System.
+
+Forecast.Solar with an API key can also choose 30 minutes. Its default is 60
+minutes.
 
 ## Breakdown of the dashboard and automation load
 

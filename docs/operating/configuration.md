@@ -186,6 +186,7 @@ services get a reload. The targets are `dashboard` or a key under `services`.
 | `dashboard.node_poll_interval_s`, `node_diagnostic_poll_multiplier` | – | Dashboard itself |
 | `logging.level` | HA ports | Dashboard itself and the other services |
 | `services.<id>.service_id` | that service | – |
+| `services.ha_<domain>.poll_interval_s`, `diagnostic_poll_multiplier` | that Home Assistant port | – |
 | `services.shelly.webhook_enabled`, `webhook_port` | Shelly | – |
 | any other field under `services.<id>` | – | that service |
 | `schema_version`, `device_identifier`, `log_level`, `services_version_file` | – | – |
@@ -196,6 +197,13 @@ restart, so a future field cannot slip through without effect.
 
 A service that needs a restart and a reload gets both. Only the services that
 the change affects receive `config/reload`.
+
+The two polling fields of a Home Assistant port (`services.ha_<domain>`) are
+the exception. Saving one of them restarts that port and sends no reload. A
+port never polls faster than `poll_floor_s` in its manifest, even when the
+field is lower. When the installer adds the port, it writes the defaults of
+its manifest into both fields, but only where they are missing. A field the
+port no longer declares is removed, and a value you set is never overwritten.
 
 The dashboard applies the node poll rates, the node diagnostic multiplier, the
 log level and the service poll rates itself, without waiting for a service.

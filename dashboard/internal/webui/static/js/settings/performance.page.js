@@ -79,8 +79,10 @@
     return t('performance.js.duration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
   };
 
-  // Unknown units show the id as the API sent it.
-  const unitName = (id) => {
+  // Unknown units show the id as the API sent it. A unit with a title (a port
+  // of Home Assistant) takes it in the page language, else in English.
+  const unitName = (id, title) => {
+    if (title) return window.I18n.localized(title, title.en || id);
     const key = UNIT_LABELS[String(id).replace(/\.service$/, '')];
     return key ? t(key) : id;
   };
@@ -330,7 +332,7 @@
           const ram = Number(unit.ram_bytes) > 0 ? t('performance.js.ram.mb', { mb: megabytes(unit.ram_bytes) }) : '';
           return {
             id: unit.id,
-            name: unitName(unit.id),
+            name: unitName(unit.id, unit.title),
             v: cpu,
             cpu: pct(cpu),
             ram,
@@ -413,15 +415,25 @@
       this.sel[id] = s;
       delete this.custom[id];
     },
+    // The own value of a row in seconds. A port takes minutes, a service seconds.
+    customSeconds(row, v) {
+      return row.restart ? v * 60 : v;
+    },
+    // The own value as the input shows it: minutes for a port, seconds otherwise.
+    customValue(row) {
+      const s = this.selected(row.id);
+      return rate(row.restart ? s / 60 : s);
+    },
     customInput(id, raw) {
       const row = this.rowById(id);
       this.custom[id] = raw;
       if (!row) return;
       const v = parseNumber(raw);
       if (!Number.isFinite(v) || v <= 0) return;
+      const secs = this.customSeconds(row, v);
       // Follow rows may go below their hard floor, the soft floor only warns.
       const hard = row.follows ? 1 : row.floor;
-      if (v >= hard) this.sel[id] = v;
+      if (secs >= hard && !(row.max > 0 && secs > row.max)) this.sel[id] = secs;
     },
     customProblem(id) {
       const row = this.rowById(id);
@@ -429,14 +441,21 @@
       if (row && row.follows && (raw === undefined || raw === '')) {
         // Auch ein schon eingestellter Wert unter der weichen Grenze bekommt den Hinweis.
         const soft = PerformanceCore.floorOf(row, this.data.rows || [], this.sel, this.data.external);
-        if (this.selected(id) < soft) return { tone: 'info', text: t('performance.js.custom.below_source', { floor: seconds(soft) }) };
+        if (this.selected(id) < soft) return { tone: 'info', text: t('performance.js.custom.below_source', { floor: this.rateText(row, soft) }) };
         return null;
       }
       if (!row || raw === undefined || raw === '') return null;
       const v = parseNumber(raw);
-      if (!Number.isFinite(v) || v <= 0) return { tone: 'bad', text: t('performance.js.custom.invalid') };
-      if (!row.follows && v < row.floor) {
-        return { tone: 'bad', text: t('performance.js.custom.below_floor', { floor: seconds(row.floor) }) };
+      if (!Number.isFinite(v) || v <= 0) {
+        const key = row.restart ? 'performance.js.custom.invalid_minutes' : 'performance.js.custom.invalid';
+        return { tone: 'bad', text: t(key) };
+      }
+      const secs = this.customSeconds(row, v);
+      if (row.max > 0 && secs > row.max) {
+        return { tone: 'bad', text: t('performance.js.custom.above_max', { max: this.rateText(row, row.max) }) };
+      }
+      if (!row.follows && secs < row.floor) {
+        return { tone: 'bad', text: t('performance.js.custom.below_floor', { floor: this.rateText(row, row.floor) }) };
       }
       const over = this.selectedPct() - this.available();
       if (!this.measuring() && over > 0.05) {
@@ -444,16 +463,31 @@
       }
       if (row.follows) {
         const soft = PerformanceCore.floorOf(row, this.data.rows || [], this.sel, this.data.external);
-        if (v < soft) return { tone: 'info', text: t('performance.js.custom.below_source', { floor: seconds(soft) }) };
+        if (secs < soft) return { tone: 'info', text: t('performance.js.custom.below_source', { floor: this.rateText(row, soft) }) };
       }
       return null;
+    },
+    // A row value as text: a port in minutes and hours ("5 min", "1 h", "1 h 30 min"),
+    // every other row in seconds.
+    rateText(row, s) {
+      if (!row || !row.restart) return seconds(s);
+      const minutes = Math.round(Number(s) / 60);
+      if (minutes < 60) return t('performance.js.rate.minutes', { value: minutes });
+      if (minutes % 60 === 0) return t('performance.js.rate.hours', { value: Math.floor(minutes / 60) });
+      return t('performance.js.duration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
     },
     even() {
       if (this.measuring()) return;
       const rows = this.data.rows || [];
-      const editable = rows.filter((row) => this.canEdit(row)).map((row) => row.id);
-      this.sel = PerformanceCore.distribute(rows, this.cur, this.available(), editable, this.ctx());
-      this.custom = {};
+      // Port rows keep their pick, only the service rows are spread.
+      const spread = rows.filter((row) => !row.restart);
+      const editable = spread.filter((row) => this.canEdit(row)).map((row) => row.id);
+      const sel = PerformanceCore.distribute(spread, this.cur, this.available(), editable, this.ctx());
+      rows.filter((row) => row.restart).forEach((row) => { sel[row.id] = this.selected(row.id); });
+      this.sel = sel;
+      const custom = {};
+      rows.filter((row) => row.restart && this.custom[row.id] !== undefined).forEach((row) => { custom[row.id] = this.custom[row.id]; });
+      this.custom = custom;
     },
     reset() {
       this.sel = { ...this.cur };
@@ -490,8 +524,8 @@
         out.push({
           key: `rate:${row.id}`,
           label: this.rowLabel(row.id),
-          from: seconds(this.cur[row.id]),
-          to: seconds(this.selected(row.id)),
+          from: this.rateText(row, this.cur[row.id]),
+          to: this.rateText(row, this.selected(row.id)),
         });
       });
       if (this.targetDraft !== this.savedTarget) {
@@ -576,6 +610,9 @@
         if (rates.live_update !== undefined) {
           window.dispatchEvent(new CustomEvent('performance-live-update-changed', { detail: rates.live_update }));
         }
+        // A changed port runs with its new rate only after a restart, once per apply.
+        const restarts = Object.keys(rates).filter((id) => this.rowById(id)?.restart);
+        this.warnRestartFailed(await this.restartPorts(restarts, csrfToken));
         await this.load();
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
@@ -639,13 +676,16 @@
     changeList() {
       const change = this.data.change;
       if (!change) return [];
-      return Object.keys(change.after || {}).map((id) => ({
-        id,
-        label: this.rowLabel(id),
-        before: seconds(change.before[id]),
-        after: seconds(change.after[id]),
-        now: this.conflict[id] !== undefined ? seconds(this.conflict[id]) : null,
-      }));
+      return Object.keys(change.after || {}).map((id) => {
+        const row = this.rowById(id);
+        return {
+          id,
+          label: this.rowLabel(id),
+          before: this.rateText(row, change.before[id]),
+          after: this.rateText(row, change.after[id]),
+          now: this.conflict[id] !== undefined ? this.rateText(row, this.conflict[id]) : null,
+        };
+      });
     },
     async rollback(onlyUnchanged) {
       const session = await requestJSON('/api/v1/auth/session').catch(() => null);
@@ -662,9 +702,11 @@
       if (this.undoing) return;
       this.undoing = true;
       try {
-        await this.rollback(false);
+        const before = this.data.change?.before || {};
+        const body = await this.rollback(false);
         this.conflict = {};
         this.$store.toasts.push(t('performance.js.check.undo_done'), 'info');
+        await this.restartReverted(before, body);
         await this.load();
       } catch (error) {
         if (error.code === 'rollback_conflict') {
@@ -681,9 +723,11 @@
       if (this.undoing) return;
       this.undoing = true;
       try {
-        await this.rollback(true);
+        const before = this.data.change?.before || {};
+        const body = await this.rollback(true);
         this.conflict = {};
         this.$store.toasts.push(t('performance.js.check.undo_done'), 'info');
+        await this.restartReverted(before, body);
         await this.load();
       } catch (error) {
         this.$store.toasts.push(error.message, 'critical');
@@ -694,6 +738,37 @@
     // Keeps the changed rows as they are. The change then shows its server state.
     keepAll() {
       this.conflict = {};
+    },
+    // Restarts the ports a rollback took back. The rows in left_unchanged kept
+    // their value, so they run on and need no restart.
+    async restartReverted(before, rollbackBody) {
+      const left = new Set((rollbackBody && rollbackBody.left_unchanged) || []);
+      const ids = Object.keys(before).filter((id) => !left.has(id) && this.rowById(id)?.restart);
+      if (!ids.length) return;
+      const session = await requestJSON('/api/v1/auth/session').catch(() => null);
+      this.warnRestartFailed(await this.restartPorts(ids, (session && session.csrf_token) || ''));
+    },
+    // Restarts the given services one after the other and returns the ids that failed.
+    async restartPorts(ids, csrfToken) {
+      const failed = [];
+      for (const id of ids) {
+        try {
+          await requestJSON('/api/v1/system/services/restart', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, // i18n-ignore
+            body: JSON.stringify({ service: id }),
+          });
+        } catch (error) {
+          failed.push(id);
+        }
+      }
+      return failed;
+    },
+    // A saved port that did not restart keeps its old rate until the restart under System.
+    warnRestartFailed(failed) {
+      if (!failed.length) return;
+      const names = failed.map((id) => this.rowLabel(id)).join(', ');
+      this.$store.toasts.push(t('performance.js.restart_failed', { names }), 'warning');
     },
 
     // ---- Breakdown ------------------------------------------------------
@@ -778,6 +853,8 @@
     // ---- Row texts ------------------------------------------------------
 
     rowLabel(id) {
+      const row = this.rowById(id);
+      if (row && row.title) return window.I18n.localized(row.title, row.title.en || id);
       return t(ROW_LABEL_KEYS[id] || id);
     },
     rowSub(id) {
@@ -792,6 +869,7 @@
       const row = this.rowById(id);
       if (!row) return [];
       const out = [];
+      if (row.restart && this.selected(id) !== this.cur[id]) out.push({ tone: '', text: t('performance.js.note.restarts_port') });
       if (row.round_s > 0) {
         const every = PerformanceCore.period(row, this.selected(id));
         out.push({ tone: '', text: t('performance.js.note.period', { every: seconds(every), round: seconds(row.round_s) }) });

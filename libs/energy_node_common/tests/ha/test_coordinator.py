@@ -233,3 +233,82 @@ def test_unsubscribe_twice_is_safe():
         return coordinator._listeners
 
     assert asyncio.run(scenario()) == []
+
+
+def _policy(interval_s, floor=0.01, targets=("coordinator:DataUpdateCoordinator",)):
+    from energy_node_common.ha.polling import build_policy
+
+    manifest = {"poll_floor_s": floor, "polling": {"interval": {"default_s": 300, "targets": list(targets)}}}
+    return build_policy(manifest, interval_s, None)
+
+
+async def _update():
+    return 1
+
+
+def test_policy_replaces_code_rate():
+    async def scenario():
+        hass = _hass()
+        hass.polling = _policy(120)
+        coordinator = DataUpdateCoordinator(hass, LOGGER, name="t", update_interval=timedelta(seconds=60),
+                                            update_method=_update)
+        return coordinator._poll_seconds(), coordinator.update_interval
+
+    poll, interval = asyncio.run(scenario())
+    assert poll == 120
+    assert interval == timedelta(seconds=60)
+
+
+def test_without_policy_code_rate_applies():
+    async def scenario():
+        coordinator = DataUpdateCoordinator(_hass(), LOGGER, name="t", update_interval=timedelta(seconds=60),
+                                            update_method=_update)
+        return coordinator._poll_seconds()
+
+    assert asyncio.run(scenario()) == 60
+
+
+def test_no_update_interval_means_no_timer_even_with_policy():
+    async def scenario():
+        hass = _hass()
+        hass.polling = _policy(0.01)
+        coordinator = DataUpdateCoordinator(hass, LOGGER, name="t", update_method=_update)
+        await coordinator.async_config_entry_first_refresh()
+        result = (coordinator._poll_seconds(), coordinator._task)
+        await coordinator.async_shutdown()
+        return result
+
+    assert asyncio.run(scenario()) == (None, None)
+
+
+def test_policy_drives_the_timer_and_ignores_later_update_interval():
+    async def scenario():
+        hass = _hass()
+        hass.polling = _policy(0.01)
+        calls = {"n": 0}
+
+        async def update():
+            calls["n"] += 1
+            return calls["n"]
+
+        coordinator = DataUpdateCoordinator(hass, LOGGER, name="t",
+                                            update_interval=timedelta(hours=1), update_method=update)
+        await coordinator.async_config_entry_first_refresh()
+        coordinator.update_interval = timedelta(hours=2)
+        await asyncio.sleep(0.1)
+        running_count = calls["n"]
+        await coordinator.async_shutdown()
+        return running_count
+
+    assert asyncio.run(scenario()) >= 3
+
+
+def test_policy_registers_the_coordinator_as_seen():
+    async def scenario():
+        hass = _hass()
+        hass.polling = _policy(120)
+        DataUpdateCoordinator(hass, LOGGER, name="t", update_interval=timedelta(seconds=60),
+                              update_method=_update)
+        return hass.polling.missed()
+
+    assert asyncio.run(scenario()) == []

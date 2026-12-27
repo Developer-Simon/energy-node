@@ -63,6 +63,10 @@ type PerformanceDeps struct {
 	// Learning gives the compute load of the learning engine and the learning
 	// state for the block learning. Nil answers the block as null.
 	Learning *PerformanceLearning
+
+	// Titles gives the manifest titles of the Home Assistant ports by service
+	// ID, per language. Services without a title are not listed.
+	Titles map[string]map[string]string
 }
 
 // PerformanceLearning wires the learning block of the performance page. Both
@@ -221,26 +225,30 @@ type performanceExternal struct {
 }
 
 type performanceRow struct {
-	ID       string    `json:"id"`
-	Current  float64   `json:"current"`
-	Steps    []float64 `json:"steps"`
-	Floor    float64   `json:"floor"`
-	RoundS   float64   `json:"round_s"`
-	CostPct  float64   `json:"cost_pct"`
-	Right    string    `json:"right"`
-	Editable bool      `json:"editable"`
-	Follows  string    `json:"follows"`
-	Source   bool      `json:"source"`
-	Balance  bool      `json:"balance"`
+	ID       string            `json:"id"`
+	Current  float64           `json:"current"`
+	Steps    []float64         `json:"steps"`
+	Floor    float64           `json:"floor"`
+	Max      float64           `json:"max"`
+	RoundS   float64           `json:"round_s"`
+	CostPct  float64           `json:"cost_pct"`
+	Right    string            `json:"right"`
+	Editable bool              `json:"editable"`
+	Follows  string            `json:"follows"`
+	Source   bool              `json:"source"`
+	Balance  bool              `json:"balance"`
+	Restart  bool              `json:"restart"`
+	Title    map[string]string `json:"title,omitempty"`
 }
 
 type performanceUnit struct {
-	ID        string   `json:"id"`
-	CPUPct    float64  `json:"cpu_pct"`
-	RAMBytes  int64    `json:"ram_bytes"`
-	RoundS    *float64 `json:"round_s"`
-	MsgPerMin float64  `json:"msg_per_min"`
-	Fixed     bool     `json:"fixed"`
+	ID        string            `json:"id"`
+	CPUPct    float64           `json:"cpu_pct"`
+	RAMBytes  int64             `json:"ram_bytes"`
+	RoundS    *float64          `json:"round_s"`
+	MsgPerMin float64           `json:"msg_per_min"`
+	Fixed     bool              `json:"fixed"`
+	Title     map[string]string `json:"title,omitempty"`
 }
 
 // handlePerformance serves GET /api/v1/performance. The budget comes from the
@@ -309,6 +317,7 @@ func handlePerformance(store *settings.Store, deps *PerformanceDeps, now func() 
 				Current:  row.Current,
 				Steps:    row.Steps,
 				Floor:    row.Floor,
+				Max:      row.Max,
 				RoundS:   row.RoundS,
 				CostPct:  row.CostPct,
 				Right:    row.Right,
@@ -316,6 +325,8 @@ func handlePerformance(store *settings.Store, deps *PerformanceDeps, now func() 
 				Follows:  row.Follows,
 				Source:   row.Source,
 				Balance:  row.Balance,
+				Restart:  row.Restart,
+				Title:    deps.Titles[string(row.ID)],
 			})
 		}
 		if snap.External != nil {
@@ -328,6 +339,7 @@ func handlePerformance(store *settings.Store, deps *PerformanceDeps, now func() 
 				RoundS:    u.RoundS,
 				MsgPerMin: u.MsgPerMin,
 				Fixed:     u.Fixed,
+				Title:     deps.Titles[u.ID],
 			}
 			if u.HasRAM {
 				unit.RAMBytes = u.RAMBytes

@@ -1,7 +1,13 @@
 {
   "service_id": "ha_forecast_solar",
+  "unit": "energy-node-ha@forecast_solar.service",
+  "poll_floor_s": 1800,
+  "polling": {
+    "interval": {"default_s": 3600, "targets": ["coordinator:*"]}
+  },
   "ha_port": {
     "expert": false,
-    "domain": "forecast_solar"
+    "domain": "forecast_solar",
+    "title": {"de": "Forecast.Solar", "en": "Forecast.Solar"}
   }
 }

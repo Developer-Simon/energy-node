@@ -58,12 +58,14 @@ class MqttWriter:
     the single entity has a value. An entity needs both.
     """
 
-    def __init__(self, client, domain: str, fallback_id: str, base_topic: str, translations: dict):
+    def __init__(self, client, domain: str, fallback_id: str, base_topic: str, translations: dict,
+                 polling=None):
         self.client = client
         self.domain = domain
         self.fallback_id = fallback_id
         self.base_topic = base_topic
         self.translations = translations
+        self.polling = polling
         self._devices: set[str] = set()
         self._object_ids: set[str] = set()
         self._sources: dict[int, bool] = {}
@@ -130,6 +132,9 @@ class MqttWriter:
         ]
         config["availability_mode"] = "all"
         config["object_id"] = object_id
+        coordinator = getattr(entity, "coordinator", None)
+        if self.polling is not None and coordinator is not None and self.polling.is_diagnostic(coordinator):
+            config["energy_node_cadence"] = "diagnostic"
         publish_discovery(self.client, device_id, component, object_id, config)
 
     def _source_online(self, entity) -> bool:
@@ -203,11 +208,19 @@ def build_entry(domain: str, record: dict) -> ConfigEntry:
 
 async def run_integration(integration_package: str, domain: str, record: dict, client,
                           base_topic: str, language: str = "en",
-                          ready: asyncio.Event | None = None) -> None:
-    """Set up one config entry and keep the loop alive until cancelled."""
+                          ready: asyncio.Event | None = None, polling=None) -> None:
+    """Set up one config entry and keep the loop alive until cancelled.
+
+    ``polling`` (a PollingPolicy) replaces the code rates of the coordinators
+    and writes its rates into the record before the entry is built.
+    """
     integration = importlib.import_module(integration_package)
-    hass = HomeAssistant(loop=asyncio.get_running_loop(), config=Config(language=language))
-    writer = MqttWriter(client, domain, record["id"], base_topic, _translations(integration, language))
+    if polling is not None:
+        record = polling.apply_to_record(record)
+    hass = HomeAssistant(loop=asyncio.get_running_loop(), config=Config(language=language),
+                         polling=polling)
+    writer = MqttWriter(client, domain, record["id"], base_topic,
+                        _translations(integration, language), polling=polling)
     hass.config_entries = ConfigEntries(hass, integration, writer)
     entry = build_entry(domain, record)
     try:
@@ -215,6 +228,9 @@ async def run_integration(integration_package: str, domain: str, record: dict, c
         if await integration.async_setup_entry(hass, entry) is False:
             entry.state = ConfigEntryState.SETUP_ERROR
             raise RuntimeError(f"async_setup_entry for {domain} returned False")
+        if polling is not None and polling.missed():
+            log.warning("%s: polling targets without a coordinator in this start: %s",
+                        domain, ", ".join(polling.missed()))
         entry.state = ConfigEntryState.LOADED
         if ready is not None:
             ready.set()

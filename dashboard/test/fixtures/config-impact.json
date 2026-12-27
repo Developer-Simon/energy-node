@@ -23,7 +23,7 @@
   { "field": "battery_soc.poll", "path": ["services", "battery_soc", "poll_interval_s"], "value": 20, "targets": [] },
   { "field": "battery_soc.diag", "path": ["services", "battery_soc", "diagnostic_poll_multiplier"], "value": 2, "targets": [] },
   { "field": "battery_soc.save", "path": ["services", "battery_soc", "state_save_interval_s"], "value": 900, "targets": [] },
-  { "field": "ha_nina.poll", "path": ["services", "ha_nina", "poll_interval_s"], "value": 30, "targets": [] },
-  { "field": "ha_nina.diag", "path": ["services", "ha_nina", "diagnostic_poll_multiplier"], "value": 5, "targets": [] },
+  { "field": "ha_nina.poll", "path": ["services", "ha_nina", "poll_interval_s"], "value": 30, "targets": ["ha_nina"] },
+  { "field": "ha_nina.diag", "path": ["services", "ha_nina", "diagnostic_poll_multiplier"], "value": 5, "targets": ["ha_nina"] },
   { "field": "ha_nina.timeout", "path": ["services", "ha_nina", "http_timeout_s"], "value": 3, "targets": [] }
 ]

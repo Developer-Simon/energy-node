@@ -1111,3 +1111,148 @@ test('barSource() names the measuring state for a rate change and hides outside 
   made.page.activeSettingsPage = 'backup';
   assert.equal(made.page.barSource().hidden, true);
 });
+
+// A Home Assistant port row: restart true, its values in seconds, up to 6 h.
+const PORT_ROW = { id: 'ha_nordpool', current: 3600, steps: [900, 1800, 3600, 7200], floor: 60, max: 21600, round_s: 0, cost_pct: 0, right: 'system_actions', editable: true, follows: '', source: false, balance: false, restart: true, title: { de: 'Nord Pool Preis', en: 'Nord Pool price' } };
+
+test('rateText() shows a port in minutes and hours, a service in seconds', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  assert.equal(made.page.rateText(PORT_ROW, 3600), '1 h');
+  assert.equal(made.page.rateText(PORT_ROW, 5400), '1 h 30 min');
+  assert.equal(made.page.rateText(PORT_ROW, 300), '5 min');
+  assert.equal(made.page.rateText(SHELLY_ROW, 20), '20,0 s', 'a service keeps the seconds text of today');
+});
+
+test('customInput() reads a port value in minutes and saves it in seconds', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  made.page.customInput('ha_nordpool', '90');
+  assert.equal(made.page.sel.ha_nordpool, 5400);
+  assert.equal(made.page.customProblem('ha_nordpool'), null);
+});
+
+test('customProblem() flags a port value over its max with the max in hours', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  made.page.customInput('ha_nordpool', '400');
+  assert.equal(made.page.sel.ha_nordpool, 3600, 'an over-max value is not taken over');
+  const problem = made.page.customProblem('ha_nordpool');
+  assert.equal(problem.tone, 'bad');
+  assert.equal(problem.text, 'Höchstens 6 h');
+});
+
+test('notes() says the port restarts once a different step is picked, not before', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  const restartNote = 'Startet den Port neu';
+  assert.equal(made.page.notes('ha_nordpool').some((note) => note.text === restartNote), false);
+  made.page.pick('ha_nordpool', 1800);
+  assert.equal(made.page.notes('ha_nordpool').some((note) => note.text === restartNote), true);
+});
+
+test('rowLabel() takes the title in the page language, the English one otherwise', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  assert.equal(made.page.rowLabel('ha_nordpool'), 'Nord Pool Preis');
+  assert.equal(made.page.rowLabel('shelly'), de['performance.js.row.shelly']);
+});
+
+test('barChanges() words a port change in minutes and hours', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  made.page.pick('ha_nordpool', 5400);
+  const change = made.page.barSource().changes.find((entry) => entry.key === 'rate:ha_nordpool');
+  assert.equal(change.from, '1 h');
+  assert.equal(change.to, '1 h 30 min');
+  assert.equal(change.label, 'Nord Pool Preis');
+});
+
+// A second port for the undo tests, the first one stays as PORT_ROW.
+const PORT2_ROW = { ...PORT_ROW, id: 'ha_tariff', current: 1800, title: { de: 'Tarif', en: 'Tariff' } };
+const RESTART_URL = '/api/v1/system/services/restart';
+const SESSION_ROUTE = { '/api/v1/auth/session': reply(200, { csrf_token: 'tok' }) };
+const restartServices = (calls) => calls.filter((call) => call.url === RESTART_URL).map((call) => JSON.parse(call.body).service);
+
+test('apply() restarts a changed port once after the save and no service row', async () => {
+  const calls = [];
+  const { fetchImpl } = router({
+    '/api/v1/performance': reply(200, performanceBody({ measured_s: 21600, rows: [SHELLY_ROW, PORT_ROW] })),
+    'POST /api/v1/performance/apply': reply(200, {}),
+    [`POST ${RESTART_URL}`]: reply(200, {}),
+    ...SESSION_ROUTE,
+  }, calls);
+  const made = createPerformancePage({ fetchImpl });
+  await made.page.load();
+  made.page.pick('ha_nordpool', 1800);
+  made.page.pick('shelly', 10);
+  await made.page.apply();
+  assert.deepEqual(restartServices(calls), ['ha_nordpool']);
+  const restart = calls.find((call) => call.url === RESTART_URL);
+  assert.equal(restart.method, 'POST');
+  assert.equal(restart.headers['X-CSRF-Token'], 'tok');
+  const urls = calls.map((call) => call.url);
+  assert.ok(urls.indexOf('/api/v1/performance/apply') < urls.indexOf(RESTART_URL), 'the restart comes after the apply');
+});
+
+test('apply() with a failed port restart warns with the port name and still reloads', async () => {
+  const calls = [];
+  const { fetchImpl } = router({
+    '/api/v1/performance': reply(200, performanceBody({ measured_s: 21600, rows: [SHELLY_ROW, PORT_ROW] })),
+    'POST /api/v1/performance/apply': reply(200, {}),
+    [`POST ${RESTART_URL}`]: reply(500, { message: 'boom' }),
+    ...SESSION_ROUTE,
+  }, calls);
+  const made = createPerformancePage({ fetchImpl });
+  await made.page.load();
+  made.page.pick('ha_nordpool', 1800);
+  await made.page.apply();
+  const warnings = made.stores.toasts.items.filter((item) => item.severity === 'warning');
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].message, 'Gespeichert, aber nicht neu gestartet: Nord Pool Preis. Der Neustart steht unter System aus.');
+  assert.equal(made.stores.toasts.items.filter((item) => item.severity === 'critical').length, 0);
+  assert.equal(calls.filter((call) => call.url === '/api/v1/performance').length, 2, 'load() runs again');
+});
+
+// A page with a change of two ports and a service, and the given rollback answer.
+async function portChangePage(rollback) {
+  const calls = [];
+  const change = {
+    ...CHANGE,
+    state: 'bad',
+    measured_pct: 42,
+    before: { shelly: 20, ha_nordpool: 3600, ha_tariff: 1800 },
+    after: { shelly: 5, ha_nordpool: 1800, ha_tariff: 900 },
+  };
+  const { fetchImpl } = router({
+    '/api/v1/performance': reply(200, performanceBody({ measured_s: 21600, rows: [SHELLY_ROW, PORT_ROW, PORT2_ROW], change })),
+    'POST /api/v1/performance/rollback': rollback,
+    [`POST ${RESTART_URL}`]: reply(200, {}),
+    ...SESSION_ROUTE,
+  }, calls);
+  const made = createPerformancePage({ fetchImpl });
+  await made.page.load();
+  return { ...made, calls };
+}
+
+test('tryUndo() restarts every port it took back, never the service row', async () => {
+  const { page, calls } = await portChangePage(reply(200, { change: null, left_unchanged: [] }));
+  await page.tryUndo();
+  assert.deepEqual(restartServices(calls), ['ha_nordpool', 'ha_tariff']);
+});
+
+test('undoRest() restarts only the ports it reverted, not those left unchanged', async () => {
+  const { page, calls } = await portChangePage(reply(200, { change: null, left_unchanged: ['ha_nordpool'] }));
+  await page.undoRest();
+  assert.deepEqual(restartServices(calls), ['ha_tariff']);
+});
+
+test('even() leaves the port rows as they are, also a port set above the budget', async () => {
+  const made = await loadedPage({ measured_s: 21600, rows: [SHELLY_ROW, TICK_ROW, PORT_ROW] });
+  made.page.sel.ha_nordpool = 21600;
+  made.page.even();
+  assert.equal(made.page.sel.ha_nordpool, 21600);
+  assert.notEqual(made.page.sel.shelly, undefined, 'the service rows are still spread');
+});
+
+test('customProblem() of a port names minutes for a wrong value, a service keeps seconds', async () => {
+  const made = await loadedPage({ measured_s: 21600, rows: [SHELLY_ROW, PORT_ROW] });
+  made.page.customInput('ha_nordpool', 'abc');
+  assert.equal(made.page.customProblem('ha_nordpool').text, 'Bitte eine Zahl in Minuten eingeben.');
+  made.page.customInput('shelly', 'abc');
+  assert.equal(made.page.customProblem('shelly').text, 'Bitte eine Zahl in Sekunden eingeben.');
+});

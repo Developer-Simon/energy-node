@@ -61,6 +61,8 @@ class HomeAssistant:
     data: dict[str, Any] = field(default_factory=dict)
     config_entries: Any = None  # set by runtime.ConfigEntries
     bus: EventBus = field(default_factory=EventBus)
+    # PollingPolicy of the port (ha/polling.py) or None for the code rates.
+    polling: Any = None
 
     async def async_add_executor_job(self, target: Callable, *args):
         return await self.loop.run_in_executor(None, functools.partial(target, *args))

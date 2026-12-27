@@ -156,10 +156,14 @@ func (a *Agent) ServiceWindow(id string) time.Duration {
 }
 
 func (a *Agent) serviceWindow(id string) time.Duration {
-	p := a.live.poll[id]
-	window := p.PollIntervalS * p.DiagnosticPollMultiplier
-	if window <= 0 {
-		window = 60
+	// HA ports publish settings/status every 30 s whatever their rate is.
+	window := 60.0
+	if !strings.HasPrefix(id, "ha_") {
+		p := a.live.poll[id]
+		window = p.PollIntervalS * p.DiagnosticPollMultiplier
+		if window <= 0 {
+			window = 60
+		}
 	}
 	window += livenessSlackSeconds
 	return time.Duration(window * float64(time.Second))

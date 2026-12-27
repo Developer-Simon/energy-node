@@ -189,6 +189,8 @@
   const OWN_ORDER = ['shelly', 'apsystems', 'trucki', 'tuya', 'battery_soc', 'automation'];
   const COMPANION_PORT = 8081;
   const isHa = (id) => id.startsWith('ha_');
+  const PORT_STEPS = [60, 300, 900, 1800, 3600, 7200, 10800];
+  const PORT_FACTORS = [...FACTORS, 120, 288];
 
   // The services that the page lists, without deselected ones. Own services
   // come in OWN_ORDER, then the HA ports by id, node last. Poll floors come
@@ -203,8 +205,9 @@
     const list = [...own, ...ha].map((id) => {
       const s = config.services[id];
       const fields = [];
-      const takt = s.poll_interval_s !== undefined ? { key: `${id}.poll`, kind: 'step', steps: STEPS.filter((n) => n >= floor(id)) } : null;
-      if (s.diagnostic_poll_multiplier !== undefined) fields.push({ key: `${id}.diag`, kind: 'step', steps: FACTORS });
+      const port = isHa(id);
+      const takt = s.poll_interval_s !== undefined ? { key: `${id}.poll`, kind: 'step', steps: (port ? PORT_STEPS : STEPS).filter((n) => n >= floor(id)) } : null;
+      if (s.diagnostic_poll_multiplier !== undefined) fields.push({ key: `${id}.diag`, kind: 'step', steps: port ? PORT_FACTORS : FACTORS });
       if (s.http_timeout_s !== undefined) fields.push({ key: `${id}.timeout`, kind: 'step', steps: TIMEOUT_STEPS });
       if (id === 'battery_soc') fields.push({ key: 'battery_soc.save', kind: 'step', steps: SAVE_STEPS });
       if (id === 'shelly') {
@@ -262,6 +265,7 @@
     const restartOf = (key) => {
       if (key === 'system.timezone') return ['dashboard', ...(serviceIds || [])];
       if (key.startsWith('dashboard.')) return ['dashboard'];
+      if (/^ha_.+\.(poll|diag)$/.test(key)) return known(serviceOf(key)) ? [serviceOf(key)] : [];
       if (key === 'logging.level') return (serviceIds || []).filter(isHa);
       if (key.startsWith('shelly.webhook')) return known('shelly') ? ['shelly'] : [];
       return [];

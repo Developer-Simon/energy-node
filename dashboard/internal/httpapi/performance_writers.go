@@ -91,24 +91,11 @@ func saveSystemConfig(ctx context.Context, deps systemConfigDeps, body []byte) (
 	return systemConfigResult{Restart: restart, Reloaded: reloaded}, nil
 }
 
-// applyMaxS ist die längste Abfrageperiode, die eine Übernahme annimmt.
-const applyMaxS = 3600
-
 // applyTargetMinPct und applyTargetMaxPct begrenzen das Ziel in Prozent.
 const (
 	applyTargetMinPct = 20
 	applyTargetMaxPct = 95
 )
-
-// applyServiceRows listet die Zeilen, deren Periode in
-// services.<id>.poll_interval_s steht.
-var applyServiceRows = []performance.RowID{
-	performance.RowShelly,
-	performance.RowTrucki,
-	performance.RowBatterySoc,
-	performance.RowApsystems,
-	performance.RowTuya,
-}
 
 // ApplyRequest ist der Körper der Übernahme: das Ziel in Prozent und die
 // gewünschten Abfrageperioden je Zeile.
@@ -184,8 +171,8 @@ func (w *rateWriter) Apply(ctx context.Context, req ApplyRequest, rows []perform
 		if !soft && value < row.Floor {
 			return ApplyResponse{}, &saveError{Status: http.StatusBadRequest, Code: "below_floor", Err: fmt.Errorf("Zeile %q: %v unter der Untergrenze %v", id, value, row.Floor)}
 		}
-		if value > applyMaxS {
-			return ApplyResponse{}, &saveError{Status: http.StatusBadRequest, Code: "too_slow", Err: fmt.Errorf("Zeile %q: %v über %d", id, value, applyMaxS)}
+		if value > row.Max {
+			return ApplyResponse{}, &saveError{Status: http.StatusBadRequest, Code: "too_slow", Err: fmt.Errorf("Zeile %q: %v über %v", id, value, row.Max)}
 		}
 		if value == row.Current {
 			continue
@@ -256,11 +243,14 @@ func (w *rateWriter) Apply(ctx context.Context, req ApplyRequest, rows []perform
 
 	// Schritt 3: config.json (Knotenabfrage und Dienste).
 	nodeNew, nodeChanged := changes[performance.RowNode]
+	// Jede Zeile außer den Takten und dem Knoten ist ein Dienst oder ein Port.
 	serviceNew := map[performance.RowID]float64{}
-	for _, id := range applyServiceRows {
-		if value, ok := changes[id]; ok {
-			serviceNew[id] = value
+	for id, value := range changes {
+		switch id {
+		case performance.RowLiveUpdate, performance.RowTick, performance.RowRegulator, performance.RowNode:
+			continue
 		}
+		serviceNew[id] = value
 	}
 	if nodeChanged || len(serviceNew) > 0 {
 		oldRaw, err := os.ReadFile(w.SystemPath)

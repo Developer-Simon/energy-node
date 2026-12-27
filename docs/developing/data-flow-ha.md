@@ -211,3 +211,16 @@ itself as a guest.
 The panel cookie lives only in Home Assistant's memory, so after a restart of
 Home Assistant the page fetches a new one. The page renews it every 30 minutes
 while it is open.
+
+## 15. Polling rates of Home Assistant ports
+
+Each Home Assistant port polls its source at the interval `poll_interval_s` of
+`services.ha_<domain>` in `config.json`. Entities that the manifest lists under
+the diagnostic polling run at the diagnostic rate, which is the interval times
+`diagnostic_poll_multiplier`. The port never polls faster than `poll_floor_s`
+of its manifest. Both values are described in
+[configuration](../operating/configuration.md#reload-versus-restart).
+
+The MQTT discovery of an entity polled at the diagnostic rate carries
+`"energy_node_cadence": "diagnostic"`. Entities at the normal rate carry no
+such key.

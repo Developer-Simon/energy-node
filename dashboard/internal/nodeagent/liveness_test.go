@@ -183,3 +183,23 @@ func TestServiceStatusReceivedAtIsSetOnSettingsStatus(t *testing.T) {
 		t.Fatalf("ReceivedAt = %v, erwartet zwischen %v und %v", got, before, after)
 	}
 }
+
+func TestServiceWindowHAPortIsTwoMinutes(t *testing.T) {
+	now := time.Unix(10_000, 0)
+	a := New(Options{NodeID: "energy_node"})
+	a.SetServiceCatalog([]string{"ha_nina"}, map[string]appconfig.ServicePoll{
+		"ha_nina": {PollIntervalS: 3600, DiagnosticPollMultiplier: 12}, // Fenster haette 43200 + 60 sein sollen
+	})
+	if got := a.ServiceWindow("ha_nina"); got != 120*time.Second {
+		t.Fatalf("ha_nina window = %v, want 120s", got)
+	}
+	a.ObserveLiveness("outstation/ha_nina/status/online", []byte("1"))
+	a.ObserveLiveness("outstation/ha_nina/settings/status", []byte(`{"last_update":9879}`)) // 121s alt
+	if got := a.ServiceLiveness(now)[0]; got.State != "configured" {
+		t.Fatalf("ha_nina 121s alt = %s, want configured", got.State)
+	}
+	a.ObserveLiveness("outstation/ha_nina/settings/status", []byte(`{"last_update":9881}`)) // 119s alt
+	if got := a.ServiceLiveness(now)[0]; got.State != "active" {
+		t.Fatalf("ha_nina 119s alt = %s, want active", got.State)
+	}
+}
