@@ -1,6 +1,7 @@
 {
   "de": {
-    "*": "Meldungen der Automationen erscheinen im Add-on direkt in Home Assistant"
+    "*": "Meldungen der Automationen erscheinen im Add-on direkt in Home Assistant",
+    "ha-energy-node-companion": "Meldungen nennen Energy Node neben Regel und Uhrzeit"
   },
   "en": {
     "*": "Show automation notifications of the add-on in Home Assistant"

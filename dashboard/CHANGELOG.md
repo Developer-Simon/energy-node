@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.7-pre.31 (2026-12-07)
+## v0.12.7-pre.32 (2026-12-07)
 
 ### Features
 
@@ -25,14 +25,21 @@
 - **automation:** switch Home Assistant devices from rules (#367) (79d9bf2)
 - **dashboard:** switch the add-on from MQTT to Home Assistant (#368) (8830b94)
 - **dashboard:** fill history and statistics from Home Assistant in the add-on (#369) (c792cc7)
+- **dashboard:** change the polling rate of Home Assistant ports (#371) (55bcf25)
+- **dashboard:** report each new Home Assistant connection (8bf8248)
+- **dashboard:** deliver automation notifications to Home Assistant (5542233)
+- **dashboard:** send add-on notifications directly to Home Assistant (80084be)
+- **dashboard:** forward automation notifications in the add-on (501edd3)
+- **dashboard:** show the forward switches only when Home Assistant is reachable (600bf4e)
+- **dashboard:** name Energy Node in the footer of notifications (b60ca94)
+- **dashboard:** show automation notifications of the add-on in Home Assistant (#370)
+- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **config:** accept polling rates for Home Assistant ports (1073f24)
 - **dashboard:** restart a port when its polling rate changes (cc70bed)
 - **dashboard:** add port rows to the performance model (a2a3479)
 - **dashboard:** list Home Assistant ports on the performance page (17ff38d)
 - **dashboard:** show port rows on the performance page (ac6941f)
 - **dashboard:** change the polling rate of ports on the performance page (da8b048)
-- **dashboard:** change the polling rate of Home Assistant ports (#371)
-- **learning:** Slow learning methods no longer block the others, and the round time can be raised (#343) (4946935)
 - **dashboard:** read history and statistics from Home Assistant (c787a06)
 - **dashboard:** bucket past Home Assistant values (c4a1e6b)
 - **dashboard:** derive energy roles from past Home Assistant values (b01cb7a)
@@ -179,11 +186,12 @@
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
 - **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
-- **dashboard:** take the unit of a port from its manifest only (5e79518)
+- **dashboard:** drop expired notifications between retries (6e56857)
 - **dashboard:** skip temp files when backing up or moving data (#356) (4d8a520)
 - **dashboard:** write the ignore list once per connect (#347) (7a5ff9f)
 - **dashboard:** show at most one decimal for the message rate (#339) (4a1440a)
 - **dashboard:** show forecast progress from the first day (#327) (a31db75)
+- **dashboard:** take the unit of a port from its manifest only (5e79518)
 - **dashboard:** cover device grouping in the history view fingerprint (9a26e97)
 - **dashboard:** keep backfill runs from overlapping (fc334fa)
 - **dashboard:** announce an in-process exchange peer exactly once (a0480b8)
@@ -298,6 +306,8 @@
 
 ### Tests
 
+- **dashboard:** record notifications and events in the fake Home Assistant (c58f211)
+- **smoke:** check notifications in Home Assistant (ae7768e)
 - **smoke:** check the port rate row and restart in the demo setup (a8ca7f0)
 - **dashboard:** let the fake Home Assistant answer history and statistics (1c11b45)
 - **dashboard:** keep a real state change at the history slice boundary (80158fa)
@@ -343,6 +353,9 @@
 
 ### Chores
 
+- **dashboard:** bump the cache mark of automations-view.js (ae25a15)
+- **dashboard:** mark the add-on notification switch as a tour target (1fa5754)
+- **dashboard:** update the cache-bust history after the rebase (ba5945f)
 - **dashboard:** bump the asset marks of the changed scripts (352fef1)
 - **dashboard:** bump the settings page cache mark (3ee1363)
 - **webui:** bump the cache marks of the switch assets (9c18795)
