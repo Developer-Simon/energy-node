@@ -91,7 +91,7 @@ commands and regulators:
   A regulator never runs faster than the tick interval.
 - **Forward to Home Assistant** (`ha_forward_enabled`, on by default) sends
   notifications of rules and scenarios to Home Assistant through the paired
-  Energy Node Companion.
+  Energy Node Companion, or directly from the add-on.
 - **Minimum severity** (`ha_forward_min_severity`, default `info`) holds
   back notifications below this level. It is shown while forwarding is on.
 

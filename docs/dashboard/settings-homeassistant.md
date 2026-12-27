@@ -65,7 +65,9 @@ The last part of the card lists what depends on the connection:
   them. The link opens the page
   [Learning features](settings-learning.md).
 - **Automations** forward notifications to Home Assistant. The link opens the
-  automations. This row appears only when you may use automations.
+  automations. This row appears only when you may use automations, and only with
+  the paired Companion or with Home Assistant as the device source. With the MQTT
+  source on the add-on it is missing.
 
 Without pairing, these options stay greyed out.
 

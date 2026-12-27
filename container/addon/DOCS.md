@@ -31,6 +31,33 @@ The counters come from the energy dashboard in Home Assistant. Set up the energy
 
 The first fill runs in the background after the start. It can take a while and adds some load to Home Assistant until it is done.
 
+## Notifications
+
+Rules and scenarios that send a notification show up in the notifications of Home Assistant. Each rule or scenario has its own entry in the bell. When it fires again while the entry is still there, the title gets a counter such as `(2×)` and the text shows the newest message. After you dismiss the entry, counting starts again.
+
+The same notification is also sent as the event `energy_node_notification`, so your own Home Assistant automations can react to it. You do not need the Energy Node companion for this, as long as Home Assistant is the device source.
+
+If Home Assistant cannot be reached, the add-on keeps up to 20 notifications for one hour and sends them once the connection is back. A restart of the add-on drops them.
+
+Whether notifications are sent, and the lowest severity that is sent, is set in the settings of the automations in the dashboard.
+
+To pass a notification on to your phone, add a Home Assistant automation that uses the event:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: energy_node_notification
+    event_data:
+      severity: critical
+actions:
+  - action: notify.mobile_app_<device>
+    data:
+      title: "{{ trigger.event.data.title }}"
+      message: "{{ trigger.event.data.message }}"
+```
+
+Replace `<device>` with the name of your phone in Home Assistant.
+
 ## Switching from MQTT to Home Assistant
 
 Installations that still read the devices over MQTT get an offer to switch to Home Assistant. The offer is on the Home Assistant page in Settings. Installations that already read from Home Assistant do not see it. If the Mosquitto add-on is missing, the page says so, because no devices arrive without a broker.

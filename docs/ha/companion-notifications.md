@@ -48,3 +48,10 @@ actions:
 ```
 
 Replace `<device>` with the name of your phone in Home Assistant.
+
+## Without the Companion
+
+The add-on with Home Assistant as device source sends the same notifications
+and the same event `energy_node_notification` directly, without the Companion.
+It does not create the event entity or the option to switch off the persistent
+notifications, so those exist only with the Companion.
