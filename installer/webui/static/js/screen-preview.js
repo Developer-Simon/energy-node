@@ -430,6 +430,7 @@
               ha_ports_expert: entry.ha_ports_expert || [],
               ha_ports_expert_devices: entry.ha_ports_expert_devices || {},
               ha_ports_expert_sources: entry.ha_ports_expert_sources || {},
+              ha_ports_expert_polling: entry.ha_ports_expert_polling || {},
             });
           } catch (err) {
             this.shell.fail(err);

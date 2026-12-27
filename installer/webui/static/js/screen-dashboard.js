@@ -229,6 +229,7 @@
             ha_ports_expert: input.expertPorts || [],
             ha_ports_expert_devices: input.expertDevices || {},
             ha_ports_expert_sources: input.expertSources || {},
+            ha_ports_expert_polling: input.expertPolling || {},
           });
           var response = await window.Api.post('/api/run', {
             mode: 'install',
