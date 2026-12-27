@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 
 from energy_node_common.ha.polling import build_policy
@@ -46,9 +48,16 @@ def test_whole_numbers_stay_int():
 
 
 @pytest.mark.parametrize("bad", [{}, {"polling": None}, {"polling": {"interval": 5}},
-                                 {"polling": {"interval": {"default_s": 300, "targets": ["entity:x"]}}}])
+                                 {"poll_floor_s": 60, "polling": {"interval": {"default_s": 300, "targets": ["entity:x"]}}}])
 def test_missing_or_broken_block_gives_no_policy(bad):
     assert build_policy(bad, 120, None) is None
+
+
+def test_invalid_target_logs_a_warning(caplog):
+    bad = {"poll_floor_s": 60, "polling": {"interval": {"default_s": 300, "targets": ["entity:x"]}}}
+    with caplog.at_level(logging.WARNING, logger="energy_node_common.ha.polling"):
+        assert build_policy(bad, 120, None) is None
+    assert any(r.levelno == logging.WARNING and "entity:x" in r.getMessage() for r in caplog.records)
 
 
 def test_missed_targets():
