@@ -597,3 +597,118 @@ def test_version_accepts_the_local_part_of_hacs_ports():
     assert ha_ports.Version("0.0.0+hacs.e91f107ee03b")
     with pytest.raises(ha_ports.InvalidVersion):
         ha_ports.Version("0.0.0+hacs;rm")
+
+
+# --- Vorgaben der Abrufraten in services.ha_<domain> (config --manifests) ----
+
+POLLING_BOTH = {
+    "poll_floor_s": 60,
+    "polling": {
+        "interval": {"default_s": 300, "targets": ["coordinator:*"]},
+        "diagnostic": {"default_multiplier": 12, "targets": ["coordinator:*"]},
+    },
+}
+POLLING_INTERVAL_ONLY = {
+    "poll_floor_s": 60,
+    "polling": {"interval": {"default_s": 300, "targets": ["coordinator:*"]}},
+}
+
+
+def polling_setup(tmp_path, services, manifests, domains=("demo",)):
+    """manifests: Dict domain -> Manifest. Liefert (src, dst, manifests_dir)."""
+    manifests_dir = tmp_path / "manifests"
+    manifests_dir.mkdir(exist_ok=True)
+    for domain, manifest in manifests.items():
+        write_json(manifests_dir / f"ha_{domain}.json", {"domain": domain, **manifest})
+    src = write_json(tmp_path / "config.json", {"services": services})
+    dst = tmp_path / "out.json"
+    return src, dst, manifests_dir
+
+
+def run_config_manifests(src, dst, manifests_dir, domains):
+    return ha_ports.main(["config", "--manifests", str(manifests_dir), str(src), str(dst), *domains])
+
+
+def read_services(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))["services"]
+
+
+def test_config_both_blocks_add_both_defaults(tmp_path, capsys):
+    src, dst, mdir = polling_setup(tmp_path, {}, {"demo": POLLING_BOTH})
+    assert run_config_manifests(src, dst, mdir, ["demo"]) == 0
+    assert read_services(dst)["ha_demo"] == {
+        "service_id": "ha_demo", "poll_interval_s": 300, "diagnostic_poll_multiplier": 12}
+    assert capsys.readouterr().out.splitlines() == ["demo"]
+
+
+def test_config_interval_only_adds_interval_and_drops_multiplier(tmp_path, capsys):
+    services = {"ha_demo": {"service_id": "ha_demo", "diagnostic_poll_multiplier": 5}}
+    src, dst, mdir = polling_setup(tmp_path, services, {"demo": POLLING_INTERVAL_ONLY})
+    assert run_config_manifests(src, dst, mdir, ["demo"]) == 0
+    section = read_services(dst)["ha_demo"]
+    assert section == {"service_id": "ha_demo", "poll_interval_s": 300}
+    assert capsys.readouterr().out.splitlines() == ["demo"]
+
+
+def test_config_without_polling_drops_both_fields(tmp_path, capsys):
+    services = {"ha_demo": {"service_id": "ha_demo", "poll_interval_s": 600,
+                            "diagnostic_poll_multiplier": 3}}
+    src, dst, mdir = polling_setup(tmp_path, services, {"demo": {"domain": "demo"}})
+    assert run_config_manifests(src, dst, mdir, ["demo"]) == 0
+    assert read_services(dst)["ha_demo"] == {"service_id": "ha_demo"}
+    assert capsys.readouterr().out.splitlines() == ["demo"]
+
+
+def test_config_keeps_user_value_when_default_differs(tmp_path, capsys):
+    services = {"ha_demo": {"service_id": "ha_demo", "poll_interval_s": 1800}}
+    src, dst, mdir = polling_setup(tmp_path, services, {"demo": POLLING_BOTH})
+    assert run_config_manifests(src, dst, mdir, ["demo"]) == 0
+    section = read_services(dst)["ha_demo"]
+    assert section["poll_interval_s"] == 1800
+    assert section["diagnostic_poll_multiplier"] == 12
+    assert capsys.readouterr().out.splitlines() == ["demo"]
+
+
+def test_config_user_values_with_matching_defaults_report_nothing(tmp_path, capsys):
+    services = {"ha_demo": {"service_id": "ha_demo", "poll_interval_s": 1800,
+                            "diagnostic_poll_multiplier": 6}}
+    src, dst, mdir = polling_setup(tmp_path, services, {"demo": POLLING_BOTH})
+    assert run_config_manifests(src, dst, mdir, ["demo"]) == 0
+    assert read_services(dst)["ha_demo"]["poll_interval_s"] == 1800
+    assert read_services(dst)["ha_demo"]["diagnostic_poll_multiplier"] == 6
+    assert capsys.readouterr().out == ""
+
+
+def test_config_unchanged_section_is_not_reported(tmp_path, capsys):
+    services = {
+        "ha_demo": {"service_id": "ha_demo", "poll_interval_s": 300,
+                    "diagnostic_poll_multiplier": 12},
+        "ha_other": {"service_id": "ha_other"},
+    }
+    manifests = {"demo": POLLING_BOTH, "other": POLLING_BOTH}
+    src, dst, mdir = polling_setup(tmp_path, services, manifests)
+    assert run_config_manifests(src, dst, mdir, ["demo", "other"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["other"]
+
+
+def test_config_second_run_reports_nothing(tmp_path, capsys):
+    src, dst, mdir = polling_setup(tmp_path, {}, {"demo": POLLING_BOTH})
+    assert run_config_manifests(src, dst, mdir, ["demo"]) == 0
+    capsys.readouterr()
+    assert run_config_manifests(dst, dst, mdir, ["demo"]) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_config_reports_sorted_domains(tmp_path, capsys):
+    src, dst, mdir = polling_setup(
+        tmp_path, {}, {"zeta": POLLING_BOTH, "alpha": POLLING_BOTH})
+    assert run_config_manifests(src, dst, mdir, ["zeta", "alpha"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["alpha", "zeta"]
+
+
+def test_config_without_manifests_keeps_old_output(tmp_path, capsys):
+    src = write_json(tmp_path / "config.json", {"services": {"ha_demo": {"service_id": "ha_demo"}}})
+    dst = tmp_path / "out.json"
+    assert ha_ports.main(["config", str(src), str(dst), "demo"]) == 0
+    assert capsys.readouterr().out == ""
+    assert read_services(dst)["ha_demo"] == {"service_id": "ha_demo"}

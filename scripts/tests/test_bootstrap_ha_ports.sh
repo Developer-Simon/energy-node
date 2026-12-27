@@ -576,4 +576,77 @@ grep '^pip install' "$PIP_LOG" | grep -q -- '--target' \
 grep -Fxq 'systemctl enable energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
   || fail "Wechsel HACS zu Kern: Kern-Unit nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
 
+# --- Abrufraten: Vorgaben aus dem Manifest landen in services.ha_demo ------------
+# set_polling <polling-json|null>: Katalog mit neuem Manifest, neu signiert.
+set_polling() {
+  python3 - "$ports/catalog.json" "$1" <<'PY'
+import json, sys
+path, polling = sys.argv[1], json.loads(sys.argv[2])
+cat = json.load(open(path, encoding="utf-8"))
+manifest = {"domain": "demo"}
+if polling is not None:
+    manifest.update({"poll_floor_s": 60, "polling": polling})
+cat["ports"][0]["manifest"] = manifest
+open(path, "w", encoding="utf-8").write(json.dumps(cat, indent=2))
+PY
+  openssl pkeyutl -sign -inkey "$tmp/sign.key" -rawin \
+    -in "$ports/catalog.json" -out "$ports/catalog.json.sig"
+}
+read_section() {
+  python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))["services"]["ha_demo"]))' \
+    "$root/etc/energy-node/config.json"
+}
+rates_5min='{"interval": {"default_s": 300, "targets": ["coordinator:*"]}, "diagnostic": {"default_multiplier": 12, "targets": ["coordinator:*"]}}'
+rates_10min='{"interval": {"default_s": 600, "targets": ["coordinator:*"]}, "diagnostic": {"default_multiplier": 12, "targets": ["coordinator:*"]}}'
+
+# Vorbereitung: Port abwaehlen, dann mit Raten wieder waehlen. Den Expertenordner
+# aus dem HACS-Szenario weg, sonst gilt demo im Stand als Expertenport.
+rm -rf "$ports/expert/demo"
+select_ports '[]'
+reset_logs
+run
+[ "$rc" = 0 ] || fail "Raten: Abwahl Vorbereitung: Exit $rc" "$out"
+set_polling "$rates_5min"
+select_ports '["demo"]'
+reset_logs
+run
+[ "$rc" = 0 ] || fail "Raten: Erstinstallation: Exit $rc" "$out"
+[ "$(read_section)" = '{"service_id": "ha_demo", "poll_interval_s": 300, "diagnostic_poll_multiplier": 12}' ] \
+  || fail "Raten: Vorgaben nicht in config.json" "$(read_section)"
+grep -Fxq "$dashboard_restart" "$SYSTEMCTL_LOG" \
+  || fail "Raten: Dashboard nach Erstinstallation nicht neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+
+# neue Rate im Manifest, gleiches Wheel: Port startet neu, Wheel bleibt
+set_polling "$rates_10min"
+reset_logs
+run
+[ "$rc" = 0 ] || fail "Raten: neue Rate: Exit $rc" "$out"
+grep -q '^pip install' "$PIP_LOG" && fail "Raten: neue Rate hat das Wheel neu installiert" "$(cat "$PIP_LOG")"
+grep -Fxq 'systemctl restart energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
+  || fail "Raten: neue Rate: Port nicht neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+grep -Fxq "$dashboard_restart" "$SYSTEMCTL_LOG" \
+  || fail "Raten: neue Rate: Dashboard nicht neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+# Der Nutzerwert bleibt, nur fehlende Felder bekommen die Vorgabe.
+grep -Fq '"poll_interval_s": 300' <<<"$(read_section)" \
+  || fail "Raten: vorhandener Wert ueberschrieben" "$(read_section)"
+
+# gleiche Rate noch einmal: kein Neustart, kein Dashboard-Neustart
+reset_logs
+run
+[ "$rc" = 0 ] || fail "Raten: unveraendert: Exit $rc" "$out"
+grep -q '^systemctl restart' "$SYSTEMCTL_LOG" && fail "Raten: unveraenderte Rate hat neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+grep -Fxq "$dashboard_restart" "$SYSTEMCTL_LOG" \
+  && fail "Raten: unveraenderte Rate hat das Dashboard neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+
+# Manifest ohne polling: beide Felder fliegen aus dem Abschnitt, Port startet neu
+set_polling null
+reset_logs
+run
+[ "$rc" = 0 ] || fail "Raten: ohne polling: Exit $rc" "$out"
+[ "$(read_section)" = '{"service_id": "ha_demo"}' ] || fail "Raten: Felder nicht entfernt" "$(read_section)"
+grep -Fxq 'systemctl restart energy-node-ha@demo.service' "$SYSTEMCTL_LOG" \
+  || fail "Raten: ohne polling: Port nicht neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+grep -Fxq "$dashboard_restart" "$SYSTEMCTL_LOG" \
+  || fail "Raten: ohne polling: Dashboard nicht neu gestartet" "$(cat "$SYSTEMCTL_LOG")"
+
 echo "OK: $(basename "$0")"
