@@ -285,17 +285,23 @@ env_write_config() {
   if [[ "${JOURNAL:-0}" == "1" ]]; then
     journal_helper="$FAKES/fake_journal_helper.py"
   fi
+  # PORT_MANIFESTS: das Manifest des kuratierten Ports liegt neben config.json (dort liest es das
+  # Dashboard fuer die Leistungsseite), config.json bekommt seinen Abfragetakt von 3600 s.
+  if [[ "${PORT_MANIFESTS:-0}" == "1" ]]; then
+    mkdir -p "$WORK/manifests" || return 1
+    cp "$FIXTURES/ha-ports/ha_forecast_solar.json" "$WORK/manifests/" || return 1
+  fi
   python3 - "$REPO_DIR/dashboard/internal/appconfig/energy-node.config.json" "$WORK/config.json" \
            "$HTTP_PORT" "$WORK/devices" "$WORK/data" "$MQTT_PORT" "$WORK/auth.pw" \
            "${SERVICES_OFF:-0}" "$WORK/tls.crt" "$WORK/tls.key" "${HTTPS:-0}" \
            "${JOURNAL:-0}" "$journal_helper" "${MQTT_USERNAME:-}" "$mqtt_password_file" \
-           "${EXCHANGE_MQTT_PORT:-}" "${DEVICE_SOURCE:-}" <<'PY' || return 1
+           "${EXCHANGE_MQTT_PORT:-}" "${DEVICE_SOURCE:-}" "${PORT_MANIFESTS:-0}" <<'PY' || return 1
 import json
 import sys
 
 (vorlage, ziel, http_port, devices_dir, data_dir, mqtt_port, admin_pw,
  services_off, tls_cert, tls_key, https, simulate_journal, journal_helper,
- mqtt_user, mqtt_pw_file, exchange_port, device_source) = sys.argv[1:18]
+ mqtt_user, mqtt_pw_file, exchange_port, device_source, port_manifests) = sys.argv[1:19]
 config = json.loads(open(vorlage, encoding="utf-8").read())
 config["mqtt"]["host"] = "127.0.0.1"
 config["mqtt"]["port"] = int(mqtt_port)
@@ -311,6 +317,8 @@ if exchange_port:
     }
 if device_source:
     config["device_source"] = device_source
+if port_manifests == "1":
+    config["services"]["ha_forecast_solar"] = {"service_id": "ha_forecast_solar", "poll_interval_s": 3600}
 config["paths"]["devices_dir"] = devices_dir
 config["paths"]["data_dir"] = data_dir
 config["dashboard"]["port"] = int(http_port)

@@ -9,8 +9,8 @@
 checks_journal() {
   # Service-Logs end-to-end, vom Endpunkt ueber sudo-Shim und Fake-Helper bis
   # zu den geparsten Zeilen.
-  check "Service-Logs: Einheiten-Auswahl nennt elf Dienste" \
-    "len(data['units']) == 11 and data['default_unit'] == 'dashboard'" \
+  check "Service-Logs: Einheiten-Auswahl nennt dreizehn Dienste" \
+    "len(data['units']) == 13 and data['default_unit'] == 'dashboard'" \
     "$BASE/api/v1/system/logs/units"
   check "Service-Logs: Dashboard liefert Zeilen mit Prioritaet und Einheit" \
     "len(data['entries']) > 100 and data['cursor'].startswith('s=') and all('priority' in e and e['unit'] for e in data['entries'])" \

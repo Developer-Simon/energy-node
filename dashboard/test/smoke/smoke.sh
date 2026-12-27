@@ -139,6 +139,7 @@ setze_grundstand() {
   MQTT_PASSWORD=""
   MQTT_BROKER_PASSWORD=""
   PERFORMANCE_FAKE=0
+  PORT_MANIFESTS=0
   FORM=""
   EXCHANGE_MQTT_PORT=""
   BROKER_CONTROL_PORT=""
@@ -284,6 +285,7 @@ konfiguriere_haupt() {
   UPDATES=1
   SERVICES_OFF=0
   PERFORMANCE_FAKE=1
+  PORT_MANIFESTS=1
 }
 
 konfiguriere_ohne_dienste() {
@@ -348,6 +350,9 @@ starte_und_pruefe() {
   env_prepare_devices || return 1
   env_prepare_storage || return 1
   env_write_config || return 1
+  if [[ "${PORT_MANIFESTS:-0}" == "1" ]]; then
+    env_seed_port_manifests || return 1
+  fi
   if [[ -n "$SEED_JSON" ]]; then
     printf '%s' "$SEED_JSON" > "$WORK/onboarding-seed.json" || return 1
   fi
