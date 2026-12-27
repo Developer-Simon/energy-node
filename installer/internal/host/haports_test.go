@@ -425,3 +425,174 @@ func TestStageHACSMatchingCommitStages(t *testing.T) {
 		t.Fatalf("nothing staged for nina: %v", got)
 	}
 }
+
+// pollingBlockForStage is a valid polling mapping of nina for the staging tests.
+const pollingBlockForStage = `{"interval": {"default_s": 300, "targets": ["coordinator:Live"]}}`
+
+// addManifestToBuild gives the port.json of a build fixture a manifest object,
+// the way the builder writes it.
+func addManifestToBuild(t *testing.T, outDir string) {
+	t.Helper()
+	path := filepath.Join(outDir, "port.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	fields["manifest"] = json.RawMessage(`{"name": "nina", "arch": "arm64"}`)
+	out, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkStagedPolling checks the staged port.json of a build: its manifest holds
+// want as polling (want "" means no polling field), the SHA256 in the file list
+// matches its content, and the port.json in buildDir is unchanged from before.
+func checkStagedPolling(t *testing.T, files []bundlesource.LocalPackage, buildDir string, before []byte, want string) {
+	t.Helper()
+	var staged *bundlesource.LocalPackage
+	for i := range files {
+		if files[i].Name == "port.json" {
+			staged = &files[i]
+		}
+	}
+	if staged == nil {
+		t.Fatalf("no port.json in the staged files")
+	}
+	content, err := os.ReadFile(staged.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(content)
+	if staged.SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("listed SHA256 %s does not match the staged content", staged.SHA256)
+	}
+	var port struct {
+		Manifest map[string]json.RawMessage `json:"manifest"`
+	}
+	if err := json.Unmarshal(content, &port); err != nil {
+		t.Fatal(err)
+	}
+	if port.Manifest["name"] == nil {
+		t.Fatalf("manifest lost its name: %s", content)
+	}
+	polling, has := port.Manifest["polling"]
+	if want == "" {
+		if has {
+			t.Fatalf("manifest.polling = %s, want no field", polling)
+		}
+	} else {
+		if !has {
+			t.Fatalf("manifest has no polling: %s", content)
+		}
+		if got, wantCanon := canonicalJSON(t, polling), canonicalJSON(t, json.RawMessage(want)); got != wantCanon {
+			t.Fatalf("manifest.polling = %s, want %s", got, wantCanon)
+		}
+	}
+	after, err := os.ReadFile(filepath.Join(buildDir, "port.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatalf("the build folder port.json changed:\n%s", after)
+	}
+}
+
+// canonicalJSON returns raw with sorted keys and no whitespace.
+func canonicalJSON(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+func TestStageExpertWritesPolling(t *testing.T) {
+	stub := stubHAPorts(t)
+	got := stagedExpert(t, stub)
+	cache := t.TempDir()
+	expertBuildFixture(t, cache, "ok")
+	outDir, _ := expert.BuildPaths(cache, "nina", "arm64")
+	addManifestToBuild(t, outDir)
+	before, err := os.ReadFile(filepath.Join(outDir, "port.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Host{cfg: Config{RemoteStateDir: "/s", Resolver: &bundlesource.Resolver{CacheDir: cache}}, manifest: haTestManifest("arm64", true), bundleDir: t.TempDir()}
+	sel := &selection.Selection{Steps: map[string]bool{"87": true}, HAPortsExpert: []string{"nina"},
+		ExpertDevices:        map[string]json.RawMessage{"nina": json.RawMessage(`[{"name": "Meter"}]`)},
+		HAPortsExpertPolling: map[string]json.RawMessage{"nina": json.RawMessage(pollingBlockForStage)}}
+
+	if err := h.stageHAPorts(context.Background(), &transport.Client{}, sel, &recordingSink{}); err != nil {
+		t.Fatalf("stageHAPorts: %v", err)
+	}
+	checkStagedPolling(t, got["/s/ha-ports/expert/nina"], outDir, before, pollingBlockForStage)
+}
+
+func TestStageHACSWritesPolling(t *testing.T) {
+	stub := stubHAPorts(t)
+	got := stagedExpert(t, stub)
+	cache := t.TempDir()
+	hacsBuildFixture(t, cache, hacsTestCommit)
+	outDir, _ := expert.HACSBuildPaths(cache, "nina", "arm64")
+	addManifestToBuild(t, outDir)
+	before, err := os.ReadFile(filepath.Join(outDir, "port.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Host{cfg: Config{RemoteStateDir: "/s", Resolver: &bundlesource.Resolver{CacheDir: cache}}, manifest: haTestManifest("arm64", true), bundleDir: t.TempDir()}
+	sel := &selection.Selection{Steps: map[string]bool{"87": true}, HAPortsExpert: []string{"nina"},
+		ExpertDevices:        map[string]json.RawMessage{"nina": json.RawMessage(`[{"name": "Meter"}]`)},
+		HAPortsExpertSources: map[string]selection.ExpertSource{"nina": {Kind: "hacs", Repo: "o/nina", Commit: hacsTestCommit, ConfirmedCommit: hacsTestCommit}},
+		HAPortsExpertPolling: map[string]json.RawMessage{"nina": json.RawMessage(pollingBlockForStage)}}
+
+	if err := h.stageHAPorts(context.Background(), &transport.Client{}, sel, &recordingSink{}); err != nil {
+		t.Fatalf("stageHAPorts: %v", err)
+	}
+	checkStagedPolling(t, got["/s/ha-ports/expert/nina"], outDir, before, pollingBlockForStage)
+}
+
+func TestStageExpertWithoutPollingHasNoField(t *testing.T) {
+	stub := stubHAPorts(t)
+	got := stagedExpert(t, stub)
+	cache := t.TempDir()
+	expertBuildFixture(t, cache, "ok")
+	outDir, _ := expert.BuildPaths(cache, "nina", "arm64")
+	addManifestToBuild(t, outDir)
+	before, err := os.ReadFile(filepath.Join(outDir, "port.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Host{cfg: Config{RemoteStateDir: "/s", Resolver: &bundlesource.Resolver{CacheDir: cache}}, manifest: haTestManifest("arm64", true), bundleDir: t.TempDir()}
+	sel := &selection.Selection{Steps: map[string]bool{"87": true}, HAPortsExpert: []string{"nina"},
+		ExpertDevices: map[string]json.RawMessage{"nina": json.RawMessage(`[{"name": "Meter"}]`)}}
+
+	if err := h.stageHAPorts(context.Background(), &transport.Client{}, sel, &recordingSink{}); err != nil {
+		t.Fatalf("stageHAPorts: %v", err)
+	}
+	checkStagedPolling(t, got["/s/ha-ports/expert/nina"], outDir, before, "")
+}
+
+func TestWritePortJSONPollingNeedsManifest(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.json")
+	if err := os.WriteFile(src, []byte(`{"format": 1, "domain": "nina"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := writePortJSON(src, filepath.Join(dir, "dst.json"), "abc", json.RawMessage(pollingBlockForStage))
+	if err == nil {
+		t.Fatalf("writePortJSON without a manifest object: no error")
+	}
+}
