@@ -195,3 +195,87 @@ func TestExpertReportJSONKeepsHint(t *testing.T) {
 		t.Errorf("warnings = %v, want an empty list", hint["warnings"])
 	}
 }
+
+func TestExpertReportJSONKeepsPollingHint(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	live, firmware := 300.0, 3600.0
+	fake.BuildReport = &hostapi.ExpertReport{
+		Status: "ok", Pretest: "ok", Warnings: []string{}, MissingNames: []string{},
+		PollingHint: &hostapi.PollingHint{
+			Coordinators: []hostapi.PollingCoordinator{{Name: "LiveCoordinator", IntervalS: &live}, {Name: "FirmwareCoordinator", IntervalS: nil}},
+			Keys:         []hostapi.PollingKey{{Key: "scan_interval", Where: "options", Default: &firmware}},
+			Suggestion: hostapi.PollingSuggestion{
+				Interval:   &hostapi.PollingSuggested{Target: "coordinator:LiveCoordinator", DefaultS: &live},
+				Diagnostic: &hostapi.PollingSuggested{Target: "coordinator:FirmwareCoordinator", DefaultMultiplier: &firmware},
+			},
+		},
+	}
+	rec := do(t, server, http.MethodPost, "/api/ha-ports/expert/build", `{"domain":"sample"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	hint, _ := got["polling_hint"].(map[string]any)
+	coordinators, _ := hint["coordinators"].([]any)
+	if len(coordinators) != 2 {
+		t.Fatalf("polling_hint = %v, want two coordinators", got["polling_hint"])
+	}
+	if second, _ := coordinators[1].(map[string]any); second["interval_s"] != nil {
+		t.Errorf("firmware interval_s = %v, want null", second["interval_s"])
+	}
+	suggestion, _ := hint["suggestion"].(map[string]any)
+	interval, _ := suggestion["interval"].(map[string]any)
+	diagnostic, _ := suggestion["diagnostic"].(map[string]any)
+	if interval["target"] != "coordinator:LiveCoordinator" || interval["default_s"] != float64(300) {
+		t.Errorf("interval suggestion = %v", interval)
+	}
+	if diagnostic["target"] != "coordinator:FirmwareCoordinator" || diagnostic["default_multiplier"] != float64(3600) {
+		t.Errorf("diagnostic suggestion = %v", diagnostic)
+	}
+}
+
+func TestExpertReportWithoutPollingHintIsNull(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	fake.BuildReport = &hostapi.ExpertReport{Status: "ok", Pretest: "ok", Warnings: []string{}, MissingNames: []string{}}
+	rec := do(t, server, http.MethodPost, "/api/ha-ports/expert/build", `{"domain":"sample"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	if v, present := got["polling_hint"]; !present || v != nil {
+		t.Errorf("polling_hint = %v (present %v), want null", v, present)
+	}
+}
+
+func TestSelectionPutCarriesThePollingBlock(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	body := `{"steps":{"83":true},"ha_ports":[],"ha_ports_expert":["sample"],"ha_ports_expert_polling":{"sample":{"interval":{"default_s":300,"targets":["coordinator:Live"]}}}}`
+	rec := do(t, server, http.MethodPut, "/api/selection", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if !fake.SavedPollingSet || string(fake.SavedPolling["sample"]) == "" {
+		t.Fatalf("SavedPolling = %v (set %v), want the sample block", fake.SavedPolling, fake.SavedPollingSet)
+	}
+}
+
+func TestSelectionPutWithoutPollingKeepsItUnmentioned(t *testing.T) {
+	server, fake := newTestServer(t, nil)
+	connectFirst(t, server)
+	rec := do(t, server, http.MethodPut, "/api/selection", `{"steps":{"83":true},"ha_ports":[]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if fake.SavedPollingSet {
+		t.Errorf("polling was set although the body has no ha_ports_expert_polling")
+	}
+}

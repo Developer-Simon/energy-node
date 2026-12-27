@@ -4,6 +4,18 @@
 (function () {
   'use strict';
 
+  function clonePlain(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  // Das Ziel einer Zeile wie im gespeicherten Block: mit Einheit, wenn der Schluessel sie hat.
+  function pollingTargetOf(line) {
+    if (line.target.indexOf('coordinator:') === 0 || !line.unit) {
+      return line.target;
+    }
+    return line.target + ':' + line.unit;
+  }
+
   window.Screens = window.Screens || {};
   window.Screens.screenConfigure = function screenConfigure() {
     return {
@@ -53,6 +65,10 @@
       // der Text zum Markieren.
       expertPromptCopied: false,
       expertPromptText: '',
+      // Die Karte "Abfragen": je Domain ein Formular (PollingForm), und der
+      // gespeicherte Block aus der Auswahl, aus dem es beim Laden entsteht.
+      pollingForms: {},
+      pollingSaved: {},
 
       get shell() {
         return window.Installer.shell;
@@ -88,6 +104,7 @@
             deviceText[domain] = JSON.stringify(savedDevices[domain], null, 2);
           });
           this.expertDeviceText = deviceText;
+          this.pollingSaved = clonePlain(results[1].ha_ports_expert_polling || {});
           window.Services.dropUnmet(this.manifest, this.steps);
           // Ein allgemeines Bundle traegt kein Ziel: dann gilt der Benutzer,
           // mit dem die Verbindung besteht, und sein Heimatverzeichnis.
@@ -103,6 +120,7 @@
             this.expertPorts = (kept.expertPorts || []).slice();
             this.expertSources = Object.assign({}, kept.expertSources || {});
             this.expertDeviceText = Object.assign({}, kept.expertDeviceText || {});
+            this.pollingForms = clonePlain(kept.pollingForms || {});
             this.mqttPassword = kept.mqttPassword;
             this.adminPassword = kept.adminPassword;
             this.hotspotPassword = kept.hotspotPassword || '';
@@ -615,6 +633,9 @@
           if (window.Services.hacsIsSource(self.expertSources, domain) && !window.Services.hacsConfirmed(self.expertSources, domain)) {
             return false;
           }
+          if (self.pollingProblem(domain) !== '') {
+            return false;
+          }
           return window.Services.parseExpertDevices(self.expertText(domain)) !== null;
         });
       },
@@ -643,6 +664,9 @@
         }
         var report = this.expertReports[domain];
         if (!report || report.status !== 'ok' || !this.expertConfirm || window.Services.parseExpertDevices(this.expertText(domain)) === null) {
+          return;
+        }
+        if (this.pollingProblem(domain) !== '') {
           return;
         }
         this.expertPorts = this.expertPorts.concat([domain]).sort();
@@ -819,6 +843,9 @@
         if (!report || report.status !== 'ok' || report.domain !== domain || !this.hacsConfirmed(domain) || !this.hacsTextValid) {
           return;
         }
+        if (this.pollingProblem(domain) !== '') {
+          return;
+        }
         this.expertPorts = this.expertPorts.concat([domain]).sort();
       },
 
@@ -844,6 +871,206 @@
         var out = {};
         this.expertPorts.forEach(function (domain) {
           out[domain] = window.Services.parseExpertDevices(self.expertText(domain)) || [];
+        });
+        return out;
+      },
+
+      // Karte "Abfragen". Ohne Hinweis im Bericht gibt es kein Formular. Ein
+      // gespeicherter Block ergibt das Formular, eine gewaehlte Domain ohne
+      // Eintrag ist leer, sonst gilt der Vorschlag. Das Ergebnis bleibt gecacht.
+      // Der Bericht der Quelle: HACS aus dieser Sitzung oder dem Cache, sonst der Core-Probebau.
+      pollingReportFor(domain) {
+        if (window.Services.hacsIsSource(this.expertSources, domain)) {
+          if (this.hacsReport && this.hacsReport.domain === domain) {
+            return this.hacsReport;
+          }
+          return ((this.hacsView && this.hacsView.builds) || {})[domain] || null;
+        }
+        return this.expertReports[domain] || null;
+      },
+
+      pollingHintFor(domain) {
+        var report = this.pollingReportFor(domain);
+        return (report && report.polling_hint) || null;
+      },
+
+      pollingSourceOf(domain) {
+        return window.Services.hacsIsSource(this.expertSources, domain) ? 'hacs' : 'core';
+      },
+
+      // Das Formular bleibt gecacht, solange Quelle und Hinweis gleich sind. Ein
+      // Quellenwechsel baut es neu. Ein geaenderter Hinweis behaelt die Werte, wenn
+      // alle Ziele noch existieren, sonst gilt der Vorschlag des neuen Hinweises.
+      pollingFormFor(domain) {
+        var hint = this.pollingHintFor(domain);
+        if (!hint) {
+          return null;
+        }
+        var source = this.pollingSourceOf(domain);
+        var key = JSON.stringify(hint);
+        var cached = this.pollingForms[domain];
+        if (cached && cached.source === source) {
+          if (cached.hintKey !== key) {
+            cached.hintKey = key;
+            if (!this.pollingTargetsKnown(cached, hint)) {
+              this.pollingForms[domain] = this.pollingRebuilt(cached, hint, source, key);
+            }
+          }
+          return this.pollingForms[domain];
+        }
+        var saved = this.pollingSaved[domain];
+        var base = saved || (this.expertOn(domain) ? {} : null);
+        var form = window.PollingForm.initial(hint, base);
+        form.source = source;
+        form.hintKey = key;
+        this.pollingForms[domain] = form;
+        return form;
+      },
+
+      // Haben alle gewaehlten Ziele des Formulars einen Eintrag im Hinweis? Ohne Ziel ja.
+      pollingTargetsKnown(form, hint) {
+        var known = window.PollingForm.options(hint).map(function (option) { return option.value; });
+        return [form.interval.target, form.diagnostic.target].every(function (target) {
+          return !target || known.indexOf(target) !== -1;
+        });
+      },
+
+      // Der Vorschlag des neuen Hinweises, mit den gewaehlten Zielen als gespeichertem Block.
+      pollingRebuilt(form, hint, source, key) {
+        var block = {};
+        if (form.interval.target) {
+          block.interval = { targets: [pollingTargetOf(form.interval)] };
+        }
+        if (form.diagnostic.target) {
+          block.diagnostic = { targets: [pollingTargetOf(form.diagnostic)] };
+        }
+        var rebuilt = window.PollingForm.initial(hint, block);
+        rebuilt.source = source;
+        rebuilt.hintKey = key;
+        return rebuilt;
+      },
+
+      pollingProblem(domain) {
+        var form = this.pollingFormFor(domain);
+        return form ? window.PollingForm.problem(form) : '';
+      },
+
+      pollingOptions(domain) {
+        var hint = this.pollingHintFor(domain);
+        return hint ? window.PollingForm.options(hint) : [];
+      },
+
+      pollingUnits() {
+        return [{ value: 's', label: 's' }, { value: 'min', label: 'min' }, { value: 'h', label: 'h' }];
+      },
+
+      // Eine Zeile mit Schluessel braucht eine Einheit, ein Koordinator nicht.
+      pollingNeedsUnit(line) {
+        return !!line.target && line.target.indexOf('coordinator:') !== 0;
+      },
+
+      setPollingTarget(domain, row, target) {
+        var form = this.pollingFormFor(domain);
+        if (!form) {
+          return;
+        }
+        if (!target) {
+          form[row] = row === 'interval' ? { target: '', unit: '', seconds: '' } : { target: '', unit: '', factor: '' };
+          return;
+        }
+        form[row].target = target;
+        if (!this.pollingNeedsUnit(form[row])) {
+          form[row].unit = '';
+        }
+      },
+
+      setPollingUnit(domain, row, unit) {
+        var form = this.pollingFormFor(domain);
+        if (form) {
+          window.PollingForm.withUnit(this.pollingHintFor(domain), form, row, unit);
+        }
+      },
+
+      setPollingValue(domain, row, field, value) {
+        var form = this.pollingFormFor(domain);
+        if (form) {
+          form[row][field] = value;
+        }
+      },
+
+      // Die Diagnoserate: Normalabstand mal Faktor, als Stunden oder Minuten.
+      pollingRate(domain) {
+        var form = this.pollingFormFor(domain);
+        if (!form || !form.interval.target || !form.diagnostic.target) {
+          return '';
+        }
+        var seconds = Number(form.interval.seconds) * Number(form.diagnostic.factor);
+        var human = this.pollingHuman(seconds);
+        return human === '' ? '' : '× ' + form.diagnostic.factor + ' = ' + human;
+      },
+
+      // Eine Dauer in Sekunden als kurze Angabe, leer bei einer unlesbaren Zahl.
+      pollingHuman(seconds) {
+        if (!isFinite(seconds) || seconds <= 0) {
+          return '';
+        }
+        if (seconds >= 3600) {
+          return String(Math.round(seconds / 360) / 10) + ' h';
+        }
+        if (seconds >= 60) {
+          return String(Math.round(seconds / 6) / 10) + ' min';
+        }
+        return String(seconds) + ' s';
+      },
+
+      pollingInterval(domain) {
+        var form = this.pollingFormFor(domain);
+        return form && form.interval.target ? this.pollingHuman(Number(form.interval.seconds)) : '';
+      },
+
+      // Ein Koordinator, den keine Zeile trägt, wenn nicht alle gewaehlt sind.
+      pollingUnmapped(domain) {
+        var form = this.pollingFormFor(domain);
+        var hint = this.pollingHintFor(domain);
+        if (!form || !hint) {
+          return false;
+        }
+        var targets = [form.interval.target, form.diagnostic.target];
+        if (targets.indexOf('coordinator:*') !== -1) {
+          return false;
+        }
+        return (hint.coordinators || []).some(function (coordinator) {
+          return targets.indexOf('coordinator:' + coordinator.name) === -1;
+        });
+      },
+
+      // Das Feld eines Schluessels, der eine Zeile der Karte steuert, ist gesperrt.
+      pollingFollows(domain, field) {
+        var form = this.pollingFormFor(domain);
+        if (!form) {
+          return false;
+        }
+        var id = field.id.replace('.', ':');
+        return [form.interval.target, form.diagnostic.target].some(function (target) {
+          return !!target && target.split(':').slice(0, 2).join(':') === id;
+        });
+      },
+
+      // Der Block je gewaehlter Domain fuer die Speicherung. Ohne Hinweis bleibt
+      // ein gespeicherter Block unveraendert, sonst entsteht er aus dem Formular.
+      pollingPayload() {
+        var self = this;
+        var out = {};
+        this.expertPorts.forEach(function (domain) {
+          var form = self.pollingFormFor(domain);
+          if (form) {
+            var block = window.PollingForm.toPolling(form);
+            if (block) {
+              out[domain] = block;
+            }
+          } else if (self.pollingSaved[domain]) {
+            out[domain] = clonePlain(self.pollingSaved[domain]);
+          }
         });
         return out;
       },
@@ -928,6 +1155,8 @@
           expertSources: this.expertSourcesPayload(),
           expertDeviceText: Object.assign({}, this.expertDeviceText),
           expertDevices: this.expertDevicesPayload(),
+          expertPolling: this.pollingPayload(),
+          pollingForms: clonePlain(this.pollingForms),
           mqttUser: this.mqttUser,
           mqttPassword: this.mqttPassword,
           adminPassword: this.adminPassword,
@@ -951,6 +1180,7 @@
             ha_ports_expert: this.expertPorts,
             ha_ports_expert_devices: this.expertDevicesPayload(),
             ha_ports_expert_sources: this.expertSourcesPayload(),
+            ha_ports_expert_polling: this.pollingPayload(),
           });
           this.shell.shared.servicesOnly = false;
           this.shell.back('preview');

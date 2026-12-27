@@ -374,6 +374,8 @@ func pause(ctx context.Context, d time.Duration) error {
 
 func strptr(s string) *string { return &s }
 
+func fptr(f float64) *float64 { return &f }
+
 func newScenario(name string, opts options) *stagedBackend {
 	fake := hostapitest.NewFake()
 	fake.MediaPlatform = opts.mediaPlatform
@@ -727,8 +729,20 @@ func fixtureExpert(name string) (*hostapi.ExpertPortsView, *hostapi.ExpertReport
 				Keys: []hostapi.HintKey{
 					{Key: "host", Where: "data", Required: true, Label: strptr("Host"), Description: strptr("Address of the device in your network")},
 					{Key: "api_key", Where: "data", Required: true, Secret: true, Label: strptr("API key"), Description: strptr("Access key from the device settings")},
+					{Key: "scan_interval", Where: "options", Label: strptr("Update interval"), Description: strptr("How often the integration asks the device")},
 				},
 				Warnings: []string{},
+			},
+			PollingHint: &hostapi.PollingHint{
+				Coordinators: []hostapi.PollingCoordinator{
+					{Name: "LiveCoordinator", IntervalS: fptr(300)},
+					{Name: "FirmwareCoordinator", IntervalS: fptr(3600)},
+				},
+				Keys: []hostapi.PollingKey{{Key: "scan_interval", Where: "options", Default: fptr(5)}},
+				Suggestion: hostapi.PollingSuggestion{
+					Interval:   &hostapi.PollingSuggested{Target: "coordinator:LiveCoordinator", DefaultS: fptr(300)},
+					Diagnostic: &hostapi.PollingSuggested{Target: "coordinator:FirmwareCoordinator", DefaultMultiplier: fptr(12)},
+				},
 			},
 		}
 	case "ha-expert-no-python":

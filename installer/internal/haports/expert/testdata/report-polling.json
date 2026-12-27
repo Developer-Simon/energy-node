@@ -1,0 +1,24 @@
+{
+  "status": "ok",
+  "domain": "nina",
+  "reason": null,
+  "detail": "",
+  "warnings": [],
+  "missing_names": [],
+  "pretest": "ok",
+  "issue_url": null,
+  "port_dir": "/cache/ha-expert/builds/nina-arm64",
+  "polling_hint": {
+    "coordinators": [
+      {"name": "LiveCoordinator", "interval_s": 300},
+      {"name": "FirmwareCoordinator", "interval_s": null}
+    ],
+    "keys": [
+      {"key": "scan_interval", "where": "options", "default": 300}
+    ],
+    "suggestion": {
+      "interval": {"target": "coordinator:LiveCoordinator", "default_s": 300},
+      "diagnostic": {"target": "coordinator:FirmwareCoordinator", "default_multiplier": 12}
+    }
+  }
+}

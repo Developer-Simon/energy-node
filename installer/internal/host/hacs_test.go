@@ -61,7 +61,7 @@ func TestSaveSelectionCarriesTheHACSSources(t *testing.T) {
 	h := &Host{pending: &selection.Selection{HAPortsExpert: []string{"nina"}}}
 	sources := map[string]hostapi.ExpertSource{"nina": {Kind: "hacs", Repo: "o/nina", Commit: hacsNewCommit, ConfirmedCommit: hacsNewCommit}}
 	devices := map[string]json.RawMessage{"nina": json.RawMessage(`[{"host":"a"}]`)}
-	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, []string{"nina"}, devices, sources); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, []string{"nina"}, devices, sources, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	got := h.pending.HAPortsExpertSources["nina"]
@@ -76,7 +76,7 @@ func TestSaveSelectionKeepsTheSourcesWhenNotGiven(t *testing.T) {
 		ExpertDevices:        map[string]json.RawMessage{"nina": json.RawMessage(`[{"host":"a"}]`)},
 		HAPortsExpertSources: map[string]selection.ExpertSource{"nina": {Kind: "hacs", Repo: "o/nina", Commit: hacsNewCommit, ConfirmedCommit: hacsNewCommit}},
 	}}
-	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil); err != nil {
+	if err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, nil, nil, nil, nil); err != nil {
 		t.Fatalf("SaveSelection: %v", err)
 	}
 	if h.pending.HAPortsExpertSources["nina"].ConfirmedCommit != hacsNewCommit {
@@ -88,7 +88,7 @@ func TestSaveSelectionRefusesAnUnconfirmedHACSSource(t *testing.T) {
 	h := &Host{}
 	sources := map[string]hostapi.ExpertSource{"nina": {Kind: "hacs", Repo: "o/nina", Commit: hacsNewCommit}}
 	devices := map[string]json.RawMessage{"nina": json.RawMessage(`[{"host":"a"}]`)}
-	err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, []string{"nina"}, devices, sources)
+	err := h.SaveSelection(context.Background(), map[string]bool{"83": true}, nil, []string{"nina"}, devices, sources, nil)
 	var hErr *hostapi.Error
 	if !errors.As(err, &hErr) || hErr.Code != "HA_HACS_NOT_CONFIRMED" {
 		t.Fatalf("err = %v, want HA_HACS_NOT_CONFIRMED", err)

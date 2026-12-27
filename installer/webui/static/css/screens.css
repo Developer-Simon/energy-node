@@ -267,6 +267,17 @@
 .app[data-screen="configure"] .expert-input input::placeholder{color:var(--text-faint)}
 .app[data-screen="configure"] .expert-input input:focus-visible,.app[data-screen="configure"] .expert-raw summary:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
 .app[data-screen="configure"] .expert-input input:disabled{opacity:.5}
+.app[data-screen="configure"] .expert-poll{display:flex;flex-direction:column;gap:.5rem;min-width:0;margin:.2rem 0 0;padding:.7rem .75rem;border-radius:var(--radius-md);border:1px solid var(--border-soft);background:var(--panel)}
+.app[data-screen="configure"] .expert-poll .expert-hint-h{margin:0}
+.app[data-screen="configure"] .expert-poll-row{display:grid;grid-template-columns:minmax(0,7.5rem) minmax(0,1fr);gap:.4rem .6rem;align-items:center;min-width:0}
+.app[data-screen="configure"] .expert-poll-sel,.app[data-screen="configure"] .expert-poll-unit,.app[data-screen="configure"] .expert-poll-val input{min-width:0;box-sizing:border-box;min-height:2.25rem;padding:.4rem .55rem;border-radius:var(--radius-sm);border:1px solid var(--border-soft);background:var(--sunken);color:var(--text);font:inherit;font-size:.82rem}
+.app[data-screen="configure"] .expert-poll-unit{width:auto}
+.app[data-screen="configure"] .expert-poll-val{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .5rem;min-width:0}
+.app[data-screen="configure"] .expert-poll-val input{width:5.5rem}
+.app[data-screen="configure"] .expert-poll-sel:focus-visible,.app[data-screen="configure"] .expert-poll-unit:focus-visible,.app[data-screen="configure"] .expert-poll-val input:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.app[data-screen="configure"] .expert-poll-sel:disabled,.app[data-screen="configure"] .expert-poll-val input:disabled{opacity:.5}
+.app[data-screen="configure"] .expert-poll-unit,.app[data-screen="configure"] .expert-poll-val{grid-column:2;justify-self:start}
+@media (max-width:520px){.app[data-screen="configure"] .expert-poll-row{grid-template-columns:minmax(0,1fr)}.app[data-screen="configure"] .expert-poll-unit,.app[data-screen="configure"] .expert-poll-val{grid-column:1}}
 .app[data-screen="configure"] .expert-prompt{display:flex;flex-direction:column;align-items:flex-start;gap:.4rem;min-width:0}
 .app[data-screen="configure"] .expert-prompt .expert-build{transition:transform .1s ease-out}
 .app[data-screen="configure"] .expert-prompt .expert-build:active{transform:scale(.97)}

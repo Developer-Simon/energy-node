@@ -1,6 +1,7 @@
 package host
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 
@@ -86,6 +87,21 @@ func portsChanged(before, after *selection.Selection) bool {
 	}
 	for domain, raw := range before.ExpertDevices {
 		other, ok := after.ExpertDevices[domain]
+		if !ok || !selection.SameExpertDevices(raw, other) {
+			return true
+		}
+	}
+	return pollingChanged(before.HAPortsExpertPolling, after.HAPortsExpertPolling)
+}
+
+// pollingChanged reports whether a polling block was added, removed or changed.
+// Blocks are compared as compacted JSON, so whitespace is no change.
+func pollingChanged(before, after map[string]json.RawMessage) bool {
+	if len(before) != len(after) {
+		return true
+	}
+	for domain, raw := range before {
+		other, ok := after[domain]
 		if !ok || !selection.SameExpertDevices(raw, other) {
 			return true
 		}

@@ -288,6 +288,8 @@ cat > "$tmp/bin/fakesmoke" <<'SH'
 printf 'smoke %s\n' "$*" >> "$SMOKE_LOG"
 case "${SMOKE_MODE:-ok}" in
   ok) echo "ok: 3 messages published"; exit 0 ;;
+  missed) echo "ok: 3 messages published"
+     echo "polling missed: coordinator:Gone" >&2; exit 0 ;;
   network) echo "network error: timed out" >&2; exit 3 ;;
   *) echo "error: boom" >&2
      echo "issue: https://github.com/Developer-Simon/energy-node-ha-ports/issues/new?title=xp" >&2
@@ -336,6 +338,8 @@ grep -Fq -- "$ports/expert/xp/energy_node_ha_xp-1.0.0-py3-none-any.whl" "$PIP_LO
   || fail "Expertport: Wheel nicht aus expert/xp installiert" "$(cat "$PIP_LOG")"
 grep -Fq -- "smoke xp --devices $root/home/pruef/devices/ha_xp_devices.json --ha-version 1.0.0 --timeout 60" "$SMOKE_LOG" \
   || fail "Expertport: Smoke-Aufruf falsch" "$(cat "$SMOKE_LOG")"
+grep -Fq -- "--manifest $root/etc/energy-node/manifests/ha_xp.json" "$SMOKE_LOG" \
+  || fail "Expertport: Smoke ohne Manifest" "$(cat "$SMOKE_LOG")"
 grep -Fxq 'systemctl enable energy-node-ha@xp.service' "$SYSTEMCTL_LOG" \
   || fail "Expertport ok: Dienst nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
 grep -Fxq 'systemctl restart energy-node-ha@xp.service' "$SYSTEMCTL_LOG" \
@@ -405,6 +409,17 @@ SMOKE_MODE=ok run
 [ "$rc" = 0 ] || fail "Geraetedatei geaendert: Exit $rc" "$out"
 [ "$(cat "$root/home/pruef/devices/ha_xp_devices.json")" = "[3]" ] \
   || fail "Geraetedatei geaendert, aber nicht uebernommen" "$(cat "$root/home/pruef/devices/ha_xp_devices.json")"
+
+# expert_port_missed_polling_target_is_reported_and_enabled
+select_expert
+reset_logs
+reset_smoke
+SMOKE_MODE=missed run
+[ "$rc" = 0 ] || fail "Verfehltes Ziel: Exit $rc" "$out"
+grep -Fxq 'Port xp: Abfrage coordinator:Gone nicht gefunden, sie läuft im eigenen Takt.' <<<"$out" \
+  || fail "Verfehltes Ziel: Hinweis fehlt" "$out"
+grep -Fxq 'systemctl enable energy-node-ha@xp.service' "$SYSTEMCTL_LOG" \
+  || fail "Verfehltes Ziel: Port nicht aktiviert" "$(cat "$SYSTEMCTL_LOG")"
 
 # curated_port_no_smoke: kuratierte Ports laufen ohne Live-Test
 rm -rf "$ports/expert"

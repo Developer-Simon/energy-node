@@ -192,13 +192,13 @@
                       <div class="expert-field-head">
                         <span class="expert-field-t" x-text="field.title"></span>
                         <template x-if="field.showKey"><code class="expert-key" x-text="field.key"></code></template>
-                        <template x-if="!field.required"><span class="expert-optional" x-text="t('configure.expert.hint.optional')"></span></template>
+                        <template x-if="!field.required"><span class="expert-optional" x-text="t('configure.expert.hint.optional')"></span></template><template x-if="pollingFollows(expertDomain, field)"><span class="expert-optional" x-text="t('configure.expert.polling.follows')"></span></template>
                       </div>
                       <template x-if="field.description"><p class="expert-desc" x-text="field.description"></p></template>
                       <template x-for="input in field.inputs" :key="input.id">
                       <label class="expert-input">
                         <span class="expert-sub" x-show="field.nested" x-text="input.name"></span>
-                        <input :type="input.secret ? 'password' : 'text'" :value="input.value" :aria-label="field.nested ? field.title + ' ' + input.name : field.title" :placeholder="t('configure.expert.hint.placeholder')" :disabled="!expertTextValid" autocomplete="off" spellcheck="false" @change="setExpertField(input, $event.target.value)">
+                        <input :type="input.secret ? 'password' : 'text'" :value="input.value" :aria-label="field.nested ? field.title + ' ' + input.name : field.title" :placeholder="t('configure.expert.hint.placeholder')" :disabled="!expertTextValid || pollingFollows(expertDomain, field)" autocomplete="off" spellcheck="false" @change="setExpertField(input, $event.target.value)">
                       </label>
                       </template>
                     </li>
@@ -219,6 +219,52 @@
                   <textarea class="expert-json" spellcheck="false" :aria-label="t('configure.expert.devices')" :value="expertText(expertDomain)" @input="setExpertText($event.target.value)"></textarea>
                 </details>
                 <p class="expert-err" x-show="!expertTextValid" x-text="t('configure.expert.devices.invalid')"></p>
+                <template x-if="pollingHintFor(expertDomain)">
+                <section class="expert-poll" aria-labelledby="expert-poll-core-h">
+                  <h3 class="expert-hint-h" id="expert-poll-core-h" x-text="t('configure.expert.polling.heading')"></h3>
+                  <p class="expert-foot" x-text="t('configure.expert.polling.first_only')"></p>
+                  <div class="expert-poll-row">
+                    <span class="expert-field-t" x-text="t('configure.expert.polling.interval')"></span>
+                    <select class="expert-poll-sel" :aria-label="t('configure.expert.polling.interval')" @change="setPollingTarget(expertDomain, 'interval', $event.target.value)">
+                      <template x-for="option in pollingOptions(expertDomain)" :key="'i-' + option.value"><option :value="option.value" :selected="option.value === pollingFormFor(expertDomain).interval.target" x-text="option.label"></option></template>
+                    </select>
+                    <template x-if="pollingNeedsUnit(pollingFormFor(expertDomain).interval)">
+                    <select class="expert-poll-unit" :aria-label="t('configure.expert.polling.unit')" @change="setPollingUnit(expertDomain, 'interval', $event.target.value)">
+                      <option value="" :selected="!pollingFormFor(expertDomain).interval.unit" x-text="t('configure.expert.polling.unit')"></option>
+                      <template x-for="unit in pollingUnits()" :key="'iu-' + unit.value"><option :value="unit.value" :selected="unit.value === pollingFormFor(expertDomain).interval.unit" x-text="unit.label"></option></template>
+                    </select>
+                    </template>
+                    <template x-if="pollingFormFor(expertDomain).interval.target">
+                    <span class="expert-poll-val">
+                      <input type="number" min="60" step="1" :aria-label="t('configure.expert.polling.interval')" :value="pollingFormFor(expertDomain).interval.seconds" @change="setPollingValue(expertDomain, 'interval', 'seconds', $event.target.value)">
+                      <span class="expert-note" x-text="t('configure.expert.polling.seconds')"></span><span class="expert-note" x-text="pollingInterval(expertDomain)"></span>
+                    </span>
+                    </template>
+                  </div>
+                  <div class="expert-poll-row">
+                    <span class="expert-field-t" x-text="t('configure.expert.polling.diagnostic')"></span>
+                    <select class="expert-poll-sel" :aria-label="t('configure.expert.polling.diagnostic')" @change="setPollingTarget(expertDomain, 'diagnostic', $event.target.value)">
+                      <template x-for="option in pollingOptions(expertDomain)" :key="'d-' + option.value"><option :value="option.value" :selected="option.value === pollingFormFor(expertDomain).diagnostic.target" x-text="option.label"></option></template>
+                    </select>
+                    <template x-if="pollingNeedsUnit(pollingFormFor(expertDomain).diagnostic)">
+                    <select class="expert-poll-unit" :aria-label="t('configure.expert.polling.unit')" @change="setPollingUnit(expertDomain, 'diagnostic', $event.target.value)">
+                      <option value="" :selected="!pollingFormFor(expertDomain).diagnostic.unit" x-text="t('configure.expert.polling.unit')"></option>
+                      <template x-for="unit in pollingUnits()" :key="'du-' + unit.value"><option :value="unit.value" :selected="unit.value === pollingFormFor(expertDomain).diagnostic.unit" x-text="unit.label"></option></template>
+                    </select>
+                    </template>
+                    <template x-if="pollingFormFor(expertDomain).diagnostic.target">
+                    <span class="expert-poll-val">
+                      <input type="number" min="1" step="0.5" :aria-label="t('configure.expert.polling.diagnostic')" :value="pollingFormFor(expertDomain).diagnostic.factor" @change="setPollingValue(expertDomain, 'diagnostic', 'factor', $event.target.value)">
+                      <span class="expert-note" x-text="pollingRate(expertDomain)"></span>
+                    </span>
+                    </template>
+                  </div>
+                  <template x-if="!pollingFormFor(expertDomain).interval.target"><p class="hint" x-text="t('configure.expert.polling.own')"></p></template>
+                  <template x-if="pollingUnmapped(expertDomain)"><p class="hint" x-text="t('configure.expert.polling.unmapped')"></p></template>
+                  <template x-if="pollingFormFor(expertDomain).replaced"><p class="hint" x-text="t('configure.expert.polling.replaced')"></p></template>
+                  <template x-if="pollingProblem(expertDomain)"><p class="expert-err" x-text="t('configure.expert.polling.problem.' + pollingProblem(expertDomain))"></p></template>
+                </section>
+                </template>
                 <label class="expert-confirm"><input type="checkbox" :checked="expertConfirm" @change="expertConfirm = $event.target.checked"><span x-text="t('configure.expert.confirm')"></span></label>
                 <label class="expert-use" :class="{ off: !expertConfirm }"><span class="settings-toggle"><input type="checkbox" role="switch" :checked="expertOn(expertDomain)" :disabled="!expertConfirm || !expertTextValid" @change="toggleExpertPort(expertDomain)"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span><span x-text="t('configure.expert.use')"></span></label>
               </div>
@@ -281,13 +327,13 @@
                       <div class="expert-field-head">
                         <span class="expert-field-t" x-text="field.title"></span>
                         <template x-if="field.showKey"><code class="expert-key" x-text="field.key"></code></template>
-                        <template x-if="!field.required"><span class="expert-optional" x-text="t('configure.expert.hint.optional')"></span></template>
+                        <template x-if="!field.required"><span class="expert-optional" x-text="t('configure.expert.hint.optional')"></span></template><template x-if="pollingFollows(hacsDomain, field)"><span class="expert-optional" x-text="t('configure.expert.polling.follows')"></span></template>
                       </div>
                       <template x-if="field.description"><p class="expert-desc" x-text="field.description"></p></template>
                       <template x-for="input in field.inputs" :key="input.id">
                       <label class="expert-input">
                         <span class="expert-sub" x-show="field.nested" x-text="input.name"></span>
-                        <input :type="input.secret ? 'password' : 'text'" :value="input.value" :aria-label="field.nested ? field.title + ' ' + input.name : field.title" :placeholder="t('configure.expert.hint.placeholder')" :disabled="!hacsTextValid" autocomplete="off" spellcheck="false" @change="hacsSetField(hacsDomain, input, $event.target.value)">
+                        <input :type="input.secret ? 'password' : 'text'" :value="input.value" :aria-label="field.nested ? field.title + ' ' + input.name : field.title" :placeholder="t('configure.expert.hint.placeholder')" :disabled="!hacsTextValid || pollingFollows(hacsDomain, field)" autocomplete="off" spellcheck="false" @change="hacsSetField(hacsDomain, input, $event.target.value)">
                       </label>
                       </template>
                     </li>
@@ -301,6 +347,52 @@
                   <textarea class="expert-json" spellcheck="false" :aria-label="t('configure.expert.devices')" :value="expertText(hacsDomain)" @input="setExpertTextFor(hacsDomain, $event.target.value)"></textarea>
                 </details>
                 <p class="expert-err" x-show="!hacsTextValid" x-text="t('configure.expert.devices.invalid')"></p>
+                <template x-if="pollingHintFor(hacsDomain)">
+                <section class="expert-poll" aria-labelledby="expert-poll-hacs-h">
+                  <h3 class="expert-hint-h" id="expert-poll-hacs-h" x-text="t('configure.expert.polling.heading')"></h3>
+                  <p class="expert-foot" x-text="t('configure.expert.polling.first_only')"></p>
+                  <div class="expert-poll-row">
+                    <span class="expert-field-t" x-text="t('configure.expert.polling.interval')"></span>
+                    <select class="expert-poll-sel" :aria-label="t('configure.expert.polling.interval')" @change="setPollingTarget(hacsDomain, 'interval', $event.target.value)">
+                      <template x-for="option in pollingOptions(hacsDomain)" :key="'i-' + option.value"><option :value="option.value" :selected="option.value === pollingFormFor(hacsDomain).interval.target" x-text="option.label"></option></template>
+                    </select>
+                    <template x-if="pollingNeedsUnit(pollingFormFor(hacsDomain).interval)">
+                    <select class="expert-poll-unit" :aria-label="t('configure.expert.polling.unit')" @change="setPollingUnit(hacsDomain, 'interval', $event.target.value)">
+                      <option value="" :selected="!pollingFormFor(hacsDomain).interval.unit" x-text="t('configure.expert.polling.unit')"></option>
+                      <template x-for="unit in pollingUnits()" :key="'iu-' + unit.value"><option :value="unit.value" :selected="unit.value === pollingFormFor(hacsDomain).interval.unit" x-text="unit.label"></option></template>
+                    </select>
+                    </template>
+                    <template x-if="pollingFormFor(hacsDomain).interval.target">
+                    <span class="expert-poll-val">
+                      <input type="number" min="60" step="1" :aria-label="t('configure.expert.polling.interval')" :value="pollingFormFor(hacsDomain).interval.seconds" @change="setPollingValue(hacsDomain, 'interval', 'seconds', $event.target.value)">
+                      <span class="expert-note" x-text="t('configure.expert.polling.seconds')"></span><span class="expert-note" x-text="pollingInterval(hacsDomain)"></span>
+                    </span>
+                    </template>
+                  </div>
+                  <div class="expert-poll-row">
+                    <span class="expert-field-t" x-text="t('configure.expert.polling.diagnostic')"></span>
+                    <select class="expert-poll-sel" :aria-label="t('configure.expert.polling.diagnostic')" @change="setPollingTarget(hacsDomain, 'diagnostic', $event.target.value)">
+                      <template x-for="option in pollingOptions(hacsDomain)" :key="'d-' + option.value"><option :value="option.value" :selected="option.value === pollingFormFor(hacsDomain).diagnostic.target" x-text="option.label"></option></template>
+                    </select>
+                    <template x-if="pollingNeedsUnit(pollingFormFor(hacsDomain).diagnostic)">
+                    <select class="expert-poll-unit" :aria-label="t('configure.expert.polling.unit')" @change="setPollingUnit(hacsDomain, 'diagnostic', $event.target.value)">
+                      <option value="" :selected="!pollingFormFor(hacsDomain).diagnostic.unit" x-text="t('configure.expert.polling.unit')"></option>
+                      <template x-for="unit in pollingUnits()" :key="'du-' + unit.value"><option :value="unit.value" :selected="unit.value === pollingFormFor(hacsDomain).diagnostic.unit" x-text="unit.label"></option></template>
+                    </select>
+                    </template>
+                    <template x-if="pollingFormFor(hacsDomain).diagnostic.target">
+                    <span class="expert-poll-val">
+                      <input type="number" min="1" step="0.5" :aria-label="t('configure.expert.polling.diagnostic')" :value="pollingFormFor(hacsDomain).diagnostic.factor" @change="setPollingValue(hacsDomain, 'diagnostic', 'factor', $event.target.value)">
+                      <span class="expert-note" x-text="pollingRate(hacsDomain)"></span>
+                    </span>
+                    </template>
+                  </div>
+                  <template x-if="!pollingFormFor(hacsDomain).interval.target"><p class="hint" x-text="t('configure.expert.polling.own')"></p></template>
+                  <template x-if="pollingUnmapped(hacsDomain)"><p class="hint" x-text="t('configure.expert.polling.unmapped')"></p></template>
+                  <template x-if="pollingFormFor(hacsDomain).replaced"><p class="hint" x-text="t('configure.expert.polling.replaced')"></p></template>
+                  <template x-if="pollingProblem(hacsDomain)"><p class="expert-err" x-text="t('configure.expert.polling.problem.' + pollingProblem(hacsDomain))"></p></template>
+                </section>
+                </template>
                 <label class="expert-confirm"><input type="checkbox" :checked="hacsConfirmed(hacsDomain)" @change="hacsSetConfirm(hacsDomain, $event.target.checked)"><span x-text="t('configure.hacs.confirm')"></span></label>
                 <p class="expert-foot" x-text="t('configure.hacs.confirm.note')"></p>
                 <label class="expert-use" :class="{ off: !hacsConfirmed(hacsDomain) }"><span class="settings-toggle"><input type="checkbox" role="switch" :checked="expertOn(hacsDomain)" :disabled="!hacsConfirmed(hacsDomain) || !hacsTextValid" @change="hacsToggle(hacsDomain)"><span class="settings-toggle-track"><span class="settings-toggle-thumb"></span></span></span><span x-text="t('configure.expert.use')"></span></label>

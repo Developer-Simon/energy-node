@@ -138,6 +138,8 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 			ExpertDevices map[string]json.RawMessage `json:"ha_ports_expert_devices"`
 			// Fehlt ha_ports_expert_sources ganz, bleiben die HACS-Quellen unveraendert.
 			HAPortsExpertSources map[string]ExpertSource `json:"ha_ports_expert_sources"`
+			// Fehlt ha_ports_expert_polling ganz, bleiben die Abfrage-Bloecke unveraendert.
+			HAPortsExpertPolling map[string]json.RawMessage `json:"ha_ports_expert_polling"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
@@ -155,7 +157,7 @@ func (s *Server) handleSelection(w http.ResponseWriter, r *http.Request) {
 		if body.HAPortsExpert != nil {
 			expert = body.HAPortsExpert
 		}
-		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps, body.HAPorts, expert, body.ExpertDevices, body.HAPortsExpertSources); err != nil {
+		if err := s.opts.Backend.SaveSelection(r.Context(), body.Steps, body.HAPorts, expert, body.ExpertDevices, body.HAPortsExpertSources, body.HAPortsExpertPolling); err != nil {
 			writeBackendError(w, err)
 			return
 		}

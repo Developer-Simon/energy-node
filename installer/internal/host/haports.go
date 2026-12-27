@@ -314,7 +314,7 @@ func (h *Host) prepareExpertPorts(ctx context.Context, manifest *bundle.Manifest
 		if e, ok := sel.HAPortsExpertSources[domain]; ok && e.Kind == "hacs" {
 			src = &e
 		}
-		files, err := h.stageExpertPort(domain, manifest.Arch, devices, src, builderSHA, layerSHA)
+		files, err := h.stageExpertPort(domain, manifest.Arch, devices, sel.HAPortsExpertPolling[domain], src, builderSHA, layerSHA)
 		if err != nil {
 			return nil, err
 		}
@@ -324,10 +324,11 @@ func (h *Host) prepareExpertPorts(ctx context.Context, manifest *bundle.Manifest
 }
 
 // stageExpertPort copies the build of one expert-mode port into a staging
-// folder, adds devices.json and sets devices_sha256 in port.json. A HACS port
+// folder, adds devices.json and sets devices_sha256 in port.json. A non-empty
+// polling block is written into the manifest of that port.json. A HACS port
 // (src not nil) stages only the build of the confirmed commit. A build of
 // another builder or layer is refused, it may not run on the node.
-func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage, src *selection.ExpertSource, builderSHA, layerSHA string) ([]bundlesource.LocalPackage, error) {
+func (h *Host) stageExpertPort(domain, arch string, devices, polling json.RawMessage, src *selection.ExpertSource, builderSHA, layerSHA string) ([]bundlesource.LocalPackage, error) {
 	base := h.expertCacheDir()
 	if base == "" {
 		return nil, notBuiltError(domain, arch)
@@ -380,7 +381,7 @@ func (h *Host) stageExpertPort(domain, arch string, devices json.RawMessage, src
 		return nil, err
 	}
 	devSum := sha256.Sum256(devices)
-	if err := writePortJSON(filepath.Join(outDir, "port.json"), filepath.Join(stageDir, "port.json"), hex.EncodeToString(devSum[:])); err != nil {
+	if err := writePortJSON(filepath.Join(outDir, "port.json"), filepath.Join(stageDir, "port.json"), hex.EncodeToString(devSum[:]), polling); err != nil {
 		return nil, err
 	}
 
@@ -439,8 +440,11 @@ func (h *Host) buildHashes(ctx context.Context, manifest *bundle.Manifest) (buil
 	return builderSHA, layerSHA
 }
 
-// writePortJSON copies port.json and sets devices_sha256 in the copy.
-func writePortJSON(src, dst, devicesSHA string) error {
+// writePortJSON copies port.json and sets devices_sha256 in the copy. A
+// non-empty polling block goes into the manifest object of the copy, the
+// other manifest fields stay. Without a polling block the manifest is not
+// touched.
+func writePortJSON(src, dst, devicesSHA string, polling json.RawMessage) error {
 	raw, err := os.ReadFile(src)
 	if err != nil {
 		return err
@@ -448,6 +452,18 @@ func writePortJSON(src, dst, devicesSHA string) error {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return fmt.Errorf("parsing %s: %w", src, err)
+	}
+	if len(polling) > 0 {
+		var manifest map[string]json.RawMessage
+		if err := json.Unmarshal(fields["manifest"], &manifest); err != nil || manifest == nil {
+			return fmt.Errorf("%s has no manifest object for the polling mapping", src)
+		}
+		manifest["polling"] = polling
+		enc, err := json.Marshal(manifest)
+		if err != nil {
+			return err
+		}
+		fields["manifest"] = enc
 	}
 	sum, err := json.Marshal(devicesSHA)
 	if err != nil {

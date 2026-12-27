@@ -198,6 +198,8 @@ type SelectionView struct {
 	HAPortsExpert []string `json:"ha_ports_expert"`
 	// ExpertDevices ist die Geraetedatei je Expertenport.
 	ExpertDevices map[string]json.RawMessage `json:"ha_ports_expert_devices,omitempty"`
+	// HAPortsExpertPolling ist der Abfrage-Block je Expertenport (nicht signiert).
+	HAPortsExpertPolling map[string]json.RawMessage `json:"ha_ports_expert_polling,omitempty"`
 	// HAPortsExpertSources beschreibt die HACS-Quelle je Expertenport.
 	HAPortsExpertSources map[string]ExpertSource `json:"ha_ports_expert_sources,omitempty"`
 }
@@ -501,6 +503,9 @@ type ExpertReport struct {
 	// DevicesHint sagt, was der Nutzer beim Geraet eintragen muss. Nil bei
 	// Berichten ohne Hinweis (aeltere Builder).
 	DevicesHint *DevicesHint `json:"devices_hint"`
+	// PollingHint sagt, welche Abfrageintervalle der Port hat und welche
+	// Vorschlaege gelten. Nil bei Berichten ohne Hinweis.
+	PollingHint *PollingHint `json:"polling_hint"`
 	// Stale sagt, dass ein Build aus dem Cache mit anderen Wheels gebaut wurde
 	// als die aktuellen. Ein veralteter Build ist kein Fehler.
 	Stale bool `json:"stale"`
@@ -575,6 +580,43 @@ type HintKey struct {
 	Description *string         `json:"description"`
 }
 
+// PollingHint beschreibt die Abfrageintervalle eines Expertenports: die
+// Koordinatoren mit ihrem Intervall (nil, wenn er keines hat), die
+// Schluessel in der Geraetedatei und der Vorschlag dazu.
+type PollingHint struct {
+	Coordinators []PollingCoordinator `json:"coordinators"`
+	Keys         []PollingKey         `json:"keys"`
+	Suggestion   PollingSuggestion    `json:"suggestion"`
+}
+
+// PollingCoordinator ist ein Koordinator des Ports mit seinem Intervall in Sekunden.
+type PollingCoordinator struct {
+	Name      string   `json:"name"`
+	IntervalS *float64 `json:"interval_s"`
+}
+
+// PollingKey ist ein Abfrageintervall-Schluessel der Geraetedatei, Default ist der Vorschlag.
+type PollingKey struct {
+	Key     string   `json:"key"`
+	Where   string   `json:"where"`
+	Default *float64 `json:"default"`
+}
+
+// PollingSuggestion sind die Vorschlaege fuer das Abfrageintervall und die
+// Diagnose. Beide sind nil, wenn es keinen gibt.
+type PollingSuggestion struct {
+	Interval   *PollingSuggested `json:"interval"`
+	Diagnostic *PollingSuggested `json:"diagnostic"`
+}
+
+// PollingSuggested ist ein Vorschlag fuer einen Koordinator. DefaultS gilt
+// fuer das Intervall, DefaultMultiplier fuer die Diagnose.
+type PollingSuggested struct {
+	Target            string   `json:"target"`
+	DefaultS          *float64 `json:"default_s,omitempty"`
+	DefaultMultiplier *float64 `json:"default_multiplier,omitempty"`
+}
+
 // HotspotView ist die Antwort von GET /api/hotspot: Name und Passwort des
 // Notfall-Hotspots, nur fuer den Ergebnisbildschirm nach einer Installation.
 // Das Passwort ist das eigene Hotspot-Passwort des Nodes, kein Kundenpasswort.
@@ -641,7 +683,8 @@ type Backend interface {
 	// SaveSelection speichert die Auswahl. expert nil heisst: die Expertenports
 	// bleiben, wie sie sind. Sonst ersetzen expert und devices sie.
 	// sources nil heisst: die HACS-Quellen bleiben, wie sie sind.
-	SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]ExpertSource) error
+	// polling nil heisst: die Abfrage-Bloecke bleiben, eine leere Map loescht sie.
+	SaveSelection(ctx context.Context, steps map[string]bool, haPorts, expert []string, devices map[string]json.RawMessage, sources map[string]ExpertSource, polling map[string]json.RawMessage) error
 	Plan(ctx context.Context) (*PlanView, error)
 	Run(ctx context.Context, req RunRequest, sink Sink) error
 	Diagnose(ctx context.Context) (*DiagnoseView, error)

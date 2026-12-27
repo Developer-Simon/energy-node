@@ -101,7 +101,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 	}
 
 	steps := map[string]bool{"35": true, "83": true}
-	if err := backend.SaveSelection(context.Background(), steps, nil, nil, nil, nil); err != nil {
+	if err := backend.SaveSelection(context.Background(), steps, nil, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := webhookChecks()
@@ -109,7 +109,7 @@ func TestTheDiagnoseShowsTheShellyWebhookOnlyWhenChosen(t *testing.T) {
 		t.Fatalf("with the opt-in: rule ok (retry 35) and listener as hint, got %+v", got)
 	}
 
-	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}, nil, nil, nil, nil); err != nil {
+	if err := backend.SaveSelection(context.Background(), map[string]bool{"35": true, "83": false}, nil, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := webhookChecks(); len(got) != 0 {
@@ -377,7 +377,7 @@ func TestTheNodePackageScenarioOffersApplySelection(t *testing.T) {
 		steps[id] = on
 	}
 	steps["81"] = false
-	if err := backend.SaveSelection(ctx, steps, nil, nil, nil, nil); err != nil {
+	if err := backend.SaveSelection(ctx, steps, nil, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	changed, err := backend.Plan(ctx)
@@ -443,8 +443,20 @@ func TestTheExpertScenariosOfferTheExpertPorts(t *testing.T) {
 	if report.Status != "ok" || report.Domain != "sample_sensor" || report.Pretest != "ok" {
 		t.Errorf("ha-expert-ok report = %+v", report)
 	}
-	if report.DevicesHint == nil || len(report.DevicesHint.Keys) != 2 || !report.DevicesHint.Keys[1].Secret {
-		t.Errorf("ha-expert-ok devices hint = %+v, want host and a secret api_key", report.DevicesHint)
+	if report.DevicesHint == nil || len(report.DevicesHint.Keys) != 3 || !report.DevicesHint.Keys[1].Secret || report.DevicesHint.Keys[2].Key != "scan_interval" || report.DevicesHint.Keys[2].Required {
+		t.Errorf("ha-expert-ok devices hint = %+v, want host, a secret api_key and an optional scan_interval", report.DevicesHint)
+	}
+	hint := report.PollingHint
+	if hint == nil || len(hint.Coordinators) != 2 || hint.Coordinators[0].Name != "LiveCoordinator" || hint.Coordinators[0].IntervalS == nil || *hint.Coordinators[0].IntervalS != 300 ||
+		hint.Coordinators[1].Name != "FirmwareCoordinator" || hint.Coordinators[1].IntervalS == nil || *hint.Coordinators[1].IntervalS != 3600 {
+		t.Errorf("ha-expert-ok coordinators = %+v, want Live 300 and Firmware 3600", hint)
+	}
+	if hint != nil && (len(hint.Keys) != 1 || hint.Keys[0].Key != "scan_interval" || hint.Keys[0].Where != "options" || hint.Keys[0].Default == nil || *hint.Keys[0].Default != 5) {
+		t.Errorf("ha-expert-ok polling keys = %+v, want options.scan_interval with default 5", hint.Keys)
+	}
+	if hint != nil && (hint.Suggestion.Interval == nil || hint.Suggestion.Interval.Target != "coordinator:LiveCoordinator" || hint.Suggestion.Interval.DefaultS == nil || *hint.Suggestion.Interval.DefaultS != 300 ||
+		hint.Suggestion.Diagnostic == nil || hint.Suggestion.Diagnostic.Target != "coordinator:FirmwareCoordinator" || hint.Suggestion.Diagnostic.DefaultMultiplier == nil || *hint.Suggestion.Diagnostic.DefaultMultiplier != 12) {
+		t.Errorf("ha-expert-ok suggestion = %+v", hint.Suggestion)
 	}
 
 	none, err := newScenario("ha-expert-no-python", options{}).ExpertPorts(ctx)

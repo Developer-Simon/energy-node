@@ -27,6 +27,7 @@ type Report struct {
 	IssueURL     *string      `json:"issue_url"`
 	PortDir      *string      `json:"port_dir"`
 	DevicesHint  *DevicesHint `json:"devices_hint"`
+	PollingHint  *PollingHint `json:"polling_hint"`
 	BuilderSHA   string       `json:"builder_sha,omitempty"`
 	LayerSHA     string       `json:"layer_sha,omitempty"`
 	Stale        bool         `json:"stale"`
@@ -53,6 +54,7 @@ type ReportSource struct {
 type (
 	DevicesHint = hostapi.DevicesHint
 	HintKey     = hostapi.HintKey
+	PollingHint = hostapi.PollingHint
 )
 
 // DevicesHintView copies a hint for the web UI. Its lists are never nil.
@@ -66,6 +68,21 @@ func DevicesHintView(h *DevicesHint) *DevicesHint {
 	}
 	if view.Warnings == nil {
 		view.Warnings = []string{}
+	}
+	return &view
+}
+
+// PollingHintView copies a polling hint for the web UI. Its lists are never nil.
+func PollingHintView(h *PollingHint) *PollingHint {
+	if h == nil {
+		return nil
+	}
+	view := *h
+	if view.Coordinators == nil {
+		view.Coordinators = []hostapi.PollingCoordinator{}
+	}
+	if view.Keys == nil {
+		view.Keys = []hostapi.PollingKey{}
 	}
 	return &view
 }

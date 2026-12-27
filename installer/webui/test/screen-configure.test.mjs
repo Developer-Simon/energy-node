@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 async function mount(options = {}) {
   const mounted = mountScreen('screen-configure.js', 'screenConfigure', Object.assign({
-    scripts: ['services.js'],
+    scripts: ['services.js', 'polling-form.js'],
     catalog: realCatalog('de'),
     responses: {
       'GET /api/manifest': MANIFEST,
@@ -284,7 +284,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 async function mountTemplate(shared = {}) {
   const alpine = fs.readFileSync(path.join(here, '..', 'static', 'js-deps', 'alpine.min.js'), 'utf8');
-  const dom = loadScripts(['i18n.js', 'format.js', 'api.js', 'services.js', 'screen-configure.js'], {
+  const dom = loadScripts(['i18n.js', 'format.js', 'api.js', 'services.js', 'polling-form.js', 'screen-configure.js'], {
     html: `<!doctype html><html><body><div class="app" x-data="harness">${configureMarkup()}</div></body></html>`,
   });
   const { window } = dom;
@@ -804,4 +804,273 @@ test('Quelle beim Start: ein gespeicherter HACS-Port oeffnet den Schalter auf HA
   assert.equal(withHacs.screen.expertSource, 'hacs');
   const plain = await mount();
   assert.equal(plain.screen.expertSource, 'core');
+});
+
+// Die Karte "Abfragen": Hinweis aus dem Probebau, gespeicherter Block, Problem und Payload.
+const POLL_HINT = {
+  coordinators: [{ name: 'LiveCoordinator', interval_s: 300 }, { name: 'FirmwareCoordinator', interval_s: null }],
+  keys: [{ key: 'scan_interval', where: 'options', default: 5 }],
+  suggestion: {
+    interval: { target: 'coordinator:LiveCoordinator', default_s: 300 },
+    diagnostic: { target: 'coordinator:FirmwareCoordinator', default_multiplier: 12 },
+  },
+};
+const POLL_REPORT = {
+  status: 'ok', pretest: 'passed', warnings: [], missing_names: [], port_dir: null, issue_url: null,
+  devices_hint: null, domains: [], polling_hint: POLL_HINT,
+};
+const POLL_SAVED = {
+  interval: { default_s: 300, targets: ['coordinator:LiveCoordinator'] },
+  diagnostic: { default_multiplier: 12, targets: ['coordinator:FirmwareCoordinator'] },
+};
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const DEVICES_OK = '[{"id":"1","name":"sample","data":{},"options":{}}]';
+
+async function mountPolling({ selected = ['sample'], saved = {}, reports = { sample: POLL_REPORT } } = {}) {
+  const selection = Object.assign({}, SELECTION, { ha_ports_expert: selected, ha_ports_expert_polling: saved });
+  const mounted = await mount({ shell: { shared: { manifest: MANIFEST, selection } } });
+  mounted.screen.expertReports = reports;
+  mounted.screen.expertDeviceText = { sample: DEVICES_OK, other: DEVICES_OK };
+  mounted.screen.expertConfirm = true;
+  return mounted;
+}
+
+test('Abfragen: ein Bericht ohne Hinweis hat keine Karte, sperrt nichts und sendet nichts', async () => {
+  const report = Object.assign({}, POLL_REPORT, { polling_hint: null });
+  const { screen, calls } = await mountPolling({ reports: { sample: report } });
+  assert.equal(screen.pollingFormFor('sample'), null);
+  assert.equal(screen.pollingProblem('sample'), '');
+  assert.equal(screen.expertValid, true);
+  await screen.apply();
+  const put = calls.find((call) => call.key === 'PUT /api/selection');
+  assert.deepEqual(put.body.ha_ports_expert_polling, {}, 'nichts fuer die Domain');
+});
+
+test('Abfragen: ein gespeicherter Block ohne Hinweis bleibt beim Speichern unveraendert', async () => {
+  const report = Object.assign({}, POLL_REPORT, { polling_hint: null });
+  const { screen, calls } = await mountPolling({ saved: { sample: POLL_SAVED }, reports: { sample: report } });
+  await screen.apply();
+  const put = calls.find((call) => call.key === 'PUT /api/selection');
+  assert.deepEqual(put.body.ha_ports_expert_polling, { sample: POLL_SAVED });
+});
+
+test('Abfragen: ein Problem sperrt das Speichern und das Aufnehmen der Domain', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  screen.setPollingTarget('other', 'interval', 'coordinator:LiveCoordinator');
+  screen.setPollingTarget('sample', 'interval', 'options:scan_interval');
+  assert.equal(screen.pollingProblem('sample'), 'unit');
+  screen.expertReports.other = POLL_REPORT;
+  screen.toggleExpertPort('sample');
+  assert.deepEqual(screen.expertPorts, [], 'die Domain bleibt aussen');
+  screen.setPollingTarget('sample', 'interval', 'coordinator:*');
+  screen.setPollingTarget('sample', 'diagnostic', 'coordinator:FirmwareCoordinator');
+  assert.equal(screen.pollingProblem('sample'), 'all_with_diagnostic');
+});
+
+test('Abfragen: ein gewaehlter Port mit Problem macht die Auswahl ungueltig', async () => {
+  const { screen } = await mountPolling();
+  assert.equal(screen.expertValid, true, 'der Vorschlag ist nicht gewaehlt, Auswahl leer ist gueltig');
+  screen.setPollingTarget('sample', 'interval', 'options:scan_interval');
+  assert.equal(screen.expertValid, false);
+  assert.equal(screen.canApply, false);
+});
+
+test('Abfragen: Auswahl und Einheit fuellen die Sekunden aus der Vorgabe, Speichern sendet Einheit und Ziel', async () => {
+  const { screen, calls } = await mountPolling();
+  screen.setPollingTarget('sample', 'interval', 'options:scan_interval');
+  screen.setPollingUnit('sample', 'interval', 'min');
+  assert.equal(screen.pollingFormFor('sample').interval.seconds, 300);
+  assert.equal(screen.pollingProblem('sample'), '');
+  await screen.apply();
+  const put = calls.find((call) => call.key === 'PUT /api/selection');
+  assert.deepEqual(put.body.ha_ports_expert_polling, {
+    sample: { interval: { default_s: 300, targets: ['options:scan_interval:min'] } },
+  });
+});
+
+test('Abfragen: eine leere Auswahl bleibt leer nach dem Laden und sendet nichts', async () => {
+  const { screen, calls } = await mountPolling({ saved: {} });
+  assert.equal(screen.pollingFormFor('sample').interval.target, '', 'gewaehlt ohne Eintrag heisst leer');
+  await screen.apply();
+  const put = calls.find((call) => call.key === 'PUT /api/selection');
+  assert.deepEqual(put.body.ha_ports_expert_polling, {});
+});
+
+test('Abfragen: gespeichert kommt zurueck wie gespeichert, eine Domain ohne Auswahl wird nicht gesendet', async () => {
+  const { screen, calls } = await mountPolling({ saved: { sample: POLL_SAVED }, selected: ['sample'] });
+  assert.deepEqual(plain(screen.pollingPayload()), { sample: POLL_SAVED });
+  screen.pollingFormFor('other');
+  await screen.apply();
+  const put = calls.find((call) => call.key === 'PUT /api/selection');
+  assert.deepEqual(Object.keys(put.body.ha_ports_expert_polling), ['sample'], 'other ist nicht gewaehlt');
+});
+
+test('Abfragen: ein unbekannter Koordinator im gespeicherten Block setzt replaced und den Vorschlag', async () => {
+  const saved = { sample: { interval: { default_s: 300, targets: ['coordinator:Gone'] } } };
+  const { screen } = await mountPolling({ saved });
+  assert.equal(screen.pollingFormFor('sample').replaced, true);
+  assert.equal(screen.pollingFormFor('sample').interval.target, 'coordinator:LiveCoordinator');
+});
+
+test('Abfragen: der Vorschlag wird Live 300 s und Firmware mal 12 im Speicherblock', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  // Wie in der Oberflaeche: das Formular entsteht vor der Auswahl, also mit Vorschlag.
+  screen.pollingFormFor('sample');
+  screen.expertPorts = ['sample'];
+  screen.setPollingTarget('sample', 'interval', 'coordinator:LiveCoordinator');
+  screen.setPollingTarget('sample', 'diagnostic', 'coordinator:FirmwareCoordinator');
+  assert.deepEqual(plain(screen.pollingPayload()), { sample: POLL_SAVED });
+});
+
+test('Abfragen: die Auswahl geht ueber Weiter ins Dashboard und zurueck', async () => {
+  const saved = { sample: POLL_SAVED };
+  const { screen, shell } = await mountPolling({ saved });
+  fillSecrets(screen);
+  screen.start();
+  assert.deepEqual(plain(shell.installInput.expertPolling), { sample: POLL_SAVED });
+  assert.equal(shell.installInput.pollingForms.sample.interval.target, 'coordinator:LiveCoordinator');
+});
+
+test('Abfragen Vorlage: die Karte steht im Probebau-Bericht, die Diagnose-Zeile zeigt die Rate', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample';
+  data().expertReports = { sample: POLL_REPORT };
+  await settle();
+  const card = document.querySelector('.expert-poll');
+  assert.ok(card, 'die Karte steht bei einem Bericht mit Hinweis');
+  assert.ok(card.textContent.includes(window.I18n.t('configure.expert.polling.heading')));
+  assert.ok(card.textContent.includes(window.I18n.t('configure.expert.polling.first_only')));
+  assert.ok(card.textContent.includes('× 12'), 'die errechnete Diagnoserate');
+  assert.equal(card.querySelector('select[aria-label="' + window.I18n.t('configure.expert.polling.unit') + '"]'), null, 'Koordinator ohne Einheit');
+});
+
+test('Abfragen Vorlage: ohne Bericht mit Hinweis steht keine Karte', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample';
+  data().expertReports = { sample: Object.assign({}, POLL_REPORT, { polling_hint: null }) };
+  await settle();
+  assert.equal(document.querySelector('.expert-poll'), null);
+});
+
+test('Abfragen Vorlage: der Hinweis unmapped erscheint, wenn ein Koordinator in keiner Zeile steckt', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample';
+  data().expertReports = { sample: POLL_REPORT };
+  await settle();
+  const text = window.I18n.t('configure.expert.polling.unmapped');
+  assert.equal(document.querySelector('.expert-poll').textContent.includes(text), false, 'Firmware steht in der Diagnose, also nicht unmapped');
+  data().setPollingTarget('sample', 'diagnostic', '');
+  await settle();
+  assert.equal(document.querySelector('.expert-poll').textContent.includes(text), true, 'Firmware fehlt jetzt');
+});
+
+test('Abfragen Vorlage: der Schluessel einer Zeile ist im Geraeteformular gesperrt und zeigt Folgt der Abfragerate', async () => {
+  const hint = { keys: [{ key: 'scan_interval', where: 'options', required: false, secret: false, default: 5, label: 'Abfrage', description: null }], warnings: [] };
+  const report = Object.assign({}, POLL_REPORT, { devices_hint: hint, polling_hint: Object.assign({}, POLL_HINT, { keys: hint.keys }) });
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample';
+  data().expertReports = { sample: report };
+  data().setPollingTarget('sample', 'interval', 'options:scan_interval');
+  data().setPollingUnit('sample', 'interval', 'min');
+  await settle();
+  const field = document.querySelector('.expert-field input');
+  assert.equal(field.disabled, true, 'gesperrt');
+  assert.ok(document.querySelector('.expert-field').textContent.includes(window.I18n.t('configure.expert.polling.follows')));
+});
+
+const HACS_HINT = {
+  coordinators: [{ name: 'HacsCoordinator', interval_s: 120 }],
+  keys: [],
+  suggestion: { interval: { target: 'coordinator:HacsCoordinator', default_s: 120 }, diagnostic: null },
+};
+const HACS_SOURCE = { kind: 'hacs', repo: 'o/sample', commit: 'd'.repeat(40), confirmed_commit: 'd'.repeat(40) };
+
+test('Abfragen: der Hinweis kommt aus der Quelle der Domain, HACS nie aus dem Core-Bericht', async () => {
+  const { screen } = await mountPolling({ selected: [], reports: { sample: POLL_REPORT } });
+  screen.expertSources = { sample: HACS_SOURCE };
+  screen.hacsReport = { status: 'ok', domain: 'sample', polling_hint: HACS_HINT, devices_hint: null };
+  assert.deepEqual(plain(screen.pollingHintFor('sample')), plain(HACS_HINT), 'der Bericht dieser Sitzung');
+  assert.equal(screen.pollingFormFor('sample').interval.target, 'coordinator:HacsCoordinator');
+  screen.hacsReport = null;
+  screen.hacsView = { builds: { sample: { status: 'ok', polling_hint: HACS_HINT } } };
+  assert.deepEqual(plain(screen.pollingHintFor('sample')), plain(HACS_HINT), 'der Bau aus dem Cache');
+  screen.expertSources = {};
+  assert.deepEqual(plain(screen.pollingHintFor('sample')), plain(POLL_HINT), 'Core ohne HACS-Quelle');
+});
+
+test('Abfragen: die Form der HACS-Quelle kommt nicht aus dem Core-Bericht', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  assert.equal(screen.pollingFormFor('sample').interval.target, 'coordinator:LiveCoordinator');
+  screen.expertSources = { sample: HACS_SOURCE };
+  screen.hacsReport = { status: 'ok', domain: 'sample', polling_hint: HACS_HINT, devices_hint: null };
+  assert.equal(screen.pollingFormFor('sample').interval.target, 'coordinator:HacsCoordinator');
+  assert.equal(screen.pollingFormFor('sample').interval.seconds, 120);
+});
+
+test('Abfragen: nach einem Neubau bleiben die Werte, wenn alle Ziele im Hinweis stehen', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  screen.pollingFormFor('sample');
+  screen.setPollingValue('sample', 'interval', 'seconds', 900);
+  const bigger = Object.assign({}, POLL_HINT, { coordinators: POLL_HINT.coordinators.concat([{ name: 'ThirdCoordinator', interval_s: null }]) });
+  screen.expertReports = { sample: Object.assign({}, POLL_REPORT, { polling_hint: bigger }) };
+  const form = screen.pollingFormFor('sample');
+  assert.equal(form.interval.target, 'coordinator:LiveCoordinator');
+  assert.equal(form.interval.seconds, 900);
+  assert.equal(form.replaced, false);
+});
+
+test('Abfragen: nach einem Neubau ohne das gewaehlte Ziel gilt der Vorschlag und replaced ist wahr', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  screen.pollingFormFor('sample');
+  screen.setPollingValue('sample', 'interval', 'seconds', 900);
+  screen.expertReports = { sample: Object.assign({}, POLL_REPORT, { polling_hint: HACS_HINT }) };
+  const form = screen.pollingFormFor('sample');
+  assert.equal(form.interval.target, 'coordinator:HacsCoordinator');
+  assert.equal(form.interval.seconds, 120);
+  assert.equal(form.replaced, true);
+});
+
+test('Abfragen: ein gewaehltes Nein bleibt nach einem Neubau ein Nein', async () => {
+  const { screen } = await mountPolling({ selected: [] });
+  screen.setPollingTarget('sample', 'interval', '');
+  screen.setPollingTarget('sample', 'diagnostic', '');
+  screen.expertReports = { sample: Object.assign({}, POLL_REPORT, { polling_hint: HACS_HINT }) };
+  const form = screen.pollingFormFor('sample');
+  assert.equal(form.interval.target, '');
+  assert.equal(form.diagnostic.target, '');
+  assert.equal(form.replaced, false);
+});
+
+test('Abfragen: die Karte kommt nach Dashboard und zurueck aus dem gemerkten Stand', async () => {
+  const { screen, shell } = await mountPolling({ selected: [] });
+  fillSecrets(screen);
+  screen.pollingFormFor('sample');
+  screen.setPollingValue('sample', 'interval', 'seconds', 900);
+  screen.start();
+  const kept = plain(shell.installInput);
+  const selection = Object.assign({}, SELECTION, { ha_ports_expert: ['sample'], ha_ports_expert_polling: {} });
+  const again = await mount({ shell: { shared: { manifest: MANIFEST, selection }, installInput: kept } });
+  again.screen.expertReports = { sample: POLL_REPORT };
+  assert.equal(again.screen.pollingFormFor('sample').interval.seconds, 900);
+  assert.equal(again.screen.pollingFormFor('sample').interval.target, 'coordinator:LiveCoordinator');
+});
+
+test('Abfragen Vorlage: die Sekunden der Normalzeile tragen ihre Einheit neben dem Feld', async () => {
+  const { document, window } = await mountTemplate({ manifest: PORTS_MANIFEST });
+  const data = () => window.Alpine.$data(document.querySelector('.expert-card').closest('[x-data]'));
+  data().expertView = { status: 'ok', python: '3.13.1', pretest: true, components: [], builds: {} };
+  data().expertDomain = 'sample';
+  data().expertReports = { sample: POLL_REPORT };
+  await settle();
+  const value = document.querySelector('.expert-poll-val');
+  assert.ok(value, 'das Sekundenfeld steht bei einem Vorschlag');
+  assert.ok(value.textContent.includes(window.I18n.t('configure.expert.polling.seconds')));
 });

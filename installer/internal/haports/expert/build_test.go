@@ -93,6 +93,49 @@ func TestBuildAcceptsReportWithoutHint(t *testing.T) {
 	if rep.DevicesHint != nil {
 		t.Fatalf("devices_hint = %+v, want nil for an old report", rep.DevicesHint)
 	}
+	if rep.PollingHint != nil {
+		t.Fatalf("polling_hint = %+v, want nil for an old report", rep.PollingHint)
+	}
+}
+
+func TestBuildParsesPollingHint(t *testing.T) {
+	var calls [][]string
+	rep, err := Build(context.Background(), "/venv/bin/python", "nina", "arm64", t.TempDir(), reportRunner(t, "report-polling.json", nil, &calls))
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	hint := rep.PollingHint
+	if hint == nil || len(hint.Coordinators) != 2 || len(hint.Keys) != 1 || hint.Suggestion.Interval == nil || hint.Suggestion.Diagnostic == nil {
+		t.Fatalf("polling_hint = %+v", hint)
+	}
+	live, firmware := hint.Coordinators[0], hint.Coordinators[1]
+	if live.Name != "LiveCoordinator" || live.IntervalS == nil || *live.IntervalS != 300 {
+		t.Errorf("live coordinator = %+v", live)
+	}
+	if firmware.Name != "FirmwareCoordinator" || firmware.IntervalS != nil {
+		t.Errorf("firmware coordinator = %+v, want a null interval", firmware)
+	}
+	key := hint.Keys[0]
+	if key.Key != "scan_interval" || key.Where != "options" || key.Default == nil || *key.Default != 300 {
+		t.Errorf("key = %+v", key)
+	}
+	interval, diagnostic := hint.Suggestion.Interval, hint.Suggestion.Diagnostic
+	if interval.Target != "coordinator:LiveCoordinator" || interval.DefaultS == nil || *interval.DefaultS != 300 {
+		t.Errorf("interval suggestion = %+v", interval)
+	}
+	if diagnostic.Target != "coordinator:FirmwareCoordinator" || diagnostic.DefaultMultiplier == nil || *diagnostic.DefaultMultiplier != 12 {
+		t.Errorf("diagnostic suggestion = %+v", diagnostic)
+	}
+}
+
+func TestPollingHintViewListsNeverNil(t *testing.T) {
+	if PollingHintView(nil) != nil {
+		t.Fatal("a nil hint must stay nil")
+	}
+	view := PollingHintView(&PollingHint{})
+	if view.Coordinators == nil || view.Keys == nil {
+		t.Fatalf("lists must not be nil: %+v", view)
+	}
 }
 
 func TestBuildRejectedExitCode2(t *testing.T) {
