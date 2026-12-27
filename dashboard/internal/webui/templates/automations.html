@@ -303,7 +303,7 @@
                 </span>
               </label>
 
-              {{if or (index .Has "companion") (index .Has "ha_source")}}<label class="settings-toggle-label" for="automations-ha-forward">
+              {{if or (index .Has "companion") (index .Has "ha_source")}}<label class="settings-toggle-label" for="automations-ha-forward"{{if index .Has "ha_source"}} data-tour="automations-ha-direct"{{end}}>
                 <span>
                   {{t "automations.settings.ha_forward_label"}}
                   <span class="field-help">
