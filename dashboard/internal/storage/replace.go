@@ -195,6 +195,8 @@ func (s *Service) runReplace(ctx context.Context, p replacePlan) (err error) {
 	if err = s.Deps.StopServices(); err != nil {
 		return fail(CodeStopFailed, err)
 	}
+	s.holdWrites()
+	undo = append(undo, s.releaseWrites)
 
 	if staged {
 		s.setPhase(PhaseCopy)
@@ -369,6 +371,9 @@ func (s *Service) runReplace(ctx context.Context, p replacePlan) (err error) {
 		if err = writePending(s.DataDir, pendingSetup); err != nil {
 			return fail(CodeRestartFailed, err)
 		}
+		// The old process writes once more when it stops, see
+		// mergeLeftoverEnergyStats. That write carries the held data.
+		s.releaseWrites()
 		if err = s.Deps.RestartDashboard(ctx); err != nil {
 			return fail(CodeRestartFailed, err)
 		}
@@ -388,6 +393,7 @@ func (s *Service) runReplace(ctx context.Context, p replacePlan) (err error) {
 	if err = removeOld(old); err != nil {
 		return fail(CodeCleanupFailed, err)
 	}
+	s.releaseWrites()
 	return nil
 }
 

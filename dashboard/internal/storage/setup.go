@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/Developer-Simon/energy-node-dashboard/internal/writehold"
 )
 
 // Phases of the drive jobs, as the UI shows them.
@@ -156,6 +158,31 @@ type Service struct {
 	mu   sync.Mutex
 	busy bool
 	job  Job
+	// release ends the write hold of the last job, nil when none is held.
+	release func()
+}
+
+// holdWrites keeps the dashboard from changing the runtime data, at the runtime
+// path and at the legacy places, until releaseWrites. The hold lasts from the
+// stop of the services until the restart, or until the job ends without one.
+func (s *Service) holdWrites() {
+	paths := []string{s.Paths.Runtime}
+	for _, e := range s.legacyEntries() {
+		paths = append(paths, e.path)
+	}
+	release := writehold.Hold(paths...)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.release = release
+}
+
+func (s *Service) releaseWrites() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.release != nil {
+		s.release()
+		s.release = nil
+	}
 }
 
 // setupPlan is a validated setup request.
@@ -366,8 +393,12 @@ func (s *Service) runSetup(ctx context.Context, p setupPlan) (err error) {
 	if err = s.step("verify"); err != nil {
 		return fail(CodeVerifyFailed, err)
 	}
-	if err = verifyPairs(pairs); err != nil {
-		return fail(CodeVerifyFailed, err)
+	// With the runtime data the services and the dashboard still write, so the
+	// trees are compared only after the stop. The pass above keeps the stop short.
+	if !req.UseData {
+		if err = verifyPairs(pairs); err != nil {
+			return fail(CodeVerifyFailed, err)
+		}
 	}
 
 	// backupsOld is the backups.old that holds the system copy of the archives
@@ -383,6 +414,8 @@ func (s *Service) runSetup(ctx context.Context, p setupPlan) (err error) {
 		if err = s.Deps.StopServices(); err != nil {
 			return fail(CodeStopFailed, err)
 		}
+		s.holdWrites()
+		undo = append(undo, s.releaseWrites)
 
 		// Changes made while the services ran go over now, then the copy is checked again.
 		if err = s.step("copy_final"); err != nil {
@@ -481,6 +514,9 @@ func (s *Service) runSetup(ctx context.Context, p setupPlan) (err error) {
 		if err = writePending(s.DataDir, pendingSetup); err != nil {
 			return fail(CodeRestartFailed, err)
 		}
+		// The old process writes once more when it stops, see
+		// mergeLeftoverEnergyStats. That write carries the held data.
+		s.releaseWrites()
 		if err = s.Deps.RestartDashboard(ctx); err != nil {
 			return fail(CodeRestartFailed, err)
 		}
