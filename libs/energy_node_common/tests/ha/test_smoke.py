@@ -279,3 +279,65 @@ def test_issue_line_of_a_hacs_port_names_repo_and_label(pkg, capsys):
     query = parse_qs(urlsplit(line.removeprefix("issue: ")).query)
     assert query["labels"] == ["hacs"]
     assert query["title"] == ["HACS: owner/name (smokefake) fails on layer for HA 2026.12.0"]
+
+
+COORDINATOR_SETUP = """
+    import json
+    import logging
+
+    from energy_node_common.ha.helpers.update_coordinator import DataUpdateCoordinator
+
+    class LiveCoordinator(DataUpdateCoordinator):
+        pass
+
+    async def async_setup_entry(hass, entry):
+        LiveCoordinator(hass, logging.getLogger(__name__), name="live")
+        client = hass.config_entries.writer.client
+        client.publish(
+            "homeassistant/sensor/smokefake/x/config",
+            payload=json.dumps({"state_topic": "smoke/smokefake/x"}),
+        )
+        client.publish("smoke/smokefake/x", payload="1")
+        return True
+"""
+
+
+def write_manifest(tmp_path, targets):
+    path = tmp_path / "ha_smokefake.json"
+    manifest = {"poll_floor_s": 60, "polling": {"interval": {"default_s": 300, "targets": targets}}}
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return str(path)
+
+
+def test_manifest_missed_target_is_reported_and_exit_stays_ok(pkg, tmp_path, capsys):
+    pkg(COORDINATOR_SETUP)
+    manifest = write_manifest(tmp_path, ["coordinator:Gone"])
+    code = main(["smokefake", "--timeout", "5", "--manifest", manifest, "--package", PACKAGE])
+    assert code == 0, capsys.readouterr().err
+    assert "polling missed: coordinator:Gone" in capsys.readouterr().err.splitlines()
+
+
+def test_manifest_hit_reports_no_missed_line(pkg, tmp_path, capsys):
+    pkg(COORDINATOR_SETUP)
+    manifest = write_manifest(tmp_path, ["coordinator:LiveCoordinator"])
+    code = main(["smokefake", "--timeout", "5", "--manifest", manifest, "--package", PACKAGE])
+    assert code == 0, capsys.readouterr().err
+    assert "polling missed" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("content", ["{not json", '{"polling": 5}', "[]"])
+def test_broken_manifest_keeps_exit_and_reports_nothing(pkg, tmp_path, capsys, content):
+    pkg(COORDINATOR_SETUP)
+    path = tmp_path / "broken.json"
+    path.write_text(content, encoding="utf-8")
+    code = main(["smokefake", "--timeout", "5", "--manifest", str(path), "--package", PACKAGE])
+    assert code == 0, capsys.readouterr().err
+    assert "polling missed" not in capsys.readouterr().err
+
+
+def test_missing_manifest_keeps_exit_and_reports_nothing(pkg, tmp_path, capsys):
+    pkg(COORDINATOR_SETUP)
+    missing = str(tmp_path / "nope.json")
+    code = main(["smokefake", "--timeout", "5", "--manifest", missing, "--package", PACKAGE])
+    assert code == 0, capsys.readouterr().err
+    assert "polling missed" not in capsys.readouterr().err

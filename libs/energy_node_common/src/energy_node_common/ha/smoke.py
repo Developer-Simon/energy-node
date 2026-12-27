@@ -20,6 +20,7 @@ from pathlib import Path
 import aiohttp
 from energy_node_common.ha import surface
 from energy_node_common.ha.exceptions import ConfigEntryNotReady
+from energy_node_common.ha.polling import build_policy
 from energy_node_common.ha.helpers.update_coordinator import UpdateFailed
 from energy_node_common.ha.report import issue_url
 from energy_node_common.ha.runtime import run_integration
@@ -152,13 +153,25 @@ def _finish(code: int, package: str, args: argparse.Namespace, message: str) -> 
     return code
 
 
-async def _live(package: str, domain: str, record: dict, timeout: float) -> tuple[int, str]:
+def _manifest_policy(path: str | None):
+    """Polling policy from the port manifest, None when unreadable or invalid."""
+    if not path:
+        return None
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return build_policy(data, None, None) if isinstance(data, dict) else None
+
+
+async def _live(package: str, domain: str, record: dict, timeout: float,
+                polling=None) -> tuple[int, str]:
     client = RecordingClient()
     ready = asyncio.Event()
     task = asyncio.create_task(
         run_integration(
             package, domain, record, client,
-            base_topic=f"smoke/{domain}", ready=ready,
+            base_topic=f"smoke/{domain}", ready=ready, polling=polling,
         )
     )
     loop = asyncio.get_running_loop()
@@ -175,6 +188,8 @@ async def _live(package: str, domain: str, record: dict, timeout: float) -> tupl
                 return code, _report(exc, code)
             if ready.is_set() and client.state_published:
                 print(f"ok: {len(client.published)} messages published")
+                for target in (polling.missed() if polling is not None else []):
+                    print(f"polling missed: {target}", file=sys.stderr)
                 return EXIT_OK, ""
             if loop.time() >= deadline:
                 text = f"error: timed out after {timeout}s waiting for a state topic"
@@ -199,6 +214,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="HA version for the issue link printed on exit 1")
     parser.add_argument("--hacs-repo", default="", metavar="OWNER/NAME",
                         help="the port is a HACS integration, label the issue link so")
+    parser.add_argument("--manifest", metavar="FILE",
+                        help="port manifest with the polling block; reports targets the port does not use")
     args = parser.parse_args(argv)
 
     package = args.package or f"energy_node_ha_{args.domain}"
@@ -228,7 +245,8 @@ def main(argv: list[str] | None = None) -> int:
             text = f"error: cannot read smoke_record from port.json: {exc}"
             print(text, file=sys.stderr)
             return _finish(EXIT_PORT_ERROR, package, args, text)
-    code, message = asyncio.run(_live(package, args.domain, record, args.timeout))
+    polling = _manifest_policy(args.manifest)
+    code, message = asyncio.run(_live(package, args.domain, record, args.timeout, polling))
     return _finish(code, package, args, message)
 
 

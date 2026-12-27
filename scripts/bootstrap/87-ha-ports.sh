@@ -294,7 +294,8 @@ run_hacs_smoke() {
   "${SUDO[@]}" "${SYSTEMD_RUN[@]}" --wait --pipe --collect --quiet \
     --unit="energy-node-ha-hacs-smoke-${domain}" -p RuntimeMaxSec=180 "${props[@]}" \
     /usr/bin/python3 -m energy_node_common.ha.smoke "${domain}" \
-    --devices '${CREDENTIALS_DIRECTORY}/devices' --ha-version "${ha_version}" --hacs-repo "${repo}" --timeout 60
+    --devices '${CREDENTIALS_DIRECTORY}/devices' --ha-version "${ha_version}" --hacs-repo "${repo}" --timeout 60 \
+    --manifest "${EN_ROOT}/etc/energy-node/manifests/ha_${domain}.json"
 }
 
 if [[ "${#installs[@]}" -gt 0 ]]; then
@@ -418,10 +419,14 @@ if [[ "${#installs[@]}" -gt 0 ]]; then
         run_hacs_smoke "${domain}" "${ha_version}" "${repo}" > "${work}/smoke.log" 2>&1 || smoke_rc=$?
       else
         "${HA_SMOKE[@]}" "${domain}" --devices "${devices}/ha_${domain}_devices.json" \
-          --ha-version "${ha_version}" --timeout 60 > "${work}/smoke.log" 2>&1 || smoke_rc=$?
+          --ha-version "${ha_version}" --timeout 60 \
+          --manifest "${EN_ROOT}/etc/energy-node/manifests/ha_${domain}.json" > "${work}/smoke.log" 2>&1 || smoke_rc=$?
       fi
       if [[ "${smoke_rc}" == 0 ]]; then
         smoke_result=ok
+        while IFS= read -r missed; do
+          step_log "Port ${domain}: Abfrage ${missed#polling missed: } nicht gefunden, sie läuft im eigenen Takt."
+        done < <(grep '^polling missed: ' "${work}/smoke.log" || true)
       elif [[ "${smoke_rc}" == 3 ]]; then
         smoke_result=network
         step_log "Port ${domain} aktiviert, der Test erreichte das Netz nicht."
