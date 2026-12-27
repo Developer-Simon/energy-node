@@ -488,6 +488,51 @@ func TestDemoSeasonYearCourseOfBedtime(t *testing.T) {
 	}
 }
 
+// TestDemoSeasonYearCourseOfWindows checks that the demo season carries start and end
+// of the house and the balcony plug, with a night rest that swings across midnight.
+func TestDemoSeasonYearCourseOfWindows(t *testing.T) {
+	loc := berlinLoc(t)
+	now := time.Date(2026, 11, 21, 9, 0, 0, 0, loc)
+	weeks := DemoSeason(now)
+	keys := []string{demoBedtimeKey, demoWakeKey, "site/night_rest", "site/day_start"}
+	count := 0
+	var wakeMin, wakeMax float64 = 1e9, -1e9
+	crossed := false
+	for _, w := range weeks {
+		if _, ok := w.Learned[demoWakeKey]; !ok {
+			continue
+		}
+		count++
+		for _, k := range keys {
+			if _, ok := w.Learned[k]; !ok {
+				t.Errorf("week %s misses %s", w.Key, k)
+			}
+		}
+		on := w.Learned[demoWakeKey]
+		wakeMin, wakeMax = math.Min(wakeMin, on), math.Max(wakeMax, on)
+		if on < 15*60 || on > 22*60 {
+			t.Errorf("week %s usual_on %.0f, want an evening time after sunset", w.Key, on)
+		}
+		if nr := w.Learned["site/night_rest"]; nr < 0 {
+			crossed = true
+		} else if nr > 10 {
+			t.Errorf("week %s night_rest %.1f, want within 10 minutes of midnight", w.Key, nr)
+		}
+		if ds := w.Learned["site/day_start"]; math.Abs(ds-demoDayStartMin) > 10 {
+			t.Errorf("week %s day_start %.1f, want about %.0f", w.Key, ds, demoDayStartMin)
+		}
+	}
+	if count != demoSeasonWeeks {
+		t.Errorf("weeks with usual_on = %d, want %d", count, demoSeasonWeeks)
+	}
+	if wakeMax-wakeMin < 60 {
+		t.Errorf("usual_on spans %.0f minutes, want at least 60 (follows sunset)", wakeMax-wakeMin)
+	}
+	if !crossed {
+		t.Error("night_rest never before midnight, want the midnight case in the demo")
+	}
+}
+
 // TestDemoDailyShareSuggestsNextLevel checks that the demo learning state
 // suggests the next level from eco, where the demo settings start.
 func TestDemoDailyShareSuggestsNextLevel(t *testing.T) {

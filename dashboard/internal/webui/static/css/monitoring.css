@@ -306,6 +306,7 @@
 .mi-day-lead { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .4rem; color: var(--text-strong); }
 .mi-day-unsure { padding: 0 .45rem; border-radius: 999px; background: var(--warn-bg); color: var(--warn); font-size: .72rem; line-height: 1.6; font-weight: 600; }
 .mi-day-year { min-width: 0; }
+.mi-day-year-empty { margin: 0; color: var(--text-muted); font-size: .82rem; }
 .mi-day-facts { display: grid; gap: .3rem; margin: 0; font-size: .84rem; align-content: start; }
 .mi-day-facts div { display: flex; justify-content: space-between; gap: .8rem; }
 .mi-day-facts dt { color: var(--text-muted); }

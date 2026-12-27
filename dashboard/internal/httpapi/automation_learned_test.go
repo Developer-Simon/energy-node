@@ -253,3 +253,40 @@ func TestAutomationLearnedYearIsCappedAtFiftyThree(t *testing.T) {
 		t.Fatalf("year entries = %d, want at most 53", got)
 	}
 }
+
+// TestLearnedYearNegativeMinutesWrap checks that weekly clock values beyond midnight
+// come out as a time of the day.
+func TestLearnedYearNegativeMinutesWrap(t *testing.T) {
+	for minutes, want := range map[float64]string{-8: "23:52", 1445: "00:05"} {
+		if got := learnedWeekValue(autolearn.ValueTime, minutes); got != want {
+			t.Errorf("learnedWeekValue(%v) = %v, want %s", minutes, got, want)
+		}
+	}
+}
+
+// TestLearnedYearOfDemoWindows checks that the demo season gives the house row and
+// the balcony plug at least four weeks with both start and end.
+func TestLearnedYearOfDemoWindows(t *testing.T) {
+	weeks := autolearn.DemoSeason(time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC))
+	yearOf := func(key string) map[string]bool {
+		out := map[string]bool{}
+		for _, p := range learnedYear(autolearn.LearnedEntry{Key: key, Kind: autolearn.ValueTime}, weeks) {
+			out[p.Week] = true
+		}
+		return out
+	}
+	for _, pair := range [][2]string{
+		{"site/night_rest", "site/day_start"},
+		{"device/plug_balkon/usual_on", "device/plug_balkon/usual_off"},
+	} {
+		start, end, shared := yearOf(pair[0]), yearOf(pair[1]), 0
+		for week := range start {
+			if end[week] {
+				shared++
+			}
+		}
+		if shared < 4 {
+			t.Errorf("%s and %s share %d weeks, want at least 4", pair[0], pair[1], shared)
+		}
+	}
+}

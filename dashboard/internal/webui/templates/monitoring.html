@@ -115,6 +115,7 @@
                         <div class="mi-day-main">
                           <p class="mi-day-lead"><b x-text="row.label"></b><span x-show="!row.sure" class="mi-day-unsure">{{t "monitoring.day.unsure"}}</span></p>
                           <div class="mi-day-year" x-show="row.yr" x-html="open === row.id && row.yr ? row.yr.svg : ''"></div>
+                          <p class="mi-day-year-empty" x-show="row.yrEmpty">{{t "monitoring.day.year_empty"}}</p>
                         </div>
                         <dl class="mi-day-facts">
                           <template x-for="f in row.facts" x-bind:key="f[0] + f[1]"><div><dt x-text="f[0]"></dt><dd x-text="f[1]"></dd></div></template>
