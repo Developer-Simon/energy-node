@@ -1111,3 +1111,53 @@ test('barSource() names the measuring state for a rate change and hides outside 
   made.page.activeSettingsPage = 'backup';
   assert.equal(made.page.barSource().hidden, true);
 });
+
+// A Home Assistant port row: restart true, its values in seconds, up to 6 h.
+const PORT_ROW = { id: 'ha_nordpool', current: 3600, steps: [900, 1800, 3600, 7200], floor: 60, max: 21600, round_s: 0, cost_pct: 0, right: 'system_actions', editable: true, follows: '', source: false, balance: false, restart: true, title: { de: 'Nord Pool Preis', en: 'Nord Pool price' } };
+
+test('rateText() shows a port in minutes and hours, a service in seconds', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  assert.equal(made.page.rateText(PORT_ROW, 3600), '1 h');
+  assert.equal(made.page.rateText(PORT_ROW, 5400), '1 h 30 min');
+  assert.equal(made.page.rateText(PORT_ROW, 300), '5 min');
+  assert.equal(made.page.rateText(SHELLY_ROW, 20), '20,0 s', 'a service keeps the seconds text of today');
+});
+
+test('customInput() reads a port value in minutes and saves it in seconds', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  made.page.customInput('ha_nordpool', '90');
+  assert.equal(made.page.sel.ha_nordpool, 5400);
+  assert.equal(made.page.customProblem('ha_nordpool'), null);
+});
+
+test('customProblem() flags a port value over its max with the max in hours', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  made.page.customInput('ha_nordpool', '400');
+  assert.equal(made.page.sel.ha_nordpool, 3600, 'an over-max value is not taken over');
+  const problem = made.page.customProblem('ha_nordpool');
+  assert.equal(problem.tone, 'bad');
+  assert.equal(problem.text, 'Höchstens 6 h');
+});
+
+test('notes() says the port restarts once a different step is picked, not before', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  const restartNote = 'Startet den Port neu';
+  assert.equal(made.page.notes('ha_nordpool').some((note) => note.text === restartNote), false);
+  made.page.pick('ha_nordpool', 1800);
+  assert.equal(made.page.notes('ha_nordpool').some((note) => note.text === restartNote), true);
+});
+
+test('rowLabel() takes the title in the page language, the English one otherwise', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  assert.equal(made.page.rowLabel('ha_nordpool'), 'Nord Pool Preis');
+  assert.equal(made.page.rowLabel('shelly'), de['performance.js.row.shelly']);
+});
+
+test('barChanges() words a port change in minutes and hours', async () => {
+  const made = await loadedPage({ rows: [SHELLY_ROW, PORT_ROW] });
+  made.page.pick('ha_nordpool', 5400);
+  const change = made.page.barSource().changes.find((entry) => entry.key === 'rate:ha_nordpool');
+  assert.equal(change.from, '1 h');
+  assert.equal(change.to, '1 h 30 min');
+  assert.equal(change.label, 'Nord Pool Preis');
+});

@@ -79,8 +79,10 @@
     return t('performance.js.duration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
   };
 
-  // Unknown units show the id as the API sent it.
-  const unitName = (id) => {
+  // Unknown units show the id as the API sent it. A unit with a title (a port
+  // of Home Assistant) takes it in the page language, else in English.
+  const unitName = (id, title) => {
+    if (title) return window.I18n.localized(title, title.en || id);
     const key = UNIT_LABELS[String(id).replace(/\.service$/, '')];
     return key ? t(key) : id;
   };
@@ -330,7 +332,7 @@
           const ram = Number(unit.ram_bytes) > 0 ? t('performance.js.ram.mb', { mb: megabytes(unit.ram_bytes) }) : '';
           return {
             id: unit.id,
-            name: unitName(unit.id),
+            name: unitName(unit.id, unit.title),
             v: cpu,
             cpu: pct(cpu),
             ram,
@@ -413,15 +415,25 @@
       this.sel[id] = s;
       delete this.custom[id];
     },
+    // The own value of a row in seconds. A port takes minutes, a service seconds.
+    customSeconds(row, v) {
+      return row.restart ? v * 60 : v;
+    },
+    // The own value as the input shows it: minutes for a port, seconds otherwise.
+    customValue(row) {
+      const s = this.selected(row.id);
+      return rate(row.restart ? s / 60 : s);
+    },
     customInput(id, raw) {
       const row = this.rowById(id);
       this.custom[id] = raw;
       if (!row) return;
       const v = parseNumber(raw);
       if (!Number.isFinite(v) || v <= 0) return;
+      const secs = this.customSeconds(row, v);
       // Follow rows may go below their hard floor, the soft floor only warns.
       const hard = row.follows ? 1 : row.floor;
-      if (v >= hard) this.sel[id] = v;
+      if (secs >= hard && !(row.max > 0 && secs > row.max)) this.sel[id] = secs;
     },
     customProblem(id) {
       const row = this.rowById(id);
@@ -429,14 +441,18 @@
       if (row && row.follows && (raw === undefined || raw === '')) {
         // Auch ein schon eingestellter Wert unter der weichen Grenze bekommt den Hinweis.
         const soft = PerformanceCore.floorOf(row, this.data.rows || [], this.sel, this.data.external);
-        if (this.selected(id) < soft) return { tone: 'info', text: t('performance.js.custom.below_source', { floor: seconds(soft) }) };
+        if (this.selected(id) < soft) return { tone: 'info', text: t('performance.js.custom.below_source', { floor: this.rateText(row, soft) }) };
         return null;
       }
       if (!row || raw === undefined || raw === '') return null;
       const v = parseNumber(raw);
       if (!Number.isFinite(v) || v <= 0) return { tone: 'bad', text: t('performance.js.custom.invalid') };
-      if (!row.follows && v < row.floor) {
-        return { tone: 'bad', text: t('performance.js.custom.below_floor', { floor: seconds(row.floor) }) };
+      const secs = this.customSeconds(row, v);
+      if (row.max > 0 && secs > row.max) {
+        return { tone: 'bad', text: t('performance.js.custom.above_max', { max: this.rateText(row, row.max) }) };
+      }
+      if (!row.follows && secs < row.floor) {
+        return { tone: 'bad', text: t('performance.js.custom.below_floor', { floor: this.rateText(row, row.floor) }) };
       }
       const over = this.selectedPct() - this.available();
       if (!this.measuring() && over > 0.05) {
@@ -444,9 +460,18 @@
       }
       if (row.follows) {
         const soft = PerformanceCore.floorOf(row, this.data.rows || [], this.sel, this.data.external);
-        if (v < soft) return { tone: 'info', text: t('performance.js.custom.below_source', { floor: seconds(soft) }) };
+        if (secs < soft) return { tone: 'info', text: t('performance.js.custom.below_source', { floor: this.rateText(row, soft) }) };
       }
       return null;
+    },
+    // A row value as text: a port in minutes and hours ("5 min", "1 h", "1 h 30 min"),
+    // every other row in seconds.
+    rateText(row, s) {
+      if (!row || !row.restart) return seconds(s);
+      const minutes = Math.round(Number(s) / 60);
+      if (minutes < 60) return t('performance.js.rate.minutes', { value: minutes });
+      if (minutes % 60 === 0) return t('performance.js.rate.hours', { value: Math.floor(minutes / 60) });
+      return t('performance.js.duration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
     },
     even() {
       if (this.measuring()) return;
@@ -490,8 +515,8 @@
         out.push({
           key: `rate:${row.id}`,
           label: this.rowLabel(row.id),
-          from: seconds(this.cur[row.id]),
-          to: seconds(this.selected(row.id)),
+          from: this.rateText(row, this.cur[row.id]),
+          to: this.rateText(row, this.selected(row.id)),
         });
       });
       if (this.targetDraft !== this.savedTarget) {
@@ -639,13 +664,16 @@
     changeList() {
       const change = this.data.change;
       if (!change) return [];
-      return Object.keys(change.after || {}).map((id) => ({
-        id,
-        label: this.rowLabel(id),
-        before: seconds(change.before[id]),
-        after: seconds(change.after[id]),
-        now: this.conflict[id] !== undefined ? seconds(this.conflict[id]) : null,
-      }));
+      return Object.keys(change.after || {}).map((id) => {
+        const row = this.rowById(id);
+        return {
+          id,
+          label: this.rowLabel(id),
+          before: this.rateText(row, change.before[id]),
+          after: this.rateText(row, change.after[id]),
+          now: this.conflict[id] !== undefined ? this.rateText(row, this.conflict[id]) : null,
+        };
+      });
     },
     async rollback(onlyUnchanged) {
       const session = await requestJSON('/api/v1/auth/session').catch(() => null);
@@ -778,6 +806,8 @@
     // ---- Row texts ------------------------------------------------------
 
     rowLabel(id) {
+      const row = this.rowById(id);
+      if (row && row.title) return window.I18n.localized(row.title, row.title.en || id);
       return t(ROW_LABEL_KEYS[id] || id);
     },
     rowSub(id) {
@@ -792,6 +822,7 @@
       const row = this.rowById(id);
       if (!row) return [];
       const out = [];
+      if (row.restart && this.selected(id) !== this.cur[id]) out.push({ tone: '', text: t('performance.js.note.restarts_port') });
       if (row.round_s > 0) {
         const every = PerformanceCore.period(row, this.selected(id));
         out.push({ tone: '', text: t('performance.js.note.period', { every: seconds(every), round: seconds(row.round_s) }) });
