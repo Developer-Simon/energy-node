@@ -454,8 +454,8 @@ func TestTheExpertScenariosOfferTheExpertPorts(t *testing.T) {
 	if hint != nil && (len(hint.Keys) != 1 || hint.Keys[0].Key != "scan_interval" || hint.Keys[0].Where != "options" || hint.Keys[0].Default == nil || *hint.Keys[0].Default != 5) {
 		t.Errorf("ha-expert-ok polling keys = %+v, want options.scan_interval with default 5", hint.Keys)
 	}
-	if hint != nil && (hint.Suggestion.Interval == nil || hint.Suggestion.Interval.Target != "LiveCoordinator" || hint.Suggestion.Interval.DefaultS == nil || *hint.Suggestion.Interval.DefaultS != 300 ||
-		hint.Suggestion.Diagnostic == nil || hint.Suggestion.Diagnostic.Target != "FirmwareCoordinator" || hint.Suggestion.Diagnostic.DefaultMultiplier == nil || *hint.Suggestion.Diagnostic.DefaultMultiplier != 12) {
+	if hint != nil && (hint.Suggestion.Interval == nil || hint.Suggestion.Interval.Target != "coordinator:LiveCoordinator" || hint.Suggestion.Interval.DefaultS == nil || *hint.Suggestion.Interval.DefaultS != 300 ||
+		hint.Suggestion.Diagnostic == nil || hint.Suggestion.Diagnostic.Target != "coordinator:FirmwareCoordinator" || hint.Suggestion.Diagnostic.DefaultMultiplier == nil || *hint.Suggestion.Diagnostic.DefaultMultiplier != 12) {
 		t.Errorf("ha-expert-ok suggestion = %+v", hint.Suggestion)
 	}
 

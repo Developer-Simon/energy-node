@@ -120,10 +120,10 @@ func TestBuildParsesPollingHint(t *testing.T) {
 		t.Errorf("key = %+v", key)
 	}
 	interval, diagnostic := hint.Suggestion.Interval, hint.Suggestion.Diagnostic
-	if interval.Target != "LiveCoordinator" || interval.DefaultS == nil || *interval.DefaultS != 300 {
+	if interval.Target != "coordinator:LiveCoordinator" || interval.DefaultS == nil || *interval.DefaultS != 300 {
 		t.Errorf("interval suggestion = %+v", interval)
 	}
-	if diagnostic.Target != "FirmwareCoordinator" || diagnostic.DefaultMultiplier == nil || *diagnostic.DefaultMultiplier != 12 {
+	if diagnostic.Target != "coordinator:FirmwareCoordinator" || diagnostic.DefaultMultiplier == nil || *diagnostic.DefaultMultiplier != 12 {
 		t.Errorf("diagnostic suggestion = %+v", diagnostic)
 	}
 }

@@ -17,8 +17,8 @@
       {"key": "scan_interval", "where": "options", "default": 300}
     ],
     "suggestion": {
-      "interval": {"target": "LiveCoordinator", "default_s": 300},
-      "diagnostic": {"target": "FirmwareCoordinator", "default_multiplier": 12}
+      "interval": {"target": "coordinator:LiveCoordinator", "default_s": 300},
+      "diagnostic": {"target": "coordinator:FirmwareCoordinator", "default_multiplier": 12}
     }
   }
 }

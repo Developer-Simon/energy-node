@@ -740,8 +740,8 @@ func fixtureExpert(name string) (*hostapi.ExpertPortsView, *hostapi.ExpertReport
 				},
 				Keys: []hostapi.PollingKey{{Key: "scan_interval", Where: "options", Default: fptr(5)}},
 				Suggestion: hostapi.PollingSuggestion{
-					Interval:   &hostapi.PollingSuggested{Target: "LiveCoordinator", DefaultS: fptr(300)},
-					Diagnostic: &hostapi.PollingSuggested{Target: "FirmwareCoordinator", DefaultMultiplier: fptr(12)},
+					Interval:   &hostapi.PollingSuggested{Target: "coordinator:LiveCoordinator", DefaultS: fptr(300)},
+					Diagnostic: &hostapi.PollingSuggested{Target: "coordinator:FirmwareCoordinator", DefaultMultiplier: fptr(12)},
 				},
 			},
 		}

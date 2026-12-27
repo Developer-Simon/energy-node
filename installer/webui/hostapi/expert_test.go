@@ -206,8 +206,8 @@ func TestExpertReportJSONKeepsPollingHint(t *testing.T) {
 			Coordinators: []hostapi.PollingCoordinator{{Name: "LiveCoordinator", IntervalS: &live}, {Name: "FirmwareCoordinator", IntervalS: nil}},
 			Keys:         []hostapi.PollingKey{{Key: "scan_interval", Where: "options", Default: &firmware}},
 			Suggestion: hostapi.PollingSuggestion{
-				Interval:   &hostapi.PollingSuggested{Target: "LiveCoordinator", DefaultS: &live},
-				Diagnostic: &hostapi.PollingSuggested{Target: "FirmwareCoordinator", DefaultMultiplier: &firmware},
+				Interval:   &hostapi.PollingSuggested{Target: "coordinator:LiveCoordinator", DefaultS: &live},
+				Diagnostic: &hostapi.PollingSuggested{Target: "coordinator:FirmwareCoordinator", DefaultMultiplier: &firmware},
 			},
 		},
 	}
@@ -230,10 +230,10 @@ func TestExpertReportJSONKeepsPollingHint(t *testing.T) {
 	suggestion, _ := hint["suggestion"].(map[string]any)
 	interval, _ := suggestion["interval"].(map[string]any)
 	diagnostic, _ := suggestion["diagnostic"].(map[string]any)
-	if interval["target"] != "LiveCoordinator" || interval["default_s"] != float64(300) {
+	if interval["target"] != "coordinator:LiveCoordinator" || interval["default_s"] != float64(300) {
 		t.Errorf("interval suggestion = %v", interval)
 	}
-	if diagnostic["target"] != "FirmwareCoordinator" || diagnostic["default_multiplier"] != float64(3600) {
+	if diagnostic["target"] != "coordinator:FirmwareCoordinator" || diagnostic["default_multiplier"] != float64(3600) {
 		t.Errorf("diagnostic suggestion = %v", diagnostic)
 	}
 }
