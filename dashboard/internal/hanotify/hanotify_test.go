@@ -242,7 +242,7 @@ func TestDeliversNotificationAndEvent(t *testing.T) {
 	if got := str(c.Data["title"]); got != "Speicher fast leer" {
 		t.Errorf("title = %q", got)
 	}
-	if got := str(c.Data["message"]); got != "Noch 8 %\n\nSpeicher leer · 14:05" {
+	if got := str(c.Data["message"]); got != "Noch 8 %\n\nSpeicher leer · Energy Node · 14:05" {
 		t.Errorf("message = %q", got)
 	}
 

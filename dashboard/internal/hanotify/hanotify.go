@@ -387,7 +387,7 @@ func (n *Notifier) bellMsg(e *entry) map[string]any {
 		"service_data": map[string]any{
 			"notification_id": notificationID(e.n),
 			"title":           title,
-			"message":         e.n.Message + "\n\n" + e.n.RuleName + " · " + at,
+			"message":         e.n.Message + "\n\n" + e.n.RuleName + " · Energy Node · " + at,
 		},
 	}
 }
