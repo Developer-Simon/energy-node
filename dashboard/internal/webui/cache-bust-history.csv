@@ -1,6 +1,7 @@
 version,date,asset,v,note
 v0.12.7-pre.31,2026-12-27,js/settings/performance.page.js,9,
 v0.12.7-pre.31,2026-12-27,js/settings/system-model.js,2,
+v0.12.7-pre.31,2026-12-27,js/automations/automations-view.js,15,
 v0.12.7-pre.30,2026-12-22,js/settings/learning-settings.js,7,
 v0.12.7-pre.30,2026-12-22,js/settings/settings-model.js,2,
 v0.12.7-pre.30,2026-12-22,js/settings/settings.page.js,51,
