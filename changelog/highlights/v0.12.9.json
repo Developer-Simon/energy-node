@@ -1,0 +1,95 @@
+{
+  "317": {
+    "de": {
+      "*": "Installer übernimmt ein root-eigenes Wheels-Verzeichnis vor dem Ablegen"
+    },
+    "en": {
+      "*": "Claim a root-owned wheels directory before staging"
+    }
+  },
+  "327": {
+    "de": {
+      "*": "Die Prognose-Karte zeigt den Fortschritt schon ab dem ersten Tag"
+    },
+    "en": {
+      "*": "Show forecast progress from the first day"
+    }
+  },
+  "339": {
+    "de": {
+      "*": "Leistungsseite zeigt Nachrichten pro Minute mit höchstens einer Nachkommastelle"
+    },
+    "en": {
+      "*": "Show at most one decimal for the message rate"
+    }
+  },
+  "343": {
+    "de": {
+      "*": "Langsame Lernverfahren blockieren die anderen nicht mehr, die Rundenzeit lässt sich erhöhen"
+    },
+    "en": {
+      "*": "Slow learning methods no longer block the others, and the round time can be raised"
+    },
+    "tour": {
+      "*": {
+        "steps": [
+          {
+            "device": "any",
+            "need": "view_diagnostics",
+            "page": "performance",
+            "panel": "settings-panel",
+            "target": "performance-learning-round",
+            "text": {
+              "de": "Braucht ein Lernverfahren länger als eine Runde, wird es nach drei Versuchen pausiert und blockiert die anderen nicht mehr. Hier wählst du, wie viel Rechenzeit eine Lernrunde bekommt. Das Dashboard empfiehlt die kleinste Zeit, mit der die pausierten Verfahren wieder laufen.",
+              "en": "When a learning method needs longer than one round, it is paused after three tries and no longer blocks the others. Here you choose how much compute time a learning round gets. The dashboard recommends the smallest time that lets the paused methods run again."
+            },
+            "title": {
+              "de": "Rechenzeit der Lernrunde",
+              "en": "Compute time of a learning round"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "347": {
+    "de": {
+      "*": "Ignorierliste beim Verbinden nur einmal schreiben"
+    },
+    "en": {
+      "*": "Write the ignore list once per connect"
+    }
+  },
+  "356": {
+    "de": {
+      "*": "Backup und Laufwerksumzug brechen nicht mehr an kurzlebigen temporären Dateien ab"
+    },
+    "en": {
+      "*": "Skip temp files when backing up or moving data"
+    }
+  },
+  "374": {
+    "de": {
+      "*": "Laufwerk einrichten bricht nicht mehr ab, während Werte geschrieben werden"
+    },
+    "en": {
+      "*": "Hold dashboard writes while a drive job copies the data"
+    }
+  },
+  "375": {
+    "de": {
+      "*": "Der Vorschlag für die Lernstufe verschwindet nach Mitternacht nicht mehr"
+    },
+    "en": {
+      "*": "Keep the learning level suggestion after midnight"
+    }
+  },
+  "376": {
+    "de": {
+      "*": "Der Jahresverlauf der Lernwerte bleibt um Mitternacht ganz und erklärt, wenn er noch fehlt"
+    },
+    "en": {
+      "*": "Keep the learned year course in one piece at midnight and explain when it is missing"
+    }
+  }
+}
