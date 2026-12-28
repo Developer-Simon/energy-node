@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.10-pre.33 (2026-12-07)
+## v0.12.10-pre.34 (2026-12-07)
 
 ### Features
 
@@ -28,6 +28,15 @@
 - **dashboard:** change the polling rate of Home Assistant ports (#371) (55bcf25)
 - **dashboard:** show automation notifications of the add-on in Home Assistant (#370) (eceac45)
 - **installer:** choose which polling of an expert port follows the node rates (#372) (3f219c2)
+- **energy:** split a shared chain point between two chains (8a49dc3)
+- **energy:** evaluate chains with their share of a common point (0df9e13)
+- **energy:** substitute values across two joined chains (95355d2)
+- **settings:** validate chains that share an end point (0040384)
+- **energy:** allow two chains to share an end point (d2c46c2)
+- **chainwatch:** learn a shared segment only while one device runs (7ff6ea1)
+- **energystats:** keep the standby of joined chains apart (5495fcf)
+- **energystats:** standby and round trip of joined chains (df340d8)
+- **dashboard:** two measurement chains can share an end point (#380)
 - **dashboard:** report each new Home Assistant connection (8bf8248)
 - **dashboard:** deliver automation notifications to Home Assistant (5542233)
 - **dashboard:** send add-on notifications directly to Home Assistant (80084be)
@@ -186,6 +195,10 @@
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
 - **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
+- **energy:** keep the direction of each side in a shared substitute (22425ae)
+- **energy:** report a counting point without a role after joining chains (bbfaed4)
+- **chainwatch:** stay quiet about a shared value in the switch-off check (3d5b1fe)
+- **energystats:** round trip of joined chains with a fixed direction (9288545)
 - **dashboard:** match the SaveSelection signature of the updater host (29b8e81)
 - **dashboard:** drop expired notifications between retries (6e56857)
 - **dashboard:** take the unit of a port from its manifest only (5e79518)
@@ -302,6 +315,7 @@
 
 ### Tests
 
+- **energy:** count the shared point in both chains (3ef2133)
 - **dashboard:** record notifications and events in the fake Home Assistant (c58f211)
 - **smoke:** check notifications in Home Assistant (ae7768e)
 - **smoke:** check the port rate row and restart in the demo setup (a8ca7f0)
