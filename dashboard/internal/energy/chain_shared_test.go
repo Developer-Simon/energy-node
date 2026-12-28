@@ -250,11 +250,11 @@ type sharedOpts struct {
 
 // sharedWorld builds the devices and resolver of the shared point tests. The
 // chains are laden = [plug, bat] and entladen = [bat, inv] unless the options
-// replace them. The counting point of laden is plug, of entladen bat.
+// replace them. The shared point bat counts in both chains.
 func sharedWorld(t *testing.T, opts sharedOpts) ([]registry.DeviceView, *Resolver) {
 	t.Helper()
 	at := time.Unix(1000, 0).UTC()
-	laden := Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"}
+	laden := Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "bat"}
 	if opts.ac != "" {
 		laden.Points = []string{"plug", "ac", "bat"}
 	}
@@ -362,11 +362,11 @@ func TestSharedChainsDistribute(t *testing.T) {
 func TestSharedChainsSameResultForEveryJoin(t *testing.T) {
 	joins := map[string]sharedOpts{
 		"ende/ende": {
-			laden:    &Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"},
+			laden:    &Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "bat"},
 			entladen: &Chain{Label: "Entladen", Points: []string{"inv", "bat"}, Counting: "bat", Direction: ChainDirectionReversed},
 		},
 		"anfang/anfang": {
-			laden:    &Chain{Label: "Laden", Points: []string{"bat", "plug"}, Counting: "plug", Direction: ChainDirectionReversed},
+			laden:    &Chain{Label: "Laden", Points: []string{"bat", "plug"}, Counting: "bat", Direction: ChainDirectionReversed},
 			entladen: &Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "bat"},
 		},
 	}
@@ -418,7 +418,7 @@ func TestSharedChainPausesWithoutNeighbour(t *testing.T) {
 	}
 
 	states = sharedChainStates(t, sharedOpts{plug: "500", ac: "490", bat: "470", inv: "0", invOffline: true,
-		batOverride: override, laden: &Chain{Label: "Laden", Points: []string{"plug", "ac", "bat"}, Counting: "plug"}})
+		batOverride: override, laden: &Chain{Label: "Laden", Points: []string{"plug", "ac", "bat"}, Counting: "bat"}})
 	if seg := segmentOf(t, states["laden"], "plug", "ac"); !seg.Available {
 		t.Errorf("plug/ac available = false, want true")
 	}

@@ -421,10 +421,6 @@ func evaluateChains(devices []registry.DeviceView, resolver *Resolver, model Mod
 		}
 		out.states = append(out.states, state)
 	}
-	// A shared point counts in one of its chains, so it is no reference.
-	for _, chain := range model.Chains {
-		delete(out.references, chain.Counting)
-	}
 	return out
 }
 
