@@ -1305,7 +1305,6 @@
     async setChainCounting(id, entityId) {
       const chain = this.chains[id];
       if (!this.canEdit || !chain || chain.counting === entityId) return;
-      const next = window.EnergyChains.setCounting(chain, entityId);
       const sharedPoint = [chain.counting, entityId].find(point => this.chainSharedWith(id, point));
       if (sharedPoint) {
         const other = this.chainSharedWith(id, sharedPoint);
@@ -1318,7 +1317,11 @@
           return;
         }
       }
-      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), this.chainTouched(chain.points));
+      // The chain may have changed while the question was open: build the change from its current state.
+      const current = this.chains[id];
+      if (!current || !current.points.includes(entityId) || current.counting === entityId) return;
+      const next = window.EnergyChains.setCounting(current, entityId);
+      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), this.chainTouched(current.points));
     },
 
     async setChainDirection(id, direction) {
