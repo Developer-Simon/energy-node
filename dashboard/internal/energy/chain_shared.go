@@ -222,6 +222,13 @@ func applySharedPoints(chains map[string]Chain, points map[string][]ChainPointSt
 			if branches[i].Learned {
 				into -= branches[i].LearnedLossW
 			}
+			// A charging side never goes negative, a discharging one never
+			// positive, the same rule as distributeShared.
+			if branches[i].Discharges {
+				into = math.Min(into, 0)
+			} else {
+				into = math.Max(into, 0)
+			}
 			out[id][idx[i]] = sharedState{
 				with:           pair[1-i],
 				share:          split.Share[i],

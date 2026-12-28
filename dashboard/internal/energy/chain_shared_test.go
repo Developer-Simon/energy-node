@@ -500,7 +500,33 @@ func TestSharedSubstituteForBattery(t *testing.T) {
 			if got := snapshot.Values[RoleBattery]; math.Abs(got-tc.want) > 0.01 {
 				t.Errorf("battery = %.3f, want %.3f", got, tc.want)
 			}
+			var quality string
+			for _, state := range snapshot.Roles {
+				if state.Role == RoleBattery {
+					quality = state.Quality
+				}
+			}
+			if quality != QualitySubstitute {
+				t.Errorf("battery quality = %q, want %q", quality, QualitySubstitute)
+			}
 		})
+	}
+}
+
+// A charging side whose learned loss exceeds its power keeps its direction: it
+// contributes 0, not a negative value. The discharging side keeps its sign.
+func TestSharedSubstituteKeepsSideDirection(t *testing.T) {
+	at := time.Unix(1000, 0).UTC()
+	opts := sharedOpts{plug: "20", bat: "0", inv: "300", batOffline: true,
+		batOverride: Assignment{Role: RoleBattery}, insight: sharedLosses()}
+	devices, resolver := sharedWorld(t, opts)
+	eval := evaluateChains(devices, resolver, resolver.Model(), at)
+	sub, ok := eval.substitutes["bat"]
+	if !ok {
+		t.Fatalf("no substitute for bat")
+	}
+	if math.Abs(sub.value+319) > 0.01 {
+		t.Errorf("substitute = %.3f, want -319", sub.value)
 	}
 }
 
