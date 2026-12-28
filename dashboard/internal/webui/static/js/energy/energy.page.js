@@ -1123,7 +1123,7 @@
     },
 
     chainSuggestSwap() {
-      if (this.chainSuggest) this.chainSuggest = window.EnergyChainSuggest.swap(this.chainSuggest);
+      if (this.chainSuggest) this.chainSuggest = window.EnergyChainSuggest.swap(this.chainSuggest, this.chains);
     },
 
     chainSuggestMode(mode) {

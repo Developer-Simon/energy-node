@@ -225,11 +225,13 @@ test('share mode shows two new points with the dialog title and the chain not ex
   ]);
 });
 
-test('share mode does not fit when the chain end is not free to share', () => {
+test('a share the chain end cannot offer any more behaves as extend', () => {
   const model = load();
   const chains = { ...chainK1, k2: { label: 'Keller', points: ['storage_ac_power', 'x_power'], counting: 'x_power', direction: 'auto' } };
   const dialog = { ...model.dialogFor(suggestion({ chain_id: 'k1' }), nameOf), mode: 'share' };
-  assert.equal(model.modalView(dialog, host(chains)).fits, false);
+  const view = model.modalView(dialog, host(chains));
+  assert.notEqual(view.mode, 'share');
+  assert.equal(view.extend, true);
 });
 
 test('chooseMode sets the mode and fills the label with the device of B for a share', () => {
@@ -283,4 +285,46 @@ test('a suggestion that can share starts in share mode with the device of B as l
   assert.equal(model.dialogFor(suggestion({ ...pair }), nameOf, chainK1).mode, undefined, 'without can_share extend stays');
   const offered = model.dialogFor(suggestion({ ...pair, can_share: true }), nameOf, {});
   assert.equal(offered.mode, undefined, 'no preset when share is not offered');
+});
+
+test('a swap keeps the chosen mode when the new order still offers it', () => {
+  const model = load();
+  const pair = { chain_id: 'k1', a: 'plug_balkon_power', b: 'storage_ac_power' };
+  const dialog = model.chooseMode(model.dialogFor(suggestion({ ...pair, can_share: true }), nameOf, chainK1), 'share', nameOf);
+  const swapped = model.swap(dialog, chainK1);
+  assert.equal(swapped.upstream, 'storage_ac_power');
+  assert.equal(swapped.mode, 'share');
+  assert.equal(plain(model.modalView(swapped, host(chainK1))).mode, 'share');
+});
+
+test('a swap drops a mode the new order does not offer', () => {
+  const model = load();
+  const chains = {
+    k1: { label: 'Balkon', points: ['plug_balkon_power', 'x_power'], counting: 'x_power', direction: 'auto' },
+    k2: { label: 'Keller', points: ['storage_ac_power', 'y_power'], counting: 'y_power', direction: 'auto' },
+  };
+  const dialog = { ...model.dialogFor(suggestion(), nameOf), mode: 'share' };
+  assert.equal(model.swap(dialog, chains).mode, undefined);
+});
+
+test('a share the chains no longer offer saves and shows as extend', () => {
+  const model = load();
+  const chains = {
+    k1: { label: 'Balkon', points: ['plug_balkon_power', 'x_power'], counting: 'x_power', direction: 'auto' },
+    k2: { label: 'Keller', points: ['storage_ac_power', 'y_power'], counting: 'y_power', direction: 'auto' },
+  };
+  const dialog = { ...model.dialogFor(suggestion({ chain_id: 'k1' }), nameOf), mode: 'share' };
+  assert.equal(model.changeFor(dialog, chains).action, 'conflict');
+  const view = plain(model.modalView(dialog, host(chains)));
+  assert.notEqual(view.mode, 'share');
+  assert.equal(view.extend, true);
+  assert.equal(view.fits, false, 'the conflict is shown, not a silent disabled save');
+  assert.deepEqual(view.nodes.map(n => n.id), ['plug_balkon_power', 'x_power']);
+});
+
+test('a share the chains no longer offer on a free pair falls back to the default', () => {
+  const model = load();
+  const dialog = { ...model.dialogFor(suggestion(), nameOf), mode: 'share' };
+  assert.equal(model.changeFor(dialog, {}).action, 'create');
+  assert.equal(plain(model.modalView(dialog, host())).mode, '');
 });

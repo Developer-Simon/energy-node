@@ -42,10 +42,13 @@
     return offered.includes('share') ? chooseMode(dialog, 'share', nameOf) : dialog;
   };
 
-  // A new order picks the default mode again, so the chosen one is dropped.
-  const swap = dialog => {
-    const {mode, ...rest} = dialog;
-    return {...rest, upstream: dialog.downstream, downstream: dialog.upstream};
+  // The new order keeps the chosen mode when the chains still offer it, else the
+  // mode is dropped and the offered default applies.
+  const swap = (dialog, chains) => {
+    const swapped = {...dialog, upstream: dialog.downstream, downstream: dialog.upstream};
+    const modes = window.EnergyChains.edgeModes({chains: chains || {}, upstream: swapped.upstream, downstream: swapped.downstream});
+    if (!modes.includes(dialog.mode)) delete swapped.mode;
+    return swapped;
   };
 
   // The user picks a mode. Share names the label after the device of B when the
@@ -55,13 +58,16 @@
     return {...dialog, mode, label};
   };
 
-  // The mode the dialog saves with, see EnergyChains.modeOf.
-  const modeFor = (dialog, chains) => window.EnergyChains.modeOf({
-    chains: chains || {},
-    upstream: dialog.upstream,
-    downstream: dialog.downstream,
-    mode: dialog.mode,
-  });
+  // The mode the dialog saves with. A mode the pair no longer offers (the chains
+  // changed underneath) is not used, the save then runs as an extension, see
+  // EnergyChains.modeOf for the default.
+  const modeFor = (dialog, chains) => {
+    const upstream = dialog.upstream;
+    const downstream = dialog.downstream;
+    const modes = window.EnergyChains.edgeModes({chains: chains || {}, upstream, downstream});
+    const mode = modes.includes(dialog.mode) ? dialog.mode : undefined;
+    return window.EnergyChains.modeOf({chains: chains || {}, upstream, downstream, mode});
+  };
 
   // The save the dialog order asks for, as EnergyChains.edgeChange decides it.
   const changeFor = (dialog, chains) => window.EnergyChains.edgeChange({
