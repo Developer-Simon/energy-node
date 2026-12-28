@@ -601,3 +601,112 @@ func TestSharedPointCountsOnce(t *testing.T) {
 		t.Fatalf("battery sources = %v, want one", snapshot.Sources[RoleBattery])
 	}
 }
+
+func TestChangeChains(t *testing.T) {
+	charger := Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "bat"}
+	inverter := Chain{Label: "Wechselrichter", Points: []string{"bat", "inv"}, Counting: "bat"}
+	cases := []struct {
+		name        string
+		chains      map[string]Chain
+		assignments map[string]Assignment
+		effective   map[string]Assignment
+		id          string
+		next        *Chain
+		counting    map[string]string
+		roles       map[string]Role
+		needed      string
+	}{
+		{
+			name:        "new chain on a counting battery keeps battery and drops the requested counting",
+			chains:      map[string]Chain{"charger": charger},
+			assignments: map[string]Assignment{"bat": {Role: RoleBattery}},
+			effective:   map[string]Assignment{"bat": {Role: RoleBattery}, "inv": {Role: RoleLoad}},
+			id:          "inverter",
+			next:        &Chain{Label: "Wechselrichter", Points: []string{"bat", "inv"}, Counting: "inv"},
+			counting:    map[string]string{"charger": "bat", "inverter": "bat"},
+			roles:       map[string]Role{"bat": RoleBattery, "inv": "", "plug": ""},
+		},
+		{
+			name:        "new chain on a battery that does not count keeps the discharge role of its counting point",
+			chains:      map[string]Chain{"charger": {Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"}},
+			assignments: map[string]Assignment{"plug": {Role: RoleBatteryCharge}},
+			effective:   map[string]Assignment{"plug": {Role: RoleBatteryCharge}, "inv": {Role: RoleBatteryDischarge}},
+			id:          "inverter",
+			next:        &Chain{Label: "Wechselrichter", Points: []string{"bat", "inv"}, Counting: "inv"},
+			counting:    map[string]string{"charger": "plug", "inverter": "inv"},
+			roles:       map[string]Role{"plug": RoleBatteryCharge, "inv": RoleBatteryDischarge, "bat": ""},
+		},
+		{
+			name:        "switching the counting away from the battery splits it by direction",
+			chains:      map[string]Chain{"charger": charger, "inverter": inverter},
+			assignments: map[string]Assignment{"bat": {Role: RoleBattery}},
+			effective:   map[string]Assignment{"bat": {Role: RoleBattery}},
+			id:          "charger",
+			next:        &Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"},
+			counting:    map[string]string{"charger": "plug", "inverter": "inv"},
+			roles:       map[string]Role{"plug": RoleBatteryCharge, "inv": RoleBatteryDischarge, "bat": ""},
+		},
+		{
+			name:   "switching back to the battery gives battery",
+			chains: map[string]Chain{"charger": {Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"}, "inverter": {Label: "Wechselrichter", Points: []string{"bat", "inv"}, Counting: "inv"}},
+			assignments: map[string]Assignment{
+				"plug": {Role: RoleBatteryCharge},
+				"inv":  {Role: RoleBatteryDischarge},
+			},
+			effective: map[string]Assignment{"plug": {Role: RoleBatteryCharge}, "inv": {Role: RoleBatteryDischarge}},
+			id:        "charger",
+			next:      &Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "bat"},
+			counting:  map[string]string{"charger": "bat", "inverter": "bat"},
+			roles:     map[string]Role{"bat": RoleBattery, "plug": "", "inv": ""},
+		},
+		{
+			name:        "grid at the shared point leaves both counting points without role",
+			chains:      map[string]Chain{"charger": charger, "inverter": inverter},
+			assignments: map[string]Assignment{"bat": {Role: RoleGrid}},
+			effective:   map[string]Assignment{"bat": {Role: RoleGrid}},
+			id:          "charger",
+			next:        &Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"},
+			counting:    map[string]string{"charger": "plug", "inverter": "inv"},
+			roles:       map[string]Role{"bat": "", "plug": "", "inv": ""},
+			needed:      "plug,inv",
+		},
+		{
+			name:        "removing the shared point keeps its role and does not list it",
+			chains:      map[string]Chain{"charger": {Label: "Laden", Points: []string{"plug", "mid", "bat"}, Counting: "bat"}, "inverter": inverter},
+			assignments: map[string]Assignment{"bat": {Role: RoleBattery}},
+			effective:   map[string]Assignment{"bat": {Role: RoleBattery}},
+			id:          "charger",
+			next:        &Chain{Label: "Laden", Points: []string{"plug", "mid"}, Counting: "plug"},
+			counting:    map[string]string{"charger": "plug", "inverter": "bat"},
+			roles:       map[string]Role{"bat": RoleBattery, "plug": ""},
+		},
+		{
+			name:        "deleting a chain keeps the shared point's role and lists its own point",
+			chains:      map[string]Chain{"charger": charger, "inverter": inverter},
+			assignments: map[string]Assignment{"bat": {Role: RoleBattery}},
+			effective:   map[string]Assignment{"bat": {Role: RoleBattery}},
+			id:          "inverter",
+			counting:    map[string]string{"charger": "bat"},
+			roles:       map[string]Role{"bat": RoleBattery, "inv": ""},
+			needed:      "inv",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			chains, assignments, needed := ChangeChains(c.chains, c.assignments, c.effective, c.id, c.next)
+			for id, want := range c.counting {
+				if got := chains[id].Counting; got != want {
+					t.Errorf("counting of %s = %q, want %q", id, got, want)
+				}
+			}
+			for point, want := range c.roles {
+				if got := assignments[point].Role; got != want {
+					t.Errorf("role of %s = %q, want %q", point, got, want)
+				}
+			}
+			if got := strings.Join(needed, ","); got != c.needed {
+				t.Errorf("role needed = %q, want %q", got, c.needed)
+			}
+		})
+	}
+}

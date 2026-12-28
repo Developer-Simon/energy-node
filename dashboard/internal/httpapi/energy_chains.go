@@ -208,13 +208,9 @@ func handleEnergyChains(store *settings.Store, resolver *energy.Resolver, manage
 				}
 			}
 
-			assignments, needed := energy.ApplyChainChange(current.Assignments, effectiveAssignments(reg, current.Assignments), prev, next)
+			chains, assignments, needed := energy.ChangeChains(current.Chains, current.Assignments, effectiveAssignments(reg, current.Assignments), chainID, next)
+			current.Chains = chains
 			current.Assignments = assignments
-			if next != nil {
-				current.Chains[chainID] = *next
-			} else {
-				delete(current.Chains, chainID)
-			}
 			for _, point := range needed {
 				if !slices.Contains(current.RoleNeeded, point) {
 					current.RoleNeeded = append(current.RoleNeeded, point)

@@ -1,6 +1,7 @@
 package energy
 
 import (
+	"maps"
 	"math"
 	"slices"
 )
@@ -321,4 +322,164 @@ func sharedFlow(b sharedBranch, w float64, idx, neighbour int) string {
 		return away
 	}
 	return "idle"
+}
+
+// ChangeChains applies a create, update or delete (next nil) of chain id and
+// aligns the counting point of the chain it shares a point with. It returns
+// the new chains, the new assignments and the entities that lost their role
+// without a new one. The input is not changed.
+//
+// The counting rule: when the chain already shared the point and its counting
+// point changed, the partner follows. Otherwise the changed chain follows the
+// partner. A chain that stops counting the shared point counts its other end.
+func ChangeChains(chains map[string]Chain, assignments, effective map[string]Assignment, id string, next *Chain) (map[string]Chain, map[string]Assignment, []string) {
+	prev, hadPrev := chains[id]
+	out := maps.Clone(chains)
+	var prevPtr, nextPtr *Chain
+	if hadPrev {
+		p := prev
+		prevPtr = &p
+	}
+	if next != nil {
+		n := *next
+		nextPtr = &n
+	}
+
+	var shared, partnerID string
+	var partnerOld, partner Chain
+	paired := false
+	if nextPtr != nil {
+		shared, partnerID, paired = chainPartner(chains, id, nextPtr.Points)
+	}
+	if paired {
+		partnerOld = chains[partnerID]
+		partner = partnerOld
+		prevShares := hadPrev && slices.Contains(prev.Points, shared)
+		if prevShares && prev.Counting != nextPtr.Counting {
+			if nextPtr.Counting == shared {
+				partner.Counting = shared
+			} else if partner.Counting == shared {
+				partner.Counting = otherEnd(partner, shared)
+			}
+		} else if partner.Counting == shared {
+			nextPtr.Counting = shared
+		} else if nextPtr.Counting == shared {
+			nextPtr.Counting = otherEnd(*nextPtr, shared)
+		}
+		out[partnerID] = partner
+	}
+	if nextPtr != nil {
+		out[id] = *nextPtr
+	} else {
+		delete(out, id)
+	}
+
+	a := assignments
+	if paired && partner.Counting != partnerOld.Counting {
+		a, _ = ApplyChainChange(a, effective, &partnerOld, &partner)
+	}
+	a, roleNeeded := ApplyChainChange(a, effective, prevPtr, nextPtr)
+
+	// A point that leaves this chain but stays in another one keeps its role.
+	if prevPtr != nil {
+		for _, point := range prevPtr.Points {
+			if nextPtr != nil && slices.Contains(nextPtr.Points, point) {
+				continue
+			}
+			if !pointInOtherChain(out, id, point) {
+				continue
+			}
+			restoreEntry(a, assignments, point)
+			roleNeeded = slices.DeleteFunc(roleNeeded, func(p string) bool { return p == point })
+			if nextPtr != nil && point == prevPtr.Counting {
+				setRole(a, effective, nextPtr.Counting, "")
+			}
+		}
+	}
+
+	if paired {
+		movedAway := partnerOld.Counting == shared || (hadPrev && prev.Counting == shared)
+		if nextPtr.Counting == shared {
+			if isBatteryFamily(effective[shared].Role) || isBatteryFamily(effective[partnerOld.Counting].Role) || (hadPrev && isBatteryFamily(effective[prev.Counting].Role)) {
+				setRole(a, effective, shared, RoleBattery)
+			}
+		} else if movedAway {
+			switch {
+			case effective[shared].Role == RoleGrid:
+				for _, point := range []string{nextPtr.Counting, partner.Counting} {
+					setRole(a, effective, point, "")
+					if !slices.Contains(roleNeeded, point) {
+						roleNeeded = append(roleNeeded, point)
+					}
+				}
+			case isBatteryFamily(effective[shared].Role):
+				setRole(a, effective, nextPtr.Counting, splitRole(*nextPtr, shared))
+				setRole(a, effective, partner.Counting, splitRole(partner, shared))
+			}
+		}
+	}
+	return out, a, roleNeeded
+}
+
+// chainPartner returns the first point of points that another chain than id
+// also lists, and the ID of that chain.
+func chainPartner(chains map[string]Chain, id string, points []string) (string, string, bool) {
+	for _, other := range sortedChainIDs(chains) {
+		if other == id {
+			continue
+		}
+		for _, point := range points {
+			if slices.Contains(chains[other].Points, point) {
+				return point, other, true
+			}
+		}
+	}
+	return "", "", false
+}
+
+// otherEnd returns the end of the chain that is not the given end point.
+func otherEnd(chain Chain, point string) string {
+	if chain.Points[0] == point {
+		return chain.Points[len(chain.Points)-1]
+	}
+	return chain.Points[0]
+}
+
+// splitRole is the battery role of a counting point that is not the shared
+// battery: charge when a positive reading flows into the battery.
+func splitRole(chain Chain, shared string) Role {
+	if towardSign(chain, shared) > 0 {
+		return RoleBatteryCharge
+	}
+	return RoleBatteryDischarge
+}
+
+func isBatteryFamily(role Role) bool {
+	return role == RoleBattery || role == RoleBatteryCharge || role == RoleBatteryDischarge
+}
+
+func pointInOtherChain(chains map[string]Chain, id, point string) bool {
+	for other, chain := range chains {
+		if other != id && slices.Contains(chain.Points, point) {
+			return true
+		}
+	}
+	return false
+}
+
+// restoreEntry puts back the assignment the point had before the change, or
+// removes the entry when it had none.
+func restoreEntry(a, original map[string]Assignment, point string) {
+	if orig, ok := original[point]; ok {
+		a[point] = orig
+	} else {
+		delete(a, point)
+	}
+}
+
+// setRole sets the role of the point and keeps its scale and invert.
+func setRole(a map[string]Assignment, effective map[string]Assignment, point string, role Role) {
+	entry := entryFor(a, effective, point)
+	entry.Role = role
+	a[point] = entry
 }
