@@ -206,6 +206,7 @@
 - **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
 - **dashboard:** re-read the chain after the counting question (cf5a502)
 - **dashboard:** keep the chosen chain mode in the suggestion dialog (f31d241)
+- **dashboard:** smaller counting mark and a clearer link to the other chain (3f03dd2)
 - **energy:** keep the direction of each side in a shared substitute (22425ae)
 - **energy:** report a counting point without a role after joining chains (bbfaed4)
 - **chainwatch:** stay quiet about a shared value in the switch-off check (3d5b1fe)
