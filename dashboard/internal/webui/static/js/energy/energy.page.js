@@ -1042,6 +1042,18 @@
       return `/api/v1/energy/chains/${encodeURIComponent(id)}`;
     },
 
+    // The rows a chain change touches: its points, and the points of every other
+    // chain that shares one of them, so the roles of both chains follow the answer.
+    chainTouched(points) {
+      const touched = new Set(points);
+      for (const point of points) {
+        for (const {chain} of window.EnergyChains.chainsOf(this.chains, point)) {
+          chain.points.forEach(id => touched.add(id));
+        }
+      }
+      return [...touched];
+    },
+
     // Suggested chains. Read while the chains section is open: on opening,
     // after every chain change and every CHAIN_SUGGEST_INTERVAL_MS. A refused
     // read (no data directory) shows no suggestions.
@@ -1173,7 +1185,8 @@
     },
 
     // Power rows only: percent and switch rows are never measuring points.
-    chainPickerItems() {
+    // target is {} for a new chain, {id, index} for an insert.
+    chainPickerItems(target) {
       const rows = this.entities.map(entity => ({
         id: entity.id,
         name: entity.label,
@@ -1182,7 +1195,7 @@
         iconMarkup: '',
         unit_of_measurement: entity.unit,
       }));
-      return window.EnergyChains.pickerItems(rows, this.chains);
+      return window.EnergyChains.pickerItems(rows, this.chains, target);
     },
 
     async loadChainStates() {
@@ -1211,7 +1224,7 @@
       const label = t('energy.chains.default_name');
       const ids = await this.openPicker({
         title: t('energy.chains.picker_title', {chain: label}),
-        items: this.chainPickerItems(),
+        items: this.chainPickerItems({}),
       });
       if (!ids) return;
       if (ids.length < 2) {
@@ -1219,8 +1232,10 @@
         return;
       }
       const before = Object.keys(this.chains);
-      const saved = await this.sendChain('POST', '/api/v1/energy/chains', {label, points: ids, counting: ids[0]}, ids);
+      const direction = window.EnergyChains.joinDirection(this.chains, undefined, {points: ids});
+      const saved = await this.sendChain('POST', '/api/v1/energy/chains', {label, points: ids, counting: ids[0], direction}, this.chainTouched(ids));
       if (!saved) return;
+      if (direction === 'reversed') this.$store.toasts.push(t('energy.chains.shared.reversed_toast'), 'info');
       this.setOpenSection('chains');
       const id = Object.keys(this.chains).find(key => !before.includes(key));
       if (!id) return;
@@ -1245,7 +1260,7 @@
     async removeChain(id) {
       const chain = this.chains[id];
       if (!this.canEdit || !chain) return;
-      await this.sendChain('DELETE', this.chainUrl(id), undefined, chain.points);
+      await this.sendChain('DELETE', this.chainUrl(id), undefined, this.chainTouched(chain.points));
     },
 
     // The picked points go in at index, one after another in selection order.
@@ -1253,13 +1268,17 @@
       if (!this.canEdit || !this.chains[id]) return;
       const ids = await this.openPicker({
         title: t('energy.chains.picker_title', {chain: this.chains[id].label}),
-        items: this.chainPickerItems(),
+        items: this.chainPickerItems({id, index}),
       });
       const chain = this.chains[id];
       if (!ids || !ids.length || !chain) return;
       let next = chain;
       ids.forEach((pointId, offset) => { next = window.EnergyChains.insertPoint(next, index + offset, pointId); });
-      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), [...chain.points, ...ids]);
+      const direction = window.EnergyChains.joinDirection(this.chains, id, next);
+      const saved = await this.sendChain('PUT', this.chainUrl(id), this.chainBody({...next, direction}), this.chainTouched([...chain.points, ...ids]));
+      if (saved && direction === 'reversed' && chain.direction !== 'reversed') {
+        this.$store.toasts.push(t('energy.chains.shared.reversed_toast'), 'info');
+      }
     },
 
     // A chain needs two points. Removing one that leaves fewer asks first and
@@ -1278,14 +1297,28 @@
         if (confirmed) await this.removeChain(id);
         return;
       }
-      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), chain.points);
+      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), this.chainTouched(chain.points));
     },
 
+    // Counting at a shared point changes the other chain too, so it asks first.
+    // A cancel sends nothing and puts the radio of the old choice back.
     async setChainCounting(id, entityId) {
       const chain = this.chains[id];
       if (!this.canEdit || !chain || chain.counting === entityId) return;
       const next = window.EnergyChains.setCounting(chain, entityId);
-      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), chain.points);
+      const sharedPoint = [chain.counting, entityId].find(point => this.chainSharedWith(id, point));
+      if (sharedPoint) {
+        const other = this.chainSharedWith(id, sharedPoint);
+        const confirmed = await this.$store.modal.confirm({
+          title: t('energy.chains.shared.counting_title'),
+          body: t('energy.chains.shared.counting_body', {chain: chain.label, other: other.label, point: this.chainLabelOf(sharedPoint)}),
+        });
+        if (!confirmed) {
+          document.querySelectorAll(`input[name="chain-count-${id}"]`).forEach(radio => { radio.checked = radio.value === chain.counting; });
+          return;
+        }
+      }
+      await this.sendChain('PUT', this.chainUrl(id), this.chainBody(next), this.chainTouched(chain.points));
     },
 
     async setChainDirection(id, direction) {
@@ -1392,14 +1425,60 @@
       return point && point.has_value ? point : null;
     },
 
-    // Live value of one point, or a dash while it has none.
+    // The live entry of one point with or without a value, or null.
+    chainLivePoint(chainId, entityId) {
+      const points = (this.chainStates[chainId] || {}).points || [];
+      return points.find(item => item.entity_id === entityId) || null;
+    },
+
+    // The other chain that shares this point with chainId, {id, label}, or null.
+    chainSharedWith(chainId, entityId) {
+      const own = this.chains[chainId];
+      if (!own || !own.points.includes(entityId)) return null;
+      const other = window.EnergyChains.chainsOf(this.chains, entityId).find(({id}) => id !== chainId);
+      return other ? {id: other.id, label: other.chain.label || ''} : null;
+    },
+
+    // The live share of a point: solo, distributed, idle, paused, or '' without one.
+    chainPointShare(chainId, entityId) {
+      const live = this.chainLivePoint(chainId, entityId);
+      return live && live.share ? live.share : '';
+    },
+
+    // The measured power of a shared point, from distributed, idle and paused only.
+    chainMeasuredText(chainId, entityId) {
+      if (!['distributed', 'idle', 'paused'].includes(this.chainPointShare(chainId, entityId))) return '';
+      const live = this.chainLivePoint(chainId, entityId);
+      return t('energy.chains.shared.measured', {value: window.DeviceMapModel.formatPower(Number(live.measured_w) || 0)});
+    },
+
+    // Why a paused point has no value: the other chain has no current value.
+    chainPausedText(chainId, entityId) {
+      if (this.chainPointShare(chainId, entityId) !== 'paused') return '';
+      const other = this.chainSharedWith(chainId, entityId);
+      return t('energy.chains.shared.paused_hint', {chain: other ? other.label : ''});
+    },
+
+    chainHasDistributed(chainId) {
+      const points = (this.chainStates[chainId] || {}).points || [];
+      return points.some(point => point.share === 'distributed');
+    },
+
+    // Live value of one point. A distributed point shows its share, a paused one a dash,
+    // and a point without a value a dash.
     chainPointValue(chainId, entityId) {
+      const live = this.chainLivePoint(chainId, entityId);
+      if (live && live.share === 'paused') return '–';
+      if (live && live.share === 'distributed') return window.EnergyChains.shareText(live) || '–';
       const point = this.chainPointState(chainId, entityId);
       return point ? window.DeviceMapModel.formatPower(point.value) : '–';
     },
 
-    // The number behind chainPointValue, for x-roll. Empty sets the text at once.
+    // The number behind chainPointValue, for x-roll. Empty sets the text at once,
+    // also for the shared texts, which x-roll must not overwrite.
     chainPointRaw(chainId, entityId) {
+      const live = this.chainLivePoint(chainId, entityId);
+      if (live && (live.share === 'distributed' || live.share === 'paused')) return '';
       const point = this.chainPointState(chainId, entityId);
       return point ? Number(point.value) : '';
     },
