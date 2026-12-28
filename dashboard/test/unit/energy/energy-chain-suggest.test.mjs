@@ -269,3 +269,18 @@ test('a pair with one way to save or none offers no choice', () => {
   const one = plain(model.modalView(model.dialogFor(suggestion({ chain_id: 'k1' }), nameOf), host(middle)));
   assert.deepEqual(one.modes, ['extend']);
 });
+
+test('a suggestion that can share starts in share mode with the device of B as label', () => {
+  const model = load();
+  const pair = { chain_id: 'k1', a: 'plug_balkon_power', b: 'storage_ac_power' };
+  const dialog = model.dialogFor(suggestion({ ...pair, can_share: true }), nameOf, chainK1);
+  assert.equal(dialog.mode, 'share');
+  assert.equal(dialog.label, 'speicher');
+  const view = plain(model.modalView(dialog, host(chainK1)));
+  assert.equal(view.mode, 'share');
+  assert.equal(view.extend, false);
+  assert.equal(view.fits, true);
+  assert.equal(model.dialogFor(suggestion({ ...pair }), nameOf, chainK1).mode, undefined, 'without can_share extend stays');
+  const offered = model.dialogFor(suggestion({ ...pair, can_share: true }), nameOf, {});
+  assert.equal(offered.mode, undefined, 'no preset when share is not offered');
+});

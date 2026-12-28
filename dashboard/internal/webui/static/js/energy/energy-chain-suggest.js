@@ -27,14 +27,20 @@
   });
 
   // The dialog starts with A upstream. The label is the device name of B, a
-  // chain extension has no label, the chain keeps its own.
-  const dialogFor = (suggestion, nameOf) => ({
-    upstream: suggestion.a,
-    downstream: suggestion.b,
-    label: suggestion.chain_id ? '' : (nameOf(suggestion.device_b) || ''),
-    chainId: suggestion.chain_id || '',
-    suggestion,
-  });
+  // chain extension has no label, the chain keeps its own. A suggestion that
+  // can share starts in mode 'share' when the chains offer it.
+  const dialogFor = (suggestion, nameOf, chains) => {
+    const dialog = {
+      upstream: suggestion.a,
+      downstream: suggestion.b,
+      label: suggestion.chain_id ? '' : (nameOf(suggestion.device_b) || ''),
+      chainId: suggestion.chain_id || '',
+      suggestion,
+    };
+    if (!suggestion.can_share) return dialog;
+    const offered = window.EnergyChains.edgeModes({chains: chains || {}, upstream: dialog.upstream, downstream: dialog.downstream});
+    return offered.includes('share') ? chooseMode(dialog, 'share', nameOf) : dialog;
+  };
 
   // A new order picks the default mode again, so the chosen one is dropped.
   const swap = dialog => {

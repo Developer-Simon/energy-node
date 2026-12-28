@@ -278,6 +278,12 @@ one of the two entities is in a chain, the suggestion extends that chain. An
 entity appears in at most one suggestion, and at most 20 suggestions are shown.
 Suggestions with an energy connection come first, then the strongest correlation.
 
+If that entity sits at one end of a chain that shares no point yet, the dialog
+starts with **Separate chain** selected. The new chain then starts at that point,
+for a second device on the same battery, see
+[Two chains on one battery](#two-chains-on-one-battery). Pick **Extend the chain**
+to add the device to the chain instead.
+
 The entity with the higher mean comes first, which is the grid side for a
 consumer or a charger. For a producer the order is the other way round, so the
 dialog has a swap button.

@@ -251,3 +251,46 @@ func TestSuggestOneEntityOnce(t *testing.T) {
 		t.Errorf("capped suggestions = %+v, want only a-b", out)
 	}
 }
+
+func TestSuggestSecondChainAtFreeEnd(t *testing.T) {
+	values := func(m int) map[string]float64 {
+		return map[string]float64{"a": ramp(m), "b": 0.95*ramp(m) - 3, "x": 100, "y": 100}
+	}
+	run := func(model energy.Model) []Suggestion {
+		return suggest(baseThresholds(), 40, model, noEdge, values)
+	}
+
+	// a sits at the free end of k1 and k1 shares nothing yet: a second chain is offered.
+	end := run(energy.Model{Chains: map[string]energy.Chain{
+		"k1": {Points: []string{"a", "x"}, Counting: "x"},
+	}})
+	if len(end) != 1 || end[0].ChainID != "k1" || !end[0].CanShare {
+		t.Errorf("free end: %+v, want one suggestion in k1 with CanShare", end)
+	}
+
+	// a in the middle of k1: only the extension, as before.
+	middle := run(energy.Model{Chains: map[string]energy.Chain{
+		"k1": {Points: []string{"x", "a", "y"}, Counting: "x"},
+	}})
+	if len(middle) != 1 || middle[0].ChainID != "k1" || middle[0].CanShare {
+		t.Errorf("middle: %+v, want one extension suggestion without CanShare", middle)
+	}
+
+	// a already shared between two chains: no suggestion at all.
+	shared := run(energy.Model{Chains: map[string]energy.Chain{
+		"k1": {Points: []string{"a", "x"}, Counting: "x"},
+		"k2": {Points: []string{"a", "y"}, Counting: "y"},
+	}})
+	if len(shared) != 0 {
+		t.Errorf("shared point: %+v, want none", shared)
+	}
+
+	// k1 already shares its other end with k2: the extension stays, a second chain does not.
+	busy := run(energy.Model{Chains: map[string]energy.Chain{
+		"k1": {Points: []string{"a", "x"}, Counting: "x"},
+		"k2": {Points: []string{"x", "y"}, Counting: "y"},
+	}})
+	if len(busy) != 1 || busy[0].ChainID != "k1" || busy[0].CanShare {
+		t.Errorf("busy chain: %+v, want one extension suggestion without CanShare", busy)
+	}
+}

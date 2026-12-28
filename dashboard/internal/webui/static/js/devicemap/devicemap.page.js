@@ -934,7 +934,7 @@
         const suggestion = this.popover && this.popover.suggest;
         if (!suggestion || !this.canEditEnergy) return;
         this.closePopover();
-        this.chainSuggest = window.EnergyChainSuggest.dialogFor(suggestion, id => this.chainSuggestName(id));
+        this.chainSuggest = window.EnergyChainSuggest.dialogFor(suggestion, id => this.chainSuggestName(id), this.chains);
         if (this.$refs.chainSuggestDialog && this.$refs.chainSuggestDialog.showModal) this.$refs.chainSuggestDialog.showModal();
       },
 

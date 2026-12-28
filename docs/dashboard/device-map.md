@@ -100,6 +100,12 @@ value with ≈ and the device the value comes from. Chains are edited on the Ene
 only show their value here and do not count in the balance. Connecting devices
 as a chain needs the permission `edit_energy`.
 
+When one device is at the free end of a chain that shares no point yet, the card
+offers **Separate chain** as well as **Extend the chain**. Separate chain starts a
+second chain at that end, for a second device on the same battery. The card
+starts with **Extend the chain**, and it shows the choice only when both options
+are possible.
+
 ### Suggested chains
 
 When the node suggests a [measurement chain](energy.md#suggestions) between two

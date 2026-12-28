@@ -1118,7 +1118,7 @@
     // Opens the confirm dialog. Nothing is saved before the dialog is confirmed.
     acceptChainSuggestion(suggestion) {
       if (!this.canEdit || !suggestion) return;
-      this.chainSuggest = window.EnergyChainSuggest.dialogFor(suggestion, id => this.chainSuggestName(id));
+      this.chainSuggest = window.EnergyChainSuggest.dialogFor(suggestion, id => this.chainSuggestName(id), this.chains);
       if (this.$refs.chainSuggestDialog && this.$refs.chainSuggestDialog.showModal) this.$refs.chainSuggestDialog.showModal();
     },
 
