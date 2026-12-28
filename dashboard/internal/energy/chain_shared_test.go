@@ -681,6 +681,17 @@ func TestChangeChains(t *testing.T) {
 			roles:       map[string]Role{"bat": RoleBattery, "plug": ""},
 		},
 		{
+			name:        "following the partner to its other end without role lists that point",
+			chains:      map[string]Chain{"charger": {Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"}},
+			assignments: map[string]Assignment{"plug": {Role: RoleBatteryCharge}},
+			effective:   map[string]Assignment{"plug": {Role: RoleBatteryCharge}},
+			id:          "inverter",
+			next:        &Chain{Label: "Wechselrichter", Points: []string{"bat", "inv"}, Counting: "bat"},
+			counting:    map[string]string{"charger": "plug", "inverter": "inv"},
+			roles:       map[string]Role{"plug": RoleBatteryCharge, "inv": "", "bat": ""},
+			needed:      "inv",
+		},
+		{
 			name:        "deleting a chain keeps the shared point's role and lists its own point",
 			chains:      map[string]Chain{"charger": charger, "inverter": inverter},
 			assignments: map[string]Assignment{"bat": {Role: RoleBattery}},

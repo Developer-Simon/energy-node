@@ -347,7 +347,7 @@ func ChangeChains(chains map[string]Chain, assignments, effective map[string]Ass
 
 	var shared, partnerID string
 	var partnerOld, partner Chain
-	paired := false
+	paired, followed := false, false
 	if nextPtr != nil {
 		shared, partnerID, paired = chainPartner(chains, id, nextPtr.Points)
 	}
@@ -365,6 +365,7 @@ func ChangeChains(chains map[string]Chain, assignments, effective map[string]Ass
 			nextPtr.Counting = shared
 		} else if nextPtr.Counting == shared {
 			nextPtr.Counting = otherEnd(*nextPtr, shared)
+			followed = true
 		}
 		out[partnerID] = partner
 	}
@@ -417,6 +418,11 @@ func ChangeChains(chains map[string]Chain, assignments, effective map[string]Ass
 				setRole(a, effective, partner.Counting, splitRole(partner, shared))
 			}
 		}
+	}
+	// The point the follow rule moved the counting to must not stay without a
+	// role unlisted.
+	if followed && a[nextPtr.Counting].Role == "" && !slices.Contains(roleNeeded, nextPtr.Counting) {
+		roleNeeded = append(roleNeeded, nextPtr.Counting)
 	}
 	return out, a, roleNeeded
 }
