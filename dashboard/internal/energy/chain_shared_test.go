@@ -3,6 +3,9 @@ package energy
 import (
 	"math"
 	"testing"
+	"time"
+
+	"github.com/Developer-Simon/energy-node-dashboard/internal/registry"
 )
 
 func TestSplitShared(t *testing.T) {
@@ -231,5 +234,232 @@ func TestSharedPoints(t *testing.T) {
 	}
 	if pair != [2]string{"a", "b"} {
 		t.Errorf("bat = %v, want [a b]", pair)
+	}
+}
+
+// sharedOpts describes the three-device world of the shared point tests: plug
+// (ac optional), the battery bat and the inverter inv. An empty value leaves
+// the entity out of the registry.
+type sharedOpts struct {
+	plug, bat, inv, ac string
+	batUnit            string
+	invOffline         bool
+	batOverride        Assignment
+	laden, entladen    *Chain
+}
+
+// sharedWorld builds the devices and resolver of the shared point tests. The
+// chains are laden = [plug, bat] and entladen = [bat, inv] unless the options
+// replace them. The counting point of laden is plug, of entladen bat.
+func sharedWorld(t *testing.T, opts sharedOpts) ([]registry.DeviceView, *Resolver) {
+	t.Helper()
+	at := time.Unix(1000, 0).UTC()
+	laden := Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"}
+	if opts.ac != "" {
+		laden.Points = []string{"plug", "ac", "bat"}
+	}
+	entladen := Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "bat"}
+	if opts.laden != nil {
+		laden = *opts.laden
+	}
+	if opts.entladen != nil {
+		entladen = *opts.entladen
+	}
+	model := Model{Chains: map[string]Chain{"laden": laden, "entladen": entladen}}
+
+	var devices []registry.DeviceView
+	if opts.plug != "" {
+		devices = append(devices, registry.DeviceView{ID: "device-plug", Entities: []registry.EntityView{liveEntity("plug", opts.plug, at)}})
+	}
+	if opts.ac != "" {
+		devices = append(devices, registry.DeviceView{ID: "device-ac", Entities: []registry.EntityView{liveEntity("ac", opts.ac, at)}})
+	}
+	if opts.bat != "" {
+		bat := liveEntity("bat", opts.bat, at)
+		if opts.batUnit != "" {
+			bat.UnitOfMeasurement = opts.batUnit
+		}
+		devices = append(devices, registry.DeviceView{ID: "device-bat", Entities: []registry.EntityView{bat}})
+	}
+	if opts.inv != "" {
+		inv := liveEntity("inv", opts.inv, at)
+		if opts.invOffline {
+			inv.Available, inv.HasAvailability = false, true
+		}
+		devices = append(devices, registry.DeviceView{ID: "device-inv", Entities: []registry.EntityView{inv}})
+	}
+
+	resolver := NewResolver(map[string]Assignment{"bat": opts.batOverride})
+	resolver.SetModel(model)
+	return devices, resolver
+}
+
+func sharedChainStates(t *testing.T, opts sharedOpts) map[string]ChainState {
+	t.Helper()
+	at := time.Unix(1000, 0).UTC()
+	devices, resolver := sharedWorld(t, opts)
+	out := map[string]ChainState{}
+	for _, state := range evaluateChains(devices, resolver, resolver.Model(), at).states {
+		out[state.ID] = state
+	}
+	return out
+}
+
+func segmentOf(t *testing.T, state ChainState, from, to string) ChainSegmentState {
+	t.Helper()
+	for _, seg := range state.Segments {
+		if seg.From == from && seg.To == to {
+			return seg
+		}
+	}
+	t.Fatalf("chain %s has no segment %s->%s: %+v", state.ID, from, to, state.Segments)
+	return ChainSegmentState{}
+}
+
+func pointOf(t *testing.T, state ChainState, entityID string) ChainPointState {
+	t.Helper()
+	for _, point := range state.Points {
+		if point.EntityID == entityID {
+			return point
+		}
+	}
+	t.Fatalf("chain %s has no point %s", state.ID, entityID)
+	return ChainPointState{}
+}
+
+func TestSharedChainsDistribute(t *testing.T) {
+	states := sharedChainStates(t, sharedOpts{plug: "500", bat: "150", inv: "300", batOverride: Assignment{Role: RoleBattery}})
+
+	laden := states["laden"]
+	if seg := segmentOf(t, laden, "plug", "bat"); math.Abs(seg.LossW-31.25) > 0.01 {
+		t.Errorf("laden loss = %v, want 31.25", seg.LossW)
+	}
+	if laden.Flow != "down" {
+		t.Errorf("laden flow = %s, want down", laden.Flow)
+	}
+	if got := pointOf(t, laden, "bat"); got.Share != ShareDistributed || got.MeasuredW != 150 || math.Abs(got.Value-468.75) > 0.01 {
+		t.Errorf("laden bat = %+v, want distributed, measured 150, value 468.75", got)
+	}
+
+	entladen := states["entladen"]
+	if seg := segmentOf(t, entladen, "bat", "inv"); math.Abs(seg.LossW-18.75) > 0.01 {
+		t.Errorf("entladen loss = %v, want 18.75", seg.LossW)
+	}
+	if entladen.Flow != "down" {
+		t.Errorf("entladen flow = %s, want down", entladen.Flow)
+	}
+	if got := pointOf(t, entladen, "bat"); got.Share != ShareDistributed || got.MeasuredW != 150 || math.Abs(got.Value-318.75) > 0.01 {
+		t.Errorf("entladen bat = %+v, want distributed, measured 150, value 318.75", got)
+	}
+	if seg := segmentOf(t, laden, "plug", "bat"); seg.Normal != nil {
+		t.Errorf("laden normal band = %+v, want nil without insight", seg.Normal)
+	}
+	if seg := segmentOf(t, entladen, "bat", "inv"); seg.Normal != nil {
+		t.Errorf("entladen normal band = %+v, want nil without insight", seg.Normal)
+	}
+}
+
+func TestSharedChainsSameResultForEveryJoin(t *testing.T) {
+	joins := map[string]sharedOpts{
+		"ende/ende": {
+			laden:    &Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"},
+			entladen: &Chain{Label: "Entladen", Points: []string{"inv", "bat"}, Counting: "bat", Direction: ChainDirectionReversed},
+		},
+		"anfang/anfang": {
+			laden:    &Chain{Label: "Laden", Points: []string{"bat", "plug"}, Counting: "plug", Direction: ChainDirectionReversed},
+			entladen: &Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "bat"},
+		},
+	}
+	for name, opts := range joins {
+		t.Run(name, func(t *testing.T) {
+			opts.plug, opts.bat, opts.inv = "500", "150", "300"
+			opts.batOverride = Assignment{Role: RoleBattery}
+			states := sharedChainStates(t, opts)
+			if seg := segmentOf(t, states["laden"], "plug", "bat"); math.Abs(seg.LossW-31.25) > 0.01 {
+				t.Errorf("laden loss = %v, want 31.25", seg.LossW)
+			}
+			if seg := segmentOf(t, states["entladen"], "bat", "inv"); math.Abs(seg.LossW-18.75) > 0.01 {
+				t.Errorf("entladen loss = %v, want 18.75", seg.LossW)
+			}
+		})
+	}
+}
+
+func TestSharedChainRestsWhileOtherRuns(t *testing.T) {
+	states := sharedChainStates(t, sharedOpts{plug: "500", bat: "470", inv: "0", batOverride: Assignment{Role: RoleBattery}})
+
+	entladen := states["entladen"]
+	if entladen.Flow != "idle" {
+		t.Errorf("entladen flow = %s, want idle", entladen.Flow)
+	}
+	if got := pointOf(t, entladen, "bat"); got.Value != 0 || got.Share != ShareIdle {
+		t.Errorf("entladen bat = %+v, want value 0 and share idle", got)
+	}
+	laden := states["laden"]
+	if seg := segmentOf(t, laden, "plug", "bat"); math.Abs(seg.LossW-30) > 0.01 {
+		t.Errorf("laden loss = %v, want 30", seg.LossW)
+	}
+	if got := pointOf(t, laden, "bat"); got.Share != ShareSolo {
+		t.Errorf("laden share = %s, want solo", got.Share)
+	}
+}
+
+func TestSharedChainPausesWithoutNeighbour(t *testing.T) {
+	override := Assignment{Role: RoleBattery}
+	states := sharedChainStates(t, sharedOpts{plug: "500", bat: "470", inv: "0", invOffline: true, batOverride: override})
+	if seg := segmentOf(t, states["laden"], "plug", "bat"); seg.Available {
+		t.Errorf("plug/bat available = true, want false while inv is offline")
+	}
+	if seg := segmentOf(t, states["entladen"], "bat", "inv"); seg.Available {
+		t.Errorf("bat/inv available = true, want false while inv is offline")
+	}
+	if got := pointOf(t, states["laden"], "bat"); got.Share != SharePaused {
+		t.Errorf("laden share = %s, want paused", got.Share)
+	}
+
+	states = sharedChainStates(t, sharedOpts{plug: "500", ac: "490", bat: "470", inv: "0", invOffline: true,
+		batOverride: override, laden: &Chain{Label: "Laden", Points: []string{"plug", "ac", "bat"}, Counting: "plug"}})
+	if seg := segmentOf(t, states["laden"], "plug", "ac"); !seg.Available {
+		t.Errorf("plug/ac available = false, want true")
+	}
+	if seg := segmentOf(t, states["laden"], "ac", "bat"); seg.Available {
+		t.Errorf("ac/bat available = true, want false while inv is offline")
+	}
+}
+
+func TestSharedPointAppliesUnitAndInvert(t *testing.T) {
+	kw := sharedChainStates(t, sharedOpts{plug: "500", bat: "-0.15", batUnit: "kW", inv: "300",
+		batOverride: Assignment{Role: RoleBattery, Invert: true}})
+	w := sharedChainStates(t, sharedOpts{plug: "500", bat: "150", inv: "300", batOverride: Assignment{Role: RoleBattery}})
+	for _, id := range []string{"laden", "entladen"} {
+		got, want := pointOf(t, kw[id], "bat"), pointOf(t, w[id], "bat")
+		if math.Abs(got.Value-want.Value) > 0.01 || got.MeasuredW != want.MeasuredW || got.Share != want.Share {
+			t.Errorf("%s bat with kW and invert = %+v, want same as 150 W %+v", id, got, want)
+		}
+	}
+}
+
+func TestSharedPointMissingFromRegistry(t *testing.T) {
+	states := sharedChainStates(t, sharedOpts{plug: "500", inv: "300", batOverride: Assignment{Role: RoleBattery}})
+	if seg := segmentOf(t, states["laden"], "plug", "bat"); seg.Available {
+		t.Errorf("plug/bat available = true, want false without bat")
+	}
+	if seg := segmentOf(t, states["entladen"], "bat", "inv"); seg.Available {
+		t.Errorf("bat/inv available = true, want false without bat")
+	}
+	if got := pointOf(t, states["laden"], "bat"); got.Freshness != "missing" {
+		t.Errorf("bat freshness = %s, want missing", got.Freshness)
+	}
+}
+
+func TestSharedPointCountsOnce(t *testing.T) {
+	at := time.Unix(1000, 0).UTC()
+	devices, resolver := sharedWorld(t, sharedOpts{plug: "500", bat: "150", inv: "300", batOverride: Assignment{Role: RoleBattery}})
+	snapshot := Aggregate(devices, resolver, at)
+	if got := snapshot.Values[RoleBattery]; got != 150 {
+		t.Fatalf("battery = %v, want 150 counted once", got)
+	}
+	if n := len(snapshot.Sources[RoleBattery]); n != 1 {
+		t.Fatalf("battery sources = %v, want one", snapshot.Sources[RoleBattery])
 	}
 }

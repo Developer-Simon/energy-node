@@ -136,3 +136,112 @@ func distributeShared(measuredW float64, branches [2]sharedBranch) sharedSplit {
 	}
 	return out
 }
+
+// sharedState is what one chain learns about its shared point.
+type sharedState struct {
+	with     string  // ID of the other chain
+	share    string  // ShareSolo, ShareDistributed, ShareIdle or SharePaused
+	measured float64 // reading of the shared point, + into the battery
+	flow     string  // flow of this chain, down, up or idle
+}
+
+// sharedNeighbour returns the index of the point next to the shared point on
+// the side the flow arrives from. sign is towardSign of the chain and shared
+// point.
+func sharedNeighbour(chain Chain, idx int, sign float64) int {
+	runsUp := chain.Direction == ChainDirectionReversed || chain.Direction == ChainDirectionFixedUp
+	if (sign > 0) != runsUp {
+		return idx - 1
+	}
+	return idx + 1
+}
+
+// applySharedPoints splits every shared point once and writes the share of
+// each chain into its points, keyed by chain ID and point index. It returns
+// the shared state per chain and point index. A shared point that is not fresh
+// or whose neighbour of a chain is not fresh pauses the split.
+func applySharedPoints(chains map[string]Chain, points map[string][]ChainPointState, insight ChainInsight) map[string]map[int]sharedState {
+	out := map[string]map[int]sharedState{}
+	for entity, pair := range SharedPoints(chains) {
+		var branches [2]sharedBranch
+		var idx, neighbour [2]int
+		var signs [2]float64
+		for i, id := range pair {
+			chain := chains[id]
+			idx[i] = slices.Index(chain.Points, entity)
+			signs[i] = towardSign(chain, entity)
+			neighbour[i] = sharedNeighbour(chain, idx[i], signs[i])
+			near := points[id][neighbour[i]]
+
+			p := near.Value * signs[i]
+			if chain.Direction == ChainDirectionFixedDown || chain.Direction == ChainDirectionFixedUp {
+				p = math.Abs(near.Value) * signs[i]
+			}
+			src, dst := near.EntityID, entity
+			if p < 0 {
+				src, dst = entity, near.EntityID
+			}
+			branch := sharedBranch{PowerW: p, Known: near.Freshness == "fresh", Discharges: signs[i] < 0}
+			if insight != nil {
+				seg := insight.Segment(src, dst, math.Abs(p))
+				branch.Learned, branch.LearnedLossW = seg.Learned, seg.LossW
+			}
+			branches[i] = branch
+		}
+
+		shared := points[pair[0]][idx[0]]
+		split := sharedSplit{Share: [2]string{SharePaused, SharePaused}}
+		if shared.Freshness == "fresh" {
+			split = splitShared(shared.Value, branches)
+		}
+
+		for i, id := range pair {
+			point := &points[id][idx[i]]
+			if split.Share[i] != SharePaused {
+				value := split.W[i] * signs[i]
+				if split.W[i] == 0 {
+					value = 0
+				}
+				point.Value = value
+			}
+			point.SharedWith = pair[1-i]
+			point.Share = split.Share[i]
+			point.MeasuredW = shared.Value
+
+			if out[id] == nil {
+				out[id] = map[int]sharedState{}
+			}
+			out[id][idx[i]] = sharedState{
+				with:     pair[1-i],
+				share:    split.Share[i],
+				measured: shared.Value,
+				flow:     sharedFlow(branches[i], split.W[i], idx[i], neighbour[i]),
+			}
+		}
+	}
+	return out
+}
+
+// sharedFlow derives the flow of a shared chain from its neighbour. A neighbour
+// at or above ChainMinInputW flows toward the shared point, one at or below
+// minus ChainMinInputW away from it. Below that, a branch that carries a
+// standby discharge flows away, any other branch is idle. A neighbour that is
+// not fresh leaves the chain idle.
+func sharedFlow(b sharedBranch, w float64, idx, neighbour int) string {
+	if !b.Known {
+		return "idle"
+	}
+	toward, away := "up", "down"
+	if neighbour < idx {
+		toward, away = "down", "up"
+	}
+	switch {
+	case b.PowerW >= ChainMinInputW:
+		return toward
+	case b.PowerW <= -ChainMinInputW:
+		return away
+	case w != 0:
+		return away
+	}
+	return "idle"
+}
