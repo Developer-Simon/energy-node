@@ -143,6 +143,13 @@ type sharedState struct {
 	share    string  // ShareSolo, ShareDistributed, ShareIdle or SharePaused
 	measured float64 // reading of the shared point, + into the battery
 	flow     string  // flow of this chain, down, up or idle
+
+	entity         string  // entity ID of the shared point
+	neighbour      int     // index of the neighbour in this chain
+	neighbourFresh bool    // the neighbour reads fresh
+	neighbourLabel string  // label of the neighbour
+	sign           float64 // towardSign of this chain
+	into           float64 // neighbour power into the shared point, minus its learned loss
 }
 
 // sharedNeighbour returns the index of the point next to the shared point on
@@ -211,15 +218,78 @@ func applySharedPoints(chains map[string]Chain, points map[string][]ChainPointSt
 			if out[id] == nil {
 				out[id] = map[int]sharedState{}
 			}
+			into := branches[i].PowerW
+			if branches[i].Learned {
+				into -= branches[i].LearnedLossW
+			}
 			out[id][idx[i]] = sharedState{
-				with:     pair[1-i],
-				share:    split.Share[i],
-				measured: shared.Value,
-				flow:     sharedFlow(branches[i], split.W[i], idx[i], neighbour[i]),
+				with:           pair[1-i],
+				share:          split.Share[i],
+				measured:       shared.Value,
+				flow:           sharedFlow(branches[i], split.W[i], idx[i], neighbour[i]),
+				entity:         entity,
+				neighbour:      neighbour[i],
+				neighbourFresh: branches[i].Known,
+				neighbourLabel: points[id][neighbour[i]].Label,
+				sign:           signs[i],
+				into:           into,
 			}
 		}
 	}
 	return out
+}
+
+// sharedSide returns the shared state of the entity in the chain.
+func sharedSide(all map[string]map[int]sharedState, chainID, entity string) (sharedState, bool) {
+	for _, st := range all[chainID] {
+		if st.entity == entity {
+			return st, true
+		}
+	}
+	return sharedState{}, false
+}
+
+// sharedCountingSubstitute is the substitute of a counting shared point that
+// is not fresh: the sum of both neighbours toward the point, each corrected by
+// its learned loss. Both neighbours must be fresh. It is the same value in both
+// chains, the label names the neighbour of the lower chain ID first.
+func sharedCountingSubstitute(all map[string]map[int]sharedState, chainID string, points []ChainPointState, countIdx int) (chainSubstitute, string, bool) {
+	own := all[chainID][countIdx]
+	other, ok := sharedSide(all, own.with, own.entity)
+	if !ok || !own.neighbourFresh || !other.neighbourFresh {
+		return chainSubstitute{}, "", false
+	}
+	first, second := points[own.neighbour].Label, other.neighbourLabel
+	if chainID > own.with {
+		first, second = second, first
+	}
+	sub := chainSubstitute{value: own.into + other.into, label: first + " + " + second}
+	return sub, points[own.neighbour].EntityID, true
+}
+
+// sharedNeighbourSubstitute is the substitute of a counting point next to a
+// shared point. The shared point is the source: its measured value minus the
+// neighbour of the other chain, in the sign of this chain. Needs the shared
+// point and the other neighbour fresh. The result is corrected by the learned
+// loss on the way.
+func sharedNeighbourSubstitute(insight ChainInsight, chain Chain, all map[int]sharedState, global map[string]map[int]sharedState, points []ChainPointState, countIdx int) (chainSubstitute, string, bool) {
+	for idx, st := range all {
+		if st.neighbour != countIdx {
+			continue
+		}
+		if points[idx].Freshness != "fresh" {
+			return chainSubstitute{}, "", false
+		}
+		other, ok := sharedSide(global, st.with, st.entity)
+		if !ok || !other.neighbourFresh {
+			return chainSubstitute{}, "", false
+		}
+		raw := st.sign * (points[idx].MeasuredW - other.into)
+		flow := chainFlow(chain.Direction, raw, true)
+		value := correctedSubstitute(insight, chain.Points, idx, countIdx, flow, raw)
+		return chainSubstitute{value: value, label: points[idx].Label}, points[idx].EntityID, true
+	}
+	return chainSubstitute{}, "", false
 }
 
 // sharedFlow derives the flow of a shared chain from its neighbour. A neighbour

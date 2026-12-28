@@ -2,6 +2,7 @@ package energy
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -241,11 +242,13 @@ func TestSharedPoints(t *testing.T) {
 // (ac optional), the battery bat and the inverter inv. An empty value leaves
 // the entity out of the registry.
 type sharedOpts struct {
-	plug, bat, inv, ac string
-	batUnit            string
-	invOffline         bool
-	batOverride        Assignment
-	laden, entladen    *Chain
+	plug, bat, inv, ac, dc string
+	batUnit                string
+	batOffline             bool
+	invOffline             bool
+	batOverride            Assignment
+	laden, entladen        *Chain
+	insight                ChainInsight
 }
 
 // sharedWorld builds the devices and resolver of the shared point tests. The
@@ -279,7 +282,13 @@ func sharedWorld(t *testing.T, opts sharedOpts) ([]registry.DeviceView, *Resolve
 		if opts.batUnit != "" {
 			bat.UnitOfMeasurement = opts.batUnit
 		}
+		if opts.batOffline {
+			bat.Available, bat.HasAvailability = false, true
+		}
 		devices = append(devices, registry.DeviceView{ID: "device-bat", Entities: []registry.EntityView{bat}})
+	}
+	if opts.dc != "" {
+		devices = append(devices, registry.DeviceView{ID: "device-dc", Entities: []registry.EntityView{liveEntity("dc", opts.dc, at)}})
 	}
 	if opts.inv != "" {
 		inv := liveEntity("inv", opts.inv, at)
@@ -291,6 +300,9 @@ func sharedWorld(t *testing.T, opts sharedOpts) ([]registry.DeviceView, *Resolve
 
 	resolver := NewResolver(map[string]Assignment{"bat": opts.batOverride})
 	resolver.SetModel(model)
+	if opts.insight != nil {
+		resolver.SetChainInsight(opts.insight)
+	}
 	return devices, resolver
 }
 
@@ -449,6 +461,106 @@ func TestSharedPointMissingFromRegistry(t *testing.T) {
 	}
 	if got := pointOf(t, states["laden"], "bat"); got.Freshness != "missing" {
 		t.Errorf("bat freshness = %s, want missing", got.Freshness)
+	}
+}
+
+// sharedLosses is the learned model of the shared test world: 31 W between plug
+// and bat, 19 W between bat and inv.
+func sharedLosses() ChainInsight {
+	return &pairChainInsight{losses: map[string]float64{"plug->bat": 31, "bat->inv": 19}}
+}
+
+func TestSharedSubstituteForBattery(t *testing.T) {
+	at := time.Unix(1000, 0).UTC()
+	cases := []struct {
+		name    string
+		insight ChainInsight
+		want    float64
+	}{
+		{"gelernte Verluste", sharedLosses(), 150},
+		{"ohne gelernte Werte", &pairChainInsight{}, 200},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := sharedOpts{plug: "500", bat: "0", inv: "300", batOffline: true,
+				batOverride: Assignment{Role: RoleBattery}, insight: tc.insight}
+			devices, resolver := sharedWorld(t, opts)
+			eval := evaluateChains(devices, resolver, resolver.Model(), at)
+			sub, ok := eval.substitutes["bat"]
+			if !ok {
+				t.Fatalf("no substitute for bat")
+			}
+			if math.Abs(sub.value-tc.want) > 0.01 {
+				t.Errorf("substitute = %.3f, want %.3f", sub.value, tc.want)
+			}
+			if !strings.Contains(sub.label, "plug") || !strings.Contains(sub.label, "inv") {
+				t.Errorf("label = %q, want plug and inv", sub.label)
+			}
+			snapshot := Aggregate(devices, resolver, at)
+			if got := snapshot.Values[RoleBattery]; math.Abs(got-tc.want) > 0.01 {
+				t.Errorf("battery = %.3f, want %.3f", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSharedSubstituteNeedsBothChains(t *testing.T) {
+	at := time.Unix(1000, 0).UTC()
+	opts := sharedOpts{plug: "500", bat: "0", inv: "300", batOffline: true, invOffline: true,
+		batOverride: Assignment{Role: RoleBattery}, insight: sharedLosses()}
+	devices, resolver := sharedWorld(t, opts)
+	eval := evaluateChains(devices, resolver, resolver.Model(), at)
+	if sub, ok := eval.substitutes["bat"]; ok {
+		t.Errorf("substitute for bat = %+v, want none while inv is offline", sub)
+	}
+	for _, state := range eval.states {
+		if state.SubstituteFrom != "" {
+			t.Errorf("chain %s substitute from %s, want none", state.ID, state.SubstituteFrom)
+		}
+	}
+}
+
+func TestSharedSubstituteForNeighbour(t *testing.T) {
+	at := time.Unix(1000, 0).UTC()
+	opts := sharedOpts{plug: "500", bat: "150", inv: "300", invOffline: true,
+		batOverride: Assignment{Role: RoleBattery}, insight: sharedLosses(),
+		laden:    &Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"},
+		entladen: &Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "inv"}}
+	devices, resolver := sharedWorld(t, opts)
+	eval := evaluateChains(devices, resolver, resolver.Model(), at)
+	sub, ok := eval.substitutes["inv"]
+	if !ok {
+		t.Fatalf("no substitute for inv")
+	}
+	if math.Abs(sub.value-300) > 0.01 {
+		t.Errorf("substitute for inv = %.3f, want 300", sub.value)
+	}
+	for _, state := range eval.states {
+		if state.ID == "entladen" && state.SubstituteFrom != "bat" {
+			t.Errorf("entladen substitute from %q, want bat", state.SubstituteFrom)
+		}
+	}
+}
+
+func TestSharedSubstituteForNeighbourFallsBack(t *testing.T) {
+	at := time.Unix(1000, 0).UTC()
+	opts := sharedOpts{bat: "150", inv: "0", invOffline: true, dc: "300", insight: sharedLosses(),
+		batOverride: Assignment{Role: RoleBattery},
+		laden:       &Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "plug"},
+		entladen:    &Chain{Label: "Entladen", Points: []string{"bat", "dc", "inv"}, Counting: "inv"}}
+	devices, resolver := sharedWorld(t, opts)
+	eval := evaluateChains(devices, resolver, resolver.Model(), at)
+	sub, ok := eval.substitutes["inv"]
+	if !ok {
+		t.Fatalf("no substitute for inv")
+	}
+	if math.Abs(sub.value-300) > 0.01 {
+		t.Errorf("substitute for inv = %.3f, want 300 from dc", sub.value)
+	}
+	for _, state := range eval.states {
+		if state.ID == "entladen" && state.SubstituteFrom != "dc" {
+			t.Errorf("entladen substitute from %q, want dc", state.SubstituteFrom)
+		}
 	}
 }
 

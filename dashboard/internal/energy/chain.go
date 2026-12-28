@@ -314,8 +314,16 @@ func evaluateChains(devices []registry.DeviceView, resolver *Resolver, model Mod
 		substituteFrom := ""
 		var sub *chainSubstitute
 		srcIdx := -1
+		direct := false // the value is already corrected, no further correction
 		if countIdx >= 0 && points[countIdx].Freshness != "fresh" {
-			if src := nearestFreshPoint(points, countIdx); src >= 0 {
+			_, countingShared := shared[id][countIdx]
+			if countingShared {
+				if s, from, ok := sharedCountingSubstitute(shared, id, points, countIdx); ok {
+					sub, substituteFrom, direct = &s, from, true
+				}
+			} else if s, from, ok := sharedNeighbourSubstitute(insight, chain, shared[id], shared, points, countIdx); ok {
+				sub, substituteFrom, direct = &s, from, true
+			} else if src := nearestFreshPoint(points, countIdx, shared[id]); src >= 0 {
 				s := chainSubstitute{value: points[src].Value, label: points[src].Label}
 				sub = &s
 				srcIdx = src
@@ -354,7 +362,9 @@ func evaluateChains(devices []registry.DeviceView, resolver *Resolver, model Mod
 		}
 		if sub != nil {
 			s := *sub
-			s.value = correctedSubstitute(insight, chain.Points, srcIdx, countIdx, flow, s.value)
+			if !direct {
+				s.value = correctedSubstitute(insight, chain.Points, srcIdx, countIdx, flow, s.value)
+			}
 			out.substitutes[chain.Counting] = s
 		}
 
@@ -522,11 +532,15 @@ func switchOffDevice(device registry.DeviceView, resolver *Resolver) bool {
 }
 
 // nearestFreshPoint returns the index of the fresh point closest to from, or
-// -1. On a tie the smaller index wins.
-func nearestFreshPoint(points []ChainPointState, from int) int {
+// -1. On a tie the smaller index wins. Shared points are never a source, they
+// are listed in shared by index.
+func nearestFreshPoint(points []ChainPointState, from int, shared map[int]sharedState) int {
 	best := -1
 	for i, point := range points {
 		if i == from || point.Freshness != "fresh" {
+			continue
+		}
+		if _, isShared := shared[i]; isShared {
 			continue
 		}
 		if best < 0 || distance(i, from) < distance(best, from) {
