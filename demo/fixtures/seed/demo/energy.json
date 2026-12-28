@@ -98,7 +98,7 @@
         "ladeplug_power",
         "zweitbatterie_power"
       ],
-      "counting": "ladeplug_power",
+      "counting": "zweitbatterie_power",
       "direction": "fixed_down"
     },
     "entladen": {
@@ -107,7 +107,7 @@
         "zweitbatterie_power",
         "zweitumrichter_power"
       ],
-      "counting": "zweitumrichter_power",
+      "counting": "zweitbatterie_power",
       "direction": "fixed_down"
     }
   }
