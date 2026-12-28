@@ -54,14 +54,17 @@ type ChainDay struct {
 }
 
 type ChainEfficiency struct {
-	ID           string            `json:"id"`
-	Label        string            `json:"label"`
-	RoundTrip30D *float64          `json:"round_trip_30d"`
-	StandbyW30D  *float64          `json:"standby_w_30d"`
-	LossMonthKWh float64           `json:"loss_month_kwh"`
-	Month        string            `json:"month"` // "2026-11", local time
-	Days         []ChainDay        `json:"days"`  // 7 days, oldest first
-	Curve        energy.ChainCurve `json:"curve"`
+	ID           string   `json:"id"`
+	Label        string   `json:"label"`
+	RoundTrip30D *float64 `json:"round_trip_30d"`
+	// RoundTripShared is set when the chain shares an end point with another
+	// chain. Both chains then show the same round trip.
+	RoundTripShared bool              `json:"round_trip_shared,omitempty"`
+	StandbyW30D     *float64          `json:"standby_w_30d"`
+	LossMonthKWh    float64           `json:"loss_month_kwh"`
+	Month           string            `json:"month"` // "2026-11", local time
+	Days            []ChainDay        `json:"days"`  // 7 days, oldest first
+	Curve           energy.ChainCurve `json:"curve"`
 }
 
 type EfficiencyResponse struct {
@@ -79,6 +82,99 @@ type chainAccumulator struct {
 	sums        map[ChainPair]PairEnergy
 	standby     StandbyEnergy
 	hasData     bool
+	joined      *joinedRoundTrip // set when the chain shares an end point
+}
+
+// joinedRoundTrip holds the pairs at the far ends of two chains that share a
+// point. Energy leaving the shared point is read at the far end (target side),
+// energy arriving at it is read at the far end (source side).
+type joinedRoundTrip struct {
+	away   []ChainPair
+	toward []ChainPair
+	ok     bool // both chains have storage and neither has a fixed direction
+}
+
+// neighbourOf returns the point next to shared, when shared is an end point
+// of points.
+func neighbourOf(points []string, shared string) (string, bool) {
+	n := len(points)
+	switch {
+	case n >= 2 && points[0] == shared:
+		return points[1], true
+	case n >= 2 && points[n-1] == shared:
+		return points[n-2], true
+	}
+	return "", false
+}
+
+// joinedPartner finds the other chain that shares an end point with chain c.
+func joinedPartner(chains []ChainInfo, c int) (partner int, shared string, ok bool) {
+	points := chains[c].Chain.Points
+	if len(points) < 2 {
+		return 0, "", false
+	}
+	for _, end := range []string{points[0], points[len(points)-1]} {
+		for p := range chains {
+			if p == c || !slices.Contains(chains[p].Chain.Points, end) {
+				continue
+			}
+			return p, end, true
+		}
+	}
+	return 0, "", false
+}
+
+// joinChain makes the round trip of chain c use the far ends of both chains
+// that share an end point. The pairs of the partner are added to the sums.
+func (a *chainAccumulator) joinChain(chains []ChainInfo, c int) {
+	p, shared, found := joinedPartner(chains, c)
+	if !found {
+		return
+	}
+	own, other := chains[c].Chain, chains[p].Chain
+	ownFar, ok1 := neighbourOf(own.Points, shared)
+	otherFar, ok2 := neighbourOf(other.Points, shared)
+	if !ok1 || !ok2 {
+		return
+	}
+	fixed := func(direction string) bool {
+		return direction == energy.ChainDirectionFixedDown || direction == energy.ChainDirectionFixedUp
+	}
+	j := &joinedRoundTrip{
+		ok: chains[c].Storage && chains[p].Storage && !fixed(own.Direction) && !fixed(other.Direction),
+	}
+	for _, far := range []string{ownFar, otherFar} {
+		j.away = append(j.away, ChainPair{Source: shared, Target: far})
+		j.toward = append(j.toward, ChainPair{Source: far, Target: shared})
+	}
+	for _, pair := range append(slices.Clone(j.away), j.toward...) {
+		if _, seen := a.sums[pair]; !seen {
+			a.keys = append(a.keys, pair)
+			a.sums[pair] = PairEnergy{}
+		}
+	}
+	a.joined = j
+}
+
+// joinedRoundTripValue is the energy leaving the shared point at the far ends,
+// divided by the energy arriving there at the far ends, over both chains.
+func (a *chainAccumulator) joinedRoundTripValue() *float64 {
+	j := a.joined
+	if !j.ok {
+		return nil
+	}
+	var away, toward float64
+	for _, pair := range j.away {
+		away += a.sums[pair].TargetKWh
+	}
+	for _, pair := range j.toward {
+		toward += a.sums[pair].SourceKWh
+	}
+	if toward < roundTripMinKWh {
+		return nil
+	}
+	value := away / toward
+	return &value
 }
 
 // newChainAccumulator reads the standby under the joined key of the first two
@@ -165,6 +261,9 @@ func (a *chainAccumulator) totals() ChainTotals {
 // neighbour of the counting point is the next point, or the previous one at
 // the end of the chain.
 func (a *chainAccumulator) roundTrip() *float64 {
+	if a.joined != nil {
+		return a.joinedRoundTripValue()
+	}
 	chain := a.info.Chain
 	if !a.info.Storage || len(chain.Points) < 2 {
 		return nil
@@ -233,6 +332,7 @@ func chainSums(store *ChainStore, chains []ChainInfo, starts []time.Time, end ti
 		sums[c] = make([]*chainAccumulator, len(starts))
 		for b := range starts {
 			sums[c][b] = newChainAccumulator(info, plain)
+			sums[c][b].joinChain(chains, c)
 		}
 	}
 	if len(chains) == 0 || len(starts) == 0 {
@@ -358,14 +458,15 @@ func (s *Service) Efficiency() (EfficiencyResponse, error) {
 	res := EfficiencyResponse{Revision: revision, Chains: make([]ChainEfficiency, len(chains))}
 	for c, info := range chains {
 		e := ChainEfficiency{
-			ID:           info.ID,
-			Label:        info.Chain.Label,
-			RoundTrip30D: rolling[c][0].roundTrip(),
-			StandbyW30D:  rolling[c][0].standbyW(),
-			LossMonthKWh: month[c][0].totals().LossKWh,
-			Month:        local.Format("2006-01"),
-			Days:         make([]ChainDay, len(dayStarts)),
-			Curve:        s.curve(info.Chain.Points),
+			ID:              info.ID,
+			Label:           info.Chain.Label,
+			RoundTrip30D:    rolling[c][0].roundTrip(),
+			RoundTripShared: rolling[c][0].joined != nil,
+			StandbyW30D:     rolling[c][0].standbyW(),
+			LossMonthKWh:    month[c][0].totals().LossKWh,
+			Month:           local.Format("2006-01"),
+			Days:            make([]ChainDay, len(dayStarts)),
+			Curve:           s.curve(info.Chain.Points),
 		}
 		for d, start := range dayStarts {
 			e.Days[d] = ChainDay{Local: start.Format("2006-01-02T15:04"), ChainTotals: days[c][d].totals()}
