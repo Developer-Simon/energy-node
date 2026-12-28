@@ -57,7 +57,7 @@
           <div class="efficiency-detail">
             <dl class="stats-kpis">
               <template x-for="kpi in kpis" x-bind:key="kpi.id">
-                <div class="stats-kpi"><dt x-text="kpi.label"></dt><dd x-roll x-bind:data-roll-format="kpi.format" x-bind:data-roll-value="kpi.raw" x-text="kpi.value"></dd></div>
+                <div class="stats-kpi"><dt x-text="kpi.label"></dt><dd x-roll x-bind:data-roll-format="kpi.format" x-bind:data-roll-value="kpi.raw" x-text="kpi.value"></dd><small class="stats-kpi-sub" x-show="kpi.sub" x-text="kpi.sub"></small></div>
               </template>
             </dl>
             <div class="efficiency-two">

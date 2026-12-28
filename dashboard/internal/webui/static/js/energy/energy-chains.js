@@ -135,12 +135,14 @@
       .filter(entity => POWER_UNITS.includes(entity.unit_of_measurement))
       .flatMap(entity => {
         let memberOf = '';
+        let memberText = '';
         if (member.has(entity.id)) {
           const share = sharing ? canShare(chains, entity.id) : null;
           if (!share || share.id === target.id) return [];
           memberOf = share.chain.label || '';
+          memberText = window.I18n.t('energy.chains.shared.also_in', {chain: memberOf});
         }
-        return [{
+        const item = {
           id: entity.id,
           kind: 'device',
           name: entity.name,
@@ -148,7 +150,10 @@
           valueText: entity.valueText || '',
           iconMarkup: entity.iconMarkup || '',
           memberOf,
-        }];
+        };
+        // memberText overrides the "in {group}" badge of the device picker for shared ends.
+        if (memberText) item.memberText = memberText;
+        return [item];
       });
   };
 

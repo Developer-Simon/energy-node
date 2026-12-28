@@ -266,11 +266,16 @@
                     <div class="energy-chain-step">
                       <div class="energy-chain-node" x-bind:class="{ 'is-main': chain.counting === point }">
                         <div class="energy-chain-top"><span class="energy-chain-title" x-bind:title="chainLabelOf(point)" x-text="chainLabelOf(point)"></span><span class="energy-chain-badge" x-show="chain.counting === point">{{t "energy.chains.counting"}}</span></div>
-                        <span class="energy-chain-val" x-roll data-roll-format="chainPower" x-bind:data-roll-value="chainPointRaw(id, point)" x-text="chainPointValue(id, point)"></span>
+                        <span class="energy-chain-val" x-roll data-roll-format="chainPower" x-bind:data-roll-value="chainPointRaw(id, point)" x-bind:title="chainPointShare(id, point) === 'distributed' ? $t('energy.chains.shared.share_hint') : null" x-text="chainPointValue(id, point)"></span>
+                        <span class="energy-chain-measured" x-show="chainMeasuredText(id, point)" x-text="chainMeasuredText(id, point)"></span>
+                        <span class="energy-chain-paused" x-show="chainPausedText(id, point)" x-text="chainPausedText(id, point)"></span>
                         <div class="energy-chain-ctl">
                           <label class="energy-chain-radio"><input type="radio" x-bind:name="`chain-count-${id}`" x-bind:value="point" x-bind:checked="chain.counting === point" x-bind:disabled="!canEdit" x-on:change="setChainCounting(id, point)"> {{t "energy.chains.counting"}}</label>
                           <button type="button" class="energy-chain-x" x-show="canEdit" x-on:click="removeChainPoint(id, point)" x-bind:title="$t('energy.chains.remove_point', {name: chainLabelOf(point)})" x-bind:aria-label="$t('energy.chains.remove_point', {name: chainLabelOf(point)})"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-close"></use></svg></button>
                         </div>
+                        <template x-if="chainSharedWith(id, point)">
+                          <button type="button" class="energy-chain-also" x-on:click="openChain(chainSharedWith(id, point).id)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chain"></use></svg><span x-text="$t('energy.chains.shared.also_in', {chain: chainSharedWith(id, point).label})"></span></button>
+                        </template>
                       </div>
                       <div class="energy-chain-link" x-bind:class="{ 'is-tail': index === chain.points.length - 1 }" x-show="index < chain.points.length - 1 || canEdit">
                         <span class="energy-chain-line"></span>
@@ -280,6 +285,7 @@
                     </div>
                   </template>
                 </div>
+                <p class="energy-sub-hint energy-chain-share-hint" x-show="chainHasDistributed(id)" x-text="$t('energy.chains.shared.share_hint')"></p>
               </div>
             </div>
           </template>

@@ -141,7 +141,7 @@
                     <svg viewBox="0 0 24 24" x-show="!item.iconRef && !item.iconMarkup"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2.4"/><circle cx="12" cy="12" r="2.4"/></svg>
                   </span>
                   <span class="device-picker-text">
-                    <span class="device-picker-name"><span x-text="item.name"></span><span class="device-picker-badge" x-show="item.memberOf" x-text="$t('device_picker.member_of', {group: item.memberOf})"></span></span>
+                    <span class="device-picker-name"><span x-text="item.name"></span><span class="device-picker-badge" x-show="item.memberOf" x-text="item.memberText || $t('device_picker.member_of', {group: item.memberOf})"></span></span>
                     <span class="device-picker-subtitle" x-show="item.subtitle" x-bind:id="'device-picker-sub-' + item.id" x-text="item.subtitle"></span>
                   </span>
                   <span class="device-picker-value" x-text="item.valueText"></span>

@@ -1398,6 +1398,17 @@ div.devicemap-view-menu-row { cursor: default; }
 .energy-chain-badge{flex:none;font-size:.68rem;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
 .energy-chain-ctl{display:flex;justify-content:space-between;align-items:center;margin-top:.35rem;padding-top:.35rem;border-top:1px solid var(--border-soft)}
 .energy-chain-radio{display:inline-flex;gap:.35rem;align-items:center;font-size:.8rem;color:var(--text-muted)}
+/* Shared point: measured line, paused hint, "also in" link and the share hint under the track. Only opacity fades in, nothing moves. */
+.energy-chain-measured{font-size:.72rem;color:var(--text-muted);font-variant-numeric:tabular-nums;transition:opacity 200ms var(--ease-out)}
+.energy-chain-paused{font-size:.72rem;color:var(--text-muted);overflow-wrap:anywhere;transition:opacity 200ms var(--ease-out)}
+.energy-chain-also{box-sizing:border-box;display:inline-flex;align-items:center;justify-self:start;gap:.35rem;max-width:100%;min-height:1.75rem;margin-top:.35rem;padding:.2rem .6rem;border:1px solid var(--border-soft);border-radius:999px;background:transparent;color:var(--text-muted);font:inherit;font-size:.72rem;text-align:left;overflow-wrap:anywhere;cursor:pointer;transition:opacity 200ms var(--ease-out),transform 120ms var(--ease-out),color 150ms ease,background-color 150ms ease}
+.energy-chain-also svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.energy-chain-also:active{transform:scale(.97)}
+.energy-chain-also:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (hover:hover) and (pointer:fine){.energy-chain-also:hover{color:var(--text-strong);background-color:var(--accent-bg)}}
+@media (prefers-reduced-motion: reduce){.energy-chain-also:active{transform:none}}
+.energy-chain-share-hint{margin:.5rem 0 0;transition:opacity 200ms var(--ease-out)}
+@starting-style{.energy-chain-measured,.energy-chain-paused,.energy-chain-also,.energy-chain-share-hint{opacity:0}}
 .energy-chain-x{display:grid;place-items:center;width:1.6rem;height:1.6rem;padding:0;border:0;border-radius:50%;background:transparent;color:var(--text-muted)}
 .energy-chain-x svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
 .energy-chain-link.is-tail{flex-basis:2.75rem}
@@ -1530,6 +1541,7 @@ div.devicemap-view-menu-row { cursor: default; }
   .energy-chain .energy-chain-top{grid-column:1;justify-content:flex-start}
   .energy-chain .energy-chain-val{grid-column:2;grid-row:1/3;font-size:1.05rem;margin:0}
   .energy-chain .energy-chain-ctl{grid-column:1/3}
+  .energy-chain .energy-chain-measured,.energy-chain .energy-chain-paused,.energy-chain .energy-chain-also{grid-column:1/3}
   .energy-chain .energy-chain-link{flex:none;grid-auto-flow:column;justify-content:start;align-items:center;gap:.6rem;padding:.15rem 0 .15rem 1.4rem;min-height:2.2rem}
   .energy-chain .energy-chain-line{width:2px;height:1.8rem;margin:0}
   .energy-chain .energy-chain-line::after{right:-4px;top:auto;bottom:-1px;border:5px solid transparent;border-top:7px solid var(--flow-battery);border-bottom:0}

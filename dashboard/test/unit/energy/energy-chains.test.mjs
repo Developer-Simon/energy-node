@@ -332,6 +332,18 @@ test('pickerItems offers shareable ends with the other chain as memberOf when cr
   assert.deepEqual(plain(ec.pickerItems(entities, chains)).map(item => item.id), ['free'], 'without a target only free entities, as before');
 });
 
+test('pickerItems words the chain of an offered shared end as memberText, other items keep memberOf only', () => {
+  const ec = load();
+  const entities = [
+    {id: 'p2', name: 'Plug', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 'free', name: 'Frei', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+  ];
+  const chains = {a: {label: 'Balkon', points: ['p1', 'p2'], counting: 'p1'}};
+  const items = plain(ec.pickerItems(entities, chains, {}));
+  assert.equal(items.find(item => item.id === 'p2').memberText, 'auch in „Balkon“');
+  assert.equal(items.find(item => item.id === 'free').memberText, undefined);
+});
+
 test('pickerItems offers shared ends only at the start or the end of the target chain', () => {
   const ec = load();
   const entities = [
