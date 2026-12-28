@@ -36,6 +36,7 @@
 - **dashboard:** chain modes for a second chain (7e49c52)
 - **dashboard:** join a second chain from the device map (e477097)
 - **chainsuggest:** suggest a second chain at a free end (837e48d)
+- **dashboard:** compact chain tiles with a counting point mark (f0c7fb6)
 - **dashboard:** Show and edit two measurement chains on one battery (#381)
 - **energy:** split a shared chain point between two chains (8a49dc3)
 - **energy:** evaluate chains with their share of a common point (0df9e13)
