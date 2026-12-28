@@ -207,6 +207,7 @@
 - **dashboard:** re-read the chain after the counting question (cf5a502)
 - **dashboard:** keep the chosen chain mode in the suggestion dialog (f31d241)
 - **dashboard:** smaller counting mark and a clearer link to the other chain (3f03dd2)
+- **dashboard:** quieter link to the other chain (78b7e75)
 - **energy:** keep the direction of each side in a shared substitute (22425ae)
 - **energy:** report a counting point without a role after joining chains (bbfaed4)
 - **chainwatch:** stay quiet about a shared value in the switch-off check (3d5b1fe)
@@ -327,6 +328,7 @@
 
 ### Tests
 
+- **smoke:** wait for the node device to come back from the broker (578be87)
 - **energy:** count the shared point in both chains (3ef2133)
 - **dashboard:** record notifications and events in the fake Home Assistant (c58f211)
 - **smoke:** check notifications in Home Assistant (ae7768e)
