@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.10-pre.34 (2026-12-07)
+## v0.12.10-pre.35 (2026-12-07)
 
 ### Features
 
@@ -28,6 +28,15 @@
 - **dashboard:** change the polling rate of Home Assistant ports (#371) (55bcf25)
 - **dashboard:** show automation notifications of the add-on in Home Assistant (#370) (eceac45)
 - **installer:** choose which polling of an expert port follows the node rates (#372) (3f219c2)
+- **dashboard:** two measurement chains can share an end point (#380) (2e6fd0b)
+- **dashboard:** chain helpers for a shared measuring point (f666822)
+- **dashboard:** edit chains that share a point (2c14802)
+- **dashboard:** show chains that share a point (f0738c5)
+- **demo:** battery with separate charger and inverter (9d33bec)
+- **dashboard:** chain modes for a second chain (7e49c52)
+- **dashboard:** join a second chain from the device map (e477097)
+- **chainsuggest:** suggest a second chain at a free end (837e48d)
+- **dashboard:** Show and edit two measurement chains on one battery (#381)
 - **energy:** split a shared chain point between two chains (8a49dc3)
 - **energy:** evaluate chains with their share of a common point (0df9e13)
 - **energy:** substitute values across two joined chains (95355d2)
@@ -36,7 +45,6 @@
 - **chainwatch:** learn a shared segment only while one device runs (7ff6ea1)
 - **energystats:** keep the standby of joined chains apart (5495fcf)
 - **energystats:** standby and round trip of joined chains (df340d8)
-- **dashboard:** two measurement chains can share an end point (#380)
 - **dashboard:** report each new Home Assistant connection (8bf8248)
 - **dashboard:** deliver automation notifications to Home Assistant (5542233)
 - **dashboard:** send add-on notifications directly to Home Assistant (80084be)
@@ -195,6 +203,8 @@
 - **dashboard:** apply saved system settings and report pending restarts (#336) (873c4b0)
 - **dashboard:** hold dashboard writes while a drive job copies the data (#361) (2041caa)
 - **dashboard:** make the first run of the add-on usable (#362) (a4f72d8)
+- **dashboard:** re-read the chain after the counting question (cf5a502)
+- **dashboard:** keep the chosen chain mode in the suggestion dialog (f31d241)
 - **energy:** keep the direction of each side in a shared substitute (22425ae)
 - **energy:** report a counting point without a role after joining chains (bbfaed4)
 - **chainwatch:** stay quiet about a shared value in the switch-off check (3d5b1fe)
@@ -363,6 +373,7 @@
 
 ### Chores
 
+- **dashboard:** bump cache-bust marks for the changed assets (b80a29e)
 - **dashboard:** bump the cache mark of automations-view.js (ae25a15)
 - **dashboard:** mark the add-on notification switch as a tour target (1fa5754)
 - **dashboard:** update the cache-bust history after the rebase (ba5945f)
