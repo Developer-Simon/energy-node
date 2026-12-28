@@ -158,6 +158,20 @@ THROTTLE_HOLD = {
     "batterie/wr/status": 0,
     "plug/speicher/status": 0,
 }
+# Zweite Batterie mit getrenntem Ladegeraet (Steckdose) und Wechselrichter:
+# die Steckdose laedt nur, der Wechselrichter entlaedt nur, beide Ketten enden
+# am Akku. Steckdose und Wechselrichter messen positiv, der Akku positiv beim
+# Laden. Mit 0,93 je Richtung liegt plug - inv - akku bei rund 7 bis 8 Prozent
+# der Summe aus plug und inv. Unter 20 W gilt ein Pfad als aus, damit die
+# Rundung den Anteil nicht verschiebt. Die Phasen sind um 2,2 versetzt, so
+# kommen Laden, Entladen und beides in einem Zyklus von rund 280 s vor.
+ZWEIT_PLUG_TOPIC = "plug/ladeplug/status"
+ZWEIT_INVERTER_TOPIC = "umrichter/zweit/status"
+ZWEIT_BATTERY_TOPIC = "akku/zweit/status"
+ZWEIT_TOPICS = (ZWEIT_PLUG_TOPIC, ZWEIT_INVERTER_TOPIC, ZWEIT_BATTERY_TOPIC)
+ZWEIT_EFFICIENCY = 0.93
+ZWEIT_MIN_W = 20
+ZWEIT_PERIOD_S = 45.0
 RELAY_SUM_TOPIC = "relais/keller/status"
 RELAY_SUM_SOURCES = ("waermepumpe/status", "plug/entfeuchter/status")
 
@@ -626,6 +640,25 @@ def sun_tick(state, ts):
         broadcast(state.messages, state.connections, SUN_TOTAL_TOPIC, state.messages[SUN_TOTAL_TOPIC], False)
 
 
+def zweit_flows(t):
+    """(Steckdose, Wechselrichter, Akku) in W zur Zeit t, Akku positiv beim Laden."""
+    theta = t / ZWEIT_PERIOD_S
+    plug = round(600 * math.sin(theta))
+    inverter = round(500 * math.sin(theta + 2.2))
+    plug = plug if plug >= ZWEIT_MIN_W else 0
+    inverter = inverter if inverter >= ZWEIT_MIN_W else 0
+    battery = round(plug * ZWEIT_EFFICIENCY - inverter / ZWEIT_EFFICIENCY)
+    return plug, inverter, battery
+
+
+def zweit_tick(state, t):
+    """Schreibt die drei Topics der zweiten Batterie, wenn die Fixture sie kennt."""
+    if not all(topic in state.messages for topic in ZWEIT_TOPICS):
+        return
+    for topic, value in zip(ZWEIT_TOPICS, zweit_flows(t)):
+        _set_apower(state, topic, value)
+
+
 def simulate_tick(state, t):
     # Ein Tick der Simulation: neue Werte fuer SIMULATED_TOPICS in messages
     # ablegen (damit ein neu verbindender Client den aktuellen Stand als
@@ -662,6 +695,7 @@ def simulate_tick(state, t):
             continue
         messages[topic] = json.dumps(values).encode("utf-8")
         broadcast(messages, connections, topic, messages[topic], False)
+    zweit_tick(state, t)
     if RELAY_SUM_TOPIC in messages and all(src in messages for src in RELAY_SUM_SOURCES):
         try:
             relay_state = json.loads(messages[RELAY_SUM_TOPIC])

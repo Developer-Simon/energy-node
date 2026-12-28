@@ -145,6 +145,8 @@ def test_seed_writes_learned_table_for_every_segment_direction(tmp_path):
         (inverter, battery),
         (battery, inverter),
         (workshop_plug, workshop),
+        ("ladeplug_power", "zweitbatterie_power"),
+        ("zweitbatterie_power", "zweitumrichter_power"),
     }
     for entry in pairs.values():
         assert entry["first_seen"] == "2026-10-24T12:00:00Z"
@@ -204,3 +206,20 @@ def test_fixed_chain_has_standby_at_its_first_point(tmp_path):
     month = json.loads((chain_dir(data) / "2026-11.json").read_text(encoding="utf-8"))
     standby = {e["entity"]: e["hours"] for e in month["standby"]}
     assert str(5 * 24 + 2) in standby["plug_werkstatt_power"]
+
+
+def test_two_chains_on_one_battery_charge_and_discharge_in_their_own_hours(tmp_path):
+    data = make_data_dir(tmp_path)
+    assert run_seed(data).returncode == 0
+    month = json.loads((chain_dir(data) / "2026-11.json").read_text(encoding="utf-8"))
+    pairs = {(e["source"], e["target"]): e["hours"] for e in month["pairs"]}
+    noon = str(5 * 24 + 12)
+    evening = str(5 * 24 + 20)
+    charge = ("ladeplug_power", "zweitbatterie_power")
+    discharge = ("zweitbatterie_power", "zweitumrichter_power")
+    assert noon in pairs[charge]
+    assert evening not in pairs.get(charge, {})
+    assert evening in pairs[discharge]
+    assert noon not in pairs.get(discharge, {})
+    assert ("zweitumrichter_power", "zweitbatterie_power") not in pairs
+    assert ("zweitbatterie_power", "ladeplug_power") not in pairs

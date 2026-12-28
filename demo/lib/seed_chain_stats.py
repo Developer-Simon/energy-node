@@ -34,6 +34,9 @@ LEARNED_CLASSES = range(1, 13)
 LEARNED_SAMPLES = 1200
 LEARNED_CLASS_WIDTH_W = 50
 FIXED_DOWN = "fixed_down"
+# A charger chain only runs in charging hours, an inverter chain only in
+# discharging hours. Keyed by chain ID: the demo's two chains on one battery.
+ONE_MODE_CHAINS = {"laden": "charge", "entladen": "discharge"}
 
 
 def parse_now(text):
@@ -150,7 +153,7 @@ def build_hours(chains, end):
                 cells = month["standby"].setdefault(points[0], {})
                 cells[index] = (power / 1000, HOUR_SECONDS)
                 continue
-            if len(points) < 2:
+            if len(points) < 2 or ONE_MODE_CHAINS.get(chain_id, mode) != mode:
                 continue
             # A fixed chain flows from its first to its last point in every hour.
             forward = mode == "charge" or chains[chain_id].get("direction") == FIXED_DOWN

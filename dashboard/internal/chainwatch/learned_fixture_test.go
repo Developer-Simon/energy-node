@@ -29,6 +29,8 @@ func TestLoadDemoFixture(t *testing.T) {
 		{Source: inverter, Target: plug},
 		{Source: inverter, Target: battery},
 		{Source: battery, Target: inverter},
+		{Source: "ladeplug_power", Target: "zweitbatterie_power"},
+		{Source: "zweitbatterie_power", Target: "zweitumrichter_power"},
 	} {
 		if !tb.PairLearned(pair.Source, pair.Target, now) {
 			t.Errorf("%s -> %s not learned", pair.Source, pair.Target)

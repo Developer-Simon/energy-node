@@ -47,6 +47,9 @@
     "speicher_akku_soc": {
       "role": "battery_soc",
       "capacity_kwh": 2
+    },
+    "zweitbatterie_power": {
+      "role": "battery"
     }
   },
   "categories": {
@@ -87,6 +90,24 @@
         "werkstatt_power"
       ],
       "counting": "plug_werkstatt_power",
+      "direction": "fixed_down"
+    },
+    "laden": {
+      "label": "Laden",
+      "points": [
+        "ladeplug_power",
+        "zweitbatterie_power"
+      ],
+      "counting": "ladeplug_power",
+      "direction": "fixed_down"
+    },
+    "entladen": {
+      "label": "Entladen",
+      "points": [
+        "zweitbatterie_power",
+        "zweitumrichter_power"
+      ],
+      "counting": "zweitumrichter_power",
       "direction": "fixed_down"
     }
   }
