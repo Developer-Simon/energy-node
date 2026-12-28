@@ -1126,6 +1126,10 @@
       if (this.chainSuggest) this.chainSuggest = window.EnergyChainSuggest.swap(this.chainSuggest);
     },
 
+    chainSuggestMode(mode) {
+      if (this.chainSuggest) this.chainSuggest = window.EnergyChainSuggest.chooseMode(this.chainSuggest, mode, id => this.chainSuggestName(id));
+    },
+
     chainSuggestCancel() {
       if (this.$refs.chainSuggestDialog && this.$refs.chainSuggestDialog.open) this.$refs.chainSuggestDialog.close();
       this.chainSuggest = null;
@@ -1164,6 +1168,7 @@
         await this.loadChainSuggestions();
       }
       if (!saved) return;
+      if (change.action === 'create' && dialog.mode === 'share' && change.body.direction === 'reversed') this.$store.toasts.push(t('energy.chains.shared.reversed_toast'), 'info');
       this.chainSuggestCancel();
       window.dispatchEvent(new CustomEvent('energy-chain-suggestions-changed'));
     },

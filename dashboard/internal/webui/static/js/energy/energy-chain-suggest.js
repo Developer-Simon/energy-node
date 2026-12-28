@@ -36,7 +36,26 @@
     suggestion,
   });
 
-  const swap = dialog => ({...dialog, upstream: dialog.downstream, downstream: dialog.upstream});
+  // A new order picks the default mode again, so the chosen one is dropped.
+  const swap = dialog => {
+    const {mode, ...rest} = dialog;
+    return {...rest, upstream: dialog.downstream, downstream: dialog.upstream};
+  };
+
+  // The user picks a mode. Share names the label after the device of B when the
+  // label is still empty, as a new chain needs a name.
+  const chooseMode = (dialog, mode, nameOf) => {
+    const label = mode === 'share' && !dialog.label && dialog.suggestion ? (nameOf(dialog.suggestion.device_b) || '') : dialog.label;
+    return {...dialog, mode, label};
+  };
+
+  // The mode the dialog saves with, see EnergyChains.modeOf.
+  const modeFor = (dialog, chains) => window.EnergyChains.modeOf({
+    chains: chains || {},
+    upstream: dialog.upstream,
+    downstream: dialog.downstream,
+    mode: dialog.mode,
+  });
 
   // The save the dialog order asks for, as EnergyChains.edgeChange decides it.
   const changeFor = (dialog, chains) => window.EnergyChains.edgeChange({
@@ -44,7 +63,7 @@
     upstream: dialog.upstream,
     downstream: dialog.downstream,
     label: dialog.label,
-    mode: dialog.mode,
+    mode: modeFor(dialog, chains),
   });
 
   // The modal view of a dialog. Without a chain, or in mode 'share', the two
@@ -53,7 +72,9 @@
   const modalView = (dialog, host) => {
     const {suggestion} = dialog;
     const chain = dialog.chainId ? host.chains[dialog.chainId] : null;
-    const extend = !!chain && dialog.mode !== 'share';
+    const mode = modeFor(dialog, host.chains);
+    const modes = window.EnergyChains.edgeModes({chains: host.chains, upstream: dialog.upstream, downstream: dialog.downstream});
+    const extend = !!chain && mode !== 'share';
     const change = changeFor(dialog, host.chains);
     const fits = change.action !== 'conflict';
     const pair = [dialog.upstream, dialog.downstream];
@@ -93,6 +114,8 @@
     return {
       extend,
       fits,
+      modes,
+      mode,
       title: window.I18n.t(extend ? 'energy.chains.suggest.dialog_title_extend' : 'energy.chains.suggest.dialog_title'),
       chainLabel: extend ? (chain.label || dialog.chainId) : '',
       nodes,
@@ -103,5 +126,5 @@
     };
   };
 
-  window.EnergyChainSuggest = {suggestionText, evidenceText, dialogFor, swap, changeFor, modalView};
+  window.EnergyChainSuggest = {suggestionText, evidenceText, dialogFor, swap, chooseMode, changeFor, modalView};
 })();

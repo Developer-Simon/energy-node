@@ -454,3 +454,14 @@ test('edgeChange share reports a conflict without a chain end to share', () => {
   assert.deepEqual(plain(ec.edgeChange({chains, upstream: 'x', downstream: 'y', label: 'x', mode: 'share'})), {action: 'conflict'});
   assert.deepEqual(plain(ec.edgeChange({chains, upstream: 'p1', downstream: 'q1', label: 'x', mode: 'share'})), {action: 'conflict'});
 });
+
+test('modeOf takes the chosen mode, else the first one the pair offers', () => {
+  const ec = load();
+  const chains = { k1: { label: 'Balkon', points: ['p1', 'p2'], counting: 'p1', direction: 'auto' } };
+  assert.equal(ec.modeOf({ chains, upstream: 'p1', downstream: 'free' }), 'extend');
+  assert.equal(ec.modeOf({ chains, upstream: 'p1', downstream: 'free', mode: 'share' }), 'share');
+  assert.equal(ec.modeOf({ chains, upstream: 'p1', downstream: 'p2' }), '');
+  assert.equal(ec.modeOf({ chains, upstream: 'free', downstream: 'free2' }), '');
+  const middle = { k1: { label: 'Balkon', points: ['a', 'p1', 'b'], counting: 'a', direction: 'auto' } };
+  assert.equal(ec.modeOf({ chains: middle, upstream: 'p1', downstream: 'free' }), 'extend');
+});

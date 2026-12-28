@@ -261,15 +261,25 @@
                   </template>
                   <div x-show="canEditEnergy && !popover.edge.chainForm.link" class="devicemap-edge-chain">
                     <label class="devicemap-panel-field"><span x-text="popover.edge.parentName"></span>
-                      <select x-on:change="popover.edge.chainForm.sourceEntity = $event.target.value">
+                      <select x-on:change="chainFormPick('sourceEntity', $event.target.value)">
                         <template x-for="item in popover.edge.chainForm.source" x-bind:key="item.id"><option x-bind:value="item.id" x-text="item.name" x-bind:selected="item.id === popover.edge.chainForm.sourceEntity"></option></template>
                       </select>
                     </label>
                     <label class="devicemap-panel-field"><span x-text="popover.edge.childName"></span>
-                      <select x-on:change="popover.edge.chainForm.targetEntity = $event.target.value">
+                      <select x-on:change="chainFormPick('targetEntity', $event.target.value)">
                         <template x-for="item in popover.edge.chainForm.target" x-bind:key="item.id"><option x-bind:value="item.id" x-text="item.name" x-bind:selected="item.id === popover.edge.chainForm.targetEntity"></option></template>
                       </select>
                     </label>
+                    <fieldset class="energy-chain-mode" x-show="popover.edge.chainForm.modes.length > 1">
+                      <label class="energy-chain-mode-option" x-bind:class="{ 'is-selected': popover.edge.chainForm.mode === 'extend' }">
+                        <input type="radio" name="devicemap-chain-mode" value="extend" x-bind:checked="popover.edge.chainForm.mode === 'extend'" x-on:change="popover.edge.chainForm.mode = 'extend'">
+                        <span>{{t "energy.chains.mode.extend"}}</span>
+                      </label>
+                      <label class="energy-chain-mode-option" x-bind:class="{ 'is-selected': popover.edge.chainForm.mode === 'share' }">
+                        <input type="radio" name="devicemap-chain-mode" value="share" x-bind:checked="popover.edge.chainForm.mode === 'share'" x-on:change="popover.edge.chainForm.mode = 'share'">
+                        <span>{{t "energy.chains.mode.share"}}<small>{{t "energy.chains.mode.share_hint"}}</small></span>
+                      </label>
+                    </fieldset>
                     <button type="button" class="pill-button" x-on:click="saveEdgeChain()">{{t "devicemap.edge.chain_save"}}</button>
                   </div>
                   <div x-show="!canEditEnergy && !popover.edge.chainForm.link"><span x-text="popover.edge.chainForm.chainLabel || $t('devicemap.edge.chain_none')"></span></div>

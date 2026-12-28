@@ -189,6 +189,14 @@
     return canShare(chains, inChain) ? ['extend', 'share'] : ['extend'];
   };
 
+  // The mode a save uses: the chosen one, even when the pair no longer offers it
+  // (the save then shows a conflict), else the first offered one, '' when none.
+  const modeOf = ({chains, upstream, downstream, mode}) => {
+    if (mode) return mode;
+    const modes = edgeModes({chains, upstream, downstream});
+    return modes[0] || '';
+  };
+
   // The change of mode 'share': the free end starts a new chain next to the
   // chain end it shares. Conflict when no chain end is there to share.
   const shareChange = ({chains, upstream, downstream, label}) => {
@@ -310,7 +318,7 @@
 
   window.EnergyChains = {
     insertPoint, removePoint, setCounting, chainOf, chainsOf, canShare, isReference, shortPath, lossText, lossPowerOf,
-    efficiencyPercent, percentText, linkBetween, pickerItems, joinDirection, shareText, edgeModes, edgeChange, findingText,
+    efficiencyPercent, percentText, linkBetween, pickerItems, joinDirection, shareText, edgeModes, modeOf, edgeChange, findingText,
     findingTitle, suggestionText, allFindings, groupFindings, groupTitle,
   };
 

@@ -790,8 +790,27 @@
           return `${this.deviceLabel(inSource ? edge.source : edge.target)} · ${item ? item.name : id}`;
         };
         const link = hit && {...hit, path: `${nameOf(hit.upstream)} → ${nameOf(hit.downstream)}`};
-        return {source, target, sourceEntity: pick(source, between), targetEntity: pick(target, between),
-          chainLabel: between ? between.label : '', link};
+        const sourceEntity = pick(source, between);
+        const targetEntity = pick(target, between);
+        const pair = {chains, upstream: sourceEntity, downstream: targetEntity};
+        return {source, target, sourceEntity, targetEntity,
+          chainLabel: between ? between.label : '', link, modes: window.EnergyChains.edgeModes(pair), mode: window.EnergyChains.modeOf(pair)};
+      },
+
+      // A picked point of the chain form. The save modes depend on the pair, so the
+      // mode goes back to its default whenever a point changes.
+      chainFormPick(side, id) {
+        const form = this.popover && this.popover.edge && this.popover.edge.chainForm;
+        if (!form) return;
+        form[side] = id;
+        const pair = {chains: this.chains || {}, upstream: form.sourceEntity, downstream: form.targetEntity};
+        form.modes = window.EnergyChains.edgeModes(pair);
+        form.mode = window.EnergyChains.modeOf(pair);
+      },
+
+      // The mode radio of the chain form and of the suggestion dialog.
+      chainSuggestMode(mode) {
+        if (this.chainSuggest) this.chainSuggest = window.EnergyChainSuggest.chooseMode(this.chainSuggest, mode, id => this.chainSuggestName(id));
       },
 
       // The power entities of a device, the possible measuring points.
@@ -814,7 +833,7 @@
         const edge = this.popover && this.popover.edge;
         const form = edge && edge.chainForm;
         if (!form || !this.canEditEnergy) return;
-        const change = window.EnergyChains.edgeChange({chains: this.chains, upstream: form.sourceEntity, downstream: form.targetEntity, label: edge.childName});
+        const change = window.EnergyChains.edgeChange({chains: this.chains, upstream: form.sourceEntity, downstream: form.targetEntity, label: edge.childName, mode: form.mode});
         if (change.action === 'conflict') {
           this.$store.toasts.push(t('energy.chains.map_conflict'));
           return;
@@ -831,6 +850,7 @@
           this.$store.toasts.push(error.message, 'critical');
           return;
         }
+        if (form.mode === 'share' && change.body.direction === 'reversed') this.$store.toasts.push(t('energy.chains.shared.reversed_toast'), 'info');
         await this.reloadEnergyState();
         window.dispatchEvent(new CustomEvent('energy-roles-changed', {detail: {source: 'devicemap'}}));
         if (this.selectedEdge) this.openWiringPopover(this.edgeCardAnchor, true);
@@ -969,6 +989,7 @@
             this.$store.toasts.push(error.message, 'critical');
             return;
           }
+          if (create && dialog.mode === 'share' && change.body.direction === 'reversed') this.$store.toasts.push(t('energy.chains.shared.reversed_toast'), 'info');
           await this.reloadEnergyState();
           window.dispatchEvent(new CustomEvent('energy-roles-changed', {detail: {source: 'devicemap'}}));
         }

@@ -231,3 +231,41 @@ test('share mode does not fit when the chain end is not free to share', () => {
   const dialog = { ...model.dialogFor(suggestion({ chain_id: 'k1' }), nameOf), mode: 'share' };
   assert.equal(model.modalView(dialog, host(chains)).fits, false);
 });
+
+test('chooseMode sets the mode and fills the label with the device of B for a share', () => {
+  const model = load();
+  const dialog = model.dialogFor(suggestion({ chain_id: 'k1' }), nameOf);
+  const shared = model.chooseMode(dialog, 'share', nameOf);
+  assert.equal(shared.mode, 'share');
+  assert.equal(shared.label, 'speicher');
+  assert.equal(dialog.mode, undefined, 'chooseMode leaves its input untouched');
+  assert.equal(model.chooseMode(shared, 'extend', nameOf).mode, 'extend');
+});
+
+test('a swap drops the chosen mode so the default applies again', () => {
+  const model = load();
+  const dialog = model.chooseMode(model.dialogFor(suggestion({ chain_id: 'k1' }), nameOf), 'share', nameOf);
+  assert.equal(model.swap(dialog).mode, undefined);
+});
+
+test('modalView offers the modes of the pair and shows the chosen one', () => {
+  const model = load();
+  const dialog = model.dialogFor(suggestion({ chain_id: 'k1', a: 'plug_balkon_power', b: 'storage_ac_power' }), nameOf);
+  const view = plain(model.modalView(dialog, host(chainK1)));
+  assert.deepEqual(view.modes, ['extend', 'share']);
+  assert.equal(view.mode, 'extend');
+  assert.equal(view.extend, true);
+  const shared = plain(model.modalView(model.chooseMode(dialog, 'share', nameOf), host(chainK1)));
+  assert.equal(shared.mode, 'share');
+  assert.equal(shared.extend, false);
+  assert.equal(shared.fits, true);
+});
+
+test('a pair with one way to save or none offers no choice', () => {
+  const model = load();
+  const free = plain(model.modalView(model.dialogFor(suggestion(), nameOf), host()));
+  assert.deepEqual(free.modes, []);
+  const middle = { k1: { label: 'Balkon', points: ['a', 'plug_balkon_power', 'b'], counting: 'a', direction: 'auto' } };
+  const one = plain(model.modalView(model.dialogFor(suggestion({ chain_id: 'k1' }), nameOf), host(middle)));
+  assert.deepEqual(one.modes, ['extend']);
+});

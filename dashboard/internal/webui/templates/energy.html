@@ -394,6 +394,17 @@
         <span>{{t "energy.chains.suggest.edge"}}</span>
       </p>
 
+      <fieldset class="energy-chain-mode" x-show="v.modes.length > 1">
+        <label class="energy-chain-mode-option" x-bind:class="{ 'is-selected': v.mode === 'extend' }">
+          <input type="radio" name="energy-chain-mode" value="extend" x-bind:checked="v.mode === 'extend'" x-bind:disabled="!canEdit" x-on:change="chainSuggestMode('extend')">
+          <span>{{t "energy.chains.mode.extend"}}</span>
+        </label>
+        <label class="energy-chain-mode-option" x-bind:class="{ 'is-selected': v.mode === 'share' }">
+          <input type="radio" name="energy-chain-mode" value="share" x-bind:checked="v.mode === 'share'" x-bind:disabled="!canEdit" x-on:change="chainSuggestMode('share')">
+          <span>{{t "energy.chains.mode.share"}}<small>{{t "energy.chains.mode.share_hint"}}</small></span>
+        </label>
+      </fieldset>
+
       <label class="devicemap-panel-field energy-chain-suggest-field" x-show="!v.extend">
         <span class="devicemap-panel-field-label">{{t "energy.chains.name_label"}}</span>
         <input type="text" x-bind:disabled="!canEdit" x-model="chainSuggest.label">
