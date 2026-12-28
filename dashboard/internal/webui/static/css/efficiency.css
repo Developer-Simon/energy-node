@@ -2,6 +2,8 @@
    (.energy-chain*), the KPI tiles by stats.css (.stats-kpi*). */
 
 .efficiency-page { display: grid; min-width: 0; }
+/* Sub line of a KPI tile, e.g. the round trip of chains that share a point. Plain muted text, no motion. */
+.stats-kpi-sub { display: block; margin-top: .2rem; font-size: .72rem; color: var(--text-muted); overflow-wrap: anywhere; }
 .efficiency-body { display: grid; gap: .9rem; min-width: 0; }
 
 .efficiency-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .6rem 1rem; }

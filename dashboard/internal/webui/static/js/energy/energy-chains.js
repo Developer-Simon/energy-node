@@ -49,6 +49,23 @@
     return null;
   };
 
+  // Every chain that lists the entity as {id, chain}, sorted by ID.
+  const chainsOf = (chains, entityId) => idsOf(chains)
+    .filter(id => chains[id].points.includes(entityId))
+    .map(id => ({id, chain: chains[id]}));
+
+  // The chain that can take the entity as a shared end: the entity sits at one
+  // end of exactly one chain, and that chain shares no point yet. Null otherwise.
+  const canShare = (chains, entityId) => {
+    const memberships = chainsOf(chains, entityId);
+    if (memberships.length !== 1) return null;
+    const [{id, chain}] = memberships;
+    const index = chain.points.indexOf(entityId);
+    if (index !== 0 && index !== chain.points.length - 1) return null;
+    const sharesAlready = chain.points.some(point => chainsOf(chains, point).length > 1);
+    return sharesAlready ? null : {id, chain};
+  };
+
   // A measuring point that does not count: its power already sits in the counting point.
   const isReference = (chains, entityId) => idsOf(chains).some(id => {
     const chain = chains[id];
@@ -101,28 +118,106 @@
     return null;
   };
 
-  // Power entities that no chain lists, in the item form of the device picker.
-  // Each entity is {id, name, section, valueText, iconMarkup, unit_of_measurement}.
-  const pickerItems = (entities, chains) => {
+  // Power entities for the device picker, in the item form. Each entity is
+  // {id, name, section, valueText, iconMarkup, unit_of_measurement}. Without a
+  // target only the free entities, as before. A target is {} for a new chain or
+  // {id, index} for an insert: then the shareable ends of other chains are offered
+  // too, with memberOf the label of their chain, unless the target chain already
+  // shares or the index is not at its start or end.
+  const pickerItems = (entities, chains, target) => {
     const member = new Set(idsOf(chains).flatMap(id => chains[id].points));
+    const targetChain = target && target.id !== undefined ? chains[target.id] : null;
+    const targetPoints = targetChain ? targetChain.points : [];
+    const targetShares = targetPoints.some(point => chainsOf(chains, point).some(({id}) => id !== target.id));
+    const atEnd = target && (target.index === undefined || target.index === 0 || target.index === targetPoints.length);
+    const sharing = Boolean(target) && !targetShares && Boolean(atEnd);
     return (entities || [])
-      .filter(entity => POWER_UNITS.includes(entity.unit_of_measurement) && !member.has(entity.id))
-      .map(entity => ({
-        id: entity.id,
-        kind: 'device',
-        name: entity.name,
-        section: entity.section || '',
-        valueText: entity.valueText || '',
-        iconMarkup: entity.iconMarkup || '',
-        memberOf: '',
-      }));
+      .filter(entity => POWER_UNITS.includes(entity.unit_of_measurement))
+      .flatMap(entity => {
+        let memberOf = '';
+        let memberText = '';
+        if (member.has(entity.id)) {
+          const share = sharing ? canShare(chains, entity.id) : null;
+          if (!share || share.id === target.id) return [];
+          memberOf = share.chain.label || '';
+          memberText = window.I18n.t('energy.chains.shared.also_in', {chain: memberOf});
+        }
+        const item = {
+          id: entity.id,
+          kind: 'device',
+          name: entity.name,
+          section: entity.section || '',
+          valueText: entity.valueText || '',
+          iconMarkup: entity.iconMarkup || '',
+          memberOf,
+        };
+        // memberText overrides the "in {group}" badge of the device picker for shared ends.
+        if (memberText) item.memberText = memberText;
+        return [item];
+      });
+  };
+
+  // The joining end of a chain: 'reversed' when the shared point sits at the same
+  // end (both first or both last) as in the other chain and the direction is
+  // still automatic, otherwise the direction of the chain. id is the chain's ID, undefined for a new one.
+  const joinDirection = (chains, id, chain) => {
+    const points = chain.points || [];
+    const shared = points.find(point => chainsOf(chains, point).some(membership => membership.id !== id));
+    if (shared === undefined) return chain.direction;
+    const other = chainsOf(chains, shared).find(membership => membership.id !== id);
+    const sideOf = list => (list.indexOf(shared) === 0 ? 'first' : (list.indexOf(shared) === list.length - 1 ? 'last' : ''));
+    const automatic = !chain.direction || chain.direction === 'auto';
+    const sameSide = sideOf(points) !== '' && sideOf(points) === sideOf(other.chain.points);
+    return sameSide && automatic ? 'reversed' : chain.direction;
+  };
+
+  // "≈ 469 W" for a point that is distributed over several shares, else ''.
+  const shareText = point => (point && point.share === 'distributed' ? `≈ ${model().formatPower(Math.abs(point.value))}` : '');
+
+  // The ways an edge upstream → downstream can be saved, in the order the dialog
+  // offers them: 'extend' joins the free end to the chain, 'share' starts a second
+  // chain on a chain end. Only one free end and a point of one chain give a
+  // choice: a chain end offers both, a point in the middle only extend. A point
+  // that already shares, or two free points, give none.
+  const edgeModes = ({chains, upstream, downstream}) => {
+    const up = chainOf(chains, upstream);
+    const down = chainOf(chains, downstream);
+    if (!up && !down) return [];
+    if (up && down) return [];
+    const inChain = up ? upstream : downstream;
+    if (chainsOf(chains, inChain).length > 1) return [];
+    return canShare(chains, inChain) ? ['extend', 'share'] : ['extend'];
+  };
+
+  // The mode a save uses: the chosen one, even when the pair no longer offers it
+  // (the save then shows a conflict), else the first offered one, '' when none.
+  const modeOf = ({chains, upstream, downstream, mode}) => {
+    if (mode) return mode;
+    const modes = edgeModes({chains, upstream, downstream});
+    return modes[0] || '';
+  };
+
+  // The change of mode 'share': the free end starts a new chain next to the
+  // chain end it shares. Conflict when no chain end is there to share.
+  const shareChange = ({chains, upstream, downstream, label}) => {
+    const up = chainOf(chains, upstream);
+    const down = chainOf(chains, downstream);
+    if (up && down) return {action: 'conflict'};
+    const shared = up ? upstream : (down ? downstream : null);
+    if (shared === null || !canShare(chains, shared)) return {action: 'conflict'};
+    const body = {label, points: [upstream, downstream], counting: upstream};
+    const direction = joinDirection(chains, undefined, {points: body.points});
+    if (direction) body.direction = direction;
+    return {action: 'create', body};
   };
 
   // What saving an edge upstream → downstream needs. Both ends free: a new
   // chain. One end in a chain and the other free: the free one joins next to
   // it. Both ends neighbours in one chain: nothing to do. Anything else is a conflict.
-  const edgeChange = ({chains, upstream, downstream, label}) => {
+  // mode 'share' starts a second chain instead, see shareChange.
+  const edgeChange = ({chains, upstream, downstream, label, mode}) => {
     if (upstream === downstream) return {action: 'conflict'};
+    if (mode === 'share') return shareChange({chains, upstream, downstream, label});
     const up = chainOf(chains, upstream);
     const down = chainOf(chains, downstream);
 
@@ -222,9 +317,9 @@
   };
 
   window.EnergyChains = {
-    insertPoint, removePoint, setCounting, chainOf, isReference, shortPath, lossText, lossPowerOf, efficiencyPercent,
-    percentText, linkBetween, pickerItems, edgeChange, findingText, findingTitle, suggestionText, allFindings,
-    groupFindings, groupTitle,
+    insertPoint, removePoint, setCounting, chainOf, chainsOf, canShare, isReference, shortPath, lossText, lossPowerOf,
+    efficiencyPercent, percentText, linkBetween, pickerItems, joinDirection, shareText, edgeModes, modeOf, edgeChange, findingText,
+    findingTitle, suggestionText, allFindings, groupFindings, groupTitle,
   };
 
   // How x-roll writes the frames of the chain values (data-roll-format).

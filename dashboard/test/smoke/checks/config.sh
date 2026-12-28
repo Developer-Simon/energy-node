@@ -199,6 +199,17 @@ checks_seed() {
 }
 
 checks_dataflow() {
+  # Das eigene Geraet geht erst per Discovery an den Broker und kommt von dort
+  # zurueck. Bei vielen retained Nachrichten dauert das laenger als der Start.
+  for _ in $(seq 1 20); do
+    api "$BASE/api/v1/devices" | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+devices = data if isinstance(data, list) else data.get('devices', [])
+sys.exit(0 if any(d.get('id') == 'energy_node' for d in devices) else 1)
+" 2>/dev/null && break
+    sleep 0.5
+  done
   check "Eigenes Geraet energy_node ist ueber den Broker zurueckgekommen" \
     "any(d.get('id') == 'energy_node' for d in (data if isinstance(data, list) else data.get('devices', [])))" \
     "$BASE/api/v1/devices"

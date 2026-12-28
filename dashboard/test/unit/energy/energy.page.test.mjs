@@ -2126,3 +2126,189 @@ test('loading stays true until the last queued load has finished', async () => {
   await second;
   assert.equal(component.loading, false);
 });
+
+// Chains that share the point socket_power: Balkon ends with it, Speicher starts with it.
+const sharedChains = () => ({
+  a: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power', direction: 'auto' },
+  b: { label: 'Speicher', points: ['socket_power', 'extra_power'], counting: 'extra_power', direction: 'auto' },
+});
+
+test('joining a shared end sends the joined direction and says so once', async () => {
+  const calls = [];
+  const { component, stores, window } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: savedAfterAdd }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { a: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power', direction: 'auto' } };
+  component.openPicker = async () => ['pv_power', 'extra_power'];
+  await component.addChain();
+  const post = chainWriteCalls(calls)[0];
+  assert.equal(JSON.parse(post.options.body).direction, 'reversed');
+  assert.equal(stores.toasts.last('info'), window.I18n.t('energy.chains.shared.reversed_toast'));
+});
+
+test('a shared end that does not sit at the same side keeps the direction and says nothing', async () => {
+  const calls = [];
+  const { component, stores } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: savedAfterAdd }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { a: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power', direction: 'auto' } };
+  component.openPicker = async () => ['socket_power', 'extra_power'];
+  await component.addChain();
+  assert.equal(JSON.parse(chainWriteCalls(calls)[0].options.body).direction, undefined);
+  assert.deepEqual(stores.toasts.messages, []);
+});
+
+test('a change at a shared point hands the roles of both chains to the answer', async () => {
+  const calls = [];
+  const { component, stores } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = sharedChains();
+  const touched = [];
+  const apply = component.applyChainResponse.bind(component);
+  component.applyChainResponse = (saved, ids = []) => { touched.push(...ids); return apply(saved, ids); };
+  stores.modal.answer = true;
+  await component.setChainCounting('a', 'socket_power');
+  assert.ok(touched.includes('extra_power'), 'the other chain of the shared point is touched too');
+  assert.ok(touched.includes('pv_power'));
+
+  touched.length = 0;
+  component.chains = sharedChains();
+  await component.removeChainPoint('b', 'extra_power');
+  assert.ok(touched.includes('socket_power'), 'the shared point of the other chain counts as touched');
+  assert.ok(touched.includes('pv_power'));
+});
+
+test('switching the counting point to or from a shared point asks first and sends nothing on cancel', async () => {
+  const calls = [];
+  const { component, stores, window } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = sharedChains();
+  window.document.body.innerHTML = '<input type="radio" name="chain-count-a" value="pv_power" checked><input type="radio" name="chain-count-a" value="socket_power">';
+  const [oldRadio, newRadio] = window.document.querySelectorAll('input[name="chain-count-a"]');
+  newRadio.checked = true;
+
+  stores.modal.answer = false;
+  await component.setChainCounting('a', 'socket_power');
+  assert.equal(stores.modal.calls.length, 1);
+  const asked = stores.modal.calls[0];
+  assert.equal(asked.title, window.I18n.t('energy.chains.shared.counting_title'));
+  assert.equal(asked.body, window.I18n.t('energy.chains.shared.counting_body', { chain: 'Balkon', other: 'Speicher', point: 'Wechselrichter / Steckdose' }));
+  assert.notEqual(asked.danger, true);
+  assert.equal(chainWriteCalls(calls).length, 0, 'a cancelled question writes nothing');
+  assert.equal(component.chains.a.counting, 'pv_power');
+  assert.equal(oldRadio.checked, true, 'the old choice shows again');
+  assert.equal(newRadio.checked, false);
+
+  stores.modal.answer = true;
+  await component.setChainCounting('a', 'socket_power');
+  assert.equal(chainWriteCalls(calls)[0].options.method, 'PUT');
+});
+
+test('a counting change that touches no shared point does not ask', async () => {
+  const calls = [];
+  const { component, stores } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = { m: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power' } };
+  await component.setChainCounting('m', 'socket_power');
+  assert.equal(stores.modal.calls.length, 0);
+  assert.equal(chainWriteCalls(calls).length, 1);
+});
+
+test('the shared point helpers name the other chain and the live share of a point', async () => {
+  const { component, window } = createEnergyPanel({ fetchImpl: chainFetch() });
+  await component.load();
+  component.chains = sharedChains();
+  component.chainStates = {
+    a: { points: [{ entity_id: 'socket_power', has_value: true, value: 469, share: 'distributed', shared_with: 'b', measured_w: 938 }] },
+    b: { points: [{ entity_id: 'socket_power', has_value: false, value: 0, share: 'paused', shared_with: 'a' }] },
+  };
+  assert.deepEqual(plainJSON(component.chainSharedWith('a', 'socket_power')), { id: 'b', label: 'Speicher' });
+  assert.equal(component.chainSharedWith('a', 'pv_power'), null);
+  assert.equal(component.chainPointShare('a', 'socket_power'), 'distributed');
+  assert.equal(component.chainPointShare('a', 'extra_power'), '');
+  assert.equal(component.chainMeasuredText('a', 'socket_power'), window.I18n.t('energy.chains.shared.measured', { value: '938 W' }));
+  assert.equal(component.chainMeasuredText('b', 'socket_power'), window.I18n.t('energy.chains.shared.measured', { value: '0 W' }), 'a missing measured_w counts as 0');
+  assert.equal(component.chainPausedText('b', 'socket_power'), window.I18n.t('energy.chains.shared.paused_hint', { chain: 'Balkon' }));
+  assert.equal(component.chainPausedText('a', 'socket_power'), '');
+  assert.equal(component.chainHasDistributed('a'), true);
+  assert.equal(component.chainHasDistributed('b'), false);
+});
+
+test('a distributed point shows its share, a paused point a dash, and neither feeds x-roll', async () => {
+  const { component } = createEnergyPanel({ fetchImpl: chainFetch() });
+  await component.load();
+  component.chains = sharedChains();
+  component.chainStates = {
+    a: { points: [{ entity_id: 'socket_power', has_value: true, value: 469, share: 'distributed', shared_with: 'b', measured_w: 938 }] },
+    b: { points: [{ entity_id: 'socket_power', has_value: false, value: 0, share: 'paused', shared_with: 'a' }] },
+  };
+  assert.equal(component.chainPointValue('a', 'socket_power'), '≈ 469 W');
+  assert.equal(component.chainPointRaw('a', 'socket_power'), '');
+  assert.equal(component.chainPointValue('b', 'socket_power'), '–');
+  assert.equal(component.chainPointRaw('b', 'socket_power'), '');
+});
+
+test('a counting change confirmed after the chain changed uses the chain as it is now', async () => {
+  const calls = [];
+  const { component, stores } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = sharedChains();
+  stores.modal.confirm = async () => {
+    // The chain changes while the question is open: a point is added and the counting point is removed.
+    component.chains = { ...component.chains, a: { label: 'Balkon', points: ['pv_power', 'socket_power', 'extra_power'], counting: 'pv_power', direction: 'auto' } };
+    return true;
+  };
+  await component.setChainCounting('a', 'socket_power');
+  const put = chainWriteCalls(calls)[0];
+  assert.equal(JSON.parse(put.options.body).points.length, 3, 'the body carries the points as they are after the change');
+  assert.equal(JSON.parse(put.options.body).counting, 'socket_power');
+});
+
+test('a counting change whose chain is gone while the question is open sends nothing', async () => {
+  const calls = [];
+  const { component, stores } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = sharedChains();
+  stores.modal.confirm = async () => { component.chains = {}; return true; };
+  await component.setChainCounting('a', 'socket_power');
+  assert.equal(chainWriteCalls(calls).length, 0);
+});
+
+test('a counting change to a point the chain no longer has, or already counts, sends nothing', async () => {
+  const calls = [];
+  const { component, stores } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  component.chains = sharedChains();
+  stores.modal.confirm = async () => { component.chains = { ...sharedChains(), a: { ...sharedChains().a, points: ['pv_power', 'extra_power'] } }; return true; };
+  await component.setChainCounting('a', 'socket_power');
+  assert.equal(chainWriteCalls(calls).length, 0);
+
+  stores.modal.confirm = async () => { component.chains = { ...sharedChains(), a: { ...sharedChains().a, counting: 'socket_power' } }; return true; };
+  component.chains = sharedChains();
+  await component.setChainCounting('a', 'socket_power');
+  assert.equal(chainWriteCalls(calls).length, 0);
+});
+
+test('insert of a shared end at the same side sends direction reversed and pushes the reversed toast', async () => {
+  const calls = [];
+  const { component, stores, window } = createEnergyPanel({ fetchImpl: chainFetch({ calls, saved: { assignments: {}, chains: {}, role_needed: [] } }) });
+  component.$nextTick = fn => fn();
+  await component.load();
+  // The picked extra_power starts chain b and joins at the start of a: the same side in both chains.
+  component.chains = {
+    a: { label: 'Balkon', points: ['pv_power', 'socket_power'], counting: 'pv_power', direction: 'auto' },
+    b: { label: 'Speicher', points: ['extra_power', 'ghost_power'], counting: 'extra_power', direction: 'auto' },
+  };
+  component.openPicker = async () => ['extra_power'];
+  await component.insertChainPoint('a', 0);
+  const put = chainWriteCalls(calls)[0];
+  assert.equal(put.options.method, 'PUT');
+  assert.equal(JSON.parse(put.options.body).direction, 'reversed');
+  assert.equal(stores.toasts.last('info'), window.I18n.t('energy.chains.shared.reversed_toast'));
+});

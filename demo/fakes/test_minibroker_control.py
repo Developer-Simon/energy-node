@@ -316,3 +316,30 @@ def test_alive_service_is_published(tmp_path):
     assert status["runtime_status"] == "ok"
     assert status["error"] == ""
     assert isinstance(status["last_update"], int)
+
+
+ZWEIT_TOPICS = ("plug/ladeplug/status", "umrichter/zweit/status", "akku/zweit/status")
+
+
+def test_zweit_cycle_has_charging_discharging_and_both_at_once():
+    flows = [minibroker.zweit_flows(t) for t in range(0, 300)]
+    assert any(p > 0 and i == 0 for p, i, _ in flows)
+    assert any(p == 0 and i > 0 for p, i, _ in flows)
+    assert any(p > 0 and i > 0 for p, i, _ in flows)
+    assert all(bat > 0 for p, i, bat in flows if p > 0 and i == 0)
+    assert all(bat < 0 for p, i, bat in flows if p == 0 and i > 0)
+
+
+def test_zweit_balance_stays_between_0_and_15_percent():
+    for t in range(0, 600):
+        p, i, bat = minibroker.zweit_flows(t)
+        if p + i == 0:
+            continue
+        assert 0 <= (p - i - bat) / (p + i) <= 0.15, (t, p, i, bat)
+
+
+def test_simulate_tick_writes_the_zweit_battery_flows():
+    state = make_state({topic: b'{"apower": 0}' for topic in ZWEIT_TOPICS}, simulate=True)
+    minibroker.simulate_tick(state, 60.0)
+    values = [json.loads(state.messages[topic])["apower"] for topic in ZWEIT_TOPICS]
+    assert values == list(minibroker.zweit_flows(60.0))

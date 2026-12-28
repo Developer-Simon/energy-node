@@ -1,0 +1,31 @@
+{
+  "de": {
+    "dashboard": "Zwei Messketten an einer Batterie anzeigen und bearbeiten"
+  },
+  "en": {
+    "*": "Show and edit two measurement chains on one battery"
+  },
+  "tour": {
+    "*": {
+      "steps": [
+        {
+          "device": "any",
+          "need": "edit_energy",
+          "open": [
+            "energy-chains-toggle"
+          ],
+          "panel": "energy-panel",
+          "target": "energy-chains",
+          "text": {
+            "de": "Ladegerät und Wechselrichter können je eine eigene Messkette haben, die an derselben Batterie endet. Wähle beim Anlegen oder Einfügen den Endpunkt der anderen Kette. Laufen beide Geräte, wird der gemeinsame Verlust auf die Messketten verteilt.",
+            "en": "A charger and an inverter can each have their own measurement chain ending at the same battery. Pick the end point of the other chain when you add a chain or a point. While both devices run, the common loss is split between the chains."
+          },
+          "title": {
+            "de": "Zwei Messketten an einer Batterie",
+            "en": "Two chains on one battery"
+          }
+        }
+      ]
+    }
+  }
+}

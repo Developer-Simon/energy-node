@@ -1,4 +1,12 @@
 version,date,asset,v,note
+v0.12.10-pre.35,2026-12-28,css/efficiency.css,3,
+v0.12.10-pre.35,2026-12-28,css/manager.css,59,
+v0.12.10-pre.35,2026-12-28,js/devicemap/devicemap-model.js,17,
+v0.12.10-pre.35,2026-12-28,js/devicemap/devicemap.page.js,34,
+v0.12.10-pre.35,2026-12-28,js/energy/efficiency-model.js,3,
+v0.12.10-pre.35,2026-12-28,js/energy/energy-chain-suggest.js,3,
+v0.12.10-pre.35,2026-12-28,js/energy/energy-chains.js,3,
+v0.12.10-pre.35,2026-12-28,js/energy/energy.page.js,21,
 v0.12.10-pre.33,2026-12-27,css/monitoring.css,3,
 v0.12.10-pre.33,2026-12-27,js/monitoring/monitoring-insight-model.js,3,
 v0.12.10-pre.33,2026-12-27,js/monitoring/monitoring-insight.js,3,

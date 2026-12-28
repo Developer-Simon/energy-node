@@ -559,3 +559,14 @@ test('chainFindings is empty without chains or findings', () => {
     assert.deepEqual(plain(result.pairs), []);
   }
 });
+
+test('deviceEnergy shows the measured reading of a shared point, not its share, and counts it once', () => {
+  const model = loadModel();
+  const shared = chainPoint('bat', 'B', 100, { shared_with: 'other', share: 'distributed', measured_w: 300 });
+  const chains = [
+    { id: 'c1', label: 'Ladung', role: '', counting: 'plug', direction: 'auto', segments: [], points: [chainPoint('plug', 'A', 300, { counting: true }), shared] },
+    { id: 'c2', label: 'Entladung', role: '', counting: 'inv', direction: 'auto', segments: [], points: [chainPoint('inv', 'C', 280, { counting: true }), chainPoint('bat', 'B', 100, { shared_with: 'plug', share: 'distributed', measured_w: 300 })] },
+  ];
+  const energy = model.deviceEnergy({ entities: [entity('A', 'plug', 'battery', 300)], chains });
+  assert.equal(energy.get('B').power, 300, 'the reading, once, not the share');
+});

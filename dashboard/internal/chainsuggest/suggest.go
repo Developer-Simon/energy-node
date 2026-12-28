@@ -21,6 +21,9 @@ type Suggestion struct {
 	MeanBW  float64 `json:"mean_b_w"`
 	Edge    bool    `json:"edge"`
 	ChainID string  `json:"chain_id,omitempty"`
+	// CanShare is true when the point of the chain sits at one end of it and
+	// the chain shares no point yet, so the point can start a second chain.
+	CanShare bool `json:"can_share,omitempty"`
 }
 
 // candidate ist ein Vorschlag mit seinem Paarschluessel, dessen IDs die
@@ -65,6 +68,7 @@ func (c *Collector) Suggestions(model energy.Model, edge func(deviceA, deviceB s
 		t.add(s)
 	}
 
+	shared := energy.SharedPoints(model.Chains)
 	var cands []candidate
 	for pk, t := range totals {
 		if c.dismissed[pk] {
@@ -78,18 +82,23 @@ func (c *Collector) Suggestions(model energy.Model, edge func(deviceA, deviceB s
 		if !okA || !okB {
 			continue
 		}
-		chainA, _, inA := model.ChainOf(pk.a)
-		chainB, _, inB := model.ChainOf(pk.b)
+		chainA, chainValA, inA := model.ChainOf(pk.a)
+		chainB, chainValB, inB := model.ChainOf(pk.b)
 		if inA && inB {
 			continue
 		}
-		chainID := ""
+		chainID, chainVal, inPoint := "", energy.Chain{}, ""
 		if inA {
-			chainID = chainA
+			chainID, chainVal, inPoint = chainA, chainValA, pk.a
 		}
 		if inB {
-			chainID = chainB
+			chainID, chainVal, inPoint = chainB, chainValB, pk.b
 		}
+		// A point that already shares two chains takes no further suggestion.
+		if _, ok := shared[inPoint]; inPoint != "" && ok {
+			continue
+		}
+		canShare := inPoint != "" && atChainEnd(chainVal, inPoint) && !sharesAny(chainVal, shared)
 
 		isEdge := edge != nil && edge(devA, devB)
 		minR := c.th.MinR
@@ -124,7 +133,7 @@ func (c *Collector) Suggestions(model energy.Model, edge func(deviceA, deviceB s
 			A: pk.a, B: pk.b, DeviceA: devA, DeviceB: devB,
 			R: r, Days: t.days, Minutes: t.n,
 			MeanAW: ma, MeanBW: mb,
-			Edge: isEdge, ChainID: chainID,
+			Edge: isEdge, ChainID: chainID, CanShare: canShare,
 		}
 		if mb > ma {
 			s.A, s.B = s.B, s.A
@@ -168,6 +177,22 @@ func (c *Collector) Suggestions(model energy.Model, edge func(deviceA, deviceB s
 		out = append(out, s)
 	}
 	return out
+}
+
+// atChainEnd reports whether the point is the first or the last point of the chain.
+func atChainEnd(chain energy.Chain, point string) bool {
+	n := len(chain.Points)
+	return n > 0 && (chain.Points[0] == point || chain.Points[n-1] == point)
+}
+
+// sharesAny reports whether one point of the chain is shared with another chain.
+func sharesAny(chain energy.Chain, shared map[string][2]string) bool {
+	for _, point := range chain.Points {
+		if _, ok := shared[point]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func round(x float64, places int) float64 {

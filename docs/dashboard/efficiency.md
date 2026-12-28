@@ -26,6 +26,8 @@ the Energy and Device map tabs need.
   to a chain whose counting point has the storage role, for example a battery.
   Charging follows the order of the points, and a chain with the direction
   reversed flips it. The value needs at least 0.1 kWh of charge in the period.
+  Two chains that share a battery have one round trip for both together, the
+  energy delivered at the far ends divided by the energy taken in there.
 - **Standby**: the mean standby power of the chain in W over the last 30 days.
   See [Standby](#standby) below.
 - **Loss** for the current month: the energy the chain loses in the local

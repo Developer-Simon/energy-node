@@ -2058,6 +2058,103 @@
     "payload": "58"
   },
   {
+    "topic": "homeassistant/sensor/ladeplug/power/config",
+    "payload": {
+      "name": "Power",
+      "unique_id": "ladeplug_power",
+      "state_topic": "plug/ladeplug/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "plug/ladeplug/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "ladeplug"
+        ],
+        "via_device": "energy_node",
+        "name": "Charger Plug"
+      }
+    }
+  },
+  {
+    "topic": "plug/ladeplug/online",
+    "payload": "true"
+  },
+  {
+    "topic": "plug/ladeplug/status",
+    "payload": {
+      "id": 0,
+      "apower": 0,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/zweitumrichter/power/config",
+    "payload": {
+      "name": "AC power",
+      "unique_id": "zweitumrichter_power",
+      "state_topic": "umrichter/zweit/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "umrichter/zweit/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "zweitumrichter"
+        ],
+        "name": "Second Inverter"
+      }
+    }
+  },
+  {
+    "topic": "umrichter/zweit/online",
+    "payload": "true"
+  },
+  {
+    "topic": "umrichter/zweit/status",
+    "payload": {
+      "id": 0,
+      "apower": 0,
+      "source": "smoke"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/zweitbatterie/power/config",
+    "payload": {
+      "name": "Battery DC power",
+      "unique_id": "zweitbatterie_power",
+      "state_topic": "akku/zweit/status",
+      "value_template": "{{ value_json.apower }}",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "availability_topic": "akku/zweit/online",
+      "payload_available": "true",
+      "payload_not_available": "false",
+      "device": {
+        "identifiers": [
+          "zweitbatterie"
+        ],
+        "name": "Second Battery"
+      }
+    }
+  },
+  {
+    "topic": "akku/zweit/online",
+    "payload": "true"
+  },
+  {
+    "topic": "akku/zweit/status",
+    "payload": {
+      "id": 0,
+      "apower": 0,
+      "source": "smoke"
+    }
+  },
+  {
     "topic": "homeassistant/sensor/aussensensor/temperature/config",
     "payload": {
       "name": "Aussentemperatur",

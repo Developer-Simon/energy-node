@@ -230,7 +230,10 @@ places. The proxy uses the standard library only. Its tests are
 - `demo.json` with `seed/demo` and `devices/demo`: the fixture of the persistent
   demo, its seed layout and its device configurations. It includes the measurement
   chain `Balkonspeicher` (plug, inverter, battery), whose points the simulation
-  keeps at plausible losses.
+  keeps at plausible losses. A second battery has its own charger plug and its
+  own inverter: the chains `Laden` (charger plug to battery) and `Entladen`
+  (battery to inverter) share its battery point. The simulation charges, discharges
+  and does both at once, and keeps the losses of both directions plausible.
 - `seed/docs-screenshots` with `devices/docs-screenshots`: the seed layout and the
   automation rule for the `--docs` screenshots.
 - `installed-state/`: the simulated installer state (`changelog.json`,

@@ -660,9 +660,9 @@ var energyCardScripts = map[string][]string{
 	"history_view":   {"/static/js-deps/apexcharts.min.js", "/static/js/history/history-chart.js?v=5", "/static/js/history/history-view-card.js?v=2"},
 	"device_map": {
 		"/static/js-deps/cytoscape.min.js",
-		"/static/js/devicemap/devicemap-model.js?v=16",
+		"/static/js/devicemap/devicemap-model.js?v=17",
 		"/static/js/devicemap/devicemap-subdevices.js?v=1",
-		"/static/js/energy/energy-chains.js?v=2",
+		"/static/js/energy/energy-chains.js?v=3",
 		"/static/js/devicemap/devicemap-graph.js?v=12",
 		"/static/js/devicemap/devicemap-wiring.js?v=3",
 		"/static/js/devicemap/devicemap-dataflow.js?v=5",

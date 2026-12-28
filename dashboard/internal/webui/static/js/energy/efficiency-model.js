@@ -305,6 +305,7 @@
         value: roundTrip == null ? EN_DASH : window.EnergyModel.formatPercent(roundTrip),
         raw: raw(roundTrip),
         format: 'effRoundTrip',
+        sub: source.round_trip_shared ? t('efficiency.round_trip_shared') : '',
       },
       {
         id: 'standby',

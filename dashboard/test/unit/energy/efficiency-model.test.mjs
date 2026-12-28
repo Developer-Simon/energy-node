@@ -423,3 +423,12 @@ test('dayRows clamps a negative loss to width 0', () => {
   assert.equal(rows[0].width, 100);
   assert.equal(rows[1].width, 0);
 });
+
+test('the round trip tile carries the shared hint only when the chain shares an end point', () => {
+  const { model, dom } = loadModelDom();
+  const segments = [{ available: true, efficiency: 0.97 }];
+  const shared = model.kpiTiles(state({ segments }), efficiency({ round_trip_shared: true }), 'November');
+  assert.equal(shared[1].sub, dom.window.I18n.t('efficiency.round_trip_shared'));
+  const plainTiles = model.kpiTiles(state({ segments }), efficiency(), 'November');
+  assert.equal(plainTiles[1].sub, '');
+});

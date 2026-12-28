@@ -226,6 +226,32 @@ the round trip of a storage chain over 30 days, the efficiency curve and the
 diagnosis of the segments. The chains also feed sensors into Home Assistant, see
 [Home Assistant](efficiency.md#home-assistant).
 
+### Two chains on one battery
+
+A charger and an inverter can be two separate devices on one battery. Give each
+one its own chain and let both end at the battery: `plug → battery` for charging
+and `battery → inverter` for discharging. The end point of a chain can belong to
+two chains at once. A chain can share only one of its points, and a point belongs
+to at most two chains. When you join two chains at the same side, the editor sets
+the direction of the chain you are editing to reversed.
+
+While only one device runs, the battery value belongs to its chain and the loss
+is a plain measurement. While both run, the difference between the three values is
+the common loss, and each chain gets its share. With 500 W at the charger plug,
+300 W at the inverter and 150 W measured at the battery, 50 W are lost. The chains
+show about 469 W and 319 W at the battery, so charging loses 31 W and discharging
+19 W. The share follows the losses the node has learned for both chains, and the
+power of each side as long as it has not learned them. A shared value is marked
+with ≈, the measured value stands below it. The node learns the losses only while
+one device runs.
+
+The battery counts once in the balance. It counts in both chains or in neither,
+so changing the counting point there changes both chains, and the editor asks
+first. When a neighbour of the battery has no current value, the node cannot split
+the value and the segments next to the battery pause.
+
+Meters that sit one behind the other on the same path are still one chain.
+
 ### Suggestions
 
 The node suggests measurement chains by itself. It compares the power entities
@@ -251,6 +277,12 @@ Pairs that already stand next to each other in a chain are skipped. When exactly
 one of the two entities is in a chain, the suggestion extends that chain. An
 entity appears in at most one suggestion, and at most 20 suggestions are shown.
 Suggestions with an energy connection come first, then the strongest correlation.
+
+If that entity sits at one end of a chain that shares no point yet, the dialog
+starts with **Separate chain** selected. The new chain then starts at that point,
+for a second device on the same battery, see
+[Two chains on one battery](#two-chains-on-one-battery). Pick **Extend the chain**
+to add the device to the chain instead.
 
 The entity with the higher mean comes first, which is the grid side for a
 consumer or a charger. For a producer the order is the other way round, so the
