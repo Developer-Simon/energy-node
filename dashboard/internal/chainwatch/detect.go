@@ -406,6 +406,10 @@ func detectSwitchOff(p *energy.ChainPointState) verdict {
 	if p.Freshness != "fresh" || !finite(p.Value) {
 		return unknown
 	}
+	// A shared point that is not solo shows a share of the chain, not a reading.
+	if p.SharedWith != "" && p.Share != energy.ShareSolo {
+		return no
+	}
 	return verdictOf(math.Abs(p.Value) >= ContradictionLearnedW)
 }
 

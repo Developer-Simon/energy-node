@@ -1,6 +1,7 @@
 package chainwatch
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -118,17 +119,23 @@ func TestSharedFrozenUsesMeasuredValue(t *testing.T) {
 }
 
 func TestSharedFrozenReportedOnce(t *testing.T) {
+	// Both points are solo, so only the frozen guard can stop learning.
 	r := newRig()
+	var before [2]int
 	for off := time.Duration(0); off <= 20*time.Minute; off += sampleEvery {
 		i := int(off / sampleEvery)
 		a, b := 80.0, 90.0
 		if i%2 == 1 {
 			a, b = 160, 40
 		}
-		c1 := withID("c1", buildChain("down", "a", testPoint("a", a), sharedPoint("s", 40, 200, energy.ShareDistributed, "c2")))
-		c2 := withID("c2", buildChain("down", "b", sharedPoint("s", 160, 200, energy.ShareDistributed, "c1"), testPoint("b", b)))
+		c1 := withID("c1", buildChain("down", "a", testPoint("a", a), sharedPoint("s", 40, 200, energy.ShareSolo, "c2")))
+		c2 := withID("c2", buildChain("down", "b", sharedPoint("s", 160, 200, energy.ShareSolo, "c1"), testPoint("b", b)))
 		r.observe(t0.Add(off), c1, c2)
+		if off == 14*time.Minute+50*time.Second {
+			before = [2]int{totalN(r.tb, "a", "s"), totalN(r.tb, "s", "b")}
+		}
 	}
+	after := [2]int{totalN(r.tb, "a", "s"), totalN(r.tb, "s", "b")}
 
 	var frozen []energy.ChainFinding
 	for _, f := range r.m.AllFindings() {
@@ -142,8 +149,13 @@ func TestSharedFrozenReportedOnce(t *testing.T) {
 	if got := r.m.Findings("c2"); len(got) != 0 {
 		t.Fatalf("Findings(c2) = %v, want none", got)
 	}
-	if n := totalN(r.tb, "a", "s") + totalN(r.tb, "s", "b"); n != 0 {
-		t.Fatalf("learned %d samples while the shared point is frozen, want 0", n)
+	// Before the freeze shows both chains learn, so the counts must grow
+	// before 14:50 is reached, and then stop.
+	if before[0] == 0 || before[1] == 0 {
+		t.Fatalf("learned %v by 14:50, the case does not reach a learning state", before)
+	}
+	if after != before {
+		t.Fatalf("learned %v at 14:50 and %v at the end: the frozen guard does not stop learning in both chains", before, after)
 	}
 }
 
@@ -177,6 +189,9 @@ func TestSharingResetsPair(t *testing.T) {
 	if totalN(tb, "a", "b") == 0 {
 		t.Fatal("setup learned nothing")
 	}
+	if _, opposite := signOf(tb, "a", "b"); opposite == 0 {
+		t.Fatal("setup counted no opposite sample, the reset is not tested")
+	}
 	tb.syncPair(pair, a, shared, t0)
 	empty(tb, "sharing")
 
@@ -197,6 +212,38 @@ func TestSharingResetsPair(t *testing.T) {
 	loaded.syncPair(pair, a, shared, t0)
 	if got := totalN(loaded, "a", "b"); got != before {
 		t.Fatalf("restart with a saved shared pair: N = %d, want %d", got, before)
+	}
+}
+
+func TestOldPairsFileKeepsUnsharedPair(t *testing.T) {
+	// A file written before the shared flag existed: no "shared" key.
+	old := `{"version":1,"pairs":[{"source":"a","target":"b","first_seen":"2026-11-01T00:00:00Z",` +
+		`"scale_source":1,"scale_target":1,"invert_source":false,"invert_target":false,` +
+		`"agree":3,"opposite":2,"classes":{"6":[40,300,290,1.5]}}]}`
+	path := filepath.Join(t.TempDir(), "learned.json")
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pair := energystats.ChainPair{Source: "a", Target: "b"}
+	tb := Load(path, nil)
+	tb.syncPair(pair, testPoint("a", 300), testPoint("b", 290), t0)
+	if got := totalN(tb, "a", "b"); got != 40 {
+		t.Fatalf("N = %d after loading an old file, want 40 kept", got)
+	}
+	if _, opposite := signOf(tb, "a", "b"); opposite != 2 {
+		t.Fatalf("opposite = %d after loading an old file, want 2 kept", opposite)
+	}
+}
+
+func TestSharedSwitchOffStaysQuiet(t *testing.T) {
+	// The shared point s reads a share of 25 W while its device is switched
+	// off. The share is no measurement, so it must raise no contradiction.
+	s := sharedPoint("s", 25, 25, energy.ShareDistributed, "c2")
+	s.SwitchOff = true
+	r := newRig()
+	r.feed(t0, 0, 10*time.Minute, buildChain("down", "a", testPoint("a", 0), s))
+	if got := r.m.Findings(testChainID); len(got) != 0 {
+		t.Fatalf("Findings = %v for a distributed share on a switched-off point, want none", got)
 	}
 }
 
