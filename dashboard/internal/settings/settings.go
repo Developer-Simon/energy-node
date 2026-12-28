@@ -2478,10 +2478,12 @@ func validateEnergyModel(value EnergyConfig) error {
 }
 
 // validateChains checks each measurement chain: a name, at least two
-// measuring points, no entity in two chains or twice in one, a counting
-// point among the points, a known direction and valid tolerances.
+// measuring points, a counting point among the points, a known direction and
+// valid tolerances. An entity may sit in two chains, but only as the first or
+// last point of both, counted in both or in neither, and a chain shares at
+// most one point. A third chain or a doubled point is rejected.
 func validateChains(chains map[string]energy.Chain) error {
-	owner := map[string]string{}
+	owners := map[string][]string{}
 	for _, id := range mapKeys(chains) {
 		chain := chains[id]
 		if strings.TrimSpace(chain.Label) == "" {
@@ -2491,10 +2493,10 @@ func validateChains(chains map[string]energy.Chain) error {
 			return energyRejected("chain_too_few_points", fmt.Sprintf("energy: chain %q has fewer than two points", chain.Label), map[string]any{"chain": chain.Label})
 		}
 		for _, point := range chain.Points {
-			if _, taken := owner[point]; taken {
+			if slices.Contains(owners[point], id) || len(owners[point]) >= 2 {
 				return energyRejected("chain_point_taken", fmt.Sprintf("energy: %q is in two chains", point), map[string]any{"chain": chain.Label, "entity": point})
 			}
-			owner[point] = id
+			owners[point] = append(owners[point], id)
 		}
 		counted := false
 		for _, point := range chain.Points {
@@ -2516,7 +2518,38 @@ func validateChains(chains map[string]energy.Chain) error {
 			}
 		}
 	}
+	for _, id := range mapKeys(chains) {
+		chain := chains[id]
+		shared := 0
+		for index, point := range chain.Points {
+			partner := ""
+			for _, other := range owners[point] {
+				if other != id {
+					partner = other
+				}
+			}
+			if partner == "" {
+				continue
+			}
+			shared++
+			if shared > 1 {
+				return energyRejected("chain_shared_twice", fmt.Sprintf("energy: chain %q shares two points", chain.Label), map[string]any{"chain": chain.Label})
+			}
+			other := chains[partner]
+			if !isChainEnd(chain.Points, index) || !isChainEnd(other.Points, slices.Index(other.Points, point)) {
+				return energyRejected("chain_shared_not_end", fmt.Sprintf("energy: %q is shared inside a chain", point), map[string]any{"chain": chain.Label, "entity": point})
+			}
+			if (point == chain.Counting) != (point == other.Counting) {
+				return energyRejected("chain_shared_counting", fmt.Sprintf("energy: %q counts in one shared chain only", point), map[string]any{"chain": chain.Label, "entity": point})
+			}
+		}
+	}
 	return nil
+}
+
+// isChainEnd reports whether index is the first or the last point of a chain.
+func isChainEnd(points []string, index int) bool {
+	return index == 0 || index == len(points)-1
 }
 
 // validChainTolerance reports whether a tolerance names two adjacent points of

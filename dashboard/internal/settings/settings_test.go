@@ -2969,9 +2969,9 @@ func TestEnergyChainValidation(t *testing.T) {
 			x.Points = []string{"plug", "plug"}
 			c.Chains["speicher"] = x
 		}, "error.energy_roles_rejected.chain_point_taken"},
-		"two chains": {func(c *EnergyConfig) {
-			c.Chains["b"] = energy.Chain{Label: "b", Points: []string{"ac", "dc"}, Counting: "ac"}
-		}, "error.energy_roles_rejected.chain_point_taken"},
+		"two chains sharing the end": {func(c *EnergyConfig) {
+			c.Chains["b"] = energy.Chain{Label: "b", Points: []string{"ac", "dc"}, Counting: "dc"}
+		}, ""},
 		"bad counting": {func(c *EnergyConfig) { x := c.Chains["speicher"]; x.Counting = "dc"; c.Chains["speicher"] = x }, "error.energy_roles_rejected.chain_counting_invalid"},
 		"bad dir":      {func(c *EnergyConfig) { x := c.Chains["speicher"]; x.Direction = "up"; c.Chains["speicher"] = x }, "error.energy_roles_rejected.chain_direction_invalid"},
 	}
@@ -2980,6 +2980,71 @@ func TestEnergyChainValidation(t *testing.T) {
 			value := base()
 			tc.mutate(&value)
 			err := validateEnergy(value)
+			if tc.key == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want nil", err)
+				}
+				return
+			}
+			typed, ok := uierror.From(err)
+			if !ok || typed.Key != tc.key {
+				t.Fatalf("err = %v, want key %s", err, tc.key)
+			}
+		})
+	}
+}
+
+func TestValidateSharedChainPoint(t *testing.T) {
+	chain := func(counting string, points ...string) energy.Chain {
+		return energy.Chain{Label: "x", Points: points, Counting: counting}
+	}
+	config := func(chains map[string]energy.Chain) EnergyConfig {
+		return EnergyConfig{Assignments: map[string]energy.Assignment{}, Chains: chains}
+	}
+	cases := map[string]struct {
+		value EnergyConfig
+		key   string
+	}{
+		"shared end of both, first and last": {config(map[string]energy.Chain{
+			"a": chain("p", "p", "q"), "b": chain("r", "r", "q"),
+		}), ""},
+		"shared first of both": {config(map[string]energy.Chain{
+			"a": chain("p", "q", "p"), "b": chain("r", "q", "r"),
+		}), ""},
+		"shared last of first, first of second": {config(map[string]energy.Chain{
+			"a": chain("p", "p", "q"), "b": chain("r", "q", "r"),
+		}), ""},
+		"two chains and one unrelated chain": {config(map[string]energy.Chain{
+			"a": chain("p", "p", "q"), "b": chain("r", "r", "q"), "c": chain("s", "s", "t"),
+		}), ""},
+		"shared point counts in neither": {config(map[string]energy.Chain{
+			"a": chain("p", "p", "q"), "b": chain("r", "q", "r"),
+		}), ""},
+		"shared point counts in both": {config(map[string]energy.Chain{
+			"a": chain("q", "p", "q"), "b": chain("q", "q", "r"),
+		}), ""},
+		"shared point in the middle of one chain": {config(map[string]energy.Chain{
+			"a": chain("p", "p", "q", "r"), "b": chain("s", "s", "q"),
+		}), "error.energy_roles_rejected.chain_shared_not_end"},
+		"shared point in the middle of the second chain": {config(map[string]energy.Chain{
+			"a": chain("p", "p", "q"), "b": chain("s", "s", "q", "t"),
+		}), "error.energy_roles_rejected.chain_shared_not_end"},
+		"chain shares two points": {config(map[string]energy.Chain{
+			"a": chain("p", "p", "q"), "b": chain("r", "q", "r"), "c": chain("r", "r", "s"),
+		}), "error.energy_roles_rejected.chain_shared_twice"},
+		"point in three chains": {config(map[string]energy.Chain{
+			"a": chain("p", "p", "q"), "b": chain("r", "q", "r"), "c": chain("s", "q", "s"),
+		}), "error.energy_roles_rejected.chain_point_taken"},
+		"point twice in one chain": {config(map[string]energy.Chain{
+			"a": chain("p", "p", "q", "q"), "b": chain("r", "r", "s"),
+		}), "error.energy_roles_rejected.chain_point_taken"},
+		"counts in one chain only": {config(map[string]energy.Chain{
+			"a": chain("q", "p", "q"), "b": chain("r", "q", "r"),
+		}), "error.energy_roles_rejected.chain_shared_counting"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := validateEnergy(tc.value)
 			if tc.key == "" {
 				if err != nil {
 					t.Fatalf("err = %v, want nil", err)
