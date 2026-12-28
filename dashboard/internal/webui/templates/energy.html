@@ -274,7 +274,7 @@
                         <div class="energy-chain-meta" x-show="chainMeasuredText(id, point) || chainSharedWith(id, point)">
                           <span class="energy-chain-measured" x-show="chainMeasuredText(id, point)" x-text="chainMeasuredText(id, point)"></span>
                           <template x-if="chainSharedWith(id, point)">
-                            <button type="button" class="energy-chain-also" x-on:click="openChain(chainSharedWith(id, point).id)" x-bind:title="$t('energy.chains.shared.also_in', {chain: chainSharedWith(id, point).label})" x-bind:aria-label="$t('energy.chains.shared.also_in', {chain: chainSharedWith(id, point).label})"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chain"></use></svg><span x-text="chainSharedWith(id, point).label"></span></button>
+                            <button type="button" class="energy-chain-also" x-on:click="openChain(chainSharedWith(id, point).id)" x-bind:title="$t('energy.chains.shared.also_in', {chain: chainSharedWith(id, point).label})" x-bind:aria-label="$t('energy.chains.shared.also_in', {chain: chainSharedWith(id, point).label})"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ico-chain"></use></svg><span x-text="$t('energy.chains.shared.also_in', {chain: chainSharedWith(id, point).label})"></span></button>
                           </template>
                         </div>
                       </div>
