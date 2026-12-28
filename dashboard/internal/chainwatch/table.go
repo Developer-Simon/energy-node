@@ -46,6 +46,7 @@ type pairEntry struct {
 	FirstSeen                  time.Time
 	ScaleSource, ScaleTarget   float64
 	InvertSource, InvertTarget bool
+	Shared                     bool
 	Agree, Opposite            int
 	Classes                    map[int]*bin
 }
@@ -255,6 +256,7 @@ type pairFile struct {
 	ScaleTarget  float64               `json:"scale_target"`
 	InvertSource bool                  `json:"invert_source"`
 	InvertTarget bool                  `json:"invert_target"`
+	Shared       bool                  `json:"shared,omitempty"`
 	Agree        int                   `json:"agree"`
 	Opposite     int                   `json:"opposite"`
 	Classes      map[string][4]float64 `json:"classes"`
@@ -304,6 +306,7 @@ func decodeTable(data []byte) (map[energystats.ChainPair]*pairEntry, error) {
 			ScaleTarget:  pf.ScaleTarget,
 			InvertSource: pf.InvertSource,
 			InvertTarget: pf.InvertTarget,
+			Shared:       pf.Shared,
 			Agree:        pf.Agree,
 			Opposite:     pf.Opposite,
 			Classes:      map[int]*bin{},
@@ -349,6 +352,7 @@ func (t *Table) fileLocked() tableFile {
 			ScaleTarget:  round3(entry.ScaleTarget),
 			InvertSource: entry.InvertSource,
 			InvertTarget: entry.InvertTarget,
+			Shared:       entry.Shared,
 			Agree:        entry.Agree,
 			Opposite:     entry.Opposite,
 			Classes:      map[string][4]float64{},
