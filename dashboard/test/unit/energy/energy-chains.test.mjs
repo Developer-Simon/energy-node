@@ -281,3 +281,109 @@ test('groupTitle is the finding title for one finding and the chain with the cou
   assert.ok(several.startsWith('Balkon · '), several);
   assert.ok(several.includes('2'), several);
 });
+
+test('chainsOf lists every chain that holds the entity, sorted by ID', () => {
+  const ec = load();
+  const chains = {
+    b: {label: 'B', points: ['x', 'p'], counting: 'x'},
+    a: {label: 'A', points: ['p', 'y'], counting: 'p'},
+    c: {label: 'C', points: ['z', 'w'], counting: 'z'},
+  };
+  assert.deepEqual(plain(ec.chainsOf(chains, 'p')).map(m => m.id), ['a', 'b']);
+  assert.deepEqual(plain(ec.chainsOf(chains, 'z')).map(m => m.id), ['c']);
+  assert.deepEqual(plain(ec.chainsOf(chains, 'free')), []);
+});
+
+test('canShare offers only an end of one chain that shares nothing yet', () => {
+  const ec = load();
+  const chains = {
+    a: {label: 'A', points: ['p1', 'p2'], counting: 'p1'},
+    b: {label: 'B', points: ['s1', 'm', 's2'], counting: 's1'},
+  };
+  assert.equal(ec.canShare(chains, 'p2').id, 'a', 'the end of a chain is shareable');
+  assert.equal(ec.canShare(chains, 's2').id, 'b', 'the other end too');
+  assert.equal(ec.canShare(chains, 'm'), null, 'a middle point is not shareable');
+  assert.equal(ec.canShare(chains, 'free'), null, 'a free entity is not shareable');
+  const shared = {
+    a: {label: 'A', points: ['p1', 'p2'], counting: 'p1'},
+    b: {label: 'B', points: ['p2', 's1'], counting: 's1'},
+  };
+  assert.equal(ec.canShare(shared, 'p1'), null, 'a chain that already shares offers no end');
+  assert.equal(ec.canShare(shared, 's1'), null, 'the other chain already shares too');
+});
+
+test('pickerItems offers shareable ends with the other chain as memberOf when creating a chain', () => {
+  const ec = load();
+  const entities = [
+    {id: 'p2', name: 'Plug', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 'm', name: 'Mitte', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 's1', name: 'Speicher', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 'free', name: 'Frei', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 'p1', name: 'Plug 1', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+  ];
+  const chains = {
+    a: {label: 'Balkon', points: ['p1', 'p2'], counting: 'p1'},
+    b: {label: 'Speicher', points: ['s1', 'm', 's2'], counting: 's1'},
+  };
+  const items = plain(ec.pickerItems(entities, chains, {}));
+  assert.deepEqual(items.map(item => [item.id, item.memberOf]), [
+    ['p2', 'Balkon'], ['s1', 'Speicher'], ['free', ''], ['p1', 'Balkon'],
+  ]);
+  assert.deepEqual(plain(ec.pickerItems(entities, chains)).map(item => item.id), ['free'], 'without a target only free entities, as before');
+});
+
+test('pickerItems offers shared ends only at the start or the end of the target chain', () => {
+  const ec = load();
+  const entities = [
+    {id: 'p2', name: 'Plug', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 's1', name: 'Speicher', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 'free', name: 'Frei', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 'p1', name: 'Plug 1', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+  ];
+  const chains = {
+    a: {label: 'Balkon', points: ['p1', 'p2'], counting: 'p1'},
+    b: {label: 'Speicher', points: ['s1', 'm', 's2'], counting: 's1'},
+    c: {label: 'Neu', points: ['x', 'y'], counting: 'x'},
+  };
+  const ids = target => plain(ec.pickerItems(entities, chains, target)).map(item => item.id);
+  assert.deepEqual(ids({id: 'c', index: 0}), ['p2', 's1', 'free', 'p1'], 'position 0 offers the ends');
+  assert.deepEqual(ids({id: 'c', index: 2}), ['p2', 's1', 'free', 'p1'], 'the end offers the ends');
+  assert.deepEqual(ids({id: 'c', index: 1}), ['free'], 'the middle offers no shared end');
+  assert.deepEqual(ids({id: 'a', index: 0}), ['s1', 'free'], 'the points of the own chain are left out');
+});
+
+test('pickerItems offers no shared end when the target chain already shares', () => {
+  const ec = load();
+  const entities = [
+    {id: 'p2', name: 'Plug', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 's1', name: 'Speicher', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+    {id: 'free', name: 'Frei', section: '', valueText: '', iconMarkup: '', unit_of_measurement: 'W'},
+  ];
+  const chains = {
+    a: {label: 'Balkon', points: ['p1', 'p2'], counting: 'p1'},
+    b: {label: 'Speicher', points: ['s1', 'm'], counting: 's1'},
+    d: {label: 'Neu', points: ['x', 's1'], counting: 'x'},
+  };
+  assert.deepEqual(plain(ec.pickerItems(entities, chains, {id: 'd', index: 0})).map(item => item.id), ['free']);
+});
+
+test('joinDirection reverses an end on the same side and keeps the direction otherwise', () => {
+  const ec = load();
+  const chains = {
+    a: {label: 'A', points: ['p1', 'p2'], counting: 'p1'},
+    b: {label: 'B', points: ['s1', 'm', 's2'], counting: 's1'},
+  };
+  assert.equal(ec.joinDirection(chains, undefined, {points: ['x', 's2'], direction: ''}), 'reversed', 'end to end');
+  assert.equal(ec.joinDirection(chains, undefined, {points: ['s1', 'x'], direction: 'auto'}), 'reversed', 'start to start');
+  assert.equal(ec.joinDirection(chains, undefined, {points: ['x', 's1'], direction: 'auto'}), 'auto', 'end to start keeps the direction');
+  assert.equal(ec.joinDirection(chains, undefined, {points: ['x', 's2'], direction: 'fixed_down'}), 'fixed_down', 'a set direction is kept');
+  assert.equal(ec.joinDirection(chains, 'c', {points: ['x', 's2']}), 'reversed', 'an edited chain without direction reverses too');
+});
+
+test('shareText shows the distributed share with an approximation sign', () => {
+  const ec = load();
+  assert.equal(ec.shareText({value: 469, share: 'distributed'}), '≈ 469 W');
+  assert.equal(ec.shareText({value: -469, share: 'distributed'}), '≈ 469 W', 'the sign does not show');
+  assert.equal(ec.shareText({value: 469, share: 'exact'}), '');
+  assert.equal(ec.shareText({value: 469}), '');
+});
