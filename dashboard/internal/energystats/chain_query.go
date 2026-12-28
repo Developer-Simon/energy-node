@@ -73,16 +73,27 @@ type EfficiencyResponse struct {
 // every directed pair of neighbouring points and the standby of the first
 // point.
 type chainAccumulator struct {
-	info    ChainInfo
-	keys    []ChainPair // both directions of every segment
-	sums    map[ChainPair]PairEnergy
-	standby StandbyEnergy
-	hasData bool
+	info        ChainInfo
+	keys        []ChainPair // both directions of every segment
+	standbyKeys []string    // where the standby of the chain is stored
+	sums        map[ChainPair]PairEnergy
+	standby     StandbyEnergy
+	hasData     bool
 }
 
-func newChainAccumulator(info ChainInfo) *chainAccumulator {
+// newChainAccumulator reads the standby under the joined key of the first two
+// points. The plain key of the first point is read only when plainStandby is
+// set, that is when no other chain starts at the same point. Old data stored
+// under the plain key then still counts once.
+func newChainAccumulator(info ChainInfo, plainStandby bool) *chainAccumulator {
 	a := &chainAccumulator{info: info, sums: map[ChainPair]PairEnergy{}}
 	points := info.Chain.Points
+	if len(points) >= 2 {
+		a.standbyKeys = append(a.standbyKeys, joinedStandbyKey(points[0], points[1]))
+	}
+	if len(points) >= 1 && plainStandby {
+		a.standbyKeys = append(a.standbyKeys, points[0])
+	}
 	for i := 0; i+1 < len(points); i++ {
 		forward := ChainPair{Source: points[i], Target: points[i+1]}
 		backward := ChainPair{Source: points[i+1], Target: points[i]}
@@ -109,8 +120,8 @@ func (a *chainAccumulator) add(m *ChainMonth, i int) {
 		a.sums[pair] = sum
 		a.hasData = true
 	}
-	if points := a.info.Chain.Points; len(points) > 0 {
-		if e, ok := m.Standby[points[0]][i]; ok {
+	for _, key := range a.standbyKeys {
+		if e, ok := m.Standby[key][i]; ok {
 			a.standby.KWh += e.KWh
 			a.standby.Seconds += e.Seconds
 			a.hasData = true
@@ -206,10 +217,22 @@ func (a *chainAccumulator) standbyW() *float64 {
 // The result is indexed [chain][bucket].
 func chainSums(store *ChainStore, chains []ChainInfo, starts []time.Time, end time.Time) ([][]*chainAccumulator, error) {
 	sums := make([][]*chainAccumulator, len(chains))
+	// Count the chains that start at each point, a plain standby key is shared
+	// by all of them and must not be read twice.
+	firstPoints := map[string]int{}
+	for _, info := range chains {
+		if points := info.Chain.Points; len(points) > 0 {
+			firstPoints[points[0]]++
+		}
+	}
 	for c, info := range chains {
+		plain := true
+		if points := info.Chain.Points; len(points) > 0 {
+			plain = firstPoints[points[0]] == 1
+		}
 		sums[c] = make([]*chainAccumulator, len(starts))
 		for b := range starts {
-			sums[c][b] = newChainAccumulator(info)
+			sums[c][b] = newChainAccumulator(info, plain)
 		}
 	}
 	if len(chains) == 0 || len(starts) == 0 {

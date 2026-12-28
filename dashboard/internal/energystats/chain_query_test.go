@@ -430,3 +430,24 @@ func TestEfficiencyCurveEmptyListsWithoutInsight(t *testing.T) {
 		t.Fatalf("curve in JSON = %s, want empty lists, not null", body)
 	}
 }
+
+func TestSharedStandbyReadsBothKeys(t *testing.T) {
+	// Ende/Anfang: only entladen starts at bat. Its old plain key still counts,
+	// the joined key counts as well.
+	laden := ChainInfo{ID: "laden", Chain: energy.Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "bat"}, Storage: true}
+	entladen := ChainInfo{ID: "entladen", Chain: energy.Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "bat"}, Storage: true}
+	svc := chainTestService(t, chainNow, laden, entladen)
+	addChainHour(t, svc, "2026-11-05T10:00:00Z", nil, map[string]StandbyEnergy{"bat": sb(0.5)})
+	addChainHour(t, svc, "2026-11-05T11:00:00Z", nil, map[string]StandbyEnergy{"bat|inv": sb(0.25)})
+	wantFloat(t, "entladen StandbyKWh", monthTotals(t, svc, "entladen").StandbyKWh, 0.75)
+	wantFloat(t, "laden StandbyKWh", monthTotals(t, svc, "laden").StandbyKWh, 0)
+
+	// Anfang/Anfang: both chains start at bat, so the plain key counts in neither.
+	laden = ChainInfo{ID: "laden", Chain: energy.Chain{Label: "Laden", Points: []string{"bat", "plug"}, Counting: "bat"}, Storage: true}
+	entladen = ChainInfo{ID: "entladen", Chain: energy.Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "bat"}, Storage: true}
+	svc = chainTestService(t, chainNow, laden, entladen)
+	addChainHour(t, svc, "2026-11-05T10:00:00Z", nil, map[string]StandbyEnergy{"bat": sb(0.5)})
+	addChainHour(t, svc, "2026-11-05T11:00:00Z", nil, map[string]StandbyEnergy{"bat|inv": sb(0.25), "bat|plug": sb(0.1)})
+	wantFloat(t, "Anfang/Anfang entladen StandbyKWh", monthTotals(t, svc, "entladen").StandbyKWh, 0.25)
+	wantFloat(t, "Anfang/Anfang laden StandbyKWh", monthTotals(t, svc, "laden").StandbyKWh, 0.1)
+}

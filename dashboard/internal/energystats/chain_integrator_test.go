@@ -331,3 +331,89 @@ func TestChainIntegratorAccumulatesStandby(t *testing.T) {
 	}
 	near(t, "Standby KWh", got.KWh, 4*1800/3.6e6)
 }
+
+// sharedChain is a chain of the shared world: the points carry the chain's
+// share of the shared point.
+func sharedChain(id, flow string, points []energy.ChainPointState, segments []energy.ChainSegmentState) energy.ChainState {
+	return energy.ChainState{ID: id, Flow: flow, Points: points, Segments: segments}
+}
+
+func fresh(entity string, value float64) energy.ChainPointState {
+	return energy.ChainPointState{EntityID: entity, Value: value, HasValue: true, Freshness: "fresh"}
+}
+
+func TestChainSampleSharedPoint(t *testing.T) {
+	laden := sharedChain("laden", "down",
+		[]energy.ChainPointState{
+			fresh("plug", 500),
+			{EntityID: "bat", Value: 468.75, HasValue: true, Freshness: "fresh", SharedWith: "entladen", Share: "distributed", MeasuredW: 150},
+		},
+		[]energy.ChainSegmentState{{From: "plug", To: "bat", Available: true, LossW: 31.25, Efficiency: chainPtr(468.75 / 500)}},
+	)
+	entladen := sharedChain("entladen", "down",
+		[]energy.ChainPointState{
+			{EntityID: "bat", Value: 318.75, HasValue: true, Freshness: "fresh", SharedWith: "laden", Share: "distributed", MeasuredW: 150},
+			fresh("inv", 300),
+		},
+		[]energy.ChainSegmentState{{From: "bat", To: "inv", Available: true, LossW: 18.75, Efficiency: chainPtr(300 / 318.75)}},
+	)
+
+	s := ChainSampleOf(time.Unix(0, 0), []energy.ChainState{laden, entladen})
+	if len(s.Pairs) != 2 {
+		t.Fatalf("Pairs = %v, erwartet zwei Paare", s.Pairs)
+	}
+	plugBat := s.Pairs[ChainPair{Source: "plug", Target: "bat"}]
+	near(t, "plug->bat SourceW", plugBat.SourceW, 500)
+	near(t, "plug->bat TargetW", plugBat.TargetW, 468.75)
+	batInv := s.Pairs[ChainPair{Source: "bat", Target: "inv"}]
+	near(t, "bat->inv SourceW", batInv.SourceW, 318.75)
+	near(t, "bat->inv TargetW", batInv.TargetW, 300)
+
+	// Only laden runs: its pair is measured, the resting chain adds nothing.
+	solo := sharedChain("laden", "down",
+		[]energy.ChainPointState{
+			fresh("plug", 500),
+			{EntityID: "bat", Value: 470, HasValue: true, Freshness: "fresh", SharedWith: "entladen", Share: "solo", MeasuredW: 470},
+		},
+		[]energy.ChainSegmentState{{From: "plug", To: "bat", Available: true, LossW: 30, Efficiency: chainPtr(470.0 / 500)}},
+	)
+	rest := sharedChain("entladen", "idle",
+		[]energy.ChainPointState{
+			{EntityID: "bat", Value: 0, HasValue: true, Freshness: "fresh", SharedWith: "laden", Share: "idle", MeasuredW: 470},
+			fresh("inv", 0),
+		},
+		[]energy.ChainSegmentState{{From: "bat", To: "inv", Available: false}},
+	)
+	s = ChainSampleOf(time.Unix(0, 0), []energy.ChainState{solo, rest})
+	if len(s.Pairs) != 1 {
+		t.Fatalf("Pairs = %v, erwartet nur das Paar der laufenden Kette", s.Pairs)
+	}
+	near(t, "solo plug->bat TargetW", s.Pairs[ChainPair{Source: "plug", Target: "bat"}].TargetW, 470)
+}
+
+func TestSharedStandbyKeysPerChain(t *testing.T) {
+	// Anfang/Anfang: both chains start at bat. The standby sits in the
+	// discharging chain, the other one shows 0.
+	laden := sharedChain("laden", "idle",
+		[]energy.ChainPointState{
+			{EntityID: "bat", Value: 0, HasValue: true, Freshness: "fresh", SharedWith: "entladen", Share: "idle", MeasuredW: -8},
+			fresh("plug", 0),
+		},
+		nil,
+	)
+	entladen := sharedChain("entladen", "up",
+		[]energy.ChainPointState{
+			{EntityID: "bat", Value: -8, HasValue: true, Freshness: "fresh", SharedWith: "laden", Share: "distributed", MeasuredW: -8},
+			fresh("inv", 0),
+		},
+		nil,
+	)
+	s := ChainSampleOf(time.Unix(0, 0), []energy.ChainState{laden, entladen})
+	if len(s.Standby) != 1 {
+		t.Fatalf("Standby = %v, erwartet nur die Entladekette", s.Standby)
+	}
+	near(t, "Standby[bat|inv]", s.Standby["bat|inv"], 8)
+	if _, ok := s.Standby["bat"]; ok {
+		t.Fatalf("Standby = %v, erwartet keinen Schlüssel bat allein", s.Standby)
+	}
+}
