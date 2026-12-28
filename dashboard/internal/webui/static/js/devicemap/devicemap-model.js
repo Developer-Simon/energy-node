@@ -283,6 +283,8 @@
     }
     // Reference points of measurement chains show their value on the device,
     // but never a role: the roles and byRole above stay the entities' own.
+    // A shared point shows its own reading, once, not the share of a chain.
+    const sharedSeen = new Set();
     for (const chain of (snapshot && snapshot.chains) || []) {
       const counted = new Set(chain.points.filter(p => p.counting).map(p => p.device_id));
       const index = chain.points.findIndex(p => p.counting);
@@ -292,6 +294,10 @@
         .sort((a, b) => a.distance - b.distance);
       for (const {point} of near) {
         if (counted.has(point.device_id)) continue;
+        if (point.shared_with) {
+          if (sharedSeen.has(point.entity_id)) continue;
+          sharedSeen.add(point.entity_id);
+        }
         counted.add(point.device_id);
         let entry = byDevice.get(point.device_id);
         if (!entry) {
@@ -299,7 +305,7 @@
           byDevice.set(point.device_id, entry);
         }
         const meta = chain.role && roleMeta(chain.role, snapshot.categories);
-        const value = Number(point.value) || 0;
+        const value = Number(point.shared_with ? point.measured_w : point.value) || 0;
         entry.power = (entry.power || 0) + (meta && meta.toward ? meta.toward(value) : value);
       }
     }

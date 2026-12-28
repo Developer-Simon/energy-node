@@ -174,11 +174,42 @@
   // "≈ 469 W" for a point that is distributed over several shares, else ''.
   const shareText = point => (point && point.share === 'distributed' ? `≈ ${model().formatPower(Math.abs(point.value))}` : '');
 
+  // The ways an edge upstream → downstream can be saved, in the order the dialog
+  // offers them: 'extend' joins the free end to the chain, 'share' starts a second
+  // chain on a chain end. Only one free end and a point of one chain give a
+  // choice: a chain end offers both, a point in the middle only extend. A point
+  // that already shares, or two free points, give none.
+  const edgeModes = ({chains, upstream, downstream}) => {
+    const up = chainOf(chains, upstream);
+    const down = chainOf(chains, downstream);
+    if (!up && !down) return [];
+    if (up && down) return [];
+    const inChain = up ? upstream : downstream;
+    if (chainsOf(chains, inChain).length > 1) return [];
+    return canShare(chains, inChain) ? ['extend', 'share'] : ['extend'];
+  };
+
+  // The change of mode 'share': the free end starts a new chain next to the
+  // chain end it shares. Conflict when no chain end is there to share.
+  const shareChange = ({chains, upstream, downstream, label}) => {
+    const up = chainOf(chains, upstream);
+    const down = chainOf(chains, downstream);
+    if (up && down) return {action: 'conflict'};
+    const shared = up ? upstream : (down ? downstream : null);
+    if (shared === null || !canShare(chains, shared)) return {action: 'conflict'};
+    const body = {label, points: [upstream, downstream], counting: upstream};
+    const direction = joinDirection(chains, undefined, {points: body.points});
+    if (direction) body.direction = direction;
+    return {action: 'create', body};
+  };
+
   // What saving an edge upstream → downstream needs. Both ends free: a new
   // chain. One end in a chain and the other free: the free one joins next to
   // it. Both ends neighbours in one chain: nothing to do. Anything else is a conflict.
-  const edgeChange = ({chains, upstream, downstream, label}) => {
+  // mode 'share' starts a second chain instead, see shareChange.
+  const edgeChange = ({chains, upstream, downstream, label, mode}) => {
     if (upstream === downstream) return {action: 'conflict'};
+    if (mode === 'share') return shareChange({chains, upstream, downstream, label});
     const up = chainOf(chains, upstream);
     const down = chainOf(chains, downstream);
 
@@ -279,7 +310,7 @@
 
   window.EnergyChains = {
     insertPoint, removePoint, setCounting, chainOf, chainsOf, canShare, isReference, shortPath, lossText, lossPowerOf,
-    efficiencyPercent, percentText, linkBetween, pickerItems, joinDirection, shareText, edgeChange, findingText,
+    efficiencyPercent, percentText, linkBetween, pickerItems, joinDirection, shareText, edgeModes, edgeChange, findingText,
     findingTitle, suggestionText, allFindings, groupFindings, groupTitle,
   };
 

@@ -399,3 +399,58 @@ test('shareText shows the distributed share with an approximation sign', () => {
   assert.equal(ec.shareText({value: 469, share: 'exact'}), '');
   assert.equal(ec.shareText({value: 469}), '');
 });
+
+test('edgeModes offers extend and share for a free end next to a chain end', () => {
+  const ec = load();
+  const chains = {a: {label: 'A', points: ['p1', 'p2'], counting: 'p1', direction: 'auto'}};
+  assert.deepEqual(plain(ec.edgeModes({chains, upstream: 'p1', downstream: 'free'})), ['extend', 'share']);
+  assert.deepEqual(plain(ec.edgeModes({chains, upstream: 'free', downstream: 'p2'})), ['extend', 'share']);
+});
+
+test('edgeModes offers only extend for a point in the middle of a chain', () => {
+  const ec = load();
+  const chains = {a: {label: 'A', points: ['p1', 'm', 'p2'], counting: 'p1', direction: 'auto'}};
+  assert.deepEqual(plain(ec.edgeModes({chains, upstream: 'm', downstream: 'free'})), ['extend']);
+});
+
+test('edgeModes offers nothing for a shared point or two free points', () => {
+  const ec = load();
+  const chains = {
+    a: {label: 'A', points: ['p1', 'p2'], counting: 'p1', direction: 'auto'},
+    b: {label: 'B', points: ['p2', 'q'], counting: 'p2', direction: 'auto'},
+  };
+  assert.deepEqual(plain(ec.edgeModes({chains, upstream: 'p2', downstream: 'free'})), []);
+  assert.deepEqual(plain(ec.edgeModes({chains, upstream: 'x', downstream: 'y'})), []);
+});
+
+test('edgeChange share adds the free end as a second chain on the chain end', () => {
+  const ec = load();
+  const chains = {a: {label: 'Balkon', points: ['p1', 'p2'], counting: 'p1', direction: 'auto'}};
+  assert.deepEqual(plain(ec.edgeChange({chains, upstream: 'p1', downstream: 'x', label: 'Zweite', mode: 'share'})), {
+    action: 'create',
+    body: {label: 'Zweite', points: ['p1', 'x'], counting: 'p1', direction: 'reversed'},
+  });
+  assert.deepEqual(plain(ec.edgeChange({chains, upstream: 'x', downstream: 'p2', label: 'Zweite', mode: 'share'})), {
+    action: 'create',
+    body: {label: 'Zweite', points: ['x', 'p2'], counting: 'x', direction: 'reversed'},
+  });
+});
+
+test('edgeChange share keeps the direction of the chain when the ends do not face the same side', () => {
+  const ec = load();
+  const chains = {a: {label: 'Balkon', points: ['p1', 'p2'], counting: 'p1', direction: 'auto'}};
+  const body = ec.edgeChange({chains, upstream: 'p2', downstream: 'x', label: 'Zweite', mode: 'share'}).body;
+  assert.deepEqual(plain(body), {label: 'Zweite', points: ['p2', 'x'], counting: 'p2'});
+  assert.equal('direction' in body, false);
+});
+
+test('edgeChange share reports a conflict without a chain end to share', () => {
+  const ec = load();
+  const chains = {
+    a: {label: 'A', points: ['p1', 'm', 'p2'], counting: 'p1', direction: 'auto'},
+    b: {label: 'B', points: ['q1', 'q2'], counting: 'q1', direction: 'auto'},
+  };
+  assert.deepEqual(plain(ec.edgeChange({chains, upstream: 'm', downstream: 'x', label: 'x', mode: 'share'})), {action: 'conflict'});
+  assert.deepEqual(plain(ec.edgeChange({chains, upstream: 'x', downstream: 'y', label: 'x', mode: 'share'})), {action: 'conflict'});
+  assert.deepEqual(plain(ec.edgeChange({chains, upstream: 'p1', downstream: 'q1', label: 'x', mode: 'share'})), {action: 'conflict'});
+});

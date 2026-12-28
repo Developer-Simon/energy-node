@@ -44,20 +44,21 @@
     upstream: dialog.upstream,
     downstream: dialog.downstream,
     label: dialog.label,
+    mode: dialog.mode,
   });
 
-  // The modal view of a dialog. Without a chain the two points stand in the
-  // dialog order. With a chain they stand in the order the save leads to, the
-  // new point is marked, and a conflict shows the chain unchanged.
+  // The modal view of a dialog. Without a chain, or in mode 'share', the two
+  // points stand in the dialog order. With a chain they stand in the order the
+  // save leads to, the new point is marked, and a conflict shows the chain unchanged.
   const modalView = (dialog, host) => {
     const {suggestion} = dialog;
     const chain = dialog.chainId ? host.chains[dialog.chainId] : null;
-    const extend = !!chain;
+    const extend = !!chain && dialog.mode !== 'share';
     const change = changeFor(dialog, host.chains);
     const fits = change.action !== 'conflict';
     const pair = [dialog.upstream, dialog.downstream];
     let order = pair;
-    if (chain) order = change.action === 'update' ? change.body.points : chain.points;
+    if (extend) order = change.action === 'update' ? change.body.points : chain.points;
 
     const nodes = order.map((id, index) => {
       const isNew = extend && !chain.points.includes(id);
@@ -67,7 +68,7 @@
       let valueText = '';
       if (id === suggestion.a) valueText = window.I18n.t('energy.chains.suggest.mean', {value: window.DeviceMapModel.formatPower(suggestion.mean_a_w)});
       else if (id === suggestion.b) valueText = window.I18n.t('energy.chains.suggest.mean', {value: window.DeviceMapModel.formatPower(suggestion.mean_b_w)});
-      else if (chain) valueText = host.chainPointValue(dialog.chainId, id);
+      else if (extend) valueText = host.chainPointValue(dialog.chainId, id);
       return {
         id,
         index,
@@ -93,7 +94,7 @@
       extend,
       fits,
       title: window.I18n.t(extend ? 'energy.chains.suggest.dialog_title_extend' : 'energy.chains.suggest.dialog_title'),
-      chainLabel: chain ? (chain.label || dialog.chainId) : '',
+      chainLabel: extend ? (chain.label || dialog.chainId) : '',
       nodes,
       pairLink,
       percent: Number.isFinite(suggestion.r) ? percentText(suggestion.r) : '',

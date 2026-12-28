@@ -200,3 +200,34 @@ test('a stale suggestion whose points sit in two chains does not fit and shows t
   const fresh = plain(model.modalView(model.dialogFor(suggestion(), nameOf), host(chains)));
   assert.equal(fresh.fits, false, 'a new pair can turn stale too');
 });
+
+test('change passes the dialog mode on and creates a second chain for share', () => {
+  const model = load();
+  const dialog = model.dialogFor(suggestion({ chain_id: 'k1' }), nameOf);
+  const change = model.changeFor({ ...dialog, upstream: 'plug_balkon_power', downstream: 'storage_ac_power', mode: 'share' }, chainK1);
+  assert.equal(change.action, 'create');
+  assert.deepEqual(plain(change.body), { label: '', points: ['plug_balkon_power', 'storage_ac_power'], counting: 'plug_balkon_power' });
+  assert.equal(model.changeFor({ ...dialog, upstream: 'plug_balkon_power', downstream: 'storage_ac_power' }, chainK1).action, 'update');
+});
+
+test('share mode shows two new points with the dialog title and the chain not extended', () => {
+  const model = load();
+  const dialog = { ...model.dialogFor(suggestion({ chain_id: 'k1', a: 'plug_balkon_power', b: 'storage_ac_power' }), nameOf), mode: 'share' };
+  const view = plain(model.modalView(dialog, host(chainK1)));
+  assert.equal(view.extend, false);
+  assert.equal(view.fits, true);
+  assert.equal(view.title, 'Messkette übernehmen');
+  assert.equal(view.chainLabel, '');
+  assert.equal(view.pairLink, 0);
+  assert.deepEqual(view.nodes.map(n => [n.id, n.isNew, n.eyebrow, n.valueText]), [
+    ['plug_balkon_power', false, 'Netzseitig', 'Ø 120 W'],
+    ['storage_ac_power', false, 'Danach', 'Ø 110 W'],
+  ]);
+});
+
+test('share mode does not fit when the chain end is not free to share', () => {
+  const model = load();
+  const chains = { ...chainK1, k2: { label: 'Keller', points: ['storage_ac_power', 'x_power'], counting: 'x_power', direction: 'auto' } };
+  const dialog = { ...model.dialogFor(suggestion({ chain_id: 'k1' }), nameOf), mode: 'share' };
+  assert.equal(model.modalView(dialog, host(chains)).fits, false);
+});
