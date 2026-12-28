@@ -430,3 +430,105 @@ func TestEfficiencyCurveEmptyListsWithoutInsight(t *testing.T) {
 		t.Fatalf("curve in JSON = %s, want empty lists, not null", body)
 	}
 }
+
+func TestSharedStandbyReadsBothKeys(t *testing.T) {
+	// Ende/Anfang: only entladen starts at bat. Its old plain key still counts,
+	// the joined key counts as well.
+	laden := ChainInfo{ID: "laden", Chain: energy.Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "bat"}, Storage: true}
+	entladen := ChainInfo{ID: "entladen", Chain: energy.Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "bat"}, Storage: true}
+	svc := chainTestService(t, chainNow, laden, entladen)
+	addChainHour(t, svc, "2026-11-05T10:00:00Z", nil, map[string]StandbyEnergy{"bat": sb(0.5)})
+	addChainHour(t, svc, "2026-11-05T11:00:00Z", nil, map[string]StandbyEnergy{"bat|inv": sb(0.25)})
+	wantFloat(t, "entladen StandbyKWh", monthTotals(t, svc, "entladen").StandbyKWh, 0.75)
+	wantFloat(t, "laden StandbyKWh", monthTotals(t, svc, "laden").StandbyKWh, 0)
+
+	// Anfang/Anfang: both chains start at bat, so the plain key counts in neither.
+	laden = ChainInfo{ID: "laden", Chain: energy.Chain{Label: "Laden", Points: []string{"bat", "plug"}, Counting: "bat"}, Storage: true}
+	entladen = ChainInfo{ID: "entladen", Chain: energy.Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "bat"}, Storage: true}
+	svc = chainTestService(t, chainNow, laden, entladen)
+	addChainHour(t, svc, "2026-11-05T10:00:00Z", nil, map[string]StandbyEnergy{"bat": sb(0.5)})
+	addChainHour(t, svc, "2026-11-05T11:00:00Z", nil, map[string]StandbyEnergy{"bat|inv": sb(0.25), "bat|plug": sb(0.1)})
+	wantFloat(t, "Anfang/Anfang entladen StandbyKWh", monthTotals(t, svc, "entladen").StandbyKWh, 0.25)
+	wantFloat(t, "Anfang/Anfang laden StandbyKWh", monthTotals(t, svc, "laden").StandbyKWh, 0.1)
+}
+
+// sharedRoundTripTest records one hour of joined chains: plug->bat charges
+// 10 kWh at plug and 9.4 kWh at bat, bat->inv discharges 8.5 kWh at bat and
+// 8 kWh at inv. Both chains share bat.
+func sharedRoundTripTest(t *testing.T, laden, entladen energy.Chain, pairs map[ChainPair]PairEnergy) (ChainEfficiency, ChainEfficiency) {
+	t.Helper()
+	svc := chainTestService(t, chainNow,
+		ChainInfo{ID: "laden", Chain: laden, Storage: true},
+		ChainInfo{ID: "entladen", Chain: entladen, Storage: true},
+	)
+	addChainHour(t, svc, "2026-11-05T10:00:00Z", pairs, nil)
+	res, err := svc.Efficiency()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return efficiencyOf(t, res, "laden"), efficiencyOf(t, res, "entladen")
+}
+
+func TestSharedRoundTrip(t *testing.T) {
+	ladenEndeAnfang := energy.Chain{Label: "Laden", Points: []string{"plug", "bat"}, Counting: "bat"}
+	entladenEndeAnfang := energy.Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "bat"}
+	ende := map[ChainPair]PairEnergy{
+		{"plug", "bat"}: pe(10, 9.4),
+		{"bat", "inv"}:  pe(8.5, 8),
+	}
+
+	t.Run("both chains show the same value", func(t *testing.T) {
+		laden, entladen := sharedRoundTripTest(t, ladenEndeAnfang, entladenEndeAnfang, ende)
+		wantPointer(t, "laden RoundTrip30D", laden.RoundTrip30D, 0.8)
+		wantPointer(t, "entladen RoundTrip30D", entladen.RoundTrip30D, 0.8)
+		if !laden.RoundTripShared || !entladen.RoundTripShared {
+			t.Errorf("RoundTripShared = %v/%v, erwartet true/true", laden.RoundTripShared, entladen.RoundTripShared)
+		}
+	})
+	t.Run("charge below roundTripMinKWh at the far end", func(t *testing.T) {
+		small := map[ChainPair]PairEnergy{
+			{"plug", "bat"}: pe(0.05, 0.04),
+			{"bat", "inv"}:  pe(8.5, 8),
+		}
+		laden, entladen := sharedRoundTripTest(t, ladenEndeAnfang, entladenEndeAnfang, small)
+		wantNil(t, "laden RoundTrip30D", laden.RoundTrip30D)
+		wantNil(t, "entladen RoundTrip30D", entladen.RoundTrip30D)
+	})
+	t.Run("fixed direction", func(t *testing.T) {
+		// A charger and an inverter chain with fixed flow is the normal case.
+		fixed := ladenEndeAnfang
+		fixed.Direction = energy.ChainDirectionFixedDown
+		entladenFixed := entladenEndeAnfang
+		entladenFixed.Direction = energy.ChainDirectionFixedUp
+		laden, entladen := sharedRoundTripTest(t, fixed, entladenFixed, ende)
+		wantPointer(t, "laden RoundTrip30D", laden.RoundTrip30D, 0.8)
+		wantPointer(t, "entladen RoundTrip30D", entladen.RoundTrip30D, 0.8)
+		if !laden.RoundTripShared || !entladen.RoundTripShared {
+			t.Errorf("RoundTripShared = %v/%v, erwartet true/true", laden.RoundTripShared, entladen.RoundTripShared)
+		}
+	})
+	t.Run("partner data alone is no data of the chain", func(t *testing.T) {
+		svc := chainTestService(t, chainNow,
+			ChainInfo{ID: "laden", Chain: ladenEndeAnfang, Storage: true},
+			ChainInfo{ID: "entladen", Chain: entladenEndeAnfang, Storage: true},
+		)
+		addChainHour(t, svc, "2026-11-05T10:00:00Z", map[ChainPair]PairEnergy{{"bat", "inv"}: pe(8.5, 8)}, nil)
+		if monthTotals(t, svc, "laden").HasData {
+			t.Error("laden HasData = true, erwartet false: nur der Partner hat Daten")
+		}
+		if !monthTotals(t, svc, "entladen").HasData {
+			t.Error("entladen HasData = false, erwartet true")
+		}
+	})
+	t.Run("start and start", func(t *testing.T) {
+		// Both chains start at bat: the charge chain runs bat->plug, reversed.
+		ladenAnfang := energy.Chain{Label: "Laden", Points: []string{"bat", "plug"}, Counting: "bat", Direction: energy.ChainDirectionReversed}
+		entladenAnfang := energy.Chain{Label: "Entladen", Points: []string{"bat", "inv"}, Counting: "bat"}
+		laden, entladen := sharedRoundTripTest(t, ladenAnfang, entladenAnfang, ende)
+		wantPointer(t, "laden RoundTrip30D", laden.RoundTrip30D, 0.8)
+		wantPointer(t, "entladen RoundTrip30D", entladen.RoundTrip30D, 0.8)
+		if !laden.RoundTripShared || !entladen.RoundTripShared {
+			t.Errorf("RoundTripShared = %v/%v, erwartet true/true", laden.RoundTripShared, entladen.RoundTripShared)
+		}
+	})
+}

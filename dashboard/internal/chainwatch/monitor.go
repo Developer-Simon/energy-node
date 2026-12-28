@@ -142,6 +142,7 @@ type trackEntry struct {
 	tracker
 	from, to string
 	sugg     *energy.ChainSuggestion
+	hidden   bool
 }
 
 // Observe feeds one snapshot taken at at. A chain missing from the snapshot
@@ -267,7 +268,7 @@ func (m *Monitor) AllFindings() []energy.ChainFinding {
 func (m *Monitor) findingsLocked(include func(chainID string) bool) []energy.ChainFinding {
 	var out []energy.ChainFinding
 	for key, e := range m.tracks {
-		if !e.active || !include(key.chain) {
+		if !e.active || e.hidden || !include(key.chain) {
 			continue
 		}
 		out = append(out, energy.ChainFinding{
@@ -353,16 +354,18 @@ func keepsKey(key trackKey, points []string) bool {
 	return i >= 0 && j >= 0 && (i-j == 1 || j-i == 1)
 }
 
-// syncPair brings the entry of pair in line with the scales and inverts of its
-// points, the source first. A changed scale drops the pair in both directions.
+// syncPair brings the entry of pair in line with the scales, inverts and shared
+// state of its points, the source first. A changed scale or shared state drops
+// the pair in both directions.
 // A changed invert drops only the sign counters. The entry is created when it
 // is missing.
 func (t *Table) syncPair(pair energystats.ChainPair, src, dst energy.ChainPointState, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	shared := src.SharedWith != "" || dst.SharedWith != ""
 	entry := t.pairs[pair]
-	if entry != nil && (entry.ScaleSource != src.Scale || entry.ScaleTarget != dst.Scale) {
+	if entry != nil && (entry.ScaleSource != src.Scale || entry.ScaleTarget != dst.Scale || entry.Shared != shared) {
 		t.resetLocked(pair)
 		entry = nil
 	}
@@ -370,6 +373,7 @@ func (t *Table) syncPair(pair energystats.ChainPair, src, dst energy.ChainPointS
 		entry = t.entryLocked(pair, now)
 		entry.ScaleSource, entry.ScaleTarget = src.Scale, dst.Scale
 		entry.InvertSource, entry.InvertTarget = src.Invert, dst.Invert
+		entry.Shared = shared
 		t.dirty = true
 		return
 	}

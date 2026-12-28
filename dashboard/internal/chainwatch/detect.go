@@ -67,6 +67,9 @@ func newChainView(cs *energy.ChainState) chainView {
 type feedInfo struct {
 	from, to string
 	sugg     *energy.ChainSuggestion
+	// hidden marks a finding that is tracked but not shown, the partner chain
+	// of a shared point reports it.
+	hidden bool
 }
 
 // observeChain runs one sample of a chain: the trackers of vanished points go,
@@ -83,6 +86,9 @@ func (m *Monitor) observeChain(at time.Time, cs *energy.ChainState) {
 	}
 	if cs.Flow != "idle" && m.learning {
 		for _, s := range v.segments {
+			if quietSegment(s) {
+				continue
+			}
 			m.table.countSign(pairOf(s.a, s.b), *s.a, *s.b)
 		}
 	}
@@ -97,7 +103,8 @@ func (m *Monitor) observeChain(at time.Time, cs *energy.ChainState) {
 		p := &v.state.Points[i]
 		key := trackKey{chain: cs.ID, kind: energy.FindingFrozen, a: p.EntityID}
 		// The frozen window already waits for the hold, so the tracker takes the first yes.
-		m.feed(at, key, m.frozenVerdict(at, v, p), 0, 0, feedInfo{from: p.EntityID})
+		hidden := p.SharedWith != "" && p.SharedWith < cs.ID
+		m.feed(at, key, m.frozenVerdict(at, v, p), 0, 0, feedInfo{from: p.EntityID, hidden: hidden})
 	}
 	for _, s := range v.segments {
 		m.feed(at, segKey(cs.ID, energy.FindingContradiction, s), detectContradiction(v, s), m.holds.Contradiction, m.holds.Clear, s.info())
@@ -150,9 +157,39 @@ func (m *Monitor) observeChain(at time.Time, cs *energy.ChainState) {
 // above ChainMinInputW and only finite values.
 func learnable(v chainView, s segView) bool {
 	return v.counting != nil && v.counting.Freshness == "fresh" && finite(v.counting.Value) &&
-		v.state.Flow != "idle" && v.state.SubstituteFrom == "" &&
+		v.state.Flow != "idle" && v.state.SubstituteFrom == "" && !quietSegment(s) &&
 		s.state.Available && finite(s.src.Value) && finite(s.dst.Value) &&
 		math.Abs(s.src.Value) >= energy.ChainMinInputW
+}
+
+// sharedPointOf returns the shared point of the segment, nil when neither of
+// its points is shared.
+func sharedPointOf(s segView) *energy.ChainPointState {
+	if s.a.SharedWith != "" {
+		return s.a
+	}
+	if s.b.SharedWith != "" {
+		return s.b
+	}
+	return nil
+}
+
+// quietSegment reports whether the values of the segment are a share of a
+// shared point and not a measurement. Only a solo shared point measures, so
+// a quiet segment teaches nothing and raises no unit, contradiction, drift or
+// sign finding.
+func quietSegment(s segView) bool {
+	p := sharedPointOf(s)
+	return p != nil && p.Share != energy.ShareSolo
+}
+
+// frozenReading is the value the frozen detector follows for a point. A shared
+// point is followed by its own reading, not by its share of the chain.
+func frozenReading(p *energy.ChainPointState) float64 {
+	if p.SharedWith != "" {
+		return p.MeasuredW
+	}
+	return p.Value
 }
 
 // pruneChain drops the trackers and frozen windows of the chain whose points
@@ -213,7 +250,7 @@ func (m *Monitor) feed(at time.Time, key trackKey, v verdict, hold, clear time.D
 	}
 	e.update(at, v, hold, clear)
 	if v == yes {
-		e.from, e.to, e.sugg = info.from, info.to, info.sugg
+		e.from, e.to, e.sugg, e.hidden = info.from, info.to, info.sugg, info.hidden
 	}
 	if !e.active && e.since.IsZero() {
 		delete(m.tracks, key)
@@ -284,17 +321,18 @@ func (w *frozenWindow) scaleChanged(v chainView, p *energy.ChainPointState) bool
 func (w *frozenWindow) observe(v chainView, p *energy.ChainPointState) {
 	for i := range v.state.Points {
 		q := &v.state.Points[i]
-		if q.EntityID == p.EntityID || q.Freshness != "fresh" || !finite(q.Value) {
+		val := frozenReading(q)
+		if q.EntityID == p.EntityID || q.Freshness != "fresh" || !finite(val) {
 			continue
 		}
 		w.scales[q.EntityID] = q.Scale
 		s := w.spans[q.EntityID]
 		if s == nil {
-			w.spans[q.EntityID] = &span{min: q.Value, max: q.Value}
+			w.spans[q.EntityID] = &span{min: val, max: val}
 			continue
 		}
-		s.min = math.Min(s.min, q.Value)
-		s.max = math.Max(s.max, q.Value)
+		s.min = math.Min(s.min, val)
+		s.max = math.Max(s.max, val)
 	}
 }
 
@@ -312,13 +350,14 @@ func (w *frozenWindow) move() float64 {
 // that time. A change of value ends the window at once.
 func (m *Monitor) frozenVerdict(at time.Time, v chainView, p *energy.ChainPointState) verdict {
 	key := windowKey{chain: v.state.ID, point: p.EntityID}
-	if p.Freshness != "fresh" || !finite(p.Value) || math.Abs(p.Value) < energy.ChainMinInputW {
+	val := frozenReading(p)
+	if p.Freshness != "fresh" || !finite(val) || math.Abs(val) < energy.ChainMinInputW {
 		delete(m.windows, key)
 		return no
 	}
 	w := m.windows[key]
-	if w == nil || w.last != p.Value || w.scaleChanged(v, p) {
-		w = &frozenWindow{last: p.Value, since: at, spans: map[string]*span{}, scales: map[string]float64{}}
+	if w == nil || w.last != val || w.scaleChanged(v, p) {
+		w = &frozenWindow{last: val, since: at, spans: map[string]*span{}, scales: map[string]float64{}}
 		m.windows[key] = w
 	}
 	w.observe(v, p)
@@ -333,6 +372,9 @@ func (m *Monitor) frozenVerdict(at time.Time, v chainView, p *energy.ChainPointS
 // other must reach ContradictionW. With a band it must reach
 // ContradictionLearnedW and the loss must lie outside the band.
 func detectContradiction(v chainView, s segView) verdict {
+	if quietSegment(s) {
+		return no
+	}
 	if !s.state.Available || !finite(s.src.Value) || !finite(s.dst.Value) {
 		return unknown
 	}
@@ -364,6 +406,10 @@ func detectSwitchOff(p *energy.ChainPointState) verdict {
 	if p.Freshness != "fresh" || !finite(p.Value) {
 		return unknown
 	}
+	// A shared point that is not solo shows a share of the chain, not a reading.
+	if p.SharedWith != "" && p.Share != energy.ShareSolo {
+		return no
+	}
 	return verdictOf(math.Abs(p.Value) >= ContradictionLearnedW)
 }
 
@@ -372,6 +418,9 @@ func detectSwitchOff(p *energy.ChainPointState) verdict {
 // Without a band, without a usable reading, with the flow idle or with a
 // non-finite loss the sample is unknown.
 func detectDrift(v chainView, s segView) verdict {
+	if quietSegment(s) {
+		return no
+	}
 	band := s.state.Normal
 	if band == nil || !s.state.Available || v.state.Flow == "idle" ||
 		v.state.SubstituteFrom != "" || !finite(s.state.LossW) {
@@ -388,6 +437,9 @@ func detectDrift(v chainView, s segView) verdict {
 // scales the smaller point by 1000, or the larger one by 0.001 from
 // UnitFlipAboveW on.
 func detectUnit(v chainView, s segView) (verdict, *energy.ChainSuggestion) {
+	if quietSegment(s) {
+		return no, nil
+	}
 	a, b := s.a, s.b
 	if a.Freshness != "fresh" || b.Freshness != "fresh" || !finite(a.Value) || !finite(b.Value) {
 		return unknown, nil
@@ -411,6 +463,9 @@ func detectUnit(v chainView, s segView) (verdict, *energy.ChainSuggestion) {
 // SignMaxAgreeShare agreeing ones. The suggestion inverts the point of the pair
 // farther from the counting point.
 func detectSign(t *Table, at time.Time, v chainView, s segView) (verdict, *energy.ChainSuggestion) {
+	if quietSegment(s) {
+		return no, nil
+	}
 	agree, opposite, firstSeen, ok := t.signCounts(pairOf(s.a, s.b))
 	if !ok {
 		return no, nil
@@ -425,18 +480,20 @@ func detectSign(t *Table, at time.Time, v chainView, s segView) (verdict, *energ
 
 // signTarget is the point of the segment that lies farther from the counting
 // point in chain order. Ties go to the later point, a missing counting point to
-// the later point too.
+// the later point too. A shared point is never the target, the other point of
+// the segment is.
 func signTarget(v chainView, s segView) string {
 	ia := slices.Index(v.points, s.a.EntityID)
 	ib := slices.Index(v.points, s.b.EntityID)
 	ic := slices.Index(v.points, v.state.Counting)
-	if ic < 0 {
-		return s.b.EntityID
+	target, other := s.b, s.a
+	if ic >= 0 && intAbs(ia-ic) > intAbs(ib-ic) {
+		target, other = s.a, s.b
 	}
-	if intAbs(ia-ic) > intAbs(ib-ic) {
-		return s.a.EntityID
+	if target.SharedWith != "" {
+		target = other
 	}
-	return s.b.EntityID
+	return target.EntityID
 }
 
 func intAbs(v int) int {

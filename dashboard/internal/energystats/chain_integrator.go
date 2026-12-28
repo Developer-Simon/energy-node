@@ -32,7 +32,7 @@ type StandbyEnergy struct {
 type ChainSample struct {
 	At      time.Time
 	Pairs   map[ChainPair]PairPower
-	Standby map[string]float64 // entity of the first point -> W
+	Standby map[string]float64 // standby key of the chain -> W, see standbyKey
 }
 
 // ChainHour is a closed hour (or one cut short by Flush) of the
@@ -43,9 +43,16 @@ type ChainHour struct {
 	Standby map[string]StandbyEnergy
 }
 
+// joinedStandbyKey is the standby key of a chain whose first point is shared.
+// It names both points, so the two chains of a shared start keep apart.
+func joinedStandbyKey(first, second string) string {
+	return first + "|" + second
+}
+
 // ChainSampleOf derives the sample from the chains. A chain in standby
 // (first point measures, all other points are below ChainMinInputW)
-// yields only the standby entry, no pairs.
+// yields only the standby entry, no pairs. The standby of a chain whose
+// first point is shared is keyed by its first two points.
 func ChainSampleOf(at time.Time, chains []energy.ChainState) ChainSample {
 	s := ChainSample{At: at, Pairs: map[ChainPair]PairPower{}, Standby: map[string]float64{}}
 	for _, chain := range chains {
@@ -53,7 +60,11 @@ func ChainSampleOf(at time.Time, chains []energy.ChainState) ChainSample {
 			continue
 		}
 		if w, ok := energy.ChainStandbyW(chain); ok {
-			s.Standby[chain.Points[0].EntityID] = w
+			key := chain.Points[0].EntityID
+			if chain.Points[0].SharedWith != "" && len(chain.Points) > 1 {
+				key = joinedStandbyKey(key, chain.Points[1].EntityID)
+			}
+			s.Standby[key] = w
 			continue
 		}
 		if chain.Flow == "idle" {

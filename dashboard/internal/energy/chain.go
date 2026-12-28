@@ -46,6 +46,11 @@ type ChainPointState struct {
 	// SwitchOff is true when the device of the point has exactly one switch
 	// and that switch is off.
 	SwitchOff bool `json:"switch_off,omitempty"`
+	// SharedWith, Share and MeasuredW are set on a shared point only. Value is
+	// then the share of this chain, MeasuredW the reading of the point itself.
+	SharedWith string  `json:"shared_with,omitempty"`
+	Share      string  `json:"share,omitempty"`
+	MeasuredW  float64 `json:"measured_w,omitempty"`
 }
 
 // From and To follow the current flow, so LossW is source minus target of the
@@ -273,23 +278,34 @@ func evaluateChains(devices []registry.DeviceView, resolver *Resolver, model Mod
 		}
 	}
 
-	for _, id := range sortedChainIDs(model.Chains) {
+	ids := sortedChainIDs(model.Chains)
+	pointsByChain := make(map[string][]ChainPointState, len(ids))
+	for _, id := range ids {
 		chain := model.Chains[id]
 		for _, point := range chain.Points {
 			if chain.IsReference(point) {
 				out.references[point] = true
 			}
 		}
-
 		points := make([]ChainPointState, len(chain.Points))
-		anyFresh := false
 		for i, point := range chain.Points {
 			points[i] = readChainPoint(index, resolver, point, at)
 			points[i].Counting = point == chain.Counting
 			if read, ok := index[point]; ok {
 				points[i].SwitchOff = deviceSwitchOff(read.device)
 			}
-			if points[i].Freshness == "fresh" {
+		}
+		pointsByChain[id] = points
+	}
+	// A shared point is split once, each chain gets its share in its points.
+	shared := applySharedPoints(model.Chains, pointsByChain, insight)
+
+	for _, id := range ids {
+		chain := model.Chains[id]
+		points := pointsByChain[id]
+		anyFresh := false
+		for _, point := range points {
+			if point.Freshness == "fresh" {
 				anyFresh = true
 			}
 		}
@@ -298,8 +314,16 @@ func evaluateChains(devices []registry.DeviceView, resolver *Resolver, model Mod
 		substituteFrom := ""
 		var sub *chainSubstitute
 		srcIdx := -1
+		direct := false // the value is already corrected, no further correction
 		if countIdx >= 0 && points[countIdx].Freshness != "fresh" {
-			if src := nearestFreshPoint(points, countIdx); src >= 0 {
+			_, countingShared := shared[id][countIdx]
+			if countingShared {
+				if s, from, ok := sharedCountingSubstitute(shared, id, points, countIdx); ok {
+					sub, substituteFrom, direct = &s, from, true
+				}
+			} else if s, from, ok := sharedNeighbourSubstitute(insight, chain, shared[id], shared, points, countIdx); ok {
+				sub, substituteFrom, direct = &s, from, true
+			} else if src := nearestFreshPoint(points, countIdx, shared[id]); src >= 0 {
 				s := chainSubstitute{value: points[src].Value, label: points[src].Label}
 				sub = &s
 				srcIdx = src
@@ -326,9 +350,21 @@ func evaluateChains(devices []registry.DeviceView, resolver *Resolver, model Mod
 			}
 		}
 		flow := chainFlow(direction, flowValue, hasActive)
+		// A shared chain takes its flow from the neighbour of the shared point.
+		paused := map[int]bool{}
+		for i := range points {
+			st, ok := shared[id][i]
+			if !ok {
+				continue
+			}
+			flow = st.flow
+			paused[i] = st.share == SharePaused
+		}
 		if sub != nil {
 			s := *sub
-			s.value = correctedSubstitute(insight, chain.Points, srcIdx, countIdx, flow, s.value)
+			if !direct {
+				s.value = correctedSubstitute(insight, chain.Points, srcIdx, countIdx, flow, s.value)
+			}
 			out.substitutes[chain.Counting] = s
 		}
 
@@ -346,7 +382,7 @@ func evaluateChains(devices []registry.DeviceView, resolver *Resolver, model Mod
 			}
 			src, dst := points[from], points[to]
 			seg := ChainSegmentState{From: src.EntityID, To: dst.EntityID}
-			if src.Freshness == "fresh" && dst.Freshness == "fresh" {
+			if src.Freshness == "fresh" && dst.Freshness == "fresh" && !paused[i] && !paused[i+1] {
 				seg.Available = true
 				seg.LossW = math.Abs(src.Value) - math.Abs(dst.Value)
 				if math.Abs(src.Value) >= ChainMinInputW {
@@ -496,11 +532,15 @@ func switchOffDevice(device registry.DeviceView, resolver *Resolver) bool {
 }
 
 // nearestFreshPoint returns the index of the fresh point closest to from, or
-// -1. On a tie the smaller index wins.
-func nearestFreshPoint(points []ChainPointState, from int) int {
+// -1. On a tie the smaller index wins. Shared points are never a source, they
+// are listed in shared by index.
+func nearestFreshPoint(points []ChainPointState, from int, shared map[int]sharedState) int {
 	best := -1
 	for i, point := range points {
 		if i == from || point.Freshness != "fresh" {
+			continue
+		}
+		if _, isShared := shared[i]; isShared {
 			continue
 		}
 		if best < 0 || distance(i, from) < distance(best, from) {

@@ -614,3 +614,42 @@ func TestChainSavePrunes(t *testing.T) {
 		t.Fatalf("DELETE of the last chain must prune with no chains, got %+v after %d calls", got, len(monitor.pruned))
 	}
 }
+
+func TestSharedChainOverHTTP(t *testing.T) {
+	_, store, router := chainTestSetup(t)
+	first := doChainRequest(router, http.MethodPost, "/api/v1/energy/chains", `{"label":"Laden","points":["plug","ac"],"counting":"ac"}`)
+	if first.Code != http.StatusOK {
+		t.Fatalf("create status %d: %s", first.Code, first.Body.String())
+	}
+	charger := chainIDFromBody(t, first.Body.String())
+	second := doChainRequest(router, http.MethodPost, "/api/v1/energy/chains", `{"label":"Wechselrichter","points":["ac","other"],"counting":"other"}`)
+	if second.Code != http.StatusOK {
+		t.Fatalf("second create status %d: %s", second.Code, second.Body.String())
+	}
+	inverter := chainIDFromBody(t, second.Body.String(), charger)
+	saved, _ := store.LoadEnergy()
+	if saved.Chains[inverter].Counting != "ac" {
+		t.Fatalf("the new chain must count the shared point: %+v", saved.Chains[inverter])
+	}
+
+	updated := doChainRequest(router, http.MethodPut, "/api/v1/energy/chains/"+inverter, `{"label":"Wechselrichter","points":["ac","other"],"counting":"other"}`)
+	if updated.Code != http.StatusOK {
+		t.Fatalf("update status %d: %s", updated.Code, updated.Body.String())
+	}
+	var value settings.EnergyConfig
+	if err := json.Unmarshal(updated.Body.Bytes(), &value); err != nil {
+		t.Fatal(err)
+	}
+	if value.Chains[inverter].Counting != "other" || value.Chains[charger].Counting != "plug" {
+		t.Fatalf("both chains must change in one answer: %+v", value.Chains)
+	}
+
+	deleted := doChainRequest(router, http.MethodDelete, "/api/v1/energy/chains/"+inverter, "")
+	if deleted.Code != http.StatusOK {
+		t.Fatalf("delete status %d: %s", deleted.Code, deleted.Body.String())
+	}
+	saved, _ = store.LoadEnergy()
+	if _, ok := saved.Chains[inverter]; ok || saved.Chains[charger].Counting != "plug" {
+		t.Fatalf("the other chain must stay: %+v", saved.Chains)
+	}
+}
