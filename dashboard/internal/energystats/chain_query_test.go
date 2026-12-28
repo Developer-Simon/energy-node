@@ -495,11 +495,30 @@ func TestSharedRoundTrip(t *testing.T) {
 		wantNil(t, "entladen RoundTrip30D", entladen.RoundTrip30D)
 	})
 	t.Run("fixed direction", func(t *testing.T) {
+		// A charger and an inverter chain with fixed flow is the normal case.
 		fixed := ladenEndeAnfang
 		fixed.Direction = energy.ChainDirectionFixedDown
-		laden, entladen := sharedRoundTripTest(t, fixed, entladenEndeAnfang, ende)
-		wantNil(t, "laden RoundTrip30D", laden.RoundTrip30D)
-		wantNil(t, "entladen RoundTrip30D", entladen.RoundTrip30D)
+		entladenFixed := entladenEndeAnfang
+		entladenFixed.Direction = energy.ChainDirectionFixedUp
+		laden, entladen := sharedRoundTripTest(t, fixed, entladenFixed, ende)
+		wantPointer(t, "laden RoundTrip30D", laden.RoundTrip30D, 0.8)
+		wantPointer(t, "entladen RoundTrip30D", entladen.RoundTrip30D, 0.8)
+		if !laden.RoundTripShared || !entladen.RoundTripShared {
+			t.Errorf("RoundTripShared = %v/%v, erwartet true/true", laden.RoundTripShared, entladen.RoundTripShared)
+		}
+	})
+	t.Run("partner data alone is no data of the chain", func(t *testing.T) {
+		svc := chainTestService(t, chainNow,
+			ChainInfo{ID: "laden", Chain: ladenEndeAnfang, Storage: true},
+			ChainInfo{ID: "entladen", Chain: entladenEndeAnfang, Storage: true},
+		)
+		addChainHour(t, svc, "2026-11-05T10:00:00Z", map[ChainPair]PairEnergy{{"bat", "inv"}: pe(8.5, 8)}, nil)
+		if monthTotals(t, svc, "laden").HasData {
+			t.Error("laden HasData = true, erwartet false: nur der Partner hat Daten")
+		}
+		if !monthTotals(t, svc, "entladen").HasData {
+			t.Error("entladen HasData = false, erwartet true")
+		}
 	})
 	t.Run("start and start", func(t *testing.T) {
 		// Both chains start at bat: the charge chain runs bat->plug, reversed.

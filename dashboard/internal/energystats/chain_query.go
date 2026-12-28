@@ -78,6 +78,7 @@ type EfficiencyResponse struct {
 type chainAccumulator struct {
 	info        ChainInfo
 	keys        []ChainPair // both directions of every segment
+	partnerKeys []ChainPair // pairs of a joined partner, read but not data of this chain
 	standbyKeys []string    // where the standby of the chain is stored
 	sums        map[ChainPair]PairEnergy
 	standby     StandbyEnergy
@@ -91,7 +92,7 @@ type chainAccumulator struct {
 type joinedRoundTrip struct {
 	away   []ChainPair
 	toward []ChainPair
-	ok     bool // both chains have storage and neither has a fixed direction
+	ok     bool // both chains have a storage role
 }
 
 // neighbourOf returns the point next to shared, when shared is an end point
@@ -137,19 +138,15 @@ func (a *chainAccumulator) joinChain(chains []ChainInfo, c int) {
 	if !ok1 || !ok2 {
 		return
 	}
-	fixed := func(direction string) bool {
-		return direction == energy.ChainDirectionFixedDown || direction == energy.ChainDirectionFixedUp
-	}
-	j := &joinedRoundTrip{
-		ok: chains[c].Storage && chains[p].Storage && !fixed(own.Direction) && !fixed(other.Direction),
-	}
+	// Fixed directions are normal here: two chains give the direction.
+	j := &joinedRoundTrip{ok: chains[c].Storage && chains[p].Storage}
 	for _, far := range []string{ownFar, otherFar} {
 		j.away = append(j.away, ChainPair{Source: shared, Target: far})
 		j.toward = append(j.toward, ChainPair{Source: far, Target: shared})
 	}
 	for _, pair := range append(slices.Clone(j.away), j.toward...) {
 		if _, seen := a.sums[pair]; !seen {
-			a.keys = append(a.keys, pair)
+			a.partnerKeys = append(a.partnerKeys, pair)
 			a.sums[pair] = PairEnergy{}
 		}
 	}
@@ -215,6 +212,16 @@ func (a *chainAccumulator) add(m *ChainMonth, i int) {
 		sum.TargetKWh += e.TargetKWh
 		a.sums[pair] = sum
 		a.hasData = true
+	}
+	for _, pair := range a.partnerKeys {
+		e, ok := m.Pairs[pair][i]
+		if !ok {
+			continue
+		}
+		sum := a.sums[pair]
+		sum.SourceKWh += e.SourceKWh
+		sum.TargetKWh += e.TargetKWh
+		a.sums[pair] = sum
 	}
 	for _, key := range a.standbyKeys {
 		if e, ok := m.Standby[key][i]; ok {
